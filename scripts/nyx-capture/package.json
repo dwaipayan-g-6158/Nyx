@@ -1,0 +1,12 @@
+{
+  "name": "nyx-capture",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Screenshots every window of a running dev Nyx over the Chrome DevTools Protocol",
+  "scripts": {
+    "test": "node --test shot-name.test.cjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.66.0"
+  }
+}

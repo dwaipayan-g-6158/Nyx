@@ -87,6 +87,7 @@ const {
   createSettingsSizePreviewSession,
 } = require("./settings-size-preview-session");
 const { registerSettingsIpc } = require("./settings-ipc");
+const { parseOpenArgs } = require("./nyx-dev-open");
 const createSettingsEffectRouter = require("./settings-effect-router");
 const { registerSessionIpc } = require("./session-ipc");
 const { registerPetInteractionIpc } = require("./pet-interaction-ipc");
@@ -3769,6 +3770,19 @@ if (!gotTheLock) {
     }
     if (shouldOpenSettingsWindowFromArgv(process.argv)) {
       settingsWindowRuntime.open();
+    }
+    // Dev only (nyx-dev start sets NYX_DEV=1): open surfaces named by --nyx-open=a,b.
+    if (process.env.NYX_DEV === "1") {
+      const openDevSurface = (id) => {
+        if (id === "chat") return openMinicpmChat();
+        if (id === "settings") return settingsWindowRuntime.open();
+        if (id === "dashboard") return showDashboard();
+        // Task 5 adds nyxUiHost.open(id) and replaces this warning with it.
+        console.warn("Nyx: --nyx-open: no opener for surface", id);
+      };
+      for (const id of parseOpenArgs(process.argv)) {
+        try { openDevSurface(id); } catch (err) { console.warn("Nyx: --nyx-open failed:", id, err && err.message); }
+      }
     }
     codexPetMain.enqueueImportUrlsFromArgv(process.argv);
     codexPetMain.flushPendingImportUrls().catch((err) => {

@@ -13,6 +13,8 @@
   start     run Nyx from source with profile .nyx-dev\profile (never %APPDATA%\nyx)
               -Onboarding        force the onboarding wizard
               -Reset             wipe and re-seed the dev profile first
+              -DebugPort <n>     add --remote-debugging-port=<n> so scripts\nyx-capture can screenshot every window
+              -AppArgs <args>    extra arguments for Nyx, e.g. '--nyx-open=chat,settings' (opens surfaces; start sets NYX_DEV=1)
   test      npm test (clawd-on-desk) then uv run pytest -q (minicpm-sidecar)
   smoke     Electron smokes: voice loop + DPAPI vault migrate/restart/cleared (temp profile)
   install   download a CI build, back up %APPDATA%\nyx, run its installer, check the version
@@ -25,7 +27,9 @@ param(
   [string]$Installer,
   [string]$Run,
   [switch]$Onboarding,
-  [switch]$Reset
+  [switch]$Reset,
+  [int]$DebugPort = 0,
+  [string[]]$AppArgs = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -299,9 +303,14 @@ function Invoke-Start {
   $env:MINICPM_MODEL_DIR   = $DevModels
   if ($Onboarding) { $env:MINICPM_FORCE_ONBOARDING = '1' } else { Remove-Item Env:MINICPM_FORCE_ONBOARDING -ErrorAction SilentlyContinue }
   Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+  $env:NYX_DEV = '1'
+
+  $launchArgs = @('launch.js', "--user-data-dir=$DevProfile")
+  if ($DebugPort -gt 0) { $launchArgs += "--remote-debugging-port=$DebugPort" }
+  $launchArgs += $AppArgs
 
   Say "Starting Nyx from source. Profile: $DevProfile (Ctrl+C or the tray menu to quit)"
-  $code = Invoke-Native $App 'node' @('launch.js', "--user-data-dir=$DevProfile")
+  $code = Invoke-Native $App 'node' $launchArgs
 
   # After a hard kill the gateway notices its dead parent within a moment, which orphans its llama-server.
   for ($i = 0; $i -lt 4; $i++) { [void](Stop-DevOrphans); Start-Sleep -Milliseconds 500 }
