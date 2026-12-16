@@ -153,7 +153,9 @@ jobs:
         working-directory: clawd-on-desk
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: npx electron-builder --mac --arm64 --publish never -c.mac.identity=-
+        # dmg:arm64, not --arm64: with a bare --arm64 electron-builder also adds the x64 dmg
+        # listed in package.json, which has no sidecar binaries here.
+        run: npx electron-builder --mac dmg:arm64 --publish never -c.mac.identity=-
 
       - name: Check bundle
         run: |
