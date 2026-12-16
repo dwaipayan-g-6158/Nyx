@@ -1,8 +1,8 @@
 'use strict';
 
-function memoryCodec(safeStorage, action, input) {
+function memoryCodec(safeStorage, action, input, limit = 128000) {
   if (!safeStorage.isEncryptionAvailable() || safeStorage.getSelectedStorageBackend?.() === 'basic_text') throw new Error('Secure storage unavailable');
-  if (typeof input !== 'string' || input.length > 128000) throw new Error('Invalid memory');
+  if (typeof input !== 'string' || input.length > limit) throw new Error('Invalid memory');
   const prefix = 'nyx-memory-v2:';
   if (action === 'seal') return safeStorage.encryptString(prefix + input).toString('base64');
   if (action !== 'open') throw new Error('Unknown operation');
@@ -35,15 +35,15 @@ function windowsProtection() {
   };
 }
 
-function createVault(dir, safeStorage, windows = process.platform === 'win32') {
+function createVault(dir, safeStorage, windows = process.platform === 'win32', { file: name = 'nyx-memory.dat', prefix = 'encrypted:v2:', limit = 128000 } = {}) {
   const fs = require('node:fs');
-  const file = require('node:path').join(dir, 'nyx-memory.dat');
+  const file = require('node:path').join(dir, name);
   let protection;
   function codec(action, value) {
-    if (!windows || (action === 'open' && !value.startsWith('win:'))) return memoryCodec(safeStorage, action, value);
+    if (!windows || (action === 'open' && !value.startsWith('win:'))) return memoryCodec(safeStorage, action, value, limit);
     protection ??= windowsProtection();
-    return action === 'seal' ? 'win:' + memoryCodec(protection, action, value)
-      : memoryCodec(protection, action, value.slice(4));
+    return action === 'seal' ? 'win:' + memoryCodec(protection, action, value, limit)
+      : memoryCodec(protection, action, value.slice(4), limit);
   }
   return (action, value) => {
     if (action === 'load') {
@@ -51,8 +51,8 @@ function createVault(dir, safeStorage, windows = process.platform === 'win32') {
       catch (err) { if (err.code === 'ENOENT') return false; throw err; }
     }
     if (action !== 'commit') return codec(action, value);
-    if (!value.startsWith('encrypted:v2:')) throw Error('Encrypted memory required');
-    codec('open', value.slice('encrypted:v2:'.length));
+    if (!value.startsWith(prefix)) throw Error('Encrypted memory required');
+    codec('open', value.slice(prefix.length));
     const tmp = file + '.tmp';
     try {
       fs.writeFileSync(tmp, value, { mode: 0o600, flush: true });
