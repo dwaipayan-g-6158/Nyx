@@ -17,7 +17,7 @@ Nyx is a local-first desktop pet: an Electron app (`clawd-on-desk/`, a vendored 
 
 - `main` is the Nyx trunk. Fast-forward it from a green branch; never force-push.
 - Work on `feat/…`, `fix/…` or `chore/…` branched off `main`. Every push runs CI and the installer build.
-- `origin` is `dwaipayan-g-6158/Nyx`, a standalone repository with no upstream remote: nothing syncs in from another project. Its history starts on 2026-12-17; the earlier history lives in the archived private `dwaipayan-g-6158/Nyx-history` (mirror: `.nyx-dev/backups/nyx-archive-20261217.git`). Never push its branches or tags here.
+- `origin` is `dwaipayan-g-6158/Nyx`, a standalone repository with no upstream remote: nothing syncs in from another project. Its history starts on 2026-12-17; the earlier history was in a private archive repository that has since been deleted. The only copy is the gitignored mirror `.nyx-dev/backups/nyx-archive-20261217.git` (old installers and PR/run exports sit beside it), so keep that outside this PC too. Never push its branches or tags here.
 
 ## The loop
 
