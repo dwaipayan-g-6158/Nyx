@@ -1,0 +1,39 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm test)",
+      "Bash(uv run pytest)",
+      "Bash(uv run pytest *)",
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File scripts/nyx-dev.ps1 test)",
+      "Bash(powershell -NoProfile -ExecutionPolicy Bypass -File scripts/nyx-dev.ps1 smoke)",
+      "PowerShell(.\\scripts\\nyx-dev.ps1 test)",
+      "PowerShell(.\\scripts\\nyx-dev.ps1 smoke)",
+      "Bash(gh run list *)",
+      "Bash(gh run view *)",
+      "Bash(gh run watch *)",
+      "Bash(gh run download *)",
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git show*)",
+      "Bash(git ls-files*)",
+      "Bash(git rev-parse*)",
+      "Bash(git ls-remote*)",
+      "Bash(git remote -v)",
+      "Bash(git branch --show-current)",
+      "Bash(git tag --list*)",
+      "Bash(git tag -l*)"
+    ],
+    "deny": [
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f*)",
+      "PowerShell(git push --force*)",
+      "PowerShell(git push -f*)",
+      "PowerShell(git push * --force*)",
+      "PowerShell(git push * -f*)",
+      "Edit(~/AppData/Roaming/nyx/**)"
+    ]
+  }
+}

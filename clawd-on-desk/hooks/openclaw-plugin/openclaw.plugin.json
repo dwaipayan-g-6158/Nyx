@@ -1,0 +1,13 @@
+{
+  "id": "clawd-on-desk",
+  "name": "Nyx",
+  "description": "Forward OpenClaw lifecycle and tool-state events to Nyx.",
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  }
+}

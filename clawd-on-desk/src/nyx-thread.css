@@ -1,0 +1,46 @@
+.shell { grid-template-rows:minmax(0,1fr); }
+.bubble { --line:color-mix(in srgb,var(--muted) 28%,transparent); display:flex; flex-direction:column; padding:0; border:1px solid var(--line); width:min(100%,396px); height:min(100%,358px); border-radius:20px; box-shadow:0 3px 9px #14102b18; }
+.bubble.expanded { width:min(100%,560px);height:min(100%,620px) }
+.bubble [hidden], .bubble:has(#nyx-panel:not([hidden])) > :not(#nyx-panel,.tail) { display:none!important }
+.bubble:has(#nyx-panel:not([hidden])) { padding:7px 10px; height:min(100%,336px); }
+.bubble button { font:inherit; cursor:pointer; color:inherit; background:transparent; border:0; border-radius:8px; padding:5px 8px; -webkit-app-region:no-drag }
+.bubble button:hover { background:var(--surface);color:var(--accent) }
+.bubble button:disabled { opacity:.5;cursor:default }
+.bubble :focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
+#topbar,#composer-tools,.assistant footer { display:flex;align-items:center;gap:4px;flex:none }
+#topbar { border-bottom:1px solid var(--line);padding:10px 12px; font-size:12px; }
+#topbar strong { font-size:16px;letter-spacing:-.4px;margin-right:auto;display:flex;align-items:center;gap:8px }
+#topbar strong::before {content:'✦';background:linear-gradient(140deg,#8367ed,#4432ac);color:white;display:grid;place-items:center;width:29px;height:29px;border-radius:10px;}
+#topbar button { min-height:32px }
+#close-chat { font-size:18px }
+#thread-search { border:1px solid var(--border);background:var(--surface);color:inherit;padding:7px 10px;margin:8px 12px 0;border-radius:9px }
+#thread { min-height:0;flex:1;overflow:auto;scrollbar-width:thin;padding:10px 14px;user-select:text;overflow-wrap:anywhere;font-size:14px;line-height:1.52; }
+#thread .marker {display:flex;align-items:center;gap:9px;font-size:11px;color:var(--muted);letter-spacing:.35px;justify-content:center;margin:1px 0 12px}
+.marker::before,.marker::after {content:'';width:30px;height:1px;background:var(--line)}
+#intro { margin:16px auto;text-align:center;color:var(--muted);font-size:13px;max-width:245px }
+#intro strong { display:block;font-size:19px;letter-spacing:-.5px;color:var(--text);margin-bottom:5px }
+#thread:has(article) #intro {display:none}
+#thread article {margin-bottom:11px}
+#thread .user {width:fit-content;max-width:88%;margin-left:auto;white-space:pre-wrap;background:var(--action);color:white;padding:8px 13px;border-radius:15px 15px 4px 15px}
+.assistant {padding:0 5px}
+.assistant p+p,.assistant pre {margin-top:7px}
+.assistant pre {white-space:pre-wrap;background:var(--surface);padding:8px;border-radius:9px}
+.assistant ul,.assistant ol {padding-left:20px}
+.assistant footer {font-size:12px;color:var(--muted);margin:4px 0 0 -6px}
+.assistant footer button { min-height:29px; }
+#latest {align-self:center;font-size:12px;background:var(--surface);color:var(--accent)}
+#composer-tools { padding:3px 10px;font-size:12px;flex-wrap:wrap;color:var(--muted) }
+#composer-tools #talk {font-weight:600;color:var(--accent);background:var(--surface);min-height:31px}
+#talk[aria-pressed=true],#cancel-turn {background:#942645!important;color:white!important}
+#mode { margin-left:auto;font-size:12px }
+#content {flex:none;max-height:45%;padding:3px 11px 11px;scrollbar-width:thin}
+.voice-row {background:var(--surface);padding:5px;border:1px solid var(--line);border-radius:16px;gap:2px}
+.voice-row:focus-within {border-color:var(--accent)}
+.voice-row textarea {color:var(--text);background:transparent;max-height:74px;padding:5px 7px;font-size:14px}
+.voice-row #nyx-send {background:var(--action);font-size:18px;color:white}
+#voice-status {color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.hands-free #voice-toggle,.hands-free #nyx-tools,.hands-free #nyx-audio,.hands-free #nyx-send,.hands-free .assistant footer,.hands-free #add-source {display:none}
+#content .think-stream { max-height:75px }
+#content:empty {padding-top:0}
+@media(max-width:370px){#topbar{padding:6px;gap:0} #topbar button{padding:4px 6px} #topbar strong{gap:4px} .voice-row button{padding:4px} }
+.bubble.ambient {height:auto} .bubble.ambient > :not(.tail,#content) {display:none} .bubble.ambient #content {padding:12px}

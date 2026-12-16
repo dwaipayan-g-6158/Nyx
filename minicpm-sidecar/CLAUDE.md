@@ -1,0 +1,22 @@
+# minicpm-sidecar
+
+FastAPI gateway (`gateway/`) in front of llama.cpp's `llama-server`. The Electron host runs it as `python -m gateway` from source in dev, or as the frozen `minicpm-sidecar.exe` when packaged. Nyx modules: `whisper_client.py` (whisper-server for voice input), `neural_voice.py` (Kokoro, ONNX Runtime in a separate worker), `semantic.py` (MiniLM recall), `documents.py` (bounded file previews).
+
+## Commands (run here)
+
+- `uv sync` builds `.venv` with uv's Python 3.11 (`requires-python>=3.10,<3.13`).
+- `uv run pytest -q` takes about 2 minutes (93 pass, 5 skip). `test_adapter_endpoints.py` tests take about 10 s each; run one file or `-k <name>` while iterating.
+- Gateway on a spare port: `uv run python -m gateway --port 18790 --model <gguf-or-dir> --threads 2 --gpu-layers 0`, then `curl http://127.0.0.1:18790/api/health`. It finds `llama-server` in `bin/win-x64/`, which `nyx-dev setup` fills. Its `llama-server` takes the first free port from 18766, so it can run beside Nyx.
+- Stop it with Ctrl+C. A hard kill leaves its `llama-server` running (the next `nyx-dev start` clears leftovers from this checkout).
+
+## Environment variables
+
+Host side: `MINICPM_SIDECAR_DIR` (gateway source folder), `MINICPM_PYTHON` (interpreter to spawn), `MINICPM_SIDECAR_BIN` (frozen exe override), `MINICPM_FORCE_ONBOARDING`, `MINICPM_BACKEND` (skips onboarding), `MINICPM_MODEL_DIR` (models folder; the gateway reads it too).
+
+Gateway side: `MINICPM_HOST`, `MINICPM_PORT`, `MINICPM_MODEL_DIR` / `MINICPM_MODEL`, `MINICPM_CTX`, `MINICPM_THREADS`, `MINICPM_GPU_LAYERS`, `MINICPM_DEVICE` (auto, cpu or vulkan), `MINICPM_LLAMA_SERVER`, `MINICPM_WHISPER_SERVER`, `MINICPM_WHISPER_MODEL` / `MINICPM_WHISPER_MODEL_FILE`, `MINICPM_ADAPTER_DIR`, `MINICPM_ACTIVE_ADAPTER`, `MINICPM_LOG_DIR`, `MINICPM_PARENT_PID` (the gateway exits when that process dies), `MINICPM_UPDATE_SOURCE`.
+
+## Rules
+
+- No torch, transformers or peft. All model compute runs inside `llama-server` or ONNX Runtime; `build/gateway.spec` excludes the heavy ML stacks.
+- PyInstaller follows static imports. A module imported lazily or dynamically, and every data file or dynamic library a new dependency needs, must be listed in `build/gateway.spec` (`hidden`, `datas`, `binaries`). Unit tests cannot see a missing entry: only CI's packaged smokes (`preview-mac.yml` Windows job: document reader, Kokoro, semantic recall, CPU benchmark) fail, and they take 5–7 minutes.
+- Keep a frozen `bin/win-x64/minicpm-sidecar.exe` out of dev checkouts; the host prefers it over this source.

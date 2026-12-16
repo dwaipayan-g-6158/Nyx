@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src http://127.0.0.1:18765 http://localhost:18765; img-src 'self' data:;">
+<title>Nyx</title>
+<style>
+  :root {
+    --bg: rgba(22, 26, 34, 0.92);
+    --text: #e6e8ee;
+    --muted: #9aa3b6;
+    --accent: #6A70E5;
+    --border: rgba(255, 255, 255, 0.06);
+    --inner-edge: rgba(255, 255, 255, 0.04);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: rgba(255, 255, 255, 0.94);
+      --text: #1c1c20;
+      --muted: #6c7180;
+      --accent: #373ED8;
+      --border: rgba(0, 0, 0, 0.05);
+      --inner-edge: rgba(255, 255, 255, 0.6);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%; background: transparent; color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+    font-size: 13px; line-height: 1.5; overflow: hidden;
+    user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Shell hugs the window edges; small inset only on sides where the tail
+     pokes out. The bubble fills the rest exactly so there is no visible
+     halo / shadow plate behind it. */
+  .shell {
+    position: fixed; inset: 7px;
+    display: grid; place-items: center;
+  }
+
+  .bubble {
+    position: relative;
+    width: 100%; max-width: 100%;
+    background: var(--bg);
+    backdrop-filter: blur(28px) saturate(150%);
+    -webkit-backdrop-filter: blur(28px) saturate(150%);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 7px 12px;
+    /* A faint inner highlight gives the edge a glassy fade rather than a
+       hard 1-pixel line — looks softer at any size. */
+    box-shadow: inset 0 1px 0 var(--inner-edge);
+    opacity: 0; transform: translateY(2px) scale(0.99);
+    transition: opacity 160ms ease, transform 160ms ease;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .bubble.show { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+  .bubble.fading { opacity: 0; transform: translateY(2px) scale(0.99); }
+  #content { transition: opacity 140ms ease; }
+  #content.swap-out { opacity: 0; }
+
+  /* Bubble tail (small triangle pointing toward the pet). Position adjusts
+     based on which side of the pet we're rendered. */
+  .tail {
+    position: absolute;
+    width: 11px; height: 11px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    transform: rotate(45deg);
+    border-radius: 3px;
+    backdrop-filter: blur(28px) saturate(150%);
+    -webkit-backdrop-filter: blur(28px) saturate(150%);
+  }
+  .bubble[data-side="right"] .tail { left: -6px; top: 50%; margin-top: -6px;
+    border-right: none; border-top: none; }
+  .bubble[data-side="left"] .tail { right: -6px; top: 50%; margin-top: -6px;
+    border-left: none; border-bottom: none; }
+  .bubble[data-side="below"] .tail { top: -6px; left: 50%; margin-left: -6px;
+    border-right: none; border-bottom: none; }
+  .bubble[data-side="above"] .tail { bottom: -6px; left: 50%; margin-left: -6px;
+    border-left: none; border-top: none; }
+
+  /* — Drag-to-position edit mode (toggled by Settings) — */
+  body.edit-mode { -webkit-app-region: drag; cursor: grab; }
+  body.edit-mode .bubble {
+    cursor: grab;
+    outline: 2px dashed rgba(107, 86, 255, 0.55);
+    outline-offset: 4px;
+    animation: editPulse 1.4s ease-in-out infinite;
+  }
+  body.edit-mode:active, body.edit-mode .bubble:active { cursor: grabbing; }
+  @keyframes editPulse {
+    0%, 100% { outline-color: rgba(107, 86, 255, 0.55); }
+    50%      { outline-color: rgba(107, 86, 255, 0.20); }
+  }
+
+  /* — STATE: ask (input prompt) — */
+  textarea {
+    width: 100%;
+    border: none; outline: none; resize: none;
+    background: transparent; color: var(--text);
+    font: inherit; font-size: 13px;
+    max-height: 120px; min-height: 18px;
+    user-select: text;
+    -webkit-app-region: no-drag;
+    display: block;
+  }
+  textarea::placeholder { color: var(--muted); }
+
+  /* — Push-to-talk (experimental): accent ring while the mic is open — */
+  .voice-row { display: flex; align-items: center; gap: 6px; }
+  .voice-row textarea { flex: 1; min-width: 0; }
+  #voice-toggle {
+    -webkit-app-region: no-drag; cursor: pointer; display: grid; place-items: center;
+    width: 30px; height: 30px; padding: 0; border: none; border-radius: 50%;
+    color: var(--text); background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  #voice-toggle:focus-visible { outline: 2px solid var(--text); }
+  #voice-toggle:hover { background: var(--accent); color: white; }
+  #voice-toggle[aria-pressed=true] { background: #b92542; color: white; }
+  #voice-toggle[aria-pressed=true] svg { display: none; }
+  #voice-toggle[aria-pressed=true]::before { content: ""; width: 11px; height: 11px; background: currentColor; border-radius: 2px; }
+  #voice-toggle:disabled { cursor: progress; opacity: .6; }
+  #voice-status:not(:empty) { font-size: 12px; margin-top: 4px; overflow-wrap: anywhere; }
+  .bubble.ptt-listening {
+    border-color: var(--accent);
+    animation: pttPulse 1.1s ease-in-out infinite;
+  }
+  .bubble.ptt-busy { border-color: var(--accent); }
+  .bubble.ptt-listening textarea::placeholder,
+  .bubble.ptt-busy textarea::placeholder { color: var(--accent); }
+  @keyframes pttPulse {
+    0%, 100% { box-shadow: inset 0 1px 0 var(--inner-edge), 0 0 0 0 rgba(106, 112, 229, 0.45); }
+    50%      { box-shadow: inset 0 1px 0 var(--inner-edge), 0 0 0 4px rgba(106, 112, 229, 0); }
+  }
+
+  /* — Continuous-chat layout (size follows content; bubble grows smoothly) — */
+  .chat-pane {
+    display: flex; flex-direction: column;
+    gap: 4px;
+  }
+  /* Top region: previous reply, max ~120px then internal scroll. */
+  .last-reply-region {
+    flex: 0 1 auto;
+    max-height: 120px;
+    overflow-y: auto;
+    font-size: 12.5px;
+    color: var(--muted);
+    line-height: 1.45;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    user-select: text;
+    -webkit-app-region: no-drag;
+    padding-right: 2px;
+    padding-bottom: 3px;
+    border-bottom: 1px solid var(--border);
+  }
+  .last-reply-region::-webkit-scrollbar { width: 4px; }
+  .last-reply-region::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  /* Bottom: input grows with typing up to 200px then internally scrolls. */
+  .ask-input-wrap {
+    flex: 0 0 auto;
+  }
+  .ask-input-wrap textarea {
+    max-height: 200px;
+    line-height: 1.5;
+  }
+  .ask-input-wrap textarea::-webkit-scrollbar { width: 4px; }
+  .ask-input-wrap textarea::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* — STATE: speak (assistant reply) — */
+  .speak {
+    user-select: text; -webkit-user-select: text;
+    white-space: pre-wrap; word-wrap: break-word;
+    max-height: 320px; overflow-y: auto;
+    -webkit-app-region: no-drag;
+  }
+  .speak::-webkit-scrollbar { width: 5px; }
+  .speak::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  .speak.streaming:empty::after,
+  .speak.streaming > :is(p, h1, h2, h3, pre):last-child::after,
+  .speak.streaming > :is(ul, ol):last-child > li:last-child::after {
+    content: "▍"; color: var(--accent); margin-left: 2px;
+    animation: blink 1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+
+  /* — Rendered Markdown — applies after streaming completes (.rendered)
+     and to the pinned previous reply in continuous-chat mode. Keep the
+     vertical rhythm tight so multi-paragraph replies still fit. */
+  .speak.rendered, .last-reply-region.rendered {
+    white-space: normal;
+  }
+  .speak.rendered p,
+  .last-reply-region.rendered p { margin: 0 0 0.55em; }
+  .speak.rendered p:last-child,
+  .last-reply-region.rendered p:last-child { margin-bottom: 0; }
+  .speak.rendered h1, .last-reply-region.rendered h1 { font-size: 1.18em; font-weight: 700; margin: 0.45em 0 0.28em; line-height: 1.35; }
+  .speak.rendered h2, .last-reply-region.rendered h2 { font-size: 1.10em; font-weight: 700; margin: 0.40em 0 0.25em; line-height: 1.35; }
+  .speak.rendered h3, .last-reply-region.rendered h3 { font-size: 1.04em; font-weight: 700; margin: 0.40em 0 0.20em; line-height: 1.35; }
+  .speak.rendered h1:first-child, .speak.rendered h2:first-child, .speak.rendered h3:first-child,
+  .last-reply-region.rendered h1:first-child, .last-reply-region.rendered h2:first-child, .last-reply-region.rendered h3:first-child {
+    margin-top: 0;
+  }
+  .speak.rendered strong, .last-reply-region.rendered strong { font-weight: 600; }
+  .speak.rendered em, .last-reply-region.rendered em { font-style: italic; }
+  .speak.rendered ul, .speak.rendered ol,
+  .last-reply-region.rendered ul, .last-reply-region.rendered ol {
+    margin: 0 0 0.55em; padding-left: 1.4em;
+  }
+  .speak.rendered li, .last-reply-region.rendered li { margin: 0.12em 0; }
+  .speak.rendered hr, .last-reply-region.rendered hr {
+    border: none; border-top: 1px solid var(--border);
+    margin: 0.55em 0;
+  }
+  .speak.rendered code, .last-reply-region.rendered code {
+    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.88em;
+    background: rgba(127, 127, 127, 0.12);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+  .speak.rendered pre, .last-reply-region.rendered pre {
+    background: rgba(127, 127, 127, 0.10);
+    padding: 8px 10px;
+    border-radius: 6px;
+    overflow-x: auto;
+    margin: 0 0 0.55em;
+    white-space: pre;
+  }
+  .speak.rendered pre code, .last-reply-region.rendered pre code {
+    background: transparent;
+    padding: 0;
+    font-size: 0.86em;
+  }
+
+  /* Whispered thought stream — soft gray text with a left border that
+     stands in for "this is a quoted side-channel". No italic (Chinese
+     fonts get visually skewed) and no emoji. */
+  .think-stream {
+    color: var(--muted);
+    font-size: 12.5px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+    user-select: text;
+    border-left: 2px solid var(--accent);
+    padding-left: 12px;
+    max-height: 280px;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-app-region: no-drag;
+    opacity: 0.92;
+  }
+  .think-stream::-webkit-scrollbar { width: 4px; }
+  .think-stream::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  .think-stream::after {
+    content: " ●";
+    color: var(--accent);
+    margin-left: 4px;
+    font-size: 7px;
+    vertical-align: 2px;
+    animation: thinkBlink 1.4s ease-in-out infinite;
+  }
+  @keyframes thinkBlink {
+    0%, 100% { opacity: 0.25; }
+    50%      { opacity: 0.9; }
+  }
+
+  /* — STATE: thinking (transient hint while sidecar is starting / first chunk delay) — */
+  .thinking-row {
+    display: flex; align-items: center; gap: 8px;
+    color: var(--muted); font-size: 12px;
+  }
+  .spinner {
+    display: inline-block; width: 11px; height: 11px;
+    border: 2px solid var(--border); border-top-color: var(--accent);
+    border-radius: 50%; animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .err-text { color: var(--danger, #ff6b6b); font-size: 11px; }
+  .err-text pre {
+    margin-top: 6px; padding: 6px; background: rgba(255,255,255,0.04);
+    color: var(--muted); border-radius: 4px; font-size: 10px;
+    white-space: pre-wrap; max-height: 140px; overflow: auto; user-select: text;
+  }
+  @media (prefers-color-scheme: light) {
+    .err-text pre { background: rgba(0,0,0,0.04); }
+  }
+  [hidden] { display: none !important; }
+  #nyx-panel { height: 318px; overflow: auto; padding: 2px 4px; -webkit-app-region: no-drag; }
+  #nyx-panel header, #nyx-panel label, #nyx-notes div, .nyx-line { display:flex; align-items:center; justify-content:space-between; gap:6px; margin: 5px 0; }
+  #nyx-panel header { font-size:15px; font-weight:600; }
+  #nyx-panel details { border-top:1px solid var(--border); padding:7px 0; }
+  #nyx-panel summary { cursor:pointer; font-weight:600; }
+  #nyx-panel p, #nyx-recent { color:var(--muted); font-size:12px; white-space:pre-wrap; overflow-wrap:anywhere; margin:6px 0; }
+  #nyx-panel button, #nyx-panel input:not([type=checkbox]), #nyx-panel select, #nyx-tools, #nyx-audio {
+    border:1px solid var(--border); border-radius:8px; background:color-mix(in srgb,var(--accent) 12%,var(--bg));
+    color:var(--text); min-height:28px; padding:4px 7px; font:inherit; min-width:0; -webkit-app-region:no-drag;
+  }
+  #nyx-panel select, #nyx-panel input:not([type=checkbox]) { flex:1; width:100%; }
+  #nyx-panel option { background:var(--bg); color:var(--text); }
+  #nyx-panel input { accent-color:var(--accent); }
+  #nyx-stop-reply { background:transparent; color:var(--text); cursor:pointer; border:1px solid var(--border); padding:4px 10px; border-radius:10px; -webkit-app-region:no-drag; }
+  #nyx-tools, #nyx-audio { width:29px; flex-shrink:0; }
+  #nyx-panel button, #nyx-tools, #nyx-audio { cursor:pointer; }
+  #nyx-panel button:hover, #nyx-tools:hover, #nyx-audio:hover, #nyx-audio.active { background:#5145c7; color:white; }
+  #nyx-panel :focus-visible, .voice-row button:focus-visible { outline:2px solid var(--text); }
+  #content { max-height:322px; overflow:auto; }
+  #nyx-preview { border:1px solid var(--muted); border-radius:6px; margin:6px 0; padding:5px; overflow:auto; }
+  #nyx-attachment { width:100%; border:none; border-radius:8px; background:#5145c7; color:white; cursor:pointer; padding:5px; margin-bottom:5px; -webkit-app-region:no-drag; }
+  :root { --bg:#151927; --muted:#b4bfd6; --border:#424c63; --accent:#b5aeff; --surface:#21283a; --action:#5942ca; }
+  @media (prefers-color-scheme:light) {
+    :root { --bg:#fafbff; --muted:#505d76; --border:#c5cde1; --accent:#4936bb; --surface:#eef0fc; --action:#503cc1; }
+  }
+  .shell { grid-template-columns:minmax(0,1fr); }
+  .bubble { border-radius:19px; font-family:'Segoe UI',sans-serif; }
+  #nyx-panel { padding:0 4px 8px; scrollbar-width:thin; scroll-padding-top:52px; }
+  #nyx-panel header { position:sticky; top:0; z-index:1; background:var(--bg); padding:6px 2px 10px; margin:0; }
+  #nyx-panel header strong { display:flex; align-items:center; gap:8px; font-size:17px; }
+  #nyx-panel header strong::before { content:'✦'; display:grid; place-items:center; color:white; width:28px; height:28px; border-radius:10px; background:linear-gradient(140deg,#6742d4,#41339e); }
+  #nyx-panel details { margin:5px 0; padding:0 10px; background:var(--surface); border:1px solid var(--border); border-radius:12px; }
+  #nyx-panel details[open] { padding-bottom:10px; }
+  #nyx-panel summary { padding:10px 0; font-size:14px; }
+  #nyx-panel summary::marker { color:var(--accent); }
+  #nyx-panel label { min-height:32px; flex-wrap:wrap; }
+  #nyx-panel input[type=checkbox] { width:18px; height:18px; }
+  #nyx-panel button, #nyx-panel select, #nyx-panel input:not([type=checkbox]) { min-height:32px; background:var(--bg); }
+  #nyx-panel button:hover,#nyx-panel #nyx-attach,#voice-toggle:hover,#nyx-send { background:var(--action); color:white; }
+  #nyx-panel select { max-width:100%; }
+  #nyx-panel #nyx-clear { border-style:dashed; }
+  #nyx-panel #nyx-preview { background:var(--bg); }
+  #nyx-panel #nyx-attach { width:100%; }
+  .voice-row { gap:5px; }
+  .voice-row #voice-toggle,.voice-row #nyx-tools,.voice-row #nyx-audio,#nyx-send { border-radius:12px; min-width:32px; height:32px; }
+  #nyx-send { border:0; font-size:18px; cursor:pointer; -webkit-app-region:no-drag; }
+  .voice-row textarea { padding:4px; line-height:20px; font-size:14px; }
+  #nyx-panel :focus-visible,.voice-row :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .last-reply-region { overflow-wrap:anywhere; user-select:text; }
+  @media (prefers-reduced-motion:reduce) { *,*::after,*::before { animation:none!important;transition:none!important; } }
+</style>
+<link rel="stylesheet" href="nyx-thread.css">
+</head>
+<body>
+<div class="shell">
+  <div class="bubble" id="bubble" data-side="right">
+    <div class="tail"></div>
+    <header id="topbar"><strong>Nyx</strong><button id="find" aria-label="Search this chat">Find</button><button id="new-chat">New chat</button><button id="expand">Expand</button><button id="close-chat" aria-label="Close chat">×</button></header>
+    <input id="thread-search" type="search" placeholder="Search messages" aria-label="Search messages" hidden>
+    <section id="thread" tabindex="0" aria-label="Conversation">
+      <div class="marker">Local conversation</div>
+      <div id="intro"><strong>What’s on your mind?</strong>Type a question, start a voice chat or attach a document.</div>
+      <p id="no-match" hidden>No matching messages</p>
+    </section>
+    <button id="latest" hidden>↓ Latest</button>
+    <nav id="composer-tools" aria-label="Chat controls"><button id="talk" aria-pressed="false" title="Keep listening between replies until stopped">Voice chat</button><button id="add-source">+ Attach</button><span id="mode" role="status">Ready</span><button id="cancel-turn" hidden>Stop</button></nav>
+    <main id="content"></main>
+    <section id="nyx-panel" aria-label="Nyx controls" hidden>
+      <header><strong>Nyx</strong> <button id="nyx-back">Back to chat</button></header>
+      <details name="controls" id="nyx-local"><summary>Local models</summary>
+        <p id="nyx-machine"></p>
+        <label>Model <select id="nyx-model"></select></label>
+        <div class="nyx-line"><button id="nyx-switch">Switch</button><button id="nyx-bench">Benchmark</button></div>
+        <p role="status" id="nyx-results"></p>
+      </details>
+      <details name="controls"><summary>Voice</summary>
+        <label>Dictation language <select id="nyx-language"><option value="">Detect</option><option value="en">English</option><option value="hi">Hindi</option><option value="bn">Bengali</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option></select></label>
+        <label>Show live transcript <input type="checkbox" id="nyx-live"></label>
+        <label>Stop after 0.8 s of silence <input type="checkbox" id="nyx-silence"></label>
+        <label>Speak replies aloud <input type="checkbox" id="nyx-aloud"></label>
+        <label>Auto-send new dictation <input type="checkbox" id="nyx-auto"></label>
+        <div class="nyx-line"><select aria-label="Local voice" id="nyx-voice"></select><button id="nyx-sample">Preview</button></div>
+        <div id="nyx-natural">
+          <label>Speech engine <select id="nyx-engine"><option value="">Windows voice</option><option value="af_heart">Kokoro · Heart</option><option value="am_michael">Kokoro · Michael</option><option value="bf_emma">Kokoro · Emma</option></select></label>
+          <p>English neural voices · Download once from GitHub. Speech runs locally. Other languages: use Windows voice.</p>
+          <button id="nyx-install">Install Kokoro · 121 MB</button>
+        </div>
+        <p id="nyx-feedback" role="status"></p>
+        <label>Speed <input id="nyx-rate" type="range" min="-5" max="5" step="1"></label>
+      </details>
+      <details name="controls"><summary>Memory</summary>
+        <p>Encrypted with your OS account. Nyx searches notes locally. Say “Remember that…” or add a note here. Avoid sensitive details.</p>
+        <div class="nyx-line"><input id="nyx-note" aria-label="New memory" maxlength="200" placeholder="My name is…"><button id="nyx-add">Add</button></div>
+        <small role="status" id="nyx-count"></small><div id="nyx-notes"></div>
+        <label>Recall last 6 chats <input id="nyx-recall" type="checkbox"></label>
+        <p>Turning this off deletes saved conversation excerpts.</p><div id="nyx-recent"></div>
+        <button id="nyx-clear">Delete all memory</button>
+      </details>
+      <details name="controls"><summary>Documents &amp; screen text</summary>
+        <p>PDF, DOCX, XLSX, CSV, TXT or MD · up to 10 MB. Preview up to 50,000 characters or 30 PDF pages. For screen text, copy a snip with Win + Shift + S.</p>
+        <div class="nyx-line"><button id="nyx-file">Choose file</button><button id="nyx-snip">Read copied snip</button></div>
+        <p id="nyx-tools-status" role="status"></p>
+        <textarea maxlength="50000" id="nyx-preview" rows="4" aria-label="Review or edit local text" placeholder="Review text before sharing"></textarea>
+        <button id="nyx-attach">Attach to next question</button>
+      </details>
+      <details name="controls" id="nyx-tasks"><summary>Reminders</summary>
+        <p>Notifications appear while Nyx runs. Overdue reminders appear on restart.</p>
+        <label>Task <input id="nyx-task" maxlength="180" placeholder="Take a break"></label>
+        <label>When <input id="nyx-due" type="datetime-local"></label>
+        <button id="nyx-schedule">Set reminder</button>
+        <p id="nyx-reminder-error" role="status"></p><div id="nyx-reminders"></div>
+      </details>
+    </section>
+  </div>
+</div>
+
+<script src="minicpm-i18n.js"></script>
+<script src="minicpm-chat-context.js"></script>
+<script src="minicpm-ptt.js"></script>
+<script src="nyx-memory.js"></script>
+<script src="nyx-sentences.js"></script>
+<script src="nyx-companion.js"></script>
+<script src="nyx-runtime.js"></script>
+<script src="nyx-index.js"></script>
+<script src="nyx-desktop.js"></script>
+<script src="nyx-thread.js"></script>
+<script src="minicpm-chat-renderer.js"></script>
+</body>
+</html>

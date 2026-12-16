@@ -1,0 +1,55 @@
+name: CI
+
+# Unit tests for both halves of Nyx. The Windows installer build in preview-mac.yml
+# takes 5-7 minutes and never ran these; this is the fast gate.
+
+on:
+  push:
+    branches: [main, "feat/**", "fix/**", "chore/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  js:
+    name: js (clawd-on-desk)
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+        working-directory: clawd-on-desk
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - run: npm ci --no-audit --no-fund
+
+      - run: npm test
+
+  python:
+    name: python (minicpm-sidecar)
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+        working-directory: minicpm-sidecar
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - run: python -m pip install --quiet uv
+
+      - run: uv sync
+
+      - run: uv run pytest -q

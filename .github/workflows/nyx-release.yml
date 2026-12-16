@@ -1,0 +1,137 @@
+name: Nyx preview release
+
+# Publishes a preview from a green preview-mac.yml run: the Windows installer,
+# plus the macOS arm64 dmg when that run built one (a manual dispatch or a
+# preview/** push does; a plain push does not). Replaces the one-off workflow
+# that used to be committed for every tag.
+#
+#   1. push the tag nyx-preview-<version> at the run's head commit (done by /nyx-release)
+#   2. gh workflow run nyx-release.yml --json   (publish false: verify only, publishes nothing)
+#   3. same again with publish true
+#
+# Must be run from the default branch: GitHub only registers dispatchable
+# workflows that exist there. No workflow fires on nyx-preview-* tags.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Actions run id of the green preview-mac.yml build
+        required: true
+        type: string
+      version:
+        description: Version without the tag prefix, e.g. 0.19.1
+        required: true
+        type: string
+      notes:
+        description: Release notes (markdown)
+        required: true
+        type: string
+      publish:
+        description: Actually create the release. Leave false for a dry run.
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: nyx-release-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN_ID: ${{ inputs.run_id }}
+      VERSION: ${{ inputs.version }}
+      PUBLISH: ${{ inputs.publish }}
+      NOTES: ${{ inputs.notes }}
+    steps:
+      - name: Check the build run
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || { echo "::error::run_id must be a number"; exit 1; }
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must look like 1.2.3"; exit 1; }
+          run=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID")
+          conclusion=$(jq -r .conclusion <<<"$run")
+          path=$(jq -r .path <<<"$run")
+          head_sha=$(jq -r .head_sha <<<"$run")
+          echo "run $RUN_ID: conclusion=$conclusion path=$path head_sha=$head_sha branch=$(jq -r .head_branch <<<"$run")"
+          [ "$conclusion" = success ] || { echo "::error::run $RUN_ID did not succeed ($conclusion)"; exit 1; }
+          [ "$path" = ".github/workflows/preview-mac.yml" ] || { echo "::error::run $RUN_ID is not a preview-mac.yml run ($path)"; exit 1; }
+          echo "HEAD_SHA=$head_sha" >> "$GITHUB_ENV"
+          echo "TAG=nyx-preview-$VERSION" >> "$GITHUB_ENV"
+
+      - name: Download and hash the installers
+        run: |
+          set -euo pipefail
+          gh run download "$RUN_ID" -n Nyx-preview-windows-x64 -D out
+          cd out
+          files=("Nyx-Setup-$VERSION-x64.exe")
+          artifacts=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[].name')
+          if grep -qx Nyx-preview-mac-arm64 <<<"$artifacts"; then
+            gh run download "$RUN_ID" -n Nyx-preview-mac-arm64 -D .
+            files+=("Nyx-$VERSION-arm64.dmg")
+            echo "MAC=true" >> "$GITHUB_ENV"
+          fi
+          for file in "${files[@]}"; do
+            if [ ! -f "$file" ]; then
+              echo "::error::artifact has no $file (found: $(ls | tr '\n' ' ')). Is package.json at version $VERSION in that run?"
+              exit 1
+            fi
+          done
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Check the tag
+        run: |
+          set -euo pipefail
+          status=ok
+          hint=""
+          if ref=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" 2>/dev/null); then
+            type=$(jq -r .object.type <<<"$ref")
+            sha=$(jq -r .object.sha <<<"$ref")
+            if [ "$type" = tag ]; then sha=$(gh api "repos/$GH_REPO/git/tags/$sha" --jq .object.sha); fi
+            if [ "$sha" != "$HEAD_SHA" ]; then
+              status="$TAG points at $sha, but run $RUN_ID built $HEAD_SHA"
+              hint="Tags are never moved: bump the version and build again."
+            fi
+          else
+            status="$TAG does not exist yet"
+            hint="Push it before publishing: git tag $TAG $HEAD_SHA && git push origin $TAG"
+          fi
+          echo "tag check: $status"
+          if [ "$status" != ok ]; then
+            if [ "$PUBLISH" = true ]; then echo "::error::$status"; exit 1; fi
+            echo "::warning::$status. $hint"
+          fi
+          {
+            echo "### Nyx $VERSION"
+            echo "- build run: $RUN_ID ($HEAD_SHA)"
+            while read -r sum name; do echo "- $name sha256: $sum"; done < out/SHA256SUMS.txt
+            echo "- tag $TAG: $status"
+            echo "- publish: $PUBLISH"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the pre-release
+        if: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "::error::release $TAG already exists"; exit 1; fi
+          printf '%s\n' "$NOTES" > out/notes.md
+          cd out
+          assets=("Nyx-Setup-$VERSION-x64.exe" SHA256SUMS.txt)
+          title="Nyx $VERSION — Windows x64 Preview"
+          if [ "${MAC:-false}" = true ]; then
+            assets+=("Nyx-$VERSION-arm64.dmg")
+            title="Nyx $VERSION — Windows x64 + macOS arm64 Preview"
+          fi
+          gh release create "$TAG" "${assets[@]}" \
+            --verify-tag --prerelease --latest=false \
+            --title "$title" --notes-file notes.md

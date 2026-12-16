@@ -1,0 +1,2 @@
+all-MiniLM-L6-v2, Sentence Transformers, quantized ONNX conversion by Xenova.
+https://huggingface.co/Xenova/all-MiniLM-L6-v2 (Apache License 2.0)
