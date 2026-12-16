@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "status": "proposed",
+  "notes": [
+    "Proposed in Phase 0 task 9; the owner approves the numbers once at the end of Phase 0 (spec D8). Not yet measured: baseline is filled from .nyx-dev/perf/baseline-idle.json.",
+    "baseline and limits follow the Budget shape of Phase 0 plan D task 5. Null means open until measured. idleCpuRelative 1.2 and startupDeltaSeconds 1 are spec D8; minSamples and idleCpuFloorPct are the plan D fixture values.",
+    "absolute holds fixed ceilings that do not move with the baseline. idleRssTotalMb is the working set of every dev Nyx process (pet, gateway, llama-server, whisper-server) summed by scripts/nyx-perf.ps1. petIdleCpuPct is the median electronCpuPct (percent of one core) of the same script.",
+    "firstChatPaintMs and commandPaletteOpenMs are measured by the chat (A1) and palette (A3) tests, not by nyx-perf.ps1. Bundle limits are checked by scripts/nyx-perf.ps1 -Bundle: gzip KB (1024 bytes) of ui-dist/assets, host-* files together against bundleHostGzipKb, every other .js/.css chunk against bundleChunkGzipKb."
+  ],
+  "baseline": {
+    "idleCpuPct": null,
+    "idleRssMb": null,
+    "startupSeconds": null
+  },
+  "limits": {
+    "minSamples": 8,
+    "idleCpuRelative": 1.2,
+    "idleCpuFloorPct": 1,
+    "idleRssRelative": null,
+    "startupDeltaSeconds": 1,
+    "windowOpenRssMb": null,
+    "windowClosedDeltaMb": null
+  },
+  "absolute": {
+    "idleRssTotalMb": 900,
+    "petIdleCpuPct": 3,
+    "firstChatPaintMs": 600,
+    "commandPaletteOpenMs": 300,
+    "bundleHostGzipKb": 300,
+    "bundleChunkGzipKb": 120
+  }
+}
