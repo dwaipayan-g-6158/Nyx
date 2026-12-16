@@ -3,8 +3,10 @@
 // Encrypted v3 document store (<userData>/nyx-store.dat). The first open copies
 // the v2 vault in; nyx-memory.dat is only ever read, never written.
 
+const fs = require("node:fs");
+const path = require("node:path");
 const { createVault } = require("./nyx-vault");
-const { emptyDoc, validateDoc } = require("./nyx-store-ops");
+const { emptyDoc, validateDoc, LIMIT } = require("./nyx-store-ops");
 
 const FILE = "nyx-store.dat";
 const PREFIX = "encrypted:v3:";
@@ -30,6 +32,9 @@ function parse(text, what) {
 function createStore({ dir, safeStorage, windows = process.platform === "win32", now = Date.now }) {
   const vault = createVault(dir, safeStorage, windows, { file: FILE, prefix: PREFIX, limit: VAULT_LIMIT });
   let cache = null;
+  // "migrate" while the cached document came from a migration and nothing is on disk yet.
+  let source = null;
+  let retried = false;
   const clone = doc => JSON.parse(JSON.stringify(doc));
 
   function migrate() {
@@ -58,18 +63,52 @@ function createStore({ dir, safeStorage, windows = process.platform === "win32",
     }
   }
 
+  // Adds imported items whose ids the document lacks; keeps the document's own data and settings.
+  function merge(doc, imported) {
+    const out = clone(doc);
+    for (const name of ["notes", "conversations"]) {
+      const ids = new Set(out[name].map(entry => entry.id));
+      for (const entry of imported[name]) {
+        if (out[name].length >= LIMIT) break;
+        if (!ids.has(entry.id)) out[name].push(entry);
+      }
+    }
+    const { migrationError, ...meta } = out.meta;
+    out.meta = { ...meta, migratedFrom: "v2", migratedAt: imported.meta.migratedAt };
+    return validateDoc(out);
+  }
+
+  // A failed migration is retried once per store (main.js creates one per process) while
+  // nyx-memory.dat exists, so a transient failure never hides v2 data. Nothing is written
+  // here: the next update persists the result.
+  function retryMigration(doc) {
+    if (retried || !doc.meta.migrationError || !fs.existsSync(path.join(dir, "nyx-memory.dat"))) return doc;
+    retried = true;
+    const imported = migrate();
+    if (imported.meta.migrationError) return doc;
+    if (source === "migrate") return imported;
+    try { return merge(doc, imported); }
+    catch { return doc; }
+  }
+
   // Returns { doc, error }; error is set when nyx-store.dat exists but cannot be opened.
   function load() {
-    if (cache) return { doc: cache };
+    if (cache) {
+      cache = retryMigration(cache);
+      return { doc: cache };
+    }
     let saved;
     try {
       saved = vault("load");
       if (saved === false) {
         cache = migrate();
+        source = "migrate";
         return { doc: cache };
       }
       if (!saved.startsWith(PREFIX)) throw new Error("not an encrypted Nyx store");
       cache = validateDoc(parse(vault("open", saved.slice(PREFIX.length)), "Nyx store"));
+      source = "file";
+      cache = retryMigration(cache);
       return { doc: cache };
     } catch (err) {
       // Not cached: the next read retries, and update refuses to overwrite.
@@ -102,6 +141,7 @@ function createStore({ dir, safeStorage, windows = process.platform === "win32",
       throw new Error(reason(err));
     }
     cache = next;
+    source = "file";
     return clone(next);
   }
 

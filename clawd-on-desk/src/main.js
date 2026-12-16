@@ -88,6 +88,11 @@ const {
 } = require("./settings-size-preview-session");
 const { registerSettingsIpc } = require("./settings-ipc");
 const { parseOpenArgs } = require("./nyx-dev-open");
+const { createNyxUiHost } = require("./nyx-ui-host");
+const { registerNyxUiIpc } = require("./nyx-ui-ipc");
+const { registerAll: registerNyxUiDomains } = require("./nyx-ui-domains");
+const { getSurface: getNyxUiSurface } = require("./nyx-ui-surfaces");
+const { createStore: createNyxStore } = require("./nyx-store");
 const createSettingsEffectRouter = require("./settings-effect-router");
 const { registerSessionIpc } = require("./session-ipc");
 const { registerPetInteractionIpc } = require("./pet-interaction-ipc");
@@ -593,6 +598,32 @@ const settingsWindowRuntime = createSettingsWindowRuntime({
 function getSettingsWindow() {
   return settingsWindowRuntime.getWindow();
 }
+
+// nyx-ui surfaces: on-demand windows, one guarded IPC channel, core domains.
+const nyxUiHost = createNyxUiHost({
+  app,
+  BrowserWindow,
+  screen,
+  nativeTheme,
+  getPetBounds: () => getPetWindowBounds(),
+  distDir: path.join(__dirname, "..", "ui-dist"),
+  preloadPath: path.join(__dirname, "preload-nyx-ui.js"),
+  fs,
+});
+const nyxUiIpc = registerNyxUiIpc({ ipcMain, host: nyxUiHost });
+let _nyxStore = null;
+function getNyxStore() {
+  if (!_nyxStore) {
+    _nyxStore = createNyxStore({ dir: app.getPath("userData"), safeStorage: require("electron").safeStorage });
+  }
+  return _nyxStore;
+}
+registerNyxUiDomains(nyxUiIpc, {
+  host: nyxUiHost,
+  settingsController: _settingsController,
+  store: { read: () => getNyxStore().read(), update: (mutator) => getNyxStore().update(mutator) },
+  app,
+});
 
 shortcutRuntime = createShortcutRuntime({
   ipcMain,
@@ -3777,7 +3808,7 @@ if (!gotTheLock) {
         if (id === "chat") return openMinicpmChat();
         if (id === "settings") return settingsWindowRuntime.open();
         if (id === "dashboard") return showDashboard();
-        // Task 5 adds nyxUiHost.open(id) and replaces this warning with it.
+        if (getNyxUiSurface(id)) return nyxUiHost.open(id);
         console.warn("Nyx: --nyx-open: no opener for surface", id);
       };
       for (const id of parseOpenArgs(process.argv)) {
@@ -3851,6 +3882,8 @@ if (!gotTheLock) {
     try { _remoteSshIpc.dispose(); } catch {}
     try { _remoteSshRuntime.cleanup(); } catch {}
     try { if (_minicpmChat && typeof _minicpmChat.shutdown === "function") _minicpmChat.shutdown(); } catch {}
+    try { nyxUiIpc.dispose(); } catch {}
+    try { nyxUiHost.dispose(); } catch {}
     if (hitWin && !hitWin.isDestroyed()) hitWin.destroy();
   });
 

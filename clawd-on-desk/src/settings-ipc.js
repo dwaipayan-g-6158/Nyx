@@ -84,6 +84,11 @@ function mapAgentMetadata(agent) {
   };
 }
 
+// Shared by the settings:command handler and the nyx-ui settings domain.
+function runSettingsCommand(controller, action, payload) {
+  return controller.applyCommand(action, payload);
+}
+
 function registerSettingsIpc(options = {}) {
   const ipcMain = requiredDependency(options.ipcMain, "ipcMain");
   const settingsController = requiredDependency(options.settingsController, "settingsController");
@@ -206,7 +211,7 @@ function registerSettingsIpc(options = {}) {
     if (!payload || typeof payload !== "object") {
       return { status: "error", message: "settings:command payload must be { action, payload }" };
     }
-    return settingsController.applyCommand(payload.action, payload.payload);
+    return runSettingsCommand(settingsController, payload.action, payload.payload);
   });
 
   handle("settings:pick-sound-file", async (event, payload) => {
@@ -525,4 +530,5 @@ function registerSettingsIpc(options = {}) {
 
 module.exports = {
   registerSettingsIpc,
+  runSettingsCommand,
 };

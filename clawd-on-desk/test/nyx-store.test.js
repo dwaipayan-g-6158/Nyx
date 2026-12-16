@@ -82,6 +82,83 @@ test("unavailable encryption yields an empty document and never writes the store
   assert.deepEqual(fs.readFileSync(path.join(dir, "nyx-memory.dat")), before);
 });
 
+function flaky(failures) {
+  let calls = 0;
+  const safeStorage = { ...fake, decryptString: b => { calls += 1; if (calls <= failures) throw new Error("transient decrypt failure"); return fake.decryptString(b); } };
+  return { safeStorage, calls: () => calls };
+}
+
+test("a failed v2 migration is retried once on the next read and imports the notes", t => {
+  const dir = tempDir(t);
+  const before = writeV2(dir, v2Data);
+  const f = flaky(1);
+  const store = open(dir, { safeStorage: f.safeStorage });
+  const first = store.read();
+  assert.equal(first.notes.length, 0);
+  assert.match(first.meta.migrationError, /transient/);
+  const second = store.read();
+  assert.equal(second.notes.length, 1);
+  assert.equal(second.notes[0].text, "Blue Mango");
+  assert.equal(second.conversations[0].messages.length, 2);
+  assert.equal(second.settings.recall, true);
+  assert.equal(second.meta.migrationError, undefined);
+  assert.equal(second.meta.migratedFrom, "v2");
+  const calls = f.calls();
+  assert.deepEqual(store.read(), second);
+  assert.equal(f.calls(), calls, "no further migration attempts");
+  assert.equal(fs.existsSync(storeFile(dir)), false, "read never writes");
+  assert.deepEqual(fs.readFileSync(path.join(dir, "nyx-memory.dat")), before);
+});
+
+test("the migration retry happens at most once per store", t => {
+  const dir = tempDir(t);
+  writeV2(dir, v2Data);
+  const f = flaky(100);
+  const store = open(dir, { safeStorage: f.safeStorage });
+  store.read();
+  store.read();
+  const calls = f.calls();
+  assert.equal(calls, 2);
+  assert.match(store.read().meta.migrationError, /transient/);
+  assert.equal(f.calls(), calls);
+});
+
+test("no retry when nyx-memory.dat is absent", t => {
+  const dir = tempDir(t);
+  const v2 = path.join(dir, "nyx-memory.dat");
+  fs.writeFileSync(v2, "broken");
+  const store = open(dir);
+  assert.equal(typeof store.read().meta.migrationError, "string");
+  fs.rmSync(v2);
+  assert.equal(typeof store.read().meta.migrationError, "string");
+});
+
+test("a persisted document with migrationError gets the v2 data merged in without losing its own", t => {
+  const dir = tempDir(t);
+  const before = writeV2(dir, v2Data);
+  // Read fails, the retry inside update fails, the commit check succeeds.
+  const f = flaky(2);
+  const first = open(dir, { safeStorage: f.safeStorage });
+  assert.match(first.read().meta.migrationError, /transient/);
+  first.update(d => applyOps(d, [{ op: "add", collection: "notes", value: { text: "Mine" } }], { now: () => 49 * DAY, newId: () => "mine" }));
+  const raw = fs.readFileSync(storeFile(dir));
+  const persisted = open(dir, { safeStorage: { ...fake, decryptString: b => { throw new Error("x"); } } });
+  assert.equal(typeof persisted.read().meta.storeError, "string");
+
+  const later = open(dir);
+  const doc = later.read();
+  assert.deepEqual(doc.notes.map(n => n.text), ["Mine", "Blue Mango"]);
+  assert.equal(doc.conversations.length, 1);
+  assert.equal(doc.settings.recall, false, "keeps the stored settings");
+  assert.equal(doc.meta.migrationError, undefined);
+  assert.equal(doc.meta.migratedFrom, "v2");
+  assert.deepEqual(fs.readFileSync(storeFile(dir)), raw, "read never writes");
+  const saved = later.update(d => d);
+  assert.deepEqual(saved.notes.map(n => n.text), ["Mine", "Blue Mango"]);
+  assert.deepEqual(open(dir).read().notes.map(n => n.text), ["Mine", "Blue Mango"]);
+  assert.deepEqual(fs.readFileSync(path.join(dir, "nyx-memory.dat")), before);
+});
+
 test("update writes an encrypted v3 file atomically", t => {
   const dir = tempDir(t);
   const store = open(dir);
