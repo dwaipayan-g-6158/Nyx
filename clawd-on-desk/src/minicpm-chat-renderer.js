@@ -52,7 +52,7 @@ document.body.addEventListener("contextmenu", (event) => {
   }
 });
 
-const SIDECAR_URL = "http://127.0.0.1:18765";
+const SIDECAR_URL = (window.minicpm && window.minicpm.sidecarUrl) || "http://127.0.0.1:18765";
 
 // ── element refs ──
 const bubble = document.getElementById("bubble");

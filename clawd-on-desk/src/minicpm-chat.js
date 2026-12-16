@@ -26,6 +26,7 @@
 // binary per platform alongside llama-server.
 
 const { BrowserWindow, ipcMain, screen, shell, Menu, app } = require("electron");
+const { sidecarUrl } = require("./nyx-sidecar-url");
 const { spawn, execFile } = require("child_process");
 const { promisify } = require("util");
 const execFileAsync = promisify(execFile);
@@ -2207,6 +2208,9 @@ module.exports = function initMinicpmChat(ctx) {
       return fn(value);
     };
   }
+  // Sync because the chat preload reads it once at window creation.
+  ipcMain.removeAllListeners("nyx:sidecar-url");
+  ipcMain.on("nyx:sidecar-url", (event) => { event.returnValue = sidecarUrl(process.env); });
   let vault;
   ipcMain.removeAllListeners('nyx:memory');
   ipcMain.on('nyx:memory', (event, action, input) => {

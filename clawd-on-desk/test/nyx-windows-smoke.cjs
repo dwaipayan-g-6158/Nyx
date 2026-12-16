@@ -10,6 +10,7 @@ app.setPath('userData', dir);
 app.whenReady().then(async () => {
   const vault = createVault(dir, safeStorage);
   const win = new BrowserWindow({ show: false, webPreferences: { preload: path.resolve(__dirname, '../src/preload-minicpm-chat.js') } });
+  ipcMain.on('nyx:sidecar-url', event => { event.returnValue = 'http://127.0.0.1:18765'; });
   ipcMain.on('nyx:memory', (event, action, input) => {
     assert.equal(event.sender, win.webContents);
     event.returnValue = vault(action, input);

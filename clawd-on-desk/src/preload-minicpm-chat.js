@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld("minicpm", {
   speak: data => ipcRenderer.invoke("nyx:speak", data),
   stopSpeech: () => ipcRenderer.invoke("nyx:stop"),
   voiceState: state => ipcRenderer.invoke("nyx:state", state),
+  sidecarUrl: ipcRenderer.sendSync("nyx:sidecar-url"),
   // Sidecar lifecycle
   start: (opts) => ipcRenderer.invoke("minicpm:start", opts),
   status: () => ipcRenderer.invoke("minicpm:status"),
