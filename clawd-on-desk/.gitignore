@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# nyx-ui build output (built by npm run build:ui, packaged through build.files)
+ui-dist/
 .env
 .env.apple-notarize.local
 __pycache__/

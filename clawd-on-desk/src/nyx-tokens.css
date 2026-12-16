@@ -1,0 +1,103 @@
+/*
+ * Nyx design tokens (contract C5). One stylesheet shared by the nyx-ui bundle
+ * (imported from nyx-ui/src/styles/globals.css) and the vanilla windows.
+ *
+ * Dark is the default palette. The light set applies through [data-theme="light"],
+ * or through the OS light preference when no explicit theme is set; it is spelled
+ * out in both places because CSS has no mixins, and test/nyx-tokens.test.js keeps
+ * the two copies identical.
+ *
+ * Light accent hexes are darker than the dark ones so each token still reaches
+ * 4.5:1 on the light background. --nyx-primary-soft is the quieter accent tone
+ * for text, icons and focus rings: Lavender in dark, a deeper violet in light.
+ */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+  --nyx-bg: #0B0D14;
+  --nyx-surface: #141824;
+  --nyx-surface-2: #1C2233;
+  --nyx-text: #F8FAFC;
+  --nyx-muted: #94A3B8;
+  --nyx-border: #2A3247;
+  --nyx-primary: #8B5CF6;
+  --nyx-primary-soft: #C4B5FD;
+  --nyx-ai: #22D3EE;
+  --nyx-ok: #34D399;
+  --nyx-danger: #F87171;
+  --nyx-radius-sm: 6px;
+  --nyx-radius-md: 10px;
+  --nyx-radius-lg: 16px;
+  --nyx-font: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --nyx-bg: #F8FAFC;
+  --nyx-surface: #FFFFFF;
+  --nyx-surface-2: #F1F5F9;
+  --nyx-text: #0B0D14;
+  --nyx-muted: #475569;
+  --nyx-border: #CBD5E1;
+  --nyx-primary: #7C3AED;
+  --nyx-primary-soft: #6D28D9;
+  --nyx-ai: #0E7490;
+  --nyx-ok: #047857;
+  --nyx-danger: #B91C1C;
+  --nyx-radius-sm: 6px;
+  --nyx-radius-md: 10px;
+  --nyx-radius-lg: 16px;
+  --nyx-font: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --nyx-bg: #F8FAFC;
+    --nyx-surface: #FFFFFF;
+    --nyx-surface-2: #F1F5F9;
+    --nyx-text: #0B0D14;
+    --nyx-muted: #475569;
+    --nyx-border: #CBD5E1;
+    --nyx-primary: #7C3AED;
+    --nyx-primary-soft: #6D28D9;
+    --nyx-ai: #0E7490;
+    --nyx-ok: #047857;
+    --nyx-danger: #B91C1C;
+    --nyx-radius-sm: 6px;
+    --nyx-radius-md: 10px;
+    --nyx-radius-lg: 16px;
+    --nyx-font: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  }
+}
+
+/* Windows high-contrast themes: hand colour back to the system palette. */
+@media (forced-colors: active) {
+  :root:root,
+  :root[data-theme="dark"],
+  :root[data-theme="light"] {
+    --nyx-bg: Canvas;
+    --nyx-surface: Canvas;
+    --nyx-surface-2: Canvas;
+    --nyx-text: CanvasText;
+    --nyx-muted: GrayText;
+    --nyx-border: CanvasText;
+    --nyx-primary: Highlight;
+    --nyx-primary-soft: LinkText;
+    --nyx-ai: LinkText;
+    --nyx-ok: CanvasText;
+    --nyx-danger: CanvasText;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,74 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "../../../src/nyx-tokens.css";
+
+/* Effective dark follows the tokens: an explicit data-theme wins, otherwise dark unless the OS prefers light. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media not (prefers-color-scheme: light) {
+    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
+
+/* shadcn variables map onto the shared Nyx tokens (contract C5); [data-theme] is included so a themed subtree re-resolves them. */
+:root,
+[data-theme] {
+  --radius: var(--nyx-radius-md);
+  --background: var(--nyx-bg);
+  --foreground: var(--nyx-text);
+  --card: var(--nyx-surface);
+  --card-foreground: var(--nyx-text);
+  --popover: var(--nyx-surface-2);
+  --popover-foreground: var(--nyx-text);
+  --primary: var(--nyx-primary);
+  --primary-foreground: var(--nyx-bg);
+  --secondary: var(--nyx-surface-2);
+  --secondary-foreground: var(--nyx-text);
+  --muted: var(--nyx-surface-2);
+  --muted-foreground: var(--nyx-muted);
+  --accent: var(--nyx-surface-2);
+  --accent-foreground: var(--nyx-text);
+  --destructive: var(--nyx-danger);
+  --border: var(--nyx-border);
+  --input: var(--nyx-border);
+  --ring: var(--nyx-primary);
+}
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--nyx-font);
+  }
+}
