@@ -145,6 +145,14 @@ jobs:
         working-directory: clawd-on-desk
         run: npm install --no-audit --no-fund
 
+      - name: Install UI dependencies
+        working-directory: clawd-on-desk
+        run: npm --prefix nyx-ui ci --no-audit --no-fund
+
+      - name: Build UI bundle
+        working-directory: clawd-on-desk
+        run: npm run build:ui
+
       - name: Fetch LoRA adapters
         working-directory: clawd-on-desk
         run: node scripts/fetch-adapters.js
@@ -291,6 +299,16 @@ jobs:
         shell: cmd
         run: npm install --no-audit --no-fund
 
+      - name: Install UI dependencies
+        working-directory: clawd-on-desk
+        shell: cmd
+        run: npm --prefix nyx-ui ci --no-audit --no-fund
+
+      - name: Build UI bundle
+        working-directory: clawd-on-desk
+        shell: cmd
+        run: npm run build:ui
+
       - name: Check continuous voice chat with simulated inputs
         working-directory: clawd-on-desk
         timeout-minutes: 2
@@ -319,6 +337,12 @@ jobs:
           if (-not (Test-Path "clawd-on-desk\dist\win-unpacked\Nyx.exe")) { throw "Nyx executable missing" }
           Get-ChildItem clawd-on-desk\dist\*.exe | Select-Object Name,Length
           if (-not (Test-Path "clawd-on-desk\dist\win-unpacked\resources\sidecar-bin\whisper\whisper-server.exe")) { throw "whisper-server not bundled" }
+
+      - name: Check packaged UI
+        working-directory: clawd-on-desk
+        shell: bash
+        run: |
+          npx --yes @electron/asar list dist/win-unpacked/resources/app.asar | tr '\\' '/' | grep -F '/ui-dist/host.html' || { echo "::error::ui-dist/host.html is not in app.asar"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         with:

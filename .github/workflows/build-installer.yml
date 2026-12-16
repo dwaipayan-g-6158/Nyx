@@ -60,6 +60,15 @@ jobs:
         working-directory: clawd-on-desk
         run: npm install --no-audit --no-fund
 
+      # electron-builder is called directly below, so the prebuild script (which builds the UI) does not run.
+      - name: Install UI dependencies
+        working-directory: clawd-on-desk
+        run: npm --prefix nyx-ui ci --no-audit --no-fund
+
+      - name: Build UI bundle
+        working-directory: clawd-on-desk
+        run: npm run build:ui
+
       - name: Fetch LoRA adapters
         working-directory: clawd-on-desk
         run: node scripts/fetch-adapters.js
@@ -134,6 +143,17 @@ jobs:
         working-directory: clawd-on-desk
         shell: cmd
         run: npm install --no-audit --no-fund
+
+      # electron-builder is called directly below, so the prebuild script (which builds the UI) does not run.
+      - name: Install UI dependencies
+        working-directory: clawd-on-desk
+        shell: cmd
+        run: npm --prefix nyx-ui ci --no-audit --no-fund
+
+      - name: Build UI bundle
+        working-directory: clawd-on-desk
+        shell: cmd
+        run: npm run build:ui
 
       - name: Fetch LoRA adapters
         working-directory: clawd-on-desk

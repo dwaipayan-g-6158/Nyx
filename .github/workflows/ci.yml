@@ -26,11 +26,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # vitest 5 and jsdom 31 in nyx-ui need Node 22.22+ (Node 20 fails to start vitest workers).
+      # The packaging jobs stay on Node 20: vite build and tsc pass there.
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
       - run: npm ci --no-audit --no-fund
+
+      - run: npm --prefix nyx-ui ci --no-audit --no-fund
+
+      - run: npm run typecheck:ui
+
+      - run: npm run test:ui
+
+      - run: npm run build:ui
 
       - run: npm test
 
