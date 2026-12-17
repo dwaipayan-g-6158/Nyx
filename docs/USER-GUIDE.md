@@ -28,7 +28,20 @@ If you upgraded from 0.19.x you do not see this wizard again, and your settings 
 - **Find in a conversation.** In Conversation and Workspace sizes, the **Find** button in the header (or `Ctrl+F`) opens a find bar: matches in the open conversation are highlighted, `Enter` and `Shift+Enter` step through them, and `Esc` closes the bar before it closes the window.
 - **Switch persona by typing.** Typing `switch to neko` loads the bundled neko persona adapter, `list personas` lists what is available, and `use the base model` goes back.
 
-Nyx runs a single, small model on your PC. It is fast and private, but it is not a large model: it can be wrong or plain, so check anything that matters.
+Nyx runs a single, small model on your PC. It is fast and private, but it is not a large model: it can be wrong or plain, so check anything that matters. With an Anthropic API key Claude can answer first instead; see the next section.
+
+## Use Claude as the first engine
+
+Nyx answers with its small model on this PC. If you have an Anthropic API key, you can let Claude answer your chat messages first, with the local model as the backup.
+
+- **Where.** **Settings > AI Engine > Claude**. Paste your key from the Anthropic console and choose **Connect**. Nyx checks the key with Anthropic first and saves it only if Anthropic accepts it; a wrong key is refused and nothing is stored. The key is kept encrypted on this PC, and Settings shows only its last four characters. Your first key switches **Ask Claude first** on.
+- **Model.** Choose Haiku 5.5, Sonnet 5.5, Opus 5.5 or Fable 5.2 in the same group. The default is Sonnet 5.5. A new choice applies from your next message; a reply that is being written finishes with the model it started with.
+- **What is sent to Anthropic** while Claude is on: your chat messages, the memories Nyx recalls for them and the documents you attach in the chat.
+- **What always stays on this PC:** reminder and screenshot narration, call briefs, command classification and command palette commands, the classic chat window, voice transcription, and everything while Claude is off. Incognito conversations are always answered by the local model, even when Claude is on, and a conversation that went Incognito stays local if you turn Incognito off later.
+- **Which engine answers.** With Claude on and working, it answers first. If the network, the key, a rate limit or Anthropic itself is not available (no answer within about 10 seconds counts as not available), that reply comes from the local model instead. After a network, timeout, rate-limit or server problem Nyx skips Claude for about 30 seconds, then tries it again with the next message. After a key, billing or model problem it stays on the local model until you change the key or the model in Settings or restart Nyx; the Claude group says what is wrong. If Claude fails part-way through a reply, you keep the text written so far and see an error; your next message tries Claude again.
+- **The chip.** The chat header shows which engine wrote the latest reply: **Claude · Sonnet 5.5** (the model's name) for Claude, **Local · Claude unavailable** when the local model answered because Claude could not. A plain local reply has no chip. In a narrow window the chip shortens to its first word, then to its icon.
+- **Remove the key.** **Remove key** in the Claude group deletes the key from this PC and switches Claude off. To pause Claude and keep the key, turn **Ask Claude first** off.
+- **Proxy and environment.** Nyx uses the HTTP or HTTPS proxy that Windows gives for api.anthropic.com, with no setting needed. Proxies that ask for NTLM or Kerberos sign-in, and SOCKS proxies, are not supported. `ANTHROPIC_*` variables in the environment are ignored on purpose: the only key Nyx uses is the one you added in Settings.
 
 ## Voice
 
@@ -52,7 +65,7 @@ Voice input and spoken replies are optional.
 - Nyx keeps notes about you in an encrypted file on this PC. Open the **memory manager** from the chat or **Settings > Memory** to add, edit, tag and delete notes (up to 200 characters each, up to five tags), in the categories Personal, Preferences, Projects and General. You can export and import your notes.
 - **Nyx noticed.** Nyx may suggest a note from your conversation. Nothing is saved until you confirm it.
 - **History.** Conversations are kept for the number of days set in the memory manager (7, 14, 30, 90, 180 or 365; 30 by default) and then deleted.
-- **Incognito.** Turn on **Incognito** in the Chats sidebar and chats are not saved. Turn it off again to resume saving.
+- **Incognito.** Turn on **Incognito** in the Chats sidebar and chats are not saved, and they are always answered by the local model, even when Claude is on. Turn it off again to resume saving.
 - **Review and remember** from anywhere with the command palette: **Review saved memories** and **Remember something**.
 - **Recall.** The memory manager (also **Settings > Memory**) has a **Recall recent chats** switch: with it on, a new chat starts knowing how your last one ended.
 - **Delete all memory.** The same place has a **Delete all memory** button. It asks first, then removes every note and every saved chat, pinned ones too, and keeps your tasks and settings.
@@ -146,7 +159,7 @@ The tray menu's **Settings...** opens these sections:
 | Personality | Companion, Professional, Architect, Creative, Minimalist or Custom. |
 | Voice | Reading replies aloud, the voice engine (Windows voice or Kokoro), speed and preview, **Install local voices**, the microphone and its test, dictation language and behaviour. |
 | Memory | What Nyx remembers about you: notes, suggestions and chat history. |
-| AI Engine | The runtime profile (Lightweight, Balanced, Performance). Applying one restarts the engine. |
+| AI Engine | The runtime profile (Lightweight, Balanced, Performance). Applying one restarts the engine. The **Claude** group holds your Anthropic API key, the Claude model and the **Ask Claude first** switch. |
 | Privacy | What is stored locally, **Check for updates automatically** and the network list. |
 | Call briefs | Offer, default consent mode, retention, possible objections and signals, recording policy, delete all calls. |
 | Shortcuts | Change, reset and clear global shortcuts. |
@@ -158,7 +171,7 @@ The **classic settings** window still holds the options of the original desk pet
 
 ## Privacy and network use
 
-Your chats, notes, memories, call transcripts and briefs are stored on this PC in encrypted files (Windows data protection). Nyx runs its model on this PC and needs no account. The only things that leave it are these, each only in the situation named:
+Your chats, notes, memories, call transcripts and briefs are stored on this PC in encrypted files (Windows data protection). Nyx runs its model on this PC and needs no account; Claude is optional and off until you add a key. The only things that leave it are these, each only in the situation named:
 
 | Host | When |
 | --- | --- |
@@ -168,13 +181,14 @@ Your chats, notes, memories, call transcripts and briefs are stored on this PC i
 | github.com, api.github.com | You install the local voices, or an update check runs (off by default; **Settings > Privacy**). |
 | petdex.dev, assets.petdex.dev | You click **Load gallery** or install a pet. |
 | api.telegram.org | Only if you turned on Telegram approval in the classic settings. |
+| api.anthropic.com | You added an Anthropic API key (see Use Claude as the first engine): when you choose **Connect**, when you open **Settings > AI Engine** with a key saved (Nyx checks it), and, while Claude is on, with your chat messages. |
 
 Nyx records audio only after you press a microphone button or **Start recording**, and shows an indicator while it does.
 
 ## Troubleshooting
 
 - **The header says Offline or the chat does not answer.** The engine is not running. Wait a few seconds if it says **Waking up**. If it stays offline, open **Settings > AI Engine** and apply the profile again (this restarts the engine), then check **Settings > Advanced** diagnostics for the engine address and the logs folder.
-- **Nyx is slow or the PC is slow.** Choose **Lightweight** in **Settings > AI Engine**. The chat uses a single model, so a bigger model is not an option.
+- **Nyx is slow or the PC is slow.** Choose **Lightweight** in **Settings > AI Engine**. The local chat uses a single model, so a bigger local model is not an option; Claude, if you added a key, answers from the cloud.
 - **Voice input does nothing.** Check Windows privacy settings for the microphone, pick the right device in the voice panel and use **Test microphone**. The first use needs a network connection to fetch the Whisper model.
 - **Nyx speaks with a robotic voice.** Install the local neural voices in **Settings > Voice** (about 121 MB).
 - **A shortcut does nothing.** Another app may already use it. Change it in **Settings > Shortcuts**.

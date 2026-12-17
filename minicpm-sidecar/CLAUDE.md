@@ -5,7 +5,7 @@ FastAPI gateway (`gateway/`) in front of llama.cpp's `llama-server`. The Electro
 ## Commands (run here)
 
 - `uv sync` builds `.venv` with uv's Python 3.11 (`requires-python>=3.10,<3.13`).
-- `uv run pytest -q` takes about 2 minutes (93 pass, 5 skip). `test_adapter_endpoints.py` tests take about 10 s each; run one file or `-k <name>` while iterating.
+- `uv run pytest -q` takes about 2 minutes (384 pass, 5 skip; 105 to 141 s measured on 2026-12-18). `test_adapter_endpoints.py` tests take about 10 s each; run one file or `-k <name>` while iterating.
 - Gateway on a spare port: `uv run python -m gateway --port 18790 --model <gguf-or-dir> --threads 2 --gpu-layers 0`, then `curl http://127.0.0.1:18790/api/health`. It finds `llama-server` in `bin/win-x64/`, which `nyx-dev setup` fills. Its `llama-server` takes the first free port from 18766, so it can run beside Nyx.
 - Stop it with Ctrl+C. A hard kill leaves its `llama-server` running (the next `nyx-dev start` clears leftovers from this checkout).
 
