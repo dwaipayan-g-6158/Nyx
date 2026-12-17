@@ -1386,6 +1386,7 @@ const {
   scheduleHwndRecovery,
   guardAlwaysOnTop,
   startTopmostWatchdog,
+  startTaskbarGuard,
   startFocusablePoll,
 } = topmostRuntime;
 
@@ -3663,6 +3664,7 @@ function createWindow() {
 
   guardAlwaysOnTop(win);
   startTopmostWatchdog();
+  startTaskbarGuard();
   startFocusablePoll();
 
   // display-metrics-changed fires in bursts during DPI changes and RDP

@@ -13,6 +13,10 @@ const TOPMOST_WATCHDOG_MS = 5_000;
 // still activates, an early click/drag can kick the game out of fullscreen — so
 // this polls ~1s instead of riding the slow watchdog (which left a ~5s window).
 const FOCUSABLE_POLL_MS = 1_000;
+// Windows re-adds a taskbar button for a skip-taskbar window after a Task View / virtual desktop round trip. The
+// 5s watchdog only removed it eventually, so the button showed for a few seconds. This timer does nothing but
+// re-hide the windows (no topmost, no focus), cheap enough to run well under a second.
+const TASKBAR_GUARD_MS = 300;
 const HWND_RECOVERY_DELAY_MS = 1000;
 
 function isLiveWindow(win) {
@@ -69,6 +73,7 @@ function createTopmostRuntime(options = {}) {
   const setTimeoutFn = options.setTimeout || setTimeout;
   const clearTimeoutFn = options.clearTimeout || clearTimeout;
   const watchdogMs = Number.isFinite(options.watchdogMs) ? options.watchdogMs : TOPMOST_WATCHDOG_MS;
+  const taskbarGuardMs = Number.isFinite(options.taskbarGuardMs) ? options.taskbarGuardMs : TASKBAR_GUARD_MS;
   const focusablePollMs = Number.isFinite(options.focusablePollMs)
     ? options.focusablePollMs
     : FOCUSABLE_POLL_MS;
@@ -78,6 +83,7 @@ function createTopmostRuntime(options = {}) {
 
   let topmostWatchdog = null;
   let focusablePoll = null;
+  let taskbarGuard = null;
   let hwndRecoveryTimer = null;
   let pendingNudgeRestore = null;
 
@@ -279,6 +285,33 @@ function createTopmostRuntime(options = {}) {
     }, watchdogMs);
   }
 
+  function startTaskbarGuard() {
+    if (!isWin || taskbarGuard) return;
+    taskbarGuard = setIntervalFn(() => {
+      // Same windows the watchdog keeps out of the taskbar, in the same order.
+      for (const win of [getWin(), getHitWin()]) {
+        if (isLiveWindow(win)) keepOutOfTaskbar(win);
+      }
+      for (const perm of getPendingPermissions()) {
+        const bubble = perm && perm.bubble;
+        if (isLiveWindow(bubble) && bubble.isVisible()) keepOutOfTaskbar(bubble);
+      }
+      for (const win of [getUpdateBubbleWindow(), getSessionHudWindow()]) {
+        if (isLiveWindow(win) && win.isVisible()) keepOutOfTaskbar(win);
+      }
+      const contextMenuOwner = getContextMenuOwner();
+      if (isLiveWindow(contextMenuOwner)) keepOutOfTaskbar(contextMenuOwner);
+    }, taskbarGuardMs);
+    if (taskbarGuard && typeof taskbarGuard.unref === "function") taskbarGuard.unref();
+  }
+
+  function stopTaskbarGuard() {
+    if (taskbarGuard) {
+      clearIntervalFn(taskbarGuard);
+      taskbarGuard = null;
+    }
+  }
+
   function stopTopmostWatchdog() {
     if (topmostWatchdog) {
       clearIntervalFn(topmostWatchdog);
@@ -320,6 +353,7 @@ function createTopmostRuntime(options = {}) {
   function cleanup() {
     stopTopmostWatchdog();
     stopFocusablePoll();
+    stopTaskbarGuard();
     if (hwndRecoveryTimer) {
       clearTimeoutFn(hwndRecoveryTimer);
       hwndRecoveryTimer = null;
@@ -335,6 +369,8 @@ function createTopmostRuntime(options = {}) {
     guardAlwaysOnTop,
     startTopmostWatchdog,
     stopTopmostWatchdog,
+    startTaskbarGuard,
+    stopTaskbarGuard,
     startFocusablePoll,
     stopFocusablePoll,
     cleanup,
@@ -345,6 +381,7 @@ createTopmostRuntime.WIN_TOPMOST_LEVEL = WIN_TOPMOST_LEVEL;
 createTopmostRuntime.MAC_TOPMOST_LEVEL = MAC_TOPMOST_LEVEL;
 createTopmostRuntime.TOPMOST_WATCHDOG_MS = TOPMOST_WATCHDOG_MS;
 createTopmostRuntime.FOCUSABLE_POLL_MS = FOCUSABLE_POLL_MS;
+createTopmostRuntime.TASKBAR_GUARD_MS = TASKBAR_GUARD_MS;
 createTopmostRuntime.HWND_RECOVERY_DELAY_MS = HWND_RECOVERY_DELAY_MS;
 
 module.exports = createTopmostRuntime;

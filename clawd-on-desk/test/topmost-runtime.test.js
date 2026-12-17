@@ -371,6 +371,72 @@ describe("topmost runtime Windows recovery", () => {
     assert.strictEqual(timers.intervals[0].cleared, true);
   });
 
+  it("taskbar guard re-hides visible floating windows quickly and never touches topmost", () => {
+    // Windows re-adds a taskbar button for a skip-taskbar window after a Task View / virtual desktop round trip.
+    // The 5 s watchdog removed it eventually; the guard must do it fast enough that nobody sees the button.
+    const timers = makeTimers();
+    const win = new FakeWindow();
+    const hitWin = new FakeWindow();
+    const permissionBubble = new FakeWindow();
+    const hiddenPermissionBubble = new FakeWindow({ visible: false });
+    const updateBubble = new FakeWindow();
+    const hiddenUpdateBubble = new FakeWindow({ visible: false });
+    const sessionHud = new FakeWindow();
+    const contextMenuOwner = new FakeWindow();
+    const kept = [];
+    const runtime = createTopmostRuntime({
+      isWin: true,
+      getWin: () => win,
+      getHitWin: () => hitWin,
+      getPendingPermissions: () => [{ bubble: permissionBubble }, { bubble: hiddenPermissionBubble }],
+      getUpdateBubbleWindow: () => updateBubble,
+      getSessionHudWindow: () => sessionHud,
+      getContextMenuOwner: () => contextMenuOwner,
+      keepOutOfTaskbar: (window) => kept.push(window),
+      setInterval: timers.setInterval,
+      clearInterval: timers.clearInterval,
+    });
+
+    runtime.startTaskbarGuard();
+    runtime.startTaskbarGuard();
+
+    assert.strictEqual(timers.intervals.length, 1);
+    assert.strictEqual(timers.intervals[0].ms, createTopmostRuntime.TASKBAR_GUARD_MS);
+    assert.ok(createTopmostRuntime.TASKBAR_GUARD_MS <= 500);
+    assert.ok(createTopmostRuntime.TASKBAR_GUARD_MS < createTopmostRuntime.TOPMOST_WATCHDOG_MS);
+    timers.intervals[0].fn();
+
+    assert.deepStrictEqual(kept, [win, hitWin, permissionBubble, updateBubble, sessionHud, contextMenuOwner]);
+    for (const window of [win, hitWin, permissionBubble, hiddenPermissionBubble, updateBubble, hiddenUpdateBubble, sessionHud, contextMenuOwner]) {
+      assert.deepStrictEqual(window.calls, []);
+    }
+
+    runtime.stopTaskbarGuard();
+    assert.strictEqual(timers.intervals[0].cleared, true);
+  });
+
+  it("taskbar guard stays off outside Windows and survives windows that are gone", () => {
+    const timers = makeTimers();
+    const destroyed = new FakeWindow({ destroyed: true });
+    const kept = [];
+    const mac = createTopmostRuntime({ isWin: false, setInterval: timers.setInterval, clearInterval: timers.clearInterval });
+    mac.startTaskbarGuard();
+    assert.strictEqual(timers.intervals.length, 0);
+
+    const win = createTopmostRuntime({
+      isWin: true,
+      getWin: () => destroyed,
+      getHitWin: () => null,
+      getSessionHudWindow: () => destroyed,
+      keepOutOfTaskbar: (window) => kept.push(window),
+      setInterval: timers.setInterval,
+      clearInterval: timers.clearInterval,
+    });
+    win.startTaskbarGuard();
+    assert.doesNotThrow(() => timers.intervals[0].fn());
+    assert.deepStrictEqual(kept, []);
+  });
+
   it("cleanup clears the watchdog, focusable poll, and pending HWND recovery", () => {
     const timers = makeTimers();
     const win = new FakeWindow();
@@ -385,10 +451,11 @@ describe("topmost runtime Windows recovery", () => {
 
     runtime.startTopmostWatchdog();
     runtime.startFocusablePoll();
+    runtime.startTaskbarGuard();
     runtime.scheduleHwndRecovery();
     runtime.cleanup();
 
-    assert.strictEqual(timers.intervals.length, 2);
+    assert.strictEqual(timers.intervals.length, 3);
     assert.strictEqual(timers.timeouts.length, 1);
     assert.ok(timers.intervals.every((interval) => interval.cleared));
     assert.strictEqual(timers.timeouts[0].cleared, true);
