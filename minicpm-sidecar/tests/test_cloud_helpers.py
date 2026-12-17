@@ -6,7 +6,14 @@ import subprocess
 import sys
 
 import pytest
-from _cloud_fakes import DUMMY_KEY, SDK_DETAIL, sdk_connection_error, sdk_error, sdk_timeout_error
+from _cloud_fakes import (
+    DUMMY_KEY,
+    SDK_DETAIL,
+    sdk_connection_error,
+    sdk_error,
+    sdk_stream_error,
+    sdk_timeout_error,
+)
 
 from gateway.cloud import (
     CLOUD_MAX_TOKENS,
@@ -46,10 +53,18 @@ def test_to_anthropic_merges_and_drops():
         _turn("assistant", ""),
         _turn("assistant", "c"),
     ]
-    assert to_anthropic("S", messages) == (
-        "S",
-        [{"role": "user", "content": "a\n\nb"}, {"role": "assistant", "content": "c"}],
-    )
+    assert to_anthropic("S", messages) == ("S", [{"role": "user", "content": "a\n\nb"}])
+
+
+def test_to_anthropic_keeps_a_middle_assistant_turn():
+    messages = [_turn("user", "a"), _turn("assistant", "b"), _turn("user", "c")]
+    assert to_anthropic("S", messages) == ("S", messages)
+
+
+def test_to_anthropic_drops_trailing_assistant_turns():
+    # A conversation that ends on an assistant turn is a prefill, which the API rejects.
+    messages = [_turn("user", "a"), _turn("assistant", "b"), _turn("user", "c"), _turn("assistant", "d"), _turn("assistant", "e")]
+    assert to_anthropic("S", messages) == ("S", messages[:3])
 
 
 def test_to_anthropic_merges_across_a_dropped_empty_turn():
@@ -136,7 +151,35 @@ STATUS_CASES = [
     ids=[str(case[0]) for case in STATUS_CASES] + ["connection-error", "timeout-error"],
 )
 def test_classify_table(make, reason, sticky, cooldown):
-    sdk_exc = make()
+    _assert_classified(make(), reason, sticky, cooldown)
+
+
+STREAM_ERROR_CASES = [
+    ("overloaded_error", "overloaded", False, True),
+    ("rate_limit_error", "rate_limit", False, True),
+    ("api_error", "server", False, True),
+    ("authentication_error", "auth", True, False),
+    ("permission_error", "auth", True, False),
+    ("billing_error", "billing", True, False),
+    ("not_found_error", "model", True, False),
+    ("invalid_request_error", "request", False, False),
+    ("timeout_error", "request", False, False),
+    ("some_future_error", "request", False, False),
+    (None, "request", False, False),
+]
+
+
+@pytest.mark.parametrize(
+    "error_type, reason, sticky, cooldown",
+    STREAM_ERROR_CASES,
+    ids=[str(case[0]) for case in STREAM_ERROR_CASES],
+)
+def test_classify_stream_error_by_api_type(error_type, reason, sticky, cooldown):
+    # An error event inside an HTTP 200 stream: the status says nothing, the API's error type does.
+    _assert_classified(sdk_stream_error(error_type), reason, sticky, cooldown)
+
+
+def _assert_classified(sdk_exc, reason, sticky, cooldown):
     got = classify(sdk_exc)
     assert isinstance(got, CloudUnavailable)
     assert (got.reason, got.sticky, got.cooldown) == (reason, sticky, cooldown)

@@ -45,6 +45,17 @@ _STATUS_REASONS = {
     429: "rate_limit",
     529: "overloaded",
 }
+# An error event inside a 200 stream arrives with the stream's HTTP status, so the API's own
+# error type (`exc.type`) decides instead. Types not listed here are plain request failures.
+_STREAM_ERROR_REASONS = {
+    "overloaded_error": "overloaded",
+    "rate_limit_error": "rate_limit",
+    "api_error": "server",
+    "authentication_error": "auth",
+    "permission_error": "auth",
+    "billing_error": "billing",
+    "not_found_error": "model",
+}
 
 
 class CloudUnavailable(Exception):
@@ -73,6 +84,8 @@ def classify(exc: BaseException) -> CloudUnavailable:
         return CloudUnavailable("network")
     if isinstance(exc, anthropic.APIStatusError):
         status = exc.status_code
+        if status == 200:
+            return CloudUnavailable(_STREAM_ERROR_REASONS.get(exc.type, "request"))
         return CloudUnavailable(_STATUS_REASONS.get(status) or ("server" if status >= 500 else "request"))
     return CloudUnavailable("request")
 
@@ -82,7 +95,8 @@ def to_anthropic(system: str, messages: list[dict]) -> tuple[str, list[dict]]:
 
     `system` entries in `messages` are folded into the system text. Empty turns are
     dropped, consecutive turns of one role are merged, and leading assistant turns
-    are skipped so the first turn is the user's. Raises ValueError without a user turn.
+    are skipped so the first turn is the user's. A trailing assistant turn is dropped too:
+    it would be a prefill, which the API rejects. Raises ValueError without a user turn.
     """
     system_parts = [system] if system else []
     turns: list[dict] = []
@@ -96,6 +110,8 @@ def to_anthropic(system: str, messages: list[dict]) -> tuple[str, list[dict]]:
                 turns[-1]["content"] += "\n\n" + text
             elif turns or role == "user":
                 turns.append({"role": role, "content": text})
+    if turns and turns[-1]["role"] == "assistant":
+        turns.pop()
     if not turns:
         raise ValueError("no user turn to send to Claude")
     return "\n\n".join(system_parts), turns
