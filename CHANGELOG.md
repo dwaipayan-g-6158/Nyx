@@ -1,12 +1,12 @@
 # Changelog
 
-All notable changes to Nyx are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The 2.0.0 entry has no date yet: it is dated when the release is published.
+All notable changes to Nyx are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The 2.0.0 entry is dated the day it was published.
 
 ## [Unreleased]
 
 Nothing yet.
 
-## [2.0.0]
+## [2.0.0] - 2026-12-17
 
 Nyx 2.0 is a new front end, a new pet behaviour layer and a call-notes feature on top of the same local engine. The model is unchanged: MiniCPM5-1B is the only language model.
 
@@ -19,7 +19,7 @@ Nyx 2.0 is a new front end, a new pet behaviour layer and a call-notes feature o
 - Formatted replies (Markdown, tables, highlighted code) with Copy, Read aloud and Regenerate.
 - A voice panel with Talk and Hands-free modes, a waveform, a microphone picker, microphone and speaker tests, speed and interrupt.
 - File and screen-snip attachments, and typed persona commands (for example "switch to neko").
-- A one-line narration toast in Compact mode for what a coding agent just did.
+- A one-line narration toast in an open chat for what a coding agent just did, and a quiet notification (at most one every 5 seconds, never taking focus) when the chat is closed; clicking it opens the chat.
 
 **Settings and setup**
 - A new Settings window with Appearance, General, Personality, Voice, Memory, AI Engine, Privacy, Call briefs, Shortcuts, Reminders, Advanced and About.
@@ -76,7 +76,6 @@ Nyx 2.0 is a new front end, a new pet behaviour layer and a call-notes feature o
 - Call briefs use the Whisper base model and are English only. All other people on a call are one speaker, "Them". On the synthetic set the commitment finder recalled 88.5 percent overall and about half in a 30-minute call, and showed no commitment that was not in the transcript. Possible objections were right about half the time in one set and 78 percent in the other, so they are hidden by default.
 - Known weaknesses of the commitment finder: sentences like "I'll have X do Y" can be assigned to the wrong person, a due date picks the longest phrase, and subjects that are a name plus a department are missed.
 - Retention for call briefs is applied when Nyx starts, not while it runs.
-- A persona swapped in Settings is not announced in an open new chat, and coding-agent narration reaches only an open chat in Compact size (as a one-line toast); it does not open a closed chat.
 - Document and literal replies cannot be regenerated, and after a conversation is reopened from history the last reply of such a turn may offer Regenerate again.
 - The new windows and the new chat's prompts and notices are English only; Korean and Japanese fall back to English for screens that are not translated yet.
 - The original Nyx pet is not included (its art is not finished), so Cyber Cat is the default pet.

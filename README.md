@@ -121,7 +121,6 @@ Everything else Nyx does talks to `127.0.0.1` on this PC. Recording starts only 
 
 - The new windows are English only. Settings offers Korean and Japanese, but screens that are not translated yet stay in English, and the new chat's prompts and notices are English.
 - The Chats sidebar search matches titles and previews only; to search the messages of one conversation, use Find inside it.
-- A persona swapped in Settings is not announced in an open chat, and coding-agent narration appears only in an open chat in Compact size (as a one-line toast).
 - Call briefs are English only, were validated on synthetic audio only, and assume one other side: everyone else on the call is "Them".
 - Nyx uses one small model. Answers are plainer than a large model's, and it can be wrong; call briefs quote the transcript so you can check them.
 - The original Nyx pet is not in this release (its art is not finished), so Cyber Cat is still the default.

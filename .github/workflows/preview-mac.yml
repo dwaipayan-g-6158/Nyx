@@ -255,6 +255,23 @@ jobs:
               if (!$loaded.ok -or $sample.model -ne $model.Name -or $sample.tokens -lt 1) { throw 'CPU inference failed' }
               Write-Host 'NYX-BENCH' ($sample | ConvertTo-Json -Compress)
             }
+            # Call briefs: the packaged gateway must import the brief modules and turn a transcript into commitments.
+            $segments = @(
+              @{ speaker = 'Them'; start_ms = 0; end_ms = 8500; text = 'Thanks for joining. We are evaluating three vendors this quarter.' },
+              @{ speaker = 'You'; start_ms = 9000; end_ms = 17500; text = 'Great. I can send you the pricing sheet and a security overview by Friday.' },
+              @{ speaker = 'Them'; start_ms = 18000; end_ms = 26500; text = 'That would help. Our security team needs the SOC 2 report.' },
+              @{ speaker = 'You'; start_ms = 27000; end_ms = 35500; text = 'I will ask our compliance lead to share the SOC 2 report this week.' }
+            )
+            $job = Invoke-RestMethod "$api/brief/transcript" -Method Post -ContentType 'application/json' -Body (@{ segments = $segments; scope = 'actions' } | ConvertTo-Json -Depth 5)
+            $brief = $null
+            for ($i = 0; $i -lt 90; $i++) {
+              $brief = Invoke-RestMethod "$api/brief/$($job.job_id)"
+              if ($brief.status -in @('done', 'error', 'cancelled')) { break }
+              Start-Sleep 1
+            }
+            if ($brief.status -ne 'done' -or @($brief.result.items).Count -lt 2) { throw 'Packaged call brief failed' }
+            Write-Host 'NYX-BRIEF' (@($brief.result.items).Count) 'commitments'
+            Invoke-RestMethod "$api/brief/$($job.job_id)" -Method Delete | Out-Null
           } finally {
             if (!$server.HasExited) { taskkill.exe /PID $server.Id /T /F | Out-Null }
           }

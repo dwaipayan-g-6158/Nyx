@@ -7,12 +7,12 @@
     "absolute holds fixed ceilings that do not move with the baseline. idleRssTotalMb is the working set of every dev Nyx process (pet, gateway, llama-server, whisper-server) summed by scripts/nyx-perf.ps1. petIdleCpuPct is the median electronCpuPct (percent of one core) of the same script.",
     "firstChatPaintMs and commandPaletteOpenMs are measured by the chat (A1) and palette (A3) tests, not by nyx-perf.ps1. Bundle limits are checked by scripts/nyx-perf.ps1 -Bundle: gzip KB (1024 bytes) of ui-dist/assets, host-* files together against bundleHostGzipKb, every other .js/.css chunk against bundleChunkGzipKb.",
     "Measured 2026-12-17 on the owner PC (dev profile, idle, 45 s, 9 samples): total 1843 MB (llama-server 1047, Electron 8 processes 732, gateway python 65), CPU 6.09% of one core in total, 5.79% in Electron. The original 900 MB total was unreachable because the 1B Q8 model alone is 1.05 GB, so absolute limits are set to baseline plus headroom. The owner asked for autonomous delivery, so these are applied under the proceed-on-recommended decision and can be changed.",
-    "Plan D owner decision 2 (applied 2026-12-17): idleRssRelative 1.10, windowOpenRssMb 120 (one open nyx-ui window), windowClosedDeltaMb 40 (a closed window is back within 40 MB of idle). baseline.startupSeconds stays null on purpose: scripts/nyx-perf-compare.cjs refuses to pass without it. Measure it once with nyx-perf.ps1 -Label baseline-idle -MeasureStartup right after nyx-dev start, then copy startupSeconds here."
+    "Plan D owner decision 2 (applied 2026-12-17): idleRssRelative 1.10, windowOpenRssMb 120 (one open nyx-ui window), windowClosedDeltaMb 40 (a closed window is back within 40 MB of idle). baseline.startupSeconds is 7.7, measured 2026-12-17 on the 2.0.0 candidate (dev profile, cold start to /api/health 200) because no pre-2.0 measurement exists. Idle on that build was 1875 MB and 5.95% CPU, within the budget of the earlier baseline."
   ],
   "baseline": {
     "idleCpuPct": 6.09,
     "idleRssMb": 1843,
-    "startupSeconds": null
+    "startupSeconds": 7.7
   },
   "limits": {
     "minSamples": 8,
