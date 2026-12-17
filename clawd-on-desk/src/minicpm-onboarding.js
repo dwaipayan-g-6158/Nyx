@@ -29,6 +29,7 @@ const path = require("path");
 const os = require("os");
 const minicpmI18n = require("./minicpm-i18n");
 const { downloadMiniCpmModel } = require("./minicpm-model-download");
+const { nyxBrandIcon } = require("./nyx-brand-icon");
 
 const isMac = process.platform === "darwin";
 const SENTINEL_FILE = "minicpm-onboarding.json";
@@ -219,6 +220,7 @@ module.exports = function initOnboarding(ctx) {
       maximizable: false,
       fullscreenable: false,
       title: t("onboardingWindowTitle"),
+      icon: nyxBrandIcon(),
       show: false,
       autoHideMenuBar: true,
       // Plain top-level window — not a panel — so it behaves like a

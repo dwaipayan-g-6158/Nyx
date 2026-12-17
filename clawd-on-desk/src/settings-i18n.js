@@ -630,7 +630,6 @@
       aboutModelRepositoryLabel: "Model",
       aboutLicenseLabel: "License",
       aboutBasedOnUpstream: "Based on",
-      aboutFooter: "Nyx · AGPL-3.0 · Based on work by OpenBMB and contributors",
       aboutCleanupButton: "Remove Nyx integrations…",
       aboutCleanupConfirm: "Remove Nyx hooks/plugins from local agents and mark all agent integrations as uninstalled and disabled in Nyx? This does not delete agent apps or user configs.",
       aboutCleanupRunning: "Removing integrations…",
@@ -1277,7 +1276,6 @@
       aboutModelRepositoryLabel: "모델",
       aboutLicenseLabel: "라이선스",
       aboutBasedOnUpstream: "기반",
-      aboutFooter: "Nyx · AGPL-3.0 · Based on work by OpenBMB and contributors",
       aboutCleanupButton: "Nyx 통합 제거…",
       aboutCleanupConfirm: "로컬 에이전트의 Nyx hooks/plugins를 제거하고 Nyx의 모든 에이전트 통합을 미설치 및 비활성 상태로 표시할까요? 에이전트 앱이나 사용자 설정은 삭제하지 않습니다.",
       aboutCleanupRunning: "통합 제거 중…",
@@ -1926,7 +1924,6 @@
       aboutModelRepositoryLabel: "モデル",
       aboutLicenseLabel: "ライセンス",
       aboutBasedOnUpstream: "ベース",
-      aboutFooter: "Nyx · AGPL-3.0 · Based on work by OpenBMB and contributors",
       aboutCleanupButton: "Nyx 連携を削除…",
       aboutCleanupConfirm: "ローカル agent から Nyx hooks/plugins を削除し、Nyx のすべての agent 連携を未インストールかつ無効としてマークしますか？agent アプリやユーザー設定は削除しません。",
       aboutCleanupRunning: "連携を削除中…",
@@ -1957,7 +1954,6 @@
       aboutTitle: "About Nyx",
       aboutSubtitle: "Nyx - your personal Desktop pet powered by local LLM.",
       aboutTagline: "Nyx - your personal Desktop pet powered by local LLM.",
-      aboutFooter: "Nyx · AGPL-3.0 · Based on work by OpenBMB and contributors",
       minicpmTitle: "Nyx",
       minicpmSubtitle: "Configure your local MiniCPM model.",
       minicpmIpcUnavailable: "MiniCPM IPC unavailable (preload not loaded).",
@@ -2024,7 +2020,6 @@
       aboutTitle: "Nyx 정보",
       aboutSubtitle: "Nyx - your personal Desktop pet powered by local LLM.",
       aboutTagline: "Nyx - your personal Desktop pet powered by local LLM.",
-      aboutFooter: "Nyx · AGPL-3.0 · Based on work by OpenBMB and contributors",
     },
     ja: {
       settingsSubtitle: "Nyx のデスクトップでの動作を設定します。",
@@ -2033,7 +2028,6 @@
       aboutTitle: "Nyx について",
       aboutSubtitle: "Nyx - your personal Desktop pet powered by local LLM.",
       aboutTagline: "Nyx - your personal Desktop pet powered by local LLM.",
-      aboutFooter: "Nyx · AGPL-3.0 · Based on work by OpenBMB and contributors",
     },
   };
   for (const [lang, values] of Object.entries(MINICPM_PRODUCT_STRINGS)) {

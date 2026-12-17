@@ -100,7 +100,7 @@ export function MessageList({
           )}
           {waiting ? (
             <div className="flex items-center gap-3">
-              <NyxMark />
+              <NyxMark state="thinking" />
               <div role="status" aria-label={S.thinking} className="flex items-center gap-2 text-sm text-muted-foreground">
                 <span className="nyx-dots" aria-hidden>
                   <i />

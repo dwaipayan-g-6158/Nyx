@@ -325,7 +325,7 @@ function create(deps) {
   function defaultNotify({ title, body, onClick }) {
     const { Notification } = require("electron");
     if (!Notification || (typeof Notification.isSupported === "function" && !Notification.isSupported())) return;
-    const note = new Notification({ title, body, silent: true });
+    const note = new Notification({ title, body, silent: true, icon: require("./nyx-brand-icon").nyxBrandIcon() });
     // Electron drops a notification that nothing references before its click arrives.
     toasts.add(note);
     if (toasts.size > KEEP_TOASTS) toasts.delete(toasts.values().next().value);

@@ -20,10 +20,10 @@ function parseGitHubRepo(url) {
 }
 
 function extractCopyrightShort(copyright) {
-  if (!copyright) return "\u00a9 2026 OpenBMB";
+  if (!copyright) return "";
   const match = String(copyright).match(/Copyright\s*\u00a9?\s*(\d{4})\s+([^.\n]+)/i);
   if (match) return `\u00a9 ${match[1]} ${match[2].trim()}`;
-  return "\u00a9 2026 OpenBMB";
+  return "";
 }
 
 const repoUrl = normalizeRepoUrl(pkg.homepage) || normalizeRepoUrl(pkg.repository && pkg.repository.url);

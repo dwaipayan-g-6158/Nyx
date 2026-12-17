@@ -116,6 +116,8 @@ scripts/*
 !scripts/make-pet-atlas.cjs
 !scripts/make-nyx-pet-frames.cjs
 !scripts/nyx-foreground-probe.cjs
+!scripts/nyx-logo-art.cjs
+!scripts/render-nyx-icons.mjs
 
 # oh-my-cursor state
 .omc/

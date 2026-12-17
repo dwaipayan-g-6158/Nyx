@@ -1793,7 +1793,7 @@ module.exports = function initMinicpmChat(ctx) {
   const tools = require("./nyx-tools");
   const reminders = tools.reminders(path.join(app.getPath("userData"), "nyx-reminders.json"), text => {
     const { Notification } = require("electron");
-    new Notification({ title: "Nyx reminder", body: text }).show();
+    new Notification({ title: "Nyx reminder", body: text, icon: require("./nyx-brand-icon").nyxBrandIcon() }).show();
   });
   const reminderTimer = setInterval(() => {
     if (app.isReady()) reminders.tick();

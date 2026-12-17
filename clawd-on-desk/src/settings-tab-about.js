@@ -197,10 +197,6 @@
     infoSection.className = "section";
     parent.appendChild(infoSection);
 
-    const footer = document.createElement("div");
-    footer.className = "about-footer";
-    footer.textContent = t("aboutFooter");
-    parent.appendChild(footer);
     parent.appendChild(createCleanupFooterAction());
 
     fetchAboutInfo().then((info) => {

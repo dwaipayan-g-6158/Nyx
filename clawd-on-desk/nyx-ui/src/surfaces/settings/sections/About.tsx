@@ -71,9 +71,7 @@ export default function About({ bridge, t }: SectionProps) {
     <>
       {header}
       <section className="mb-6 flex items-center gap-5 rounded-lg border border-border/70 bg-card p-5 shadow-xs">
-        <div className="flex size-[72px] shrink-0 items-center justify-center rounded-2xl bg-primary/10">
-          <PetMark className="size-12" />
-        </div>
+        <PetMark className="size-[72px]" />
         <div className="min-w-0">
           <h2 className="text-xl font-semibold tracking-tight">{about.appName}</h2>
           <p className="text-sm text-muted-foreground">{t("settings.about.version", { version: about.version })}</p>

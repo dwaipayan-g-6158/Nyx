@@ -60,7 +60,7 @@ export function Header({
         </button>
       ) : null}
       <div className="flex min-w-0 items-center gap-2 pl-1">
-        <NyxMark size={22} />
+        <NyxMark size={22} state="idle" />
         <div className="flex min-w-0 items-baseline gap-2">
           <span className="text-[13px] font-semibold">{S.title}</span>
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={status.label}>

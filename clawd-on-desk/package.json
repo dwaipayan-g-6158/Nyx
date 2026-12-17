@@ -5,6 +5,7 @@
   "main": "src/main.js",
   "scripts": {
     "start": "node launch.js",
+    "render:icons": "node scripts/render-nyx-icons.mjs",
     "build": "electron-builder --win",
     "build:win:x64": "electron-builder --win nsis:x64",
     "build:win:arm64": "electron-builder --win nsis:arm64",
@@ -78,7 +79,7 @@
   "build": {
     "appId": "app.nyx.desktop",
     "productName": "Nyx",
-    "copyright": "Copyright © 2026 OpenBMB. Based on clawd-on-desk by rullerzhou-afk (AGPL-3.0-only).",
+    "copyright": "Based on clawd-on-desk by rullerzhou-afk (AGPL-3.0-only).",
     "protocols": [
       {
         "name": "Nyx Import Protocol",

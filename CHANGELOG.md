@@ -4,7 +4,10 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+- One new logo everywhere: a violet orb with two ears and glowing eyes on a dark tile. It replaces the five older marks in the app icon and installer, the taskbar and desktop shortcut, the tray (and its flash frame), the classic and modern About pages, the chat header, avatar and empty state, the setup wizard, the mobile page's favicon and home-screen icon, reminder notifications and the README. `npm run render:icons` rebuilds all of them from `scripts/nyx-logo-art.cjs`.
+- The logo is animated now and then: it blinks and twitches an ear while idle, scans while Nyx is thinking, and shakes when you click it in the classic About page. It stands still under Reduce motion.
+- About no longer shows a copyright line or the "Based on work by OpenBMB and contributors" footer. The licence, the source link and the clawd-on-desk credit in NOTICE.md stay.
 
 ## [2.0.0] - 2026-12-17
 
