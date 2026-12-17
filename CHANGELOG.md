@@ -1,0 +1,85 @@
+# Changelog
+
+All notable changes to Nyx are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The 2.0.0 entry has no date yet: it is dated when the release is published.
+
+## [Unreleased]
+
+Nothing yet.
+
+## [2.0.0]
+
+Nyx 2.0 is a new front end, a new pet behaviour layer and a call-notes feature on top of the same local engine. The model is unchanged: MiniCPM5-1B is the only language model.
+
+### Added
+
+**New chat**
+- A redesigned chat window with three sizes (Compact, Conversation, Workspace). Workspace adds a Sources panel (file and screen snip) and a Tasks panel. Window sizes are remembered per mode.
+- A Chats sidebar with search over titles and previews, pinning and an Incognito switch, and Find (button or Ctrl+F) inside an open conversation in Conversation and Workspace sizes.
+- A language change in Settings reaches an open chat without reopening it.
+- Formatted replies (Markdown, tables, highlighted code) with Copy, Read aloud and Regenerate.
+- A voice panel with Talk and Hands-free modes, a waveform, a microphone picker, microphone and speaker tests, speed and interrupt.
+- File and screen-snip attachments, and typed persona commands (for example "switch to neko").
+- A one-line narration toast in Compact mode for what a coding agent just did.
+
+**Settings and setup**
+- A new Settings window with Appearance, General, Personality, Voice, Memory, AI Engine, Privacy, Call briefs, Shortcuts, Reminders, Advanced and About.
+- Shortcut recording, reset and clearing in Settings > Shortcuts, with conflict and reserved-combination checks.
+- A new setup wizard: Welcome, About you, Engine, Model, Voice and Meet Nyx.
+- Runtime profiles (Lightweight, Balanced, Performance) for the one model, with a hardware-based recommendation.
+- Personality profiles: Companion, Professional, Architect, Creative, Minimalist and Custom.
+- High contrast and Reduce motion options, and a System, Light or Dark theme.
+- Diagnostics (version, Electron, Windows, local engine address, logs folder, copy) and Reset settings in Settings > Advanced.
+
+**Command palette, radial menu and drop card**
+- A command palette (Ctrl+Shift+Alt+Space by default) with actions for voice, screen explanation, documents, memories, reminders, settings, the pet gallery and call briefs, recent actions and a free-text ask.
+- A radial quick-action menu opened by a long press or right-click on the pet, with a ring view and a list view, and a More list holding the previous pet menu items.
+- A drop card for files dropped on the pet, with actions by file type (PDF, Word, Excel, text, Markdown, CSV and images read as text).
+
+**Memory and tasks**
+- A memory manager with categories, tags, edit and delete, export and import, history length, a Recall recent chats switch, Delete all memory (with confirmation) and Nyx-noticed suggestions that need your confirmation.
+- Tasks in the encrypted store, with natural time phrases for reminders ("in 10 minutes", "tomorrow at 9").
+- An encrypted v3 document store (nyx-store.dat). The first open copies the v2 memory in and never changes the v2 file.
+
+**Pets and moods**
+- Eleven moods with procedural overlays that work on any pet: idle, listening, thinking, speaking, reading, remembering, success, confused, error, sleeping and reminder.
+- Pet gestures: click opens the chat, double-click starts voice input, rapid clicks make the pet annoyed and then flail, long press or right-click opens the radial menu.
+- Idle behaviours in the host (stretching, sitting on the taskbar, following the cursor) behind preferences; see the known limits.
+- A Petdex gallery (Browse pets in the command palette) that installs community pets and applies them at once.
+- Four bundled starter pets: Red Panda, Codex Frog, Prompt Penguin and Byte Bunny.
+
+**Call briefs**
+- Detection of Microsoft Teams and Zoho Meeting windows, and an offer card with three consent modes (Local only, Announced, Redacted) and a recording policy notice.
+- Two-track capture (your microphone and the system audio), a recording indicator with Stop, and handling of a lost device, a full disk, a stalled capture, long silence, a closed meeting window and a crash.
+- A per-call encrypted store with retention (1 to 365 days, 30 by default), delete one call and delete all calls. Call audio is deleted after transcription.
+- A brief pipeline in the gateway: Whisper base transcription (English), rule-based commitment extraction with code-verified quotes, metrics, a template follow-up email and a transcript.
+- A brief viewer with Add to tasks for each commitment, Copy for the email, Try again, Cancel and a call list.
+- Possible objections and signals, hidden unless you turn them on.
+- An evaluation harness and a written decision note for the call-brief scope.
+
+**Quality tooling**
+- A visual compare mode and an accessibility check for the new windows, a performance gate with budgets measured from the 1.x idle baseline, a command palette latency check and an upgrade fixture smoke.
+- Unit tests for the new host modules and the new windows.
+- A user guide, an accessibility checklist and a gates document with the exact commands for every release gate.
+
+### Changed
+
+- The new Settings window and setup wizard replace their classic versions when the UI bundle is present, and the new chat is the default chat. The classic chat is still available: turn off **Try the new chat** in Settings > Advanced. The classic settings window opens from Settings > Advanced.
+- Reminders are copied from the old plaintext file into the encrypted task store the first time Nyx starts. The old file is left in place.
+- Upgrades from 0.19.x keep the Cyber Cat pet and their settings, skip the new setup wizard and keep automatic update checking off.
+- The preference file is version 12 and adds the keys for profiles, personality, theme, accessibility, the new chat and call briefs.
+- The radial menu does not offer "auto-approve all agent permissions".
+- The README, NOTICE and this changelog were rewritten for the Windows-only, 1B-only product.
+
+### Known limits
+
+- Call briefs were validated on synthetic call audio and sample transcripts only. They have not been tried on a real Teams or Zoho Meeting call, a 30-minute capture run has not been done and the real word error rate is not known. An owner test is needed.
+- Call briefs use the Whisper base model and are English only. All other people on a call are one speaker, "Them". On the synthetic set the commitment finder recalled 88.5 percent overall and about half in a 30-minute call, and showed no commitment that was not in the transcript. Possible objections were right about half the time in one set and 78 percent in the other, so they are hidden by default.
+- Known weaknesses of the commitment finder: sentences like "I'll have X do Y" can be assigned to the wrong person, a due date picks the longest phrase, and subjects that are a name plus a department are missed.
+- Retention for call briefs is applied when Nyx starts, not while it runs.
+- A persona swapped in Settings is not announced in an open new chat, and coding-agent narration reaches only an open chat in Compact size (as a one-line toast); it does not open a closed chat.
+- Document and literal replies cannot be regenerated, and after a conversation is reopened from history the last reply of such a turn may offer Regenerate again.
+- The new windows and the new chat's prompts and notices are English only; Korean and Japanese fall back to English for screens that are not translated yet.
+- The original Nyx pet is not included (its art is not finished), so Cyber Cat is the default pet.
+- The idle stretch, sit-on-taskbar and cursor-follow behaviours, and the low-resource mode set by the Lightweight profile, have no switches in Settings. The pet gallery opens only from the command palette.
+- Only Windows x64 is supported. macOS builds are produced by CI and are not tested.
+- The Performance profile is experimental.

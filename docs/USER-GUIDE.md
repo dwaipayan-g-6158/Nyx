@@ -1,0 +1,185 @@
+# Nyx user guide
+
+This guide is for people using Nyx on Windows. For a short overview, see the [README](../README.md). Everything here describes what the app does today; where something is limited, it says so.
+
+Contents: [First run](#first-run) | [Chatting](#chatting) | [Voice](#voice) | [Documents and screenshots](#documents-and-screenshots) | [Memory and incognito](#memory-and-incognito) | [Reminders and tasks](#reminders-and-tasks) | [Pets and moods](#pets-and-moods) | [Shortcuts](#shortcuts) | [Call briefs](#call-briefs) | [Settings](#settings) | [Privacy and network use](#privacy-and-network-use) | [Troubleshooting](#troubleshooting)
+
+## First run
+
+The first time Nyx starts, a setup window walks through six steps:
+
+1. **Welcome.** Nothing is installed or recorded yet.
+2. **About you.** Optional: the name Nyx should call you and a personality (Companion, Professional, Architect, Creative, Minimalist or Custom). The name is kept in Nyx's encrypted memory on this PC. Both can be changed later in Settings.
+3. **Engine.** Choose a runtime profile: **Lightweight**, **Balanced** or **Performance**. All three use the same model. Nyx marks Lightweight as recommended on a PC with less than 8 GB of memory or four or fewer logical processors. Performance is experimental and is never the recommended choice.
+4. **Model.** Download the language model (MiniCPM5-1B) once, or choose a model file you already have. Setup warns if there may not be enough free disk space (about 5 GB are needed). When the model is in place Nyx starts the engine and says when it is ready.
+5. **Voice.** Optional: play a sample to check your speakers and test your microphone. If the voice is not ready yet you can set it up later in **Settings > Voice**.
+6. **Meet Nyx.** Practise the gestures on a small pet: click to chat, double-click to talk, right-click for the menu, Esc to close any window.
+
+If you upgraded from 0.19.x you do not see this wizard again, and your settings and memory carry over. Automatic update checks are switched off after an upgrade.
+
+## Chatting
+
+- **Open the chat** with one click on the pet, or with `Ctrl+Shift+M` from any app. The same shortcut closes it.
+- **Three sizes.** Use the header to switch between **Compact** (a small window for quick questions; Nyx's short notes about what a coding agent just did appear here as a toast), **Conversation** (the full chat) and **Workspace** (the chat plus a side panel with **Sources** and **Tasks**). The window can be resized, and Nyx remembers the size of each mode.
+- **Status.** The header shows **Ready**, **Waking up** (the engine is starting) or **Offline** (the engine is not running; Nyx shows a banner with what to do).
+- **Send** with `Enter`; `Shift+Enter` starts a new line. `Esc` ends voice input first, then stops a reply that is being written, then stops speech, and closes the window when none of those is happening.
+- **Replies** are shown as formatted text, with tables and highlighted code. Hover a message for **Copy**, **Read aloud** and, on the last reply, **Regenerate**.
+- **Chats sidebar.** Open it to search your conversations (titles and previews), pin the ones you want to keep at the top, and switch between them. The sidebar also holds the **Incognito** switch.
+- **Find in a conversation.** In Conversation and Workspace sizes, the **Find** button in the header (or `Ctrl+F`) opens a find bar: matches in the open conversation are highlighted, `Enter` and `Shift+Enter` step through them, and `Esc` closes the bar before it closes the window.
+- **Switch persona by typing.** Typing `switch to neko` loads the bundled neko persona adapter, `list personas` lists what is available, and `use the base model` goes back.
+
+Nyx runs a single, small model on your PC. It is fast and private, but it is not a large model: it can be wrong or plain, so check anything that matters.
+
+## Voice
+
+Voice input and spoken replies are optional.
+
+- **Push to talk.** Press `Ctrl+Shift+Space` (or double-click the pet) to start listening, press it again to stop. When the chat is open and the voice panel is closed, the same shortcut opens the panel and starts listening.
+- **The voice panel** in the chat offers **Talk** (one question at a time) and **Hands-free** (Nyx keeps listening between replies), a **Stop** button, a waveform, a microphone picker, **Test microphone** and **Test speaker**, a speaking **Speed** control and a **Read replies aloud** switch. You can interrupt Nyx while it is speaking.
+- **Speech recognition** uses Whisper (the base model) on this PC. The first time you use it Nyx downloads the speech model (about 57 MB) from Hugging Face. **Settings > Voice** has the dictation language (detect automatically, English, Hindi, Bengali, Japanese, Korean, Spanish, French or German), a live transcript, **Stop after a pause** (0.8 seconds of silence) and **Send dictation automatically**.
+- **Spoken replies** can use a Windows voice or the local Kokoro voices (Heart, Michael or Emma; Kokoro is English). **Install local voices** in **Settings > Voice** is an explicit action and downloads about 121 MB once from GitHub. **Settings > Voice** also has the speaking speed and a preview.
+- Nyx listens only after you start it, and the pet shows a listening mood while it does. There is no wake word.
+
+## Documents and screenshots
+
+- **Drop a file on the pet.** A card offers actions for that file type. PDF: Summarize, Key points, Ask, Identify risks. Word documents add Rewrite. Text and Markdown: Summarize, Key points, Ask, Rewrite, Translate. Spreadsheets: Summarize, Key figures, Ask. Images: Extract text, Ask, Translate. Dropping a folder still opens a terminal, as before.
+- **Attach in the chat.** The **Attach** button (or **Choose file** in Workspace) takes PDF, Word, Excel, text, Markdown and CSV files. Files must be under 10 MB, and Nyx reads up to the first 50,000 characters. A chip shows how many passages are attached; remove it with the x.
+- **Screen snips.** Copy a region of the screen with `Win+Shift+S`, then choose **Screen snip** (Workspace > Sources) or **Explain screen selection** in the command palette. Nyx reads the text in the image with Windows text recognition. It reads text only: it does not describe pictures.
+- Documents are read on this PC. The command palette's **Analyse document** and the radial menu's **Document** open a file picker.
+
+## Memory and incognito
+
+- Nyx keeps notes about you in an encrypted file on this PC. Open the **memory manager** from the chat or **Settings > Memory** to add, edit, tag and delete notes (up to 200 characters each, up to five tags), in the categories Personal, Preferences, Projects and General. You can export and import your notes.
+- **Nyx noticed.** Nyx may suggest a note from your conversation. Nothing is saved until you confirm it.
+- **History.** Conversations are kept for the number of days set in the memory manager (7, 14, 30, 90, 180 or 365; 30 by default) and then deleted.
+- **Incognito.** Turn on **Incognito** in the Chats sidebar and chats are not saved. Turn it off again to resume saving.
+- **Review and remember** from anywhere with the command palette: **Review saved memories** and **Remember something**.
+- **Recall.** The memory manager (also **Settings > Memory**) has a **Recall recent chats** switch: with it on, a new chat starts knowing how your last one ended.
+- **Delete all memory.** The same place has a **Delete all memory** button. It asks first, then removes every note and every saved chat, pinned ones too, and keeps your tasks and settings.
+
+## Reminders and tasks
+
+- **Create a reminder** from the command palette (`Ctrl+Shift+Alt+Space`, then **Create reminder**). Nyx understands "in 10 minutes", "in 2 hours", "in 3 days", "today at 5pm" and "tomorrow at 9:30". If it cannot find a time it saves the text as a task without a reminder time. A reminder is up to 180 characters.
+- **Tasks** appear in the **Tasks** panel in Workspace mode. Reminders are tasks with a time; when one is due the pet shows its reminder mood.
+- Commitments from a call brief can be added to the same list (see [Call briefs](#call-briefs)).
+- **Settings > Reminders** has **Mute sounds**, **Volume** and how long notice bubbles stay on screen.
+
+## Pets and moods
+
+- **Pick a pet.** Cyber Cat is the default. Red Panda, Codex Frog, Prompt Penguin, Byte Bunny, Calico, Cloudling and Hamster are included. Choose one in the classic settings' **Theme** tab (**Settings > Advanced > Open classic settings**).
+- **Browse more pets.** Open the command palette and run **Browse pets**. The gallery lists community pets from petdex.dev. Nyx contacts that site only after you click **Load gallery**. **Install** applies the pet at once. The gallery is only reachable from the palette.
+- **Size, theme and motion.** **Settings > Appearance** has the pet size, the System, Light or Dark theme, **High contrast** and **Reduce motion**.
+- **Gestures.** One click opens the chat. A double-click starts voice input. Three quick clicks make the pet annoyed and four or more make it flail. Pressing and holding for half a second, or right-clicking, opens the radial menu.
+- **Moods.** The pet shows what Nyx is doing: idle, listening, thinking, speaking, reading, remembering, success, confused, error, sleeping and reminder. A mood is drawn as a small overlay, so it works on every pet. Coding-agent states that need your attention take priority over a mood.
+- **Radial menu.** The ring holds Voice, Screen, Reminders, Settings, Memory and Document. Move with the arrow keys, press `L` for a list view and `Esc` to close. **More** has mini mode, sleep and wake, hide or show the pet, send to another display, start on login, call briefs, the dashboard and quit.
+- **Command palette.** `Ctrl+Shift+Alt+Space` opens it. Type to filter actions or type a question and press Enter to ask Nyx. Esc closes it.
+- The original Nyx pet is not in this release; its art is not finished.
+
+## Shortcuts
+
+These are the defaults. Open **Settings > Shortcuts** to change one: choose **Change**, press the new keys (`Esc` cancels), or use **Reset** for one shortcut or **Reset all**. A combination needs a modifier key, and a few combinations that would break other apps (for example Ctrl+C, Ctrl+V, Ctrl+Z, Alt+F4 and F5) are reserved. Pressing a combination that already belongs to another Nyx shortcut runs that shortcut instead of recording, so remove the other one first.
+
+| Action | Default | Notes |
+| --- | --- | --- |
+| Open or close the chat | `Ctrl+Shift+M` | |
+| Show or hide thinking in the chat | `Ctrl+Shift+T` | |
+| Start or stop voice input | `Ctrl+Shift+Space` | |
+| Open the command palette | `Ctrl+Shift+Alt+Space` | |
+| Show or hide the pet | `Ctrl+Shift+Alt+C` | |
+| Allow a permission request | `Ctrl+Shift+Y` | Active only while a coding-agent permission bubble is open. |
+| Deny a permission request | `Ctrl+Shift+N` | Active only while a coding-agent permission bubble is open. |
+
+## Call briefs
+
+A call brief is a set of notes Nyx makes from a Microsoft Teams or Zoho Meeting call, on this PC, after the call.
+
+**Please read this first.** Call briefs were validated on synthetic call audio (voices generated by a text-to-speech program) and on sample transcripts only. They have not been tried on a real Teams or Zoho Meeting call. Test one on a call that does not matter before you rely on a brief. Recording a call can need everyone's consent, and your employer's recording policy applies.
+
+### How it works
+
+1. **Nyx offers.** With **Settings > Call briefs > Offer to take notes when a meeting starts** on (the default), Nyx notices when a Teams or Zoho Meeting window is in front and offers once per meeting. It looks only at which window is in front, never at what is said, and it keeps no window titles in its log. It does not offer while it is already recording, while the pet is hidden or while you are in sleep or do-not-disturb mode. You can also start one yourself with **Take notes on this call** in the command palette.
+2. **You consent.** The first time, Nyx shows a recording policy notice that you must acknowledge. Then choose how this call is recorded:
+   - **Local-only** (labelled **Local only** in Settings): everything stays on this PC.
+   - **Announced:** you tick a box that says you told everyone on the call it is being recorded, and Nyx logs that confirmation. Nyx does not say anything to the call itself.
+   - **Redacted:** only action items and call metrics are kept. Names, numbers and capitalised words are replaced by hash codes like `[#a1b2c3]`, no summary or transcript is stored and the call title is left blank.
+3. **You click Start recording.** Nothing is recorded until you do. A recording indicator with a timer and a **Stop** button stays on screen the whole time. Nyx needs at least 500 MB of free disk space to start.
+4. **What is captured.** Two tracks: **You** (your microphone) and **Them** (everything your PC plays, which includes any other sound on the PC, so close other audio). Headphones are recommended so the call is not picked up twice. Everyone who is not you is "Them"; Nyx does not tell the other people apart.
+5. **You stop.** Click **Stop**. A recording also ends by itself when the meeting window closes, after ten minutes in which both tracks are silent, and early (keeping what it has) if the microphone or system audio goes away, the disk fills up, the audio stalls for five seconds or you close the recording indicator. A recording that ends early is marked partial. Nyx never starts a recording by itself.
+6. **Nyx builds the brief.** Nyx transcribes both tracks with Whisper (the base model, English only), finds commitments and writes the brief at below-normal priority, and the job waits while the chat is writing a reply. How this feels on a long real call has not been tested. Nyx tells you when it is ready, and clicking that notice opens the brief. If it fails you can try again, and while a job is running you can cancel it.
+
+### What a brief contains
+
+- **Summary** (not in Redacted calls).
+- **Commitments:** who owns it (You, Them or Unclear), when ("No date said" if no date was spoken) and the exact words with a time stamp such as `[12:34]`. **Add to tasks** puts a commitment in your task list; it then reads **In tasks**.
+- **Possible objections** and **Possible signals**, only if you turn on **Show possible objections and signals** in Settings. They are off by default because they are less reliable. Each is marked Possible and quotes the words.
+- **Metrics:** talk ratio, questions asked, longest monologue and silences over five seconds.
+- **Follow-up email:** a draft built from a template, with a **Copy** button. The model only proposes the subject line, and the code checks it.
+- **Transcript**, with search.
+
+Every quote in a brief is checked by code against the transcript before it is shown, and the language model never writes a commitment itself. A brief can still miss things.
+
+### What a brief does not do
+
+- It does not record video or read your screen.
+- It does not work in languages other than English.
+- It does not separate several people on the other side.
+- It does not look at what is said to decide whether to offer, and it never starts on its own.
+- It may miss or misread a commitment. In the evaluation on synthetic calls, the commitment finder recalled 88.5 percent of the planted commitments overall and about half in a 30-minute call, and showed none that was not in the transcript. These figures come from the evaluation note in the repository (`docs/superpowers/specs/2026-12-17-g6-call-brief-decision.md`), not from real calls.
+- Transcribing a 25-minute synthetic call took between 79 and 90 seconds on the developer's PC, and a 30-minute call projects to roughly 95 to 105 seconds. A real call on a different PC can take longer.
+
+### What is stored, for how long, and how to delete it
+
+- Each call is saved as its own encrypted file in the `nyx-calls` folder of Nyx's data folder, with an encrypted index. The recording itself is plain audio files in an `audio` folder inside it, only until it has been transcribed, and then it is deleted. If a brief fails, the audio is kept so you can try again; if you cancel, it is deleted.
+- Transcripts and briefs are kept for **Keep calls for (days)** in **Settings > Call briefs** (30 by default, 1 to 365). Older calls are deleted when Nyx starts.
+- **Delete one call:** open **Call briefs** (the radial menu's **More** list or the command palette's **Open call briefs**) and use the delete button on the call. **Delete all calls** is in **Settings > Call briefs**. You cannot delete a call while it is recording or while its brief is being made; stop or cancel it first.
+- If Nyx is closed in the middle of a call, the next start finishes the recording as partial and builds a brief from the audio it saved.
+- Nothing from a call leaves this PC. Call briefs need Windows encryption; if it is unavailable Nyx says so and does not record.
+
+## Settings
+
+The tray menu's **Settings...** opens these sections:
+
+| Section | What it holds |
+| --- | --- |
+| Appearance | Pet size, theme (system, light or dark), high contrast, reduce motion. |
+| General | Start Nyx when you sign in to Windows, and the language of Nyx's windows (System default, English, Korean or Japanese; screens not translated yet stay in English). |
+| Personality | Companion, Professional, Architect, Creative, Minimalist or Custom. |
+| Voice | Reading replies aloud, the voice engine (Windows voice or Kokoro), speed and preview, **Install local voices**, the microphone and its test, dictation language and behaviour. |
+| Memory | What Nyx remembers about you: notes, suggestions and chat history. |
+| AI Engine | The runtime profile (Lightweight, Balanced, Performance). Applying one restarts the engine. |
+| Privacy | What is stored locally, **Check for updates automatically** and the network list. |
+| Call briefs | Offer, default consent mode, retention, possible objections and signals, recording policy, delete all calls. |
+| Shortcuts | Change, reset and clear global shortcuts. |
+| Reminders | Mute, volume, notice bubble time. |
+| Advanced | The chat switch (**Try the new chat**), **Open classic settings**, diagnostics (version, engine address, logs folder) and **Reset settings...**. |
+| About | Version, licence, copyright and a link to the source. |
+
+The **classic settings** window still holds the options of the original desk pet: pet themes, coding-agent integrations and permission bubbles, Remote SSH, Telegram approval and animation overrides.
+
+## Privacy and network use
+
+Your chats, notes, memories, call transcripts and briefs are stored on this PC in encrypted files (Windows data protection). Nyx runs its model on this PC and needs no account. The only things that leave it are these, each only in the situation named:
+
+| Host | When |
+| --- | --- |
+| huggingface.co | You download the chat model, or the Whisper speech model is fetched the first time you use dictation or a call brief. |
+| modelscope.cn | You choose it as the model download source. |
+| www.cloudflare.com, ipapi.co | During the model download, to learn your country and pick a nearer source. |
+| github.com, api.github.com | You install the local voices, or an update check runs (off by default; **Settings > Privacy**). |
+| petdex.dev, assets.petdex.dev | You click **Load gallery** or install a pet. |
+| api.telegram.org | Only if you turned on Telegram approval in the classic settings. |
+
+Nyx records audio only after you press a microphone button or **Start recording**, and shows an indicator while it does.
+
+## Troubleshooting
+
+- **The header says Offline or the chat does not answer.** The engine is not running. Wait a few seconds if it says **Waking up**. If it stays offline, open **Settings > AI Engine** and apply the profile again (this restarts the engine), then check **Settings > Advanced** diagnostics for the engine address and the logs folder.
+- **Nyx is slow or the PC is slow.** Choose **Lightweight** in **Settings > AI Engine**. The chat uses a single model, so a bigger model is not an option.
+- **Voice input does nothing.** Check Windows privacy settings for the microphone, pick the right device in the voice panel and use **Test microphone**. The first use needs a network connection to fetch the Whisper model.
+- **Nyx speaks with a robotic voice.** Install the local neural voices in **Settings > Voice** (about 121 MB).
+- **A shortcut does nothing.** Another app may already use it. Change it in **Settings > Shortcuts**.
+- **The pet is gone.** Press `Ctrl+Shift+Alt+C` to show it, or use **Show Pet** in the tray menu.
+- **No offer appears for a meeting.** Check **Offer to take notes when a meeting starts** in **Settings > Call briefs**. Nyx offers only for Teams (the desktop app) and Zoho Meeting (the app or a browser tab with Zoho Meeting in its title), once per meeting, and not while the pet is hidden or in do-not-disturb. Use **Take notes on this call** in the command palette to start one by hand.
+- **A call brief failed.** Open the call in **Call briefs** and click **Try again**. If the engine was restarted while the brief was running, the audio may be gone, and the call can only be deleted.
+- **I want the old chat back.** Turn off **Try the new chat** in **Settings > Advanced**.
+- **I want to reset my settings.** **Settings > Advanced > Reset settings...** puts appearance, language, startup, sounds, the chat choice, personality, voice and shortcuts back to their defaults. It does not change your memories, chats, reminders or the AI engine profile.
