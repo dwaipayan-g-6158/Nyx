@@ -1,0 +1,626 @@
+{
+  "set": "B",
+  "filler_you": [
+    "Hi, thanks for making the time today, I know it's a busy week on your end.",
+    "Can you hear me okay, or is my audio cutting out again?",
+    "Can you see my screen now, the one with the blue dashboard?",
+    "So before we dive in, how has the quarter been treating you so far?",
+    "Right, that makes sense given how many sites you're running.",
+    "Got it, so the dispatch team still does most of that by phone.",
+    "How many drivers do you have on the road on a typical weekday?",
+    "And who signs off on purchases of this size at your company?",
+    "What does your current process look like when a shipment goes missing?",
+    "That's really helpful context, thank you for walking me through it.",
+    "So this tab here shows every open ticket grouped by priority.",
+    "The reporting module pulls straight from your existing ledger, so there's no double entry.",
+    "Most of our clinic customers start with the scheduling piece and expand from there.",
+    "Sorry, you cut out for a second there, the connection seems a bit patchy.",
+    "How are the new hires finding the onboarding these days?",
+    "Interesting, so the front desk handles both check-ins and billing questions.",
+    "Our pricing is per location, not per seat, which tends to suit retail chains.",
+    "That dashboard refreshes every fifteen minutes by default.",
+    "Yeah, we hear that a lot from schools around exam season.",
+    "Out of curiosity, what made you start looking at options this year?",
+    "On the screen now you can see the audit trail for a single invoice.",
+    "Each user gets their own login, and admins can set permissions per role.",
+    "The mobile app works offline and syncs once the device is back on signal.",
+    "How long does month-end close usually take your team right now?",
+    "That's a pretty common setup for firms of your size, honestly.",
+    "Okay, and roughly how many rooms does the property have?",
+    "So the integration is a standard REST API with webhooks for status changes.",
+    "Our support desk is staffed from seven in the morning to nine at night.",
+    "Is the warehouse team on the same system as finance, or separate?",
+    "I appreciate you being so candid about what hasn't worked before.",
+    "Great to finally put a face to the name after all those emails.",
+    "How was the trip back from the trade show, by the way?",
+    "The weather here has been miserable all week, nonstop rain.",
+    "Just so I understand, the parents get notifications by text today?",
+    "Okay, and are those numbers per month or per quarter?",
+    "We have around forty hotels using this in the region at the moment.",
+    "Most teams are fully trained within a couple of afternoons.",
+    "So the green markers on the map are trucks that are running on time.",
+    "I think the chart got cut off on my side, but that's fine for now.",
+    "That's the bit most customers end up loving, the automatic reminders.",
+    "Who else on your side usually joins these kinds of conversations?",
+    "Totally fair, and that's exactly why we built the approval workflow.",
+    "What happens today when a patient cancels on the same day?",
+    "And when you say inventory, do you mean the stores or the central warehouse?",
+    "Right, so the bottleneck is really the handoff between shifts.",
+    "Our contracts renew annually by default, with quarterly billing available.",
+    "This view here is what a store manager sees when they log in.",
+    "Okay, I'm writing that down so I don't lose it.",
+    "Interesting, I hadn't heard of that tool before, how do you like it?",
+    "We're a team of about sixty, mostly engineers and support staff.",
+    "The setup fee covers data migration and the first round of training.",
+    "How many invoices does the firm process in a busy month?",
+    "So the machine downtime gets logged on paper and typed up later?",
+    "Ha, yes, every factory I've visited has one of those whiteboards.",
+    "Is that the same team that handled the ERP rollout last year?",
+    "Our uptime over the past twelve months has been just over ninety-nine point nine percent.",
+    "Did you get a chance to look at the one-pager before today?",
+    "Sounds like the evenings are when things get really hectic for the staff.",
+    "And the teachers, are they mostly on laptops or tablets?",
+    "That's a great question, and the short answer is yes, it handles multiple currencies.",
+    "So the alerts can go to email, SMS, or both, depending on the role.",
+    "Right, I remember you mentioned the audit last time we spoke.",
+    "Okay, perfect, I think that covers the discovery side of things.",
+    "How's the new office working out, did the move go smoothly?",
+    "We see a lot of startups outgrow spreadsheets right around your headcount.",
+    "This report breaks down late deliveries by route and by customer.",
+    "Nice, congratulations on the new funding round, that's big news.",
+    "Our onboarding usually runs four to six weeks from kickoff to go-live.",
+    "So your payroll cutoff is the twentieth, and payday is the last Friday?",
+    "Hmm, that's not something I've seen before, but it's interesting.",
+    "The data is hosted in an EU region, and backups run nightly.",
+    "Good morning, everyone, I can see a few more people have joined.",
+    "How many students are enrolled across both campuses?",
+    "Right, and the housekeeping schedule is built by hand each morning?",
+    "Yes, that's the same screen, just filtered to one location."
+  ],
+  "filler_them": [
+    "Hi, yes, I can hear you fine, sorry for joining a couple of minutes late.",
+    "We've got about a hundred and twenty drivers, give or take, depending on the season.",
+    "Right now everything goes through a shared spreadsheet that three people edit.",
+    "Honestly the quarter has been chaotic, we opened two new stores in October.",
+    "We run payroll on the 25th, so that week is always a scramble.",
+    "The clinic sees roughly eighty patients a day across four practitioners.",
+    "Our front desk staff are the ones who deal with most of the rescheduling.",
+    "Yeah, I can see your screen, it's the one with the map, right?",
+    "That makes sense, we do something similar with our weekly reports.",
+    "Mostly it's the CFO and me, and then IT gets pulled in at the end.",
+    "We have three warehouses, and the biggest one is just outside Leeds.",
+    "The teachers currently use a mix of Google Classroom and paper registers.",
+    "Month-end close takes us about eight working days at the moment.",
+    "Our busiest period is from mid-November right through to January.",
+    "The hotel has a hundred and forty rooms and a small conference wing.",
+    "Oh nice, I like that the colours match the priority levels.",
+    "We switched accounting software about three years ago.",
+    "Most of our customers are small manufacturers within a two-hour drive.",
+    "Sorry about the noise, the dog has decided it's time for a walk.",
+    "Downtime on line two is logged on a clipboard by the shift lead.",
+    "We're about forty people now, up from twelve this time last year.",
+    "The parents mostly get updates by text message and a weekly newsletter.",
+    "Yes, we use Xero for the books and a separate tool for expenses.",
+    "Our IT team is just two people, so they're stretched pretty thin.",
+    "That trade show was exhausting, but we met some good leads.",
+    "Good question, I think it's around two thousand invoices a month.",
+    "So is that dashboard something every store manager can see?",
+    "Interesting, and does it work on older Android phones?",
+    "The night shift has always been the hardest group to communicate with.",
+    "We lost a couple of big pallets last month and nobody could trace them.",
+    "Our board meets quarterly, and the next one is in late January.",
+    "Right, okay, that's clearer than I expected.",
+    "Housekeeping gets their room list printed out every morning at seven.",
+    "The audit last spring flagged our access controls as an area to improve.",
+    "We have around nine hundred students across the two campuses.",
+    "Yeah, it's been raining here too, the car park is basically a lake.",
+    "We've been on the same scheduling system since about 2018.",
+    "Most of our patients book online, but older patients still phone in.",
+    "The finance team sits in a different building, which doesn't help.",
+    "I've been in this role about eighteen months now.",
+    "Got it, so the reminders go out automatically the day before?",
+    "We do all our stock counts on the last Sunday of the month.",
+    "The founders still approve every tool purchase over a thousand dollars.",
+    "That's pretty much exactly the problem we're trying to solve.",
+    "Our engineers mostly live in Slack and Jira, if that matters.",
+    "Each store has a manager and two shift supervisors.",
+    "I missed the bit about permissions, but I think I get the gist.",
+    "We bill clients hourly, and some of them on a monthly retainer.",
+    "On a typical Monday we get about three hundred support emails.",
+    "The guests mainly complain about slow check-in on Friday evenings.",
+    "Ha, yes, we definitely have one of those whiteboards on the shop floor.",
+    "We use SAP on the factory side, but it's an older version.",
+    "I'm calling in from the car, so apologies if it gets noisy.",
+    "That's helpful, I hadn't realised the reporting was built in.",
+    "Our ops lead built most of the current tracker herself in Excel.",
+    "The kitchen and the front of house use completely separate systems.",
+    "Our fiscal year starts in April, so planning happens around February.",
+    "Yes, that's right, we're fully remote except for the warehouse crew.",
+    "Good morning, I've got Sanjay from IT with me today as well.",
+    "Our delivery windows are usually two hours, sometimes four for rural drops.",
+    "Honestly, the team is excited about anything that cuts down on paperwork.",
+    "Most of the tax work lands between January and April.",
+    "We had our Christmas party last night, so everyone's a bit quiet today.",
+    "The dentists each keep their own calendar, which causes double bookings.",
+    "Okay, that view is much cleaner than what we use now.",
+    "Inventory is counted per store, and the warehouse reconciles weekly.",
+    "Our renewal with the current provider comes up in June.",
+    "We handle around four thousand orders a week at peak.",
+    "Mm-hm, yes, I'm following you, please carry on.",
+    "The machines on line three are about fifteen years old.",
+    "We mostly hire graduates, so training is a big part of our week.",
+    "Sorry, I was on mute, I said yes, that sounds about right.",
+    "The receptionists rotate between the two clinics on alternate days.",
+    "That's exactly how our auditors like to see it laid out."
+  ],
+  "commitments": [
+    {
+      "speaker": "You",
+      "quote": "Let me check with our product team and get back to you by Thursday.",
+      "due": "by Thursday"
+    },
+    {
+      "speaker": "You",
+      "quote": "You'll have the revised quote in your inbox first thing tomorrow.",
+      "due": "first thing tomorrow"
+    },
+    {
+      "speaker": "You",
+      "quote": "Priya on my side will set up the sandbox environment before the 14th.",
+      "due": "before the 14th"
+    },
+    {
+      "speaker": "You",
+      "quote": "Leave it with me, I'll confirm the data residency details with our security lead.",
+      "due": ""
+    },
+    {
+      "speaker": "You",
+      "quote": "Our team will draft the migration plan and share it by end of the month.",
+      "due": "by end of the month"
+    },
+    {
+      "speaker": "You",
+      "quote": "I'll make sure the training dates are locked in before the steering meeting.",
+      "due": "before the steering meeting"
+    },
+    {
+      "speaker": "You",
+      "quote": "Expect a calendar invite from us within two working days for the technical deep dive.",
+      "due": "within two working days"
+    },
+    {
+      "speaker": "You",
+      "quote": "By Friday, I'll send over two customer references from the healthcare side.",
+      "due": "By Friday"
+    },
+    {
+      "speaker": "You",
+      "quote": "The pilot licences for your three stores will be switched on Monday morning.",
+      "due": "Monday morning"
+    },
+    {
+      "speaker": "You",
+      "quote": "Marcus from our solutions team will call your IT lead to walk through the API.",
+      "due": ""
+    },
+    {
+      "speaker": "You",
+      "quote": "I'm going to loop in our finance person so she can answer the invoicing questions.",
+      "due": ""
+    },
+    {
+      "speaker": "You",
+      "quote": "We'll get the security questionnaire filled in and back to you by the 9th.",
+      "due": "by the 9th"
+    },
+    {
+      "speaker": "You",
+      "quote": "Right after this call I'll forward you the recording and the slides.",
+      "due": "Right after this call"
+    },
+    {
+      "speaker": "You",
+      "quote": "I'll chase legal on the redlines and come back to you early next week.",
+      "due": "early next week"
+    },
+    {
+      "speaker": "You",
+      "quote": "Our onboarding lead will run a two-week trial with your front desk staff after the holidays.",
+      "due": "after the holidays"
+    },
+    {
+      "speaker": "You",
+      "quote": "Let me put together a side-by-side cost comparison for your CFO.",
+      "due": ""
+    },
+    {
+      "speaker": "You",
+      "quote": "We'll fix the export bug on our end and push the patch by Wednesday.",
+      "due": "by Wednesday"
+    },
+    {
+      "speaker": "You",
+      "quote": "Tomorrow afternoon, I'll send you a short summary of everything we agreed today.",
+      "due": "Tomorrow afternoon"
+    },
+    {
+      "speaker": "You",
+      "quote": "I'll get approval from my manager on the discount before the end of the week.",
+      "due": "before the end of the week"
+    },
+    {
+      "speaker": "You",
+      "quote": "Our support team will open a dedicated Slack channel for your rollout.",
+      "due": ""
+    },
+    {
+      "speaker": "You",
+      "quote": "I'll make sure someone from our team is on site for the go-live on the 6th.",
+      "due": "on the 6th"
+    },
+    {
+      "speaker": "Them",
+      "quote": "I'll send you our current org chart and the list of locations by Tuesday.",
+      "due": "by Tuesday"
+    },
+    {
+      "speaker": "Them",
+      "quote": "Let me talk to our CFO, and I'll get you an answer on budget next week.",
+      "due": "next week"
+    },
+    {
+      "speaker": "Them",
+      "quote": "Sanjay will check whether our firewall allows outbound webhooks.",
+      "due": ""
+    },
+    {
+      "speaker": "Them",
+      "quote": "We'll run the trial with two of the clinics and report back by the 20th.",
+      "due": "by the 20th"
+    },
+    {
+      "speaker": "Them",
+      "quote": "I'll get the signed NDA back to you before Friday.",
+      "due": "before Friday"
+    },
+    {
+      "speaker": "Them",
+      "quote": "Our IT manager will book a slot with your engineers sometime this week.",
+      "due": "sometime this week"
+    },
+    {
+      "speaker": "Them",
+      "quote": "Leave that with me, I'll find out who owns the payroll integration on our side.",
+      "due": ""
+    },
+    {
+      "speaker": "Them",
+      "quote": "By end of day Thursday you'll have the sample export files from our warehouse system.",
+      "due": "By end of day Thursday"
+    },
+    {
+      "speaker": "Them",
+      "quote": "I'm going to share the deck with the principal and the bursar ahead of their meeting on the 3rd.",
+      "due": "ahead of their meeting on the 3rd"
+    },
+    {
+      "speaker": "Them",
+      "quote": "We'll schedule a demo for the store managers in the first week of January.",
+      "due": "in the first week of January"
+    },
+    {
+      "speaker": "Them",
+      "quote": "My colleague Dana will pull last quarter's ticket volumes for you.",
+      "due": ""
+    },
+    {
+      "speaker": "Them",
+      "quote": "I'll confirm the final seat count with HR by the 30th.",
+      "due": "by the 30th"
+    },
+    {
+      "speaker": "Them",
+      "quote": "Our procurement team will send over their vendor onboarding forms tomorrow.",
+      "due": "tomorrow"
+    },
+    {
+      "speaker": "Them",
+      "quote": "First thing Monday, I'll introduce you to our head of operations by email.",
+      "due": "First thing Monday"
+    },
+    {
+      "speaker": "Them",
+      "quote": "We'll get the purchase order raised before the steering committee meets.",
+      "due": "before the steering committee meets"
+    },
+    {
+      "speaker": "Them",
+      "quote": "I'll ask the general manager to sign off on the pilot this afternoon.",
+      "due": "this afternoon"
+    },
+    {
+      "speaker": "Them",
+      "quote": "The plant manager will walk your engineer around line two and show him the old machines.",
+      "due": ""
+    },
+    {
+      "speaker": "Them",
+      "quote": "I'll set up a call with our auditors so they can review the access controls.",
+      "due": ""
+    },
+    {
+      "speaker": "Them",
+      "quote": "Within the next ten days we'll send you the list of integrations we actually use.",
+      "due": "Within the next ten days"
+    },
+    {
+      "speaker": "Them",
+      "quote": "Expect the signed order form back from us by the end of the month.",
+      "due": "by the end of the month"
+    }
+  ],
+  "objections": [
+    {
+      "speaker": "Them",
+      "quote": "Honestly, that's about thirty percent more than we budgeted for this year."
+    },
+    {
+      "speaker": "Them",
+      "quote": "A three-year contract is a non-starter for us, we need something annual."
+    },
+    {
+      "speaker": "Them",
+      "quote": "Our compliance team won't approve anything that stores patient data outside the country."
+    },
+    {
+      "speaker": "Them",
+      "quote": "The last time we switched systems it took us six months to recover, and nobody wants that again."
+    },
+    {
+      "speaker": "Them",
+      "quote": "Your competitor quoted us almost half that for the same number of users."
+    },
+    {
+      "speaker": "Them",
+      "quote": "Without an offline mode for the drivers, this just doesn't work for us."
+    },
+    {
+      "speaker": "Them",
+      "quote": "We don't have the IT capacity to build and maintain another integration right now."
+    },
+    {
+      "speaker": "Them",
+      "quote": "The timing is bad, we're in the middle of our busiest season until March."
+    },
+    {
+      "speaker": "Them",
+      "quote": "Our teachers are already overwhelmed, and I can't ask them to learn another platform."
+    },
+    {
+      "speaker": "Them",
+      "quote": "I'm worried about the switching cost, we've only just renewed our current licences."
+    },
+    {
+      "speaker": "Them",
+      "quote": "The per-location pricing really hurts us because some of our stores are tiny."
+    },
+    {
+      "speaker": "Them",
+      "quote": "We need SOC 2 Type II, and a Type I report won't satisfy our auditors."
+    },
+    {
+      "speaker": "Them",
+      "quote": "Frankly, the partners here are pretty skeptical that this saves them any real time."
+    },
+    {
+      "speaker": "Them",
+      "quote": "That setup fee seems steep for what is essentially a data import."
+    },
+    {
+      "speaker": "Them",
+      "quote": "The lack of a native SAP connector is a real problem for our plant."
+    },
+    {
+      "speaker": "Them",
+      "quote": "We were burned by a vendor that promised integrations and never delivered them."
+    },
+    {
+      "speaker": "Them",
+      "quote": "Our night managers have pushed back hard on any new tool before the summer."
+    },
+    {
+      "speaker": "Them",
+      "quote": "I don't see how this fits with the PMS we're locked into for two more years."
+    },
+    {
+      "speaker": "Them",
+      "quote": "Twelve weeks of onboarding is far too long for a team our size."
+    },
+    {
+      "speaker": "Them",
+      "quote": "Our legal team has real concerns about the liability cap in your standard terms."
+    },
+    {
+      "speaker": "Them",
+      "quote": "Paying annually upfront just isn't possible with our cash flow as a startup."
+    },
+    {
+      "speaker": "Them",
+      "quote": "Honestly, the reporting looks thinner than what we get from our current spreadsheets."
+    },
+    {
+      "speaker": "Them",
+      "quote": "The minimum of fifty seats doesn't make sense when we only have thirty accountants."
+    },
+    {
+      "speaker": "Them",
+      "quote": "We can't have guest data leaving our network, so the cloud-only option is tricky."
+    },
+    {
+      "speaker": "Them",
+      "quote": "Your support hours don't cover our weekend shifts, which is exactly when things break."
+    },
+    {
+      "speaker": "Them",
+      "quote": "The board just froze all new software spending until the next fiscal year."
+    }
+  ],
+  "distractors": [
+    {
+      "speaker": "You",
+      "quote": "We won't be able to get the custom fields in before your go-live, unfortunately.",
+      "type": "negated"
+    },
+    {
+      "speaker": "Them",
+      "quote": "I'm not going to send anything to legal until we've seen final pricing.",
+      "type": "negated"
+    },
+    {
+      "speaker": "Them",
+      "quote": "We won't be signing anything this quarter, that much I can tell you.",
+      "type": "negated"
+    },
+    {
+      "speaker": "You",
+      "quote": "Our team can't commit to an on-site visit in January, I'm afraid.",
+      "type": "negated"
+    },
+    {
+      "speaker": "Them",
+      "quote": "Nobody on my side is going to have time to test this before spring.",
+      "type": "negated"
+    },
+    {
+      "speaker": "You",
+      "quote": "I can't promise we'd be able to change the liability cap for you.",
+      "type": "negated"
+    },
+    {
+      "speaker": "Them",
+      "quote": "If budget frees up after the audit, we might look at adding the warehouse module.",
+      "type": "hypothetical"
+    },
+    {
+      "speaker": "You",
+      "quote": "If your IT team ends up needing it, we could possibly arrange a sandbox later on.",
+      "type": "hypothetical"
+    },
+    {
+      "speaker": "Them",
+      "quote": "Assuming the board approves it, maybe we'd run a pilot in one clinic.",
+      "type": "hypothetical"
+    },
+    {
+      "speaker": "You",
+      "quote": "Should the pilot go well, we might be able to talk about multi-year pricing.",
+      "type": "hypothetical"
+    },
+    {
+      "speaker": "Them",
+      "quote": "We could potentially roll it out to the second campus, depending on how the first term goes.",
+      "type": "hypothetical"
+    },
+    {
+      "speaker": "You",
+      "quote": "I sent the contract over on Monday, so it should be sitting in your inbox.",
+      "type": "past"
+    },
+    {
+      "speaker": "Them",
+      "quote": "We already shared the user list with your colleague last week.",
+      "type": "past"
+    },
+    {
+      "speaker": "You",
+      "quote": "Our engineers fixed that sync issue in the release that went out yesterday.",
+      "type": "past"
+    },
+    {
+      "speaker": "Them",
+      "quote": "I forwarded your proposal to the finance director this morning.",
+      "type": "past"
+    },
+    {
+      "speaker": "You",
+      "quote": "We ran the same migration for a hotel group in Lisbon back in the spring.",
+      "type": "past"
+    },
+    {
+      "speaker": "You",
+      "quote": "Could you send me the deck from your board meeting by Friday?",
+      "type": "question"
+    },
+    {
+      "speaker": "Them",
+      "quote": "Would you be able to share a few customer references before the 12th?",
+      "type": "question"
+    },
+    {
+      "speaker": "You",
+      "quote": "Can you get me a rough headcount for each store when you have a moment?",
+      "type": "question"
+    },
+    {
+      "speaker": "Them",
+      "quote": "Could your team put together a quote for the annual option as well?",
+      "type": "question"
+    },
+    {
+      "speaker": "You",
+      "quote": "Would it be possible for your IT lead to join the next call?",
+      "type": "question"
+    },
+    {
+      "speaker": "Them",
+      "quote": "We should really catch up properly sometime in the new year.",
+      "type": "vague"
+    },
+    {
+      "speaker": "You",
+      "quote": "It would be nice to get both teams in a room at some point.",
+      "type": "vague"
+    },
+    {
+      "speaker": "Them",
+      "quote": "We ought to think about how this fits with the bigger digital strategy eventually.",
+      "type": "vague"
+    },
+    {
+      "speaker": "You",
+      "quote": "Somebody should probably look at those old contracts one of these days.",
+      "type": "vague"
+    },
+    {
+      "speaker": "Them",
+      "quote": "I'd love to revisit the reporting side whenever things calm down.",
+      "type": "vague"
+    },
+    {
+      "speaker": "You",
+      "quote": "I'm going to grab some lunch right after this, I'm starving.",
+      "type": "smalltalk"
+    },
+    {
+      "speaker": "Them",
+      "quote": "I'll be on holiday next week, skiing with the kids in Austria.",
+      "type": "smalltalk"
+    },
+    {
+      "speaker": "You",
+      "quote": "I'll be in Manchester for a conference most of next week.",
+      "type": "smalltalk"
+    },
+    {
+      "speaker": "Them",
+      "quote": "We're having a team dinner on Friday to celebrate the store opening.",
+      "type": "smalltalk"
+    },
+    {
+      "speaker": "You",
+      "quote": "I'm off to my daughter's school play tonight, so wish me luck.",
+      "type": "smalltalk"
+    }
+  ]
+}

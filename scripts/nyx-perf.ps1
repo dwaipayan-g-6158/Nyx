@@ -4,8 +4,9 @@
 
 .DESCRIPTION
   Run from any folder:
-    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\nyx-perf.ps1 -Label <name> [-Seconds 60] [-IntervalSeconds 5]
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\nyx-perf.ps1 -Label <name> [-Seconds 60] [-IntervalSeconds 5] [-MeasureStartup]
     powershell -NoProfile -ExecutionPolicy Bypass -File scripts\nyx-perf.ps1 -Bundle [-BudgetPath <file>]
+    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\nyx-perf.ps1 -Compare -Label <idle> [-OpenLabel <name>] [-ClosedLabel <name>] [-PerfDir <dir>] [-BudgetPath <file>]
 
   Sampling needs a dev Nyx started with "nyx-dev.ps1 start" (this script never starts one). It sums the
   working set and CPU of every electron.exe whose command line holds the dev profile (.nyx-dev\profile),
@@ -23,7 +24,16 @@
   "absolute" limits of perf-budget.json. Files named host-* are the host entry; each other file is a
   surface chunk. KB means 1024 bytes. The result is also written to .nyx-dev\perf\bundle.json.
 
-  Exit codes: 0 done (and within budget for -Bundle), 1 bundle over budget, 2 nothing usable to measure.
+  -MeasureStartup (idle run only; start it right after nyx-dev.ps1 start) waits for GET /api/health on the
+  gateway to answer 200, then stores startupSeconds in the measurement: time from the creation of the main
+  Electron process. The main process must be under 30 s old, else the script exits 2.
+
+  -Compare runs scripts\nyx-perf-compare.cjs on <PerfDir>\<Label>.json (the idle run, with startupSeconds), plus
+  <OpenLabel>.json (a nyx-ui window open) and <ClosedLabel>.json (closed again) when given, against the budget
+  file, and prints "perf: PASS" or one "perf: FAIL <reason>" line per failure. -PerfDir defaults to .nyx-dev\perf.
+  It fails closed: a missing, empty or too short measurement, or a null the check needs in the budget, is exit 2.
+
+  Exit codes: 0 done (and within budget for -Bundle and -Compare), 1 over budget, 2 nothing usable to measure.
 #>
 param(
   [ValidatePattern('^[A-Za-z0-9._-]+$')]
@@ -33,6 +43,13 @@ param(
   [ValidateRange(1, 3600)]
   [int]$IntervalSeconds = 5,
   [switch]$Bundle,
+  [switch]$Compare,
+  [switch]$MeasureStartup,
+  [ValidatePattern('^[A-Za-z0-9._-]+$')]
+  [string]$OpenLabel,
+  [ValidatePattern('^[A-Za-z0-9._-]+$')]
+  [string]$ClosedLabel,
+  [string]$PerfDir,
   [string]$BudgetPath
 )
 
@@ -43,7 +60,7 @@ $App        = Join-Path $Root 'clawd-on-desk'
 $Sidecar    = Join-Path $Root 'minicpm-sidecar'
 $Dev        = Join-Path $Root '.nyx-dev'
 $DevProfile = Join-Path $Dev 'profile'
-$PerfDir    = Join-Path $Dev 'perf'
+if (-not $PerfDir) { $PerfDir = Join-Path $Dev 'perf' }
 if (-not $BudgetPath) { $BudgetPath = Join-Path $Root 'docs\superpowers\specs\perf-budget.json' }
 
 function Fail([string]$Message) { Write-Host "perf: $Message" -ForegroundColor Red }
@@ -202,12 +219,67 @@ function Get-CpuGrowth($Prev, $Cur, [bool]$ElectronOnly) {
   return $sum
 }
 
+# Seconds from the creation of the dev Nyx's main Electron process to the first 200 from the gateway's
+# /api/health (chat renderer, nyx-dev and the sidecar all use 18765). $null, after a message, when the main
+# process is more than 30 s old (the measurement would not be a start), exits, or the gateway stays silent.
+function Get-StartupSeconds {
+  $mains = @(Get-CimInstance Win32_Process -Filter "Name = 'electron.exe'" | Where-Object {
+    $_.CommandLine -and $_.CommandLine.IndexOf($DevProfile, [StringComparison]::OrdinalIgnoreCase) -ge 0 -and $_.CommandLine -notmatch '--type='
+  } | Sort-Object CreationDate -Descending)
+  if ($mains.Count -eq 0) { Fail 'cannot find the main Electron process of the dev Nyx'; return $null }
+  $main = $mains[0]
+  $age = ((Get-Date) - $main.CreationDate).TotalSeconds
+  if ($age -gt 30) {
+    Fail "the main process is $([int]$age) s old; run -MeasureStartup within 30 s of nyx-dev.ps1 start"
+    return $null
+  }
+  $url = 'http://127.0.0.1:18765/api/health'
+  $deadline = $main.CreationDate.AddSeconds(300)
+  while ((Get-Date) -lt $deadline) {
+    $status = 0
+    try { $status = [int](Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 2).StatusCode } catch { $status = 0 }
+    if ($status -eq 200) { return [Math]::Round(((Get-Date) - $main.CreationDate).TotalSeconds, 1) }
+    if (-not (Get-Process -Id $main.ProcessId -ErrorAction SilentlyContinue)) { Fail 'Nyx exited while waiting for the gateway'; return $null }
+    Start-Sleep -Milliseconds 250
+  }
+  Fail "no 200 from $url within 300 s of the start"
+  return $null
+}
+
+# Runs scripts\nyx-perf-compare.cjs on the saved measurements. Its output is only printed, so the function returns
+# nothing but the exit code (0 pass, 1 over budget, 2 nothing usable).
+function Invoke-Compare {
+  if (-not $Label) { Fail 'pass -Label <idle measurement> with -Compare'; return 2 }
+  $node = Get-Command node -ErrorAction SilentlyContinue
+  if (-not $node) { Fail 'node is not on PATH'; return 2 }
+  $nodeArgs = @((Join-Path $PSScriptRoot 'nyx-perf-compare.cjs'), '--perf-dir', $PerfDir, '--label', $Label, '--budget', $BudgetPath)
+  if ($OpenLabel) { $nodeArgs += @('--open', $OpenLabel) }
+  if ($ClosedLabel) { $nodeArgs += @('--closed', $ClosedLabel) }
+  $before = $ErrorActionPreference
+  $ErrorActionPreference = 'Continue'
+  try {
+    & $node.Source @nodeArgs 2>&1 | ForEach-Object { Write-Host "$_" }
+    $code = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $before
+  }
+  if ($code -isnot [int]) { return 2 }
+  return $code
+}
+
 function Invoke-Sample {
   if (-not $Label) { Fail 'pass -Label <name> to sample, or -Bundle to measure the bundle'; return 2 }
   $prev = Get-Reading
   if ($prev.Roots -eq 0) {
     Fail "no dev Nyx is running (no electron.exe with $DevProfile in its command line). Start one with: powershell -NoProfile -ExecutionPolicy Bypass -File scripts\nyx-dev.ps1 start"
     return 2
+  }
+  $startup = $null
+  if ($MeasureStartup) {
+    $startup = Get-StartupSeconds
+    if ($null -eq $startup) { return 2 }
+    Write-Host "perf: startup $startup s"
+    $prev = Get-Reading
   }
   $count = [Math]::Max(1, [int][Math]::Floor($Seconds / $IntervalSeconds))
   Write-Host "perf: sampling $label every $IntervalSeconds s, $count samples ($($prev.Procs.Count) processes)"
@@ -258,6 +330,7 @@ function Invoke-Sample {
     median    = $median
     processes = $processes
   }
+  if ($null -ne $startup) { $out['startupSeconds'] = $startup }
   if (-not (Test-Path $PerfDir)) { New-Item -ItemType Directory -Path $PerfDir | Out-Null }
   $path = Join-Path $PerfDir "$Label.json"
   Write-Utf8NoBom $path (ConvertTo-Json -InputObject $out -Depth 5)
@@ -266,4 +339,5 @@ function Invoke-Sample {
 }
 
 if ($Bundle) { exit (Invoke-BundleCheck) }
+if ($Compare) { exit (Invoke-Compare) }
 exit (Invoke-Sample)

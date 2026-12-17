@@ -350,7 +350,8 @@ function Invoke-Smoke {
       @('voice loop', @('node_modules/electron/cli.js', 'test/nyx-voice-smoke.cjs')),
       @('vault migrate', @('node_modules/electron/cli.js', 'test/nyx-windows-smoke.cjs', 'migrate')),
       @('vault restart', @('node_modules/electron/cli.js', 'test/nyx-windows-smoke.cjs', 'restart')),
-      @('vault cleared', @('node_modules/electron/cli.js', 'test/nyx-windows-smoke.cjs', 'cleared'))
+      @('vault cleared', @('node_modules/electron/cli.js', 'test/nyx-windows-smoke.cjs', 'cleared')),
+      @('upgrade fixture', @('node_modules/electron/cli.js', 'test/nyx-upgrade-smoke.cjs'))
     )
     foreach ($s in $steps) {
       Say "smoke: $($s[0])"

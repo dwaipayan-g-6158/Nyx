@@ -4,9 +4,11 @@
   "version": "0.0.0",
   "description": "Screenshots every window of a running dev Nyx over the Chrome DevTools Protocol",
   "scripts": {
-    "test": "node --test shot-name.test.cjs"
+    "test": "node --test *.test.cjs"
   },
   "dependencies": {
-    "playwright-core": "^1.66.0"
+    "pixelmatch": "5.3.0",
+    "playwright-core": "^1.66.0",
+    "pngjs": "7.0.0"
   }
 }

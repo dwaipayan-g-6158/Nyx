@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+  <title>Nyx call capture spike</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-state="idle">
+  <div id="rec-bar" hidden><span class="dot"></span><strong>Recording</strong><span id="elapsed">0:00</span></div>
+  <main>
+    <h1>Call capture spike</h1>
+    <p class="lead">Records two tracks into one folder: <b>You</b> (microphone) and <b>Them</b> (system audio). Nothing leaves this PC. One recording per launch.</p>
+
+    <fieldset>
+      <legend>Consent</legend>
+      <label><input type="radio" name="mode" value="local-only" checked> Local only: my own notes, nobody else gets the audio</label>
+      <label><input type="radio" name="mode" value="announced"> Announced: the other side was told it is recorded</label>
+      <label id="confirm-row" hidden><input type="checkbox" id="confirm"> I told everyone on the call that it is being recorded</label>
+    </fieldset>
+
+    <div class="buttons">
+      <button id="start" type="button">Start recording</button>
+      <button id="stop" type="button" disabled>Stop</button>
+    </div>
+
+    <p id="status" role="status">Ready. Recording begins only when you click Start.</p>
+
+    <div class="meters">
+      <div id="row-you"><span>You</span><meter id="meter-you" min="-96" max="0" value="-96"></meter><span id="db-you">-96 dB</span></div>
+      <div><span>Them</span><meter id="meter-them" min="-96" max="0" value="-96"></meter><span id="db-them">-96 dB</span></div>
+    </div>
+
+    <p id="result" hidden></p>
+    <p id="info" class="small"></p>
+  </main>
+  <script src="renderer.js"></script>
+</body>
+</html>
