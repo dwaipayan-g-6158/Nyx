@@ -1,0 +1,541 @@
+{
+  "brief.list": [
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e01",
+      "status": "done",
+      "app": "teams",
+      "title": "Q3 pricing review with Priya",
+      "mode": "local-only",
+      "startedAt": 1797411600000,
+      "durationMs": 800000,
+      "commitments": 8
+    },
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e02",
+      "status": "done",
+      "app": "zoho",
+      "title": "Weekly sync with Acme",
+      "mode": "announced",
+      "startedAt": 1797309000000,
+      "durationMs": 1680000,
+      "commitments": 5,
+      "partial": "device-lost"
+    },
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e03",
+      "status": "done",
+      "app": "teams",
+      "title": "Northwind renewal and rollout plan for the second quarter",
+      "mode": "local-only",
+      "startedAt": 1797072300000,
+      "durationMs": 2460000,
+      "commitments": 11
+    },
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e04",
+      "status": "failed",
+      "app": "teams",
+      "title": "Vendor security review",
+      "mode": "local-only",
+      "startedAt": 1796961600000,
+      "durationMs": 1320000
+    },
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e05",
+      "status": "done",
+      "app": "manual",
+      "title": "Onboarding kickoff",
+      "mode": "redacted",
+      "startedAt": 1765265400000,
+      "durationMs": 3300000,
+      "commitments": 8
+    }
+  ],
+  "brief.get": {
+    "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e01",
+    "status": "done",
+    "app": "teams",
+    "title": "Q3 pricing review with Priya",
+    "mode": "local-only",
+    "startedAt": 1797411600000,
+    "durationMs": 800000,
+    "scope": "full",
+    "taskIds": {},
+    "brief": {
+      "items": [
+        {
+          "kind": "commitment",
+          "text": "Marcus from our team: call your head chefs individually to walk them through ordering",
+          "quote": "Marcus from our team will call your head chefs individually to walk them through ordering.",
+          "owner": "You",
+          "due": "",
+          "speaker": "You",
+          "start_ms": 78000,
+          "window": 0
+        },
+        {
+          "kind": "commitment",
+          "text": "Share the recording and the slides with everyone on the invite this afternoon",
+          "quote": "Let me share the recording and the slides with everyone on the invite this afternoon.",
+          "owner": "You",
+          "due": "this afternoon",
+          "speaker": "You",
+          "start_ms": 132000,
+          "window": 0
+        },
+        {
+          "kind": "decision_maker",
+          "text": "",
+          "quote": "The finance director looks only at the monthly summary, nothing else.",
+          "owner": "unknown",
+          "due": "",
+          "speaker": "Them",
+          "start_ms": 150000,
+          "window": 0
+        },
+        {
+          "kind": "objection",
+          "text": "Price",
+          "quote": "Honestly, the price is about thirty percent higher than what we budgeted for this year.",
+          "owner": "unknown",
+          "due": "",
+          "speaker": "Them",
+          "start_ms": 194000,
+          "window": 0
+        },
+        {
+          "kind": "budget",
+          "text": "",
+          "quote": "We set aside about thirty thousand for this year.",
+          "owner": "unknown",
+          "due": "",
+          "speaker": "Them",
+          "start_ms": 220000,
+          "window": 0
+        },
+        {
+          "kind": "commitment",
+          "text": "Send the revised pricing sheet with the annual option by end of day tomorrow",
+          "quote": "I'll send the revised pricing sheet with the annual option by end of day tomorrow.",
+          "owner": "You",
+          "due": "by end of day tomorrow",
+          "speaker": "You",
+          "start_ms": 238000,
+          "window": 0
+        },
+        {
+          "kind": "objection",
+          "text": "Price",
+          "quote": "Per user pricing does not work for us because half of our staff are seasonal and the receptionists are quite overwhelmed already so adding another login every few months is a hassle we would rather avoid entirely.",
+          "owner": "unknown",
+          "due": "",
+          "speaker": "Them",
+          "start_ms": 260000,
+          "window": 0
+        },
+        {
+          "kind": "objection",
+          "text": "Timing",
+          "quote": "Our board has frozen all new software spend until the next financial year.",
+          "owner": "unknown",
+          "due": "",
+          "speaker": "Them",
+          "start_ms": 321000,
+          "window": 0
+        },
+        {
+          "kind": "timeline",
+          "text": "",
+          "quote": "We would like to be live before the busy season starts in March.",
+          "owner": "unknown",
+          "due": "",
+          "speaker": "Them",
+          "start_ms": 355000,
+          "window": 0
+        },
+        {
+          "kind": "commitment",
+          "text": "Our procurement team: get the vendor form back to you by the 3rd",
+          "quote": "Our procurement team will get the vendor form back to you by the 3rd.",
+          "owner": "Them",
+          "due": "by the 3rd",
+          "speaker": "Them",
+          "start_ms": 386000,
+          "window": 0
+        },
+        {
+          "kind": "competitor",
+          "text": "",
+          "quote": "We trialled Rotaflow last year and it crashed during service.",
+          "owner": "unknown",
+          "due": "",
+          "speaker": "Them",
+          "start_ms": 418000,
+          "window": 0
+        },
+        {
+          "kind": "commitment",
+          "text": "Ahmed: send you our current ticket export by Thursday",
+          "quote": "Ahmed will send you our current ticket export by Thursday.",
+          "owner": "Them",
+          "due": "by Thursday",
+          "speaker": "Them",
+          "start_ms": 461000,
+          "window": 0
+        },
+        {
+          "kind": "commitment",
+          "text": "Introduce you to our head of IT by email",
+          "quote": "First thing Monday, I'll introduce you to our head of IT by email.",
+          "owner": "Them",
+          "due": "First thing Monday",
+          "speaker": "Them",
+          "start_ms": 560000,
+          "window": 0
+        },
+        {
+          "kind": "commitment",
+          "text": "Pull together a sample of fifty orders so you can test the import",
+          "quote": "We'll pull together a sample of fifty orders so you can test the import.",
+          "owner": "Them",
+          "due": "",
+          "speaker": "Them",
+          "start_ms": 592000,
+          "window": 0
+        },
+        {
+          "kind": "commitment",
+          "text": "You'll get the list of integration endpoints from our developer",
+          "quote": "You'll get the list of integration endpoints from our developer.",
+          "owner": "Them",
+          "due": "",
+          "speaker": "Them",
+          "start_ms": 636000,
+          "window": 0
+        }
+      ],
+      "metrics": {
+        "talk_ms": {
+          "You": 301000,
+          "Them": 436000
+        },
+        "talk_ratio_you": 0.41,
+        "questions": {
+          "You": 8,
+          "Them": 2
+        },
+        "longest_monologue": {
+          "speaker": "Them",
+          "ms": 41000,
+          "start_ms": 492000
+        },
+        "silences": [
+          {
+            "start_ms": 211000,
+            "ms": 6200
+          },
+          {
+            "start_ms": 470000,
+            "ms": 5400
+          }
+        ]
+      },
+      "summary": [
+        "Next step for you: Marcus from our team: call your head chefs individually to walk them through ordering.",
+        "Next step for them: Our procurement team: get the vendor form back to you by the 3rd.",
+        "Objections raised: price, timing."
+      ],
+      "email": "Subject: Follow-up and next steps\n\nHi,\n\nThanks for your time on the call. To recap what we agreed:\n\nFrom us:\n- Marcus from our team: call your head chefs individually to walk them through ordering.\n- Share the recording and the slides with everyone on the invite this afternoon.\n- Send the revised pricing sheet with the annual option by end of day tomorrow.\n\nFrom you:\n- Our procurement team: get the vendor form back to us by the 3rd.\n- Ahmed: send us your current ticket export by Thursday.\n- Introduce us to your head of IT by email.\n- Pull together a sample of fifty orders so we can test the import.\n- We'll get the list of integration endpoints from your developer.\n\nThanks",
+      "transcript": [
+        {
+          "speaker": "You",
+          "start_ms": 4000,
+          "end_ms": 10460,
+          "text": "Thanks for making time today, Priya. I wanted to walk through the pricing and the rollout plan."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 15000,
+          "end_ms": 19180,
+          "text": "Sure. We have about fifteen minutes, so let's keep it practical."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 24000,
+          "end_ms": 28180,
+          "text": "Perfect. Can you tell me how you handle table bookings today?"
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 33000,
+          "end_ms": 39080,
+          "text": "Mostly by phone, and a shared spreadsheet that three people edit. It breaks every Friday night."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 52000,
+          "end_ms": 56180,
+          "text": "That sounds painful. And how many sites are we talking about?"
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 61000,
+          "end_ms": 65560,
+          "text": "Six restaurants, around two hundred covers a night on a busy day."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 78000,
+          "end_ms": 83700,
+          "text": "Marcus from our team will call your head chefs individually to walk them through ordering."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 90000,
+          "end_ms": 94940,
+          "text": "That would help, they are not keen on new screens in the kitchen."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 104000,
+          "end_ms": 109320,
+          "text": "Understood. Is the booking flow the main thing, or the stock ordering as well?"
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 115000,
+          "end_ms": 118040,
+          "text": "Bookings first. Ordering is a phase two conversation."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 132000,
+          "end_ms": 138460,
+          "text": "Fair enough. Let me share the recording and the slides with everyone on the invite this afternoon."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 150000,
+          "end_ms": 154560,
+          "text": "Thanks. The finance director looks only at the monthly summary, nothing else."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 169000,
+          "end_ms": 174320,
+          "text": "Then we will make sure the monthly summary is the first thing she sees."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 185000,
+          "end_ms": 186900,
+          "text": "Good. Now, about the pricing."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 194000,
+          "end_ms": 199700,
+          "text": "Honestly, the price is about thirty percent higher than what we budgeted for this year."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 211000,
+          "end_ms": 214800,
+          "text": "I hear you. What number did you have in mind?"
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 220000,
+          "end_ms": 223420,
+          "text": "We set aside about thirty thousand for this year."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 238000,
+          "end_ms": 244460,
+          "text": "That helps. I'll send the revised pricing sheet with the annual option by end of day tomorrow."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 260000,
+          "end_ms": 275200,
+          "text": "Annual could work. Per user pricing does not work for us because half of our staff are seasonal and the receptionists are quite overwhelmed already so adding another login every few months is a hassle we would rather avoid entirely."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 302000,
+          "end_ms": 307700,
+          "text": "A flat site licence would avoid that. I can price both options side by side."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 321000,
+          "end_ms": 326700,
+          "text": "Please do. Our board has frozen all new software spend until the next financial year."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 344000,
+          "end_ms": 348180,
+          "text": "Is there room to start with one site as a pilot?"
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 355000,
+          "end_ms": 360320,
+          "text": "Possibly. We would like to be live before the busy season starts in March."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 374000,
+          "end_ms": 377420,
+          "text": "That is doable if we kick off in January."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 386000,
+          "end_ms": 391320,
+          "text": "Our procurement team will get the vendor form back to you by the 3rd."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 407000,
+          "end_ms": 411560,
+          "text": "Great. What do you use for bookings right now besides the spreadsheet?"
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 418000,
+          "end_ms": 421800,
+          "text": "We trialled Rotaflow last year and it crashed during service."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 440000,
+          "end_ms": 444940,
+          "text": "That is useful to know. Reliability during service is our top design goal."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 450000,
+          "end_ms": 453040,
+          "text": "Does it keep working if the internet drops?"
+        },
+        {
+          "speaker": "You",
+          "start_ms": 456000,
+          "end_ms": 460600,
+          "text": "Yes, bookings are kept on the device and sync when the connection returns."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 461000,
+          "end_ms": 465180,
+          "text": "Good. Ahmed will send you our current ticket export by Thursday."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 483000,
+          "end_ms": 485660,
+          "text": "Perfect, that lets us size the import."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 492000,
+          "end_ms": 515180,
+          "text": "The honest picture is that the last two systems we tried were chosen by head office and never really adopted by the sites, so this time the managers want to see it working with their own bookings before anyone signs anything, and I would rather give them a week of real use than a polished demo that hides the awkward parts."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 538000,
+          "end_ms": 544080,
+          "text": "That makes sense. A one site pilot with real bookings is exactly what I would suggest."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 560000,
+          "end_ms": 564940,
+          "text": "First thing Monday, I'll introduce you to our head of IT by email."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 581000,
+          "end_ms": 583660,
+          "text": "Wonderful. Will they need single sign on?"
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 592000,
+          "end_ms": 597700,
+          "text": "Probably. We'll pull together a sample of fifty orders so you can test the import."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 615000,
+          "end_ms": 620700,
+          "text": "That would be ideal. I will include the import steps in the pricing pack too."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 636000,
+          "end_ms": 639800,
+          "text": "You'll get the list of integration endpoints from our developer."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 660000,
+          "end_ms": 663420,
+          "text": "Thank you. Any security questions I should prepare for?"
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 672000,
+          "end_ms": 678840,
+          "text": "Where the data lives, mainly. Our lawyers will ask about that before the pricing discussion goes any further."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 700000,
+          "end_ms": 705320,
+          "text": "Hosting is in the UK, and the data processing terms are in the pack."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 718000,
+          "end_ms": 721420,
+          "text": "Can you point me to the page on retention?"
+        },
+        {
+          "speaker": "You",
+          "start_ms": 728000,
+          "end_ms": 732180,
+          "text": "It is section four of the pack, and it is short."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 740000,
+          "end_ms": 747980,
+          "text": "To recap, you will send the ticket export and the vendor form, and we will come back with the pricing options."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 768000,
+          "end_ms": 769900,
+          "text": "Yes, that matches my notes."
+        },
+        {
+          "speaker": "You",
+          "start_ms": 782000,
+          "end_ms": 783900,
+          "text": "Thanks Priya, speak next week."
+        },
+        {
+          "speaker": "Them",
+          "start_ms": 790000,
+          "end_ms": 790760,
+          "text": "Thanks, bye."
+        }
+      ]
+    }
+  }
+}

@@ -2302,12 +2302,20 @@ describe("updateRegistry Nyx 1.0 keys", () => {
     err("nyxPersonalityCustom", 5);
   });
   it("validates the booleans", () => {
-    for (const key of ["nyxHighContrast", "nyxReducedMotion", "nyxLowResource", "nyxIdleStretch", "nyxSitOnTaskbar", "nyxCursorFollow", "nyxUiChat"]) {
+    for (const key of ["nyxHighContrast", "nyxReducedMotion", "nyxLowResource", "nyxIdleStretch", "nyxSitOnTaskbar", "nyxCursorFollow", "nyxUiChat", "nyxCallDetect", "nyxCallPolicyAck"]) {
       ok(key, true); ok(key, false); err(key, "true");
     }
   });
   it("accepts whole history days from 1 to 365", () => {
     ok("nyxHistoryDays", 1); ok("nyxHistoryDays", 365);
     err("nyxHistoryDays", 0); err("nyxHistoryDays", 366); err("nyxHistoryDays", 1.5); err("nyxHistoryDays", "30");
+  });
+  it("validates the call-brief enums and retention", () => {
+    for (const v of ["local-only", "announced", "redacted"]) ok("nyxCallConsentDefault", v);
+    err("nyxCallConsentDefault", "everyone"); err("nyxCallConsentDefault", true);
+    for (const v of ["actions", "full"]) ok("nyxCallBriefScope", v);
+    err("nyxCallBriefScope", "all");
+    ok("nyxCallRetentionDays", 1); ok("nyxCallRetentionDays", 365);
+    err("nyxCallRetentionDays", 0); err("nyxCallRetentionDays", 366); err("nyxCallRetentionDays", 1.5); err("nyxCallRetentionDays", "30");
   });
 });

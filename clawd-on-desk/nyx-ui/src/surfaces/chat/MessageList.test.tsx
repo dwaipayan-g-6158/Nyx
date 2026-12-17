@@ -19,6 +19,11 @@ describe("MessageList", () => {
     expect(screen.getByRole("log")).toBeInTheDocument();
   });
 
+  it("tags every row with its role so a smoke can count replies", () => {
+    const { container } = list();
+    expect([...container.querySelectorAll("[data-role]")].map((el) => el.getAttribute("data-role"))).toEqual(["user", "assistant", "user", "assistant"]);
+  });
+
   it("shows Regenerate only on the last assistant message and not while streaming", () => {
     const onRegenerate = vi.fn();
     const { rerender } = list({ onRegenerate });

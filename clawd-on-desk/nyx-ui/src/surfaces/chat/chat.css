@@ -158,6 +158,9 @@
 @keyframes nyx-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 .nyx-msg-in { animation: nyx-in 160ms ease-out both; }
 
+@keyframes nyx-toast { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.nyx-toast-in { animation: nyx-toast 160ms ease-out both; }
+
 @keyframes nyx-blink { 50% { opacity: 0; } }
 .nyx-streaming .nyx-md > :last-child::after {
   content: "";

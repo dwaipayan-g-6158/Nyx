@@ -54,6 +54,8 @@ const {
   NYX_PERSONALITY_IDS,
   NYX_PERSONALITY_CUSTOM_MAX,
   NYX_THEMES,
+  NYX_CALL_CONSENT_IDS,
+  NYX_CALL_BRIEF_SCOPES,
 } = require("./prefs");
 const {
   TEXT_SCALE_MIN,
@@ -236,6 +238,11 @@ const updateRegistry = {
   nyxCursorFollow: requireBoolean("nyxCursorFollow"),
   nyxHistoryDays: requireIntegerInRange("nyxHistoryDays", 1, 365),
   nyxUiChat: requireBoolean("nyxUiChat"),
+  nyxCallDetect: requireBoolean("nyxCallDetect"),
+  nyxCallConsentDefault: requireEnum("nyxCallConsentDefault", NYX_CALL_CONSENT_IDS),
+  nyxCallPolicyAck: requireBoolean("nyxCallPolicyAck"),
+  nyxCallRetentionDays: requireIntegerInRange("nyxCallRetentionDays", 1, 365),
+  nyxCallBriefScope: requireEnum("nyxCallBriefScope", NYX_CALL_BRIEF_SCOPES),
   soundVolume: requireNumberInRange("soundVolume", 0, 1),
   textScale: requireNumberInRange("textScale", TEXT_SCALE_MIN, TEXT_SCALE_MAX),
   // Committed by the setTextScaleForDisplay command (the controller requires

@@ -10,6 +10,7 @@ import { RESET_PET_SIZE, RESET_PREFS } from "./resetDefaults";
 const host = createRequire(import.meta.url);
 const shortcutActions = host("../../../../src/shortcut-actions.js") as { SHORTCUT_ACTION_IDS: string[]; getDefaultShortcuts(): Record<string, string>; SHORTCUT_ACTIONS: Record<string, { persistent: boolean }> };
 const prefs = host("../../../../src/prefs.js") as { getDefaults(): Record<string, unknown>; SCHEMA_KEYS: string[] };
+const settingsDomain = host("../../../../src/nyx-ui-settings.js") as { RESET_PREF_KEYS: string[] };
 const personality = host("../../../../src/nyx-personality.js") as { ARCHITECT_SCAFFOLD: string; CUSTOM_MAX: number; PERSONALITY_IDS: string[] };
 
 describe("shortcuts", () => {
@@ -35,8 +36,13 @@ describe("reset to defaults", () => {
     expect(RESET_PET_SIZE).toBe(defaults.size);
   });
 
-  it("leaves the engine profile alone", () => {
+  it("leaves the engine profile and the language alone", () => {
     expect(RESET_PREFS.map(([key]) => key)).not.toContain("nyxProfile");
+    expect(RESET_PREFS.map(([key]) => key)).not.toContain("lang");
+  });
+
+  it("lists exactly the keys the host's settings.resetToDefaults writes, in its order", () => {
+    expect(RESET_PREFS.map(([key]) => key)).toEqual([...settingsDomain.RESET_PREF_KEYS]);
   });
 });
 

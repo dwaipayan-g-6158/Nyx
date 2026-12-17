@@ -11,7 +11,7 @@ async function until(cond: () => boolean, label = "condition") {
   throw new Error("timeout: " + label);
 }
 
-function harness(o: { prefs?: Partial<VoicePrefs>; transcribe?: (wav: unknown, signal: AbortSignal) => Promise<string>; moodReject?: boolean } = {}) {
+function harness(o: { prefs?: Partial<VoicePrefs>; transcribe?: (wav: unknown, signal: AbortSignal) => Promise<string>; moodReject?: boolean; canSend?: () => boolean } = {}) {
   const prefsValue: VoicePrefs = { live: false, silence: false, aloud: true, auto: false, language: "", engine: "", voice: "", micId: "", rate: 0, ...o.prefs };
   const prefs = { get: () => prefsValue, set: (p: Partial<VoicePrefs>) => Object.assign(prefsValue, p) };
   const rec = { started: 0, released: 0, listening: false, hooks: null as RecorderHooks | null, finish() { this.hooks?.onSilence?.(); }, lose() { this.hooks?.onLost?.(); } };
@@ -57,6 +57,7 @@ function harness(o: { prefs?: Partial<VoicePrefs>; transcribe?: (wav: unknown, s
     prefs,
     mood,
     isHidden: () => hidden,
+    canSend: o.canSend,
     onTranscript: (t) => transcripts.push(t),
     setTimeoutFn: (fn, ms) => { if (ms >= 60000) { timers.push({ fn, ms }); return -1; } return setTimeout(fn, Math.min(ms, 5)); },
     clearTimeoutFn: (id) => { if (id !== -1) clearTimeout(id as ReturnType<typeof setTimeout>); },
@@ -157,6 +158,20 @@ describe("createVoiceLoop", () => {
     await until(() => h.submits === 1 && h.loop.state() === "idle");
     await new Promise((r) => setTimeout(r, 20));
     expect(h.rec.started).toBe(1);
+  });
+  it("a draft or a source in the composer keeps the transcript out of the model, with auto send and hands-free alike", async () => {
+    for (const handsFree of [false, true]) {
+      const h = harness({ prefs: { auto: true }, canSend: () => false });
+      h.loop.start({ handsFree });
+      await until(() => h.rec.listening);
+      if (handsFree) h.rec.finish(); else void h.loop.stopListening();
+      await until(() => h.transcripts.length === 1);
+      expect(h.transcripts).toEqual(["Good morning"]);
+      await new Promise((r) => setTimeout(r, 20));
+      expect(h.submits).toBe(0);
+      expect(h.loop.state()).toBe(handsFree ? "listening" : "idle");
+      h.loop.dispose();
+    }
   });
   it("hands-free restarts listening at the 60 s cap", async () => {
     const h = harness();

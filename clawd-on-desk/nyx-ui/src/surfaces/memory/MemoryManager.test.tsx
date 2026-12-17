@@ -16,7 +16,7 @@ beforeAll(() => {
 
 const NOTES: Note[] = [
   { id: "2", text: "Prefers concise responses", category: "preferences", tags: ["style"], pinned: true, createdAt: 2 },
-  { id: "1", text: "Name: Giri", category: "personal", tags: [], pinned: false, createdAt: 1 },
+  { id: "1", text: "Name: Alex", category: "personal", tags: [], pinned: false, createdAt: 1 },
 ];
 const STATE: MemoryState = { incognito: false, recall: true, historyDays: 30, noteCount: 2 };
 
@@ -66,7 +66,7 @@ describe("MemoryManager", () => {
     expect(await screen.findByRole("heading", { name: "PERSONAL" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "PREFERENCES" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "GENERAL" })).not.toBeInTheDocument();
-    expect(screen.getByText("Name: Giri")).toBeInTheDocument();
+    expect(screen.getByText("Name: Alex")).toBeInTheDocument();
     expect(screen.getByText("Stored locally on this computer")).toBeInTheDocument();
   });
 
@@ -74,9 +74,9 @@ describe("MemoryManager", () => {
     const user = userEvent.setup();
     const { bridge } = makeBridge();
     render(<MemoryManager bridge={bridge} />);
-    await screen.findByText("Name: Giri");
+    await screen.findByText("Name: Alex");
     await user.type(screen.getByLabelText("Search memories"), "concise");
-    expect(screen.queryByText("Name: Giri")).not.toBeInTheDocument();
+    expect(screen.queryByText("Name: Alex")).not.toBeInTheDocument();
     expect(screen.getByText("Prefers concise responses")).toBeInTheDocument();
   });
 
@@ -84,7 +84,7 @@ describe("MemoryManager", () => {
     const user = userEvent.setup();
     const { bridge } = makeBridge();
     render(<MemoryManager bridge={bridge} />);
-    await screen.findByText("Name: Giri");
+    await screen.findByText("Name: Alex");
     await user.type(screen.getByLabelText("Search memories"), "zzz");
     expect(screen.getByText("No memories match your search.")).toBeInTheDocument();
   });
@@ -93,14 +93,14 @@ describe("MemoryManager", () => {
     const user = userEvent.setup();
     const { bridge } = makeBridge();
     render(<MemoryManager bridge={bridge} />);
-    await screen.findByText("Name: Giri");
+    await screen.findByText("Name: Alex");
     const chip = screen.getByRole("button", { name: "Show notes tagged style" });
     expect(chip).toHaveAttribute("aria-pressed", "false");
     await user.click(chip);
     expect(chip).toHaveAttribute("aria-pressed", "true");
-    expect(screen.queryByText("Name: Giri")).not.toBeInTheDocument();
+    expect(screen.queryByText("Name: Alex")).not.toBeInTheDocument();
     await user.click(chip);
-    expect(screen.getByText("Name: Giri")).toBeInTheDocument();
+    expect(screen.getByText("Name: Alex")).toBeInTheDocument();
   });
 
   it("pins and unpins", async () => {
@@ -109,7 +109,7 @@ describe("MemoryManager", () => {
     render(<MemoryManager bridge={bridge} />);
     await user.click(await screen.findByRole("button", { name: "Unpin Prefers concise responses" }));
     expect(invoke).toHaveBeenCalledWith("memory", "update", { id: "2", pinned: false });
-    await user.click(screen.getByRole("button", { name: "Pin Name: Giri" }));
+    await user.click(screen.getByRole("button", { name: "Pin Name: Alex" }));
     expect(invoke).toHaveBeenCalledWith("memory", "update", { id: "1", pinned: true });
   });
 
@@ -117,13 +117,13 @@ describe("MemoryManager", () => {
     const user = userEvent.setup();
     const { bridge, invoke } = makeBridge();
     render(<MemoryManager bridge={bridge} />);
-    await user.click(await screen.findByRole("button", { name: "Delete Name: Giri" }));
+    await user.click(await screen.findByRole("button", { name: "Delete Name: Alex" }));
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(calls(invoke, "remove")).toHaveLength(0);
 
-    await user.click(screen.getByRole("button", { name: "Delete Name: Giri" }));
+    await user.click(screen.getByRole("button", { name: "Delete Name: Alex" }));
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete" }));
     expect(invoke).toHaveBeenCalledWith("memory", "remove", { id: "1" });
   });
@@ -132,19 +132,19 @@ describe("MemoryManager", () => {
     const user = userEvent.setup();
     const { bridge, invoke } = makeBridge();
     render(<MemoryManager bridge={bridge} />);
-    await user.click(await screen.findByRole("button", { name: "Edit Name: Giri" }));
+    await user.click(await screen.findByRole("button", { name: "Edit Name: Alex" }));
     const field = screen.getByLabelText("Memory text");
     await user.clear(field);
-    await user.type(field, "Name: Giri R");
+    await user.type(field, "Name: Alex R");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(invoke).toHaveBeenCalledWith("memory", "update", { id: "1", text: "Name: Giri R", category: "personal", tags: [] });
+    expect(invoke).toHaveBeenCalledWith("memory", "update", { id: "1", text: "Name: Alex R", category: "personal", tags: [] });
   });
 
   it("refuses a note over 200 characters and shows why", async () => {
     const user = userEvent.setup();
     const { bridge, invoke } = makeBridge();
     render(<MemoryManager bridge={bridge} />);
-    await user.click(await screen.findByRole("button", { name: "Edit Name: Giri" }));
+    await user.click(await screen.findByRole("button", { name: "Edit Name: Alex" }));
     fireEvent.change(screen.getByLabelText("Memory text"), { target: { value: "x".repeat(201) } });
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Notes are limited to 200 characters");
@@ -157,7 +157,7 @@ describe("MemoryManager", () => {
     const seen: boolean[] = [];
     window.addEventListener("keydown", (event) => seen.push(event.defaultPrevented));
     render(<MemoryManager bridge={bridge} />);
-    await user.click(await screen.findByRole("button", { name: "Edit Name: Giri" }));
+    await user.click(await screen.findByRole("button", { name: "Edit Name: Alex" }));
     await user.type(screen.getByLabelText("Memory text"), "{Escape}");
     expect(screen.queryByLabelText("Memory text")).not.toBeInTheDocument();
     expect(seen.at(-1)).toBe(true);
@@ -230,14 +230,14 @@ describe("MemoryManager", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Secure storage unavailable");
     fail = false;
     await user.click(screen.getByRole("button", { name: "Try again" }));
-    expect(await screen.findByText("Name: Giri")).toBeInTheDocument();
+    expect(await screen.findByText("Name: Alex")).toBeInTheDocument();
     expect(calls(invoke, "list")).toHaveLength(2);
   });
 
   it("reloads when the host says memory changed", async () => {
     const { bridge, invoke, listeners } = makeBridge();
     render(<MemoryManager bridge={bridge} />);
-    await screen.findByText("Name: Giri");
+    await screen.findByText("Name: Alex");
     expect(calls(invoke, "list")).toHaveLength(1);
     listeners["memory:changed"]();
     await waitFor(() => expect(calls(invoke, "list")).toHaveLength(2));
@@ -252,7 +252,7 @@ describe("MemoryManager", () => {
   it("stops listening when it unmounts", async () => {
     const { bridge, listeners } = makeBridge();
     const view = render(<MemoryManager bridge={bridge} />);
-    await screen.findByText("Name: Giri");
+    await screen.findByText("Name: Alex");
     expect(listeners["memory:changed"]).toBeDefined();
     view.unmount();
     expect(listeners["memory:changed"]).toBeUndefined();

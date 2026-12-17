@@ -373,7 +373,7 @@ function httpJson(method, urlStr, body, timeoutMs = 4000) {
 // ── Sidecar manager ─────────────────────────────────────────────────────────
 
 class Sidecar {
-  constructor({ sidecarDir, sidecarBin, appRoot, port, host, log, logFile, adapterDir, modelPresent }) {
+  constructor({ sidecarDir, sidecarBin, appRoot, port, host, log, logFile, adapterDir, callsDir, modelPresent }) {
     // Source tree of minicpm-sidecar; used only in dev when no prebuilt
     // binary is present. Packaged builds ignore it entirely.
     this.sidecarDir = sidecarDir || null;
@@ -393,6 +393,9 @@ class Sidecar {
     // /api/load-adapter see the same directory Settings → "open adapter
     // folder" exposes to the user.
     this.adapterDir = adapterDir || null;
+    // <userData>/nyx-calls/audio: the only place the gateway reads call WAVs
+    // from (NYX_CALLS_DIR; plan C2 request 3).
+    this.callsDir = callsDir || null;
     // Mutable: which LoRA (if any) the user wants loaded at this
     // sidecar's startup. We re-read prefs each respawn so a swap done
     // via Settings persists across an explicit "Restart Sidecar".
@@ -559,6 +562,7 @@ class Sidecar {
       // sidecar + llama-server within ~2s, so :18765 / :18766 don't
       // stay held by an orphan.
       MINICPM_PARENT_PID: String(process.pid),
+      ...(this.callsDir ? { NYX_CALLS_DIR: this.callsDir } : {}),
     };
 
     // Strip proxy environment variables to avoid socksio dependency issues.
@@ -1215,6 +1219,7 @@ module.exports = function initMinicpmChat(ctx) {
     sidecarDir, sidecarBin, appRoot, port, host, log,
     logFile: sidecarLogPath,
     adapterDir,
+    callsDir: path.join(getUserDataDir(), "nyx-calls", "audio"),
     modelPresent: (dir) => isModelPresent(dir),
   });
   // Refresh `sidecar.activeAdapterPath` from prefs every time we're about

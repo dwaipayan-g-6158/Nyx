@@ -4,6 +4,7 @@ const { describe, it } = require("node:test");
 const assert = require("node:assert");
 
 const {
+  createForegroundWindowProbe,
   createForegroundFullscreenProbe,
   rectCoversMonitor,
   FULLSCREEN_TOLERANCE_PX,
@@ -124,5 +125,45 @@ describe("createForegroundFullscreenProbe", () => {
       koffi: fakeKoffi({ hwnd: {}, getWindowRect: false }),
     });
     assert.strictEqual(probe(), false);
+  });
+});
+
+describe("createForegroundWindowProbe", () => {
+  it("degrades off Windows and on FFI failure", () => {
+    const off = createForegroundWindowProbe({ isWin: false });
+    assert.strictEqual(off.foreground(), null);
+    assert.deepStrictEqual(off.inspect({}), { alive: false, title: "" });
+    let seen = null;
+    const broken = createForegroundWindowProbe({ isWin: true, koffi: { load() { throw new Error("no ffi"); } }, onError: (e) => { seen = e; } });
+    assert.strictEqual(broken.foreground(), null);
+    assert.match(seen.message, /no ffi/);
+  });
+
+  it("reads the title and lower-cased image name of the foreground window", () => {
+    const hwnd = { hwnd: 1 };
+    const text = (s, buf) => { buf.write(s, 0, "utf16le"); return s.length; };
+    const k = {
+      address: () => 4242,
+      out: (t) => t, pointer: (t) => t,
+      load(name) {
+        return {
+          func(sig) {
+            if (sig.includes("GetForegroundWindow")) return () => hwnd;
+            if (sig.includes("GetWindowTextW")) return (_h, buf) => text("Q3 review | Microsoft Teams", buf);
+            if (sig.includes("GetWindowThreadProcessId")) return (_h, pid) => { pid[0] = 77; return 1; };
+            if (sig.includes("IsWindow")) return () => true;
+            if (sig.includes("OpenProcess")) return () => ({ proc: 77 });
+            if (sig.includes("QueryFullProcessImageNameW")) return (_h, _f, buf, len) => { const s = "C:\\Apps\\MS-Teams.EXE"; buf.write(s, 0, "utf16le"); len[0] = s.length; return true; };
+            if (sig.includes("CloseHandle")) return () => true;
+            throw new Error("unexpected " + name + " " + sig);
+          },
+        };
+      },
+    };
+    const probe = createForegroundWindowProbe({ isWin: true, koffi: k });
+    const fg = probe.foreground();
+    assert.deepStrictEqual({ id: fg.id, title: fg.title, exe: fg.exe }, { id: "4242", title: "Q3 review | Microsoft Teams", exe: "ms-teams.exe" });
+    assert.strictEqual(fg.handle, hwnd);
+    assert.deepStrictEqual(probe.inspect(hwnd), { alive: true, title: "Q3 review | Microsoft Teams" });
   });
 });

@@ -1,0 +1,160 @@
+{
+  "brief.list": [
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e05",
+      "status": "done",
+      "app": "manual",
+      "title": "Onboarding kickoff",
+      "mode": "redacted",
+      "startedAt": 1797469846849,
+      "durationMs": 3300000,
+      "commitments": 8
+    },
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e01",
+      "status": "done",
+      "app": "teams",
+      "title": "Q3 pricing review with Priya",
+      "mode": "local-only",
+      "startedAt": 1797411600000,
+      "durationMs": 800000,
+      "commitments": 8
+    },
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e02",
+      "status": "done",
+      "app": "zoho",
+      "title": "Weekly sync with Acme",
+      "mode": "announced",
+      "startedAt": 1797309000000,
+      "durationMs": 1680000,
+      "commitments": 5,
+      "partial": "device-lost"
+    }
+  ],
+  "brief.get": {
+    "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e05",
+    "status": "done",
+    "app": "manual",
+    "title": "Onboarding kickoff",
+    "mode": "redacted",
+    "startedAt": 1797469846849,
+    "durationMs": 3300000,
+    "scope": "full",
+    "taskIds": {},
+    "brief": {
+      "items": [
+        {
+          "kind": "commitment",
+          "text": "[#2e803a] from our team: call your head chefs individually to walk them through ordering",
+          "quote": "[#2e803a] from our team will call your head chefs individually to walk them through ordering.",
+          "owner": "You",
+          "due": "",
+          "speaker": "You",
+          "start_ms": 78000,
+          "window": 0
+        },
+        {
+          "kind": "commitment",
+          "text": "[#79017f] the recording and the slides with everyone on the invite this afternoon",
+          "quote": "[#f5d066] me share the recording and the slides with everyone on the invite this afternoon.",
+          "owner": "You",
+          "due": "this afternoon",
+          "speaker": "You",
+          "start_ms": 132000,
+          "window": 0
+        },
+        {
+          "kind": "commitment",
+          "text": "Send the revised pricing sheet with the annual option by end of day tomorrow",
+          "quote": "I'll send the revised pricing sheet with the annual option by end of day tomorrow.",
+          "owner": "You",
+          "due": "by end of day tomorrow",
+          "speaker": "You",
+          "start_ms": 238000,
+          "window": 0
+        },
+        {
+          "kind": "commitment",
+          "text": "Our procurement team: get the vendor form back to you by the [#2e9115]rd",
+          "quote": "Our procurement team will get the vendor form back to you by the [#2e9115]rd.",
+          "owner": "Them",
+          "due": "by the [#2e9115]rd",
+          "speaker": "Them",
+          "start_ms": 386000,
+          "window": 0
+        },
+        {
+          "kind": "commitment",
+          "text": "[#1444de]: send you our current ticket export by Thursday",
+          "quote": "[#1444de] will send you our current ticket export by Thursday.",
+          "owner": "Them",
+          "due": "by Thursday",
+          "speaker": "Them",
+          "start_ms": 461000,
+          "window": 0
+        },
+        {
+          "kind": "commitment",
+          "text": "[#2e75ef] you to our head of [#7e1b9b] by email",
+          "quote": "[#0ce52d] thing Monday, I'll introduce you to our head of [#7e1b9b] by email.",
+          "owner": "Them",
+          "due": "[#0ce52d] thing Monday",
+          "speaker": "Them",
+          "start_ms": 560000,
+          "window": 0
+        },
+        {
+          "kind": "commitment",
+          "text": "[#a6600b] together a sample of [#46faae] orders so you can test the import",
+          "quote": "We'll pull together a sample of [#46faae] orders so you can test the import.",
+          "owner": "Them",
+          "due": "",
+          "speaker": "Them",
+          "start_ms": 592000,
+          "window": 0
+        },
+        {
+          "kind": "commitment",
+          "text": "You'll get the list of integration endpoints from our developer",
+          "quote": "You'll get the list of integration endpoints from our developer.",
+          "owner": "Them",
+          "due": "",
+          "speaker": "Them",
+          "start_ms": 636000,
+          "window": 0
+        }
+      ],
+      "metrics": {
+        "talk_ms": {
+          "You": 301000,
+          "Them": 436000
+        },
+        "talk_ratio_you": 0.41,
+        "questions": {
+          "You": 8,
+          "Them": 2
+        },
+        "longest_monologue": {
+          "speaker": "Them",
+          "ms": 41000,
+          "start_ms": 492000
+        },
+        "silences": [
+          {
+            "start_ms": 211000,
+            "ms": 6200
+          },
+          {
+            "start_ms": 470000,
+            "ms": 5400
+          }
+        ]
+      },
+      "summary": [],
+      "email": "[#a48d36]: [#de0569]-up and next steps\n\nHi,\n\nThanks for your time on the call. [#544ba1] recap what we agreed:\n\n[#28ba18] us:\n- [#2e803a] from our team: call your head chefs individually to walk them through ordering.\n- [#79017f] the recording and the slides with everyone on the invite this afternoon.\n- Send the revised pricing sheet with the annual option by end of day tomorrow.\n\n[#28ba18] you:\n- Our procurement team: get the vendor form back to us by the [#2e9115]rd.\n- [#1444de]: send us your current ticket export by Thursday.\n- [#2e75ef] us to your head of [#7e1b9b] by email.\n- [#a6600b] together a sample of [#46faae] orders so we can test the import.\n- We'll get the list of integration endpoints from your developer.\n\nThanks",
+      "transcript": [],
+      "dropped": 0
+    }
+  }
+}

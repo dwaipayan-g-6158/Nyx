@@ -51,6 +51,33 @@ describe("app.openSurface and settings.update", () => {
   });
 });
 
+describe("work 3 wrappers", () => {
+  it("map openSurface sections, openExternal, minimize, setSize, reset and shortcut recording onto their domains", async () => {
+    const invoke = vi.fn().mockResolvedValue(undefined);
+    const bridge = createBridge(makeRaw(invoke));
+    await bridge.app.openSurface("settings", { section: "ai-engine" });
+    await bridge.app.openSurface("settings", {});
+    await bridge.app.openExternal("https://github.com/x");
+    await bridge.app.minimize();
+    await bridge.app.setSize({ width: 360, height: 96 });
+    await bridge.settings.resetToDefaults();
+    await bridge.settings.getShortcutFailures();
+    await bridge.settings.enterShortcutRecording("togglePet");
+    await bridge.settings.exitShortcutRecording();
+    expect(invoke.mock.calls).toEqual([
+      ["app", "openSurface", { id: "settings", section: "ai-engine" }],
+      ["app", "openSurface", { id: "settings" }],
+      ["app", "openExternal", { url: "https://github.com/x" }],
+      ["app", "minimize", undefined],
+      ["app", "setSize", { width: 360, height: 96 }],
+      ["settings", "resetToDefaults", undefined],
+      ["settings", "getShortcutFailures", undefined],
+      ["settings", "enterShortcutRecording", { actionId: "togglePet" }],
+      ["settings", "exitShortcutRecording", undefined],
+    ]);
+  });
+});
+
 describe("getRawBridge", () => {
   it("throws when window.nyx is missing", () => {
     expect(() => getRawBridge({})).toThrow(/window.nyx is not available/);

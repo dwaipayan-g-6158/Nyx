@@ -117,6 +117,15 @@ export default function Shortcuts({ bridge, settings, t }: SectionProps) {
   // does not close, and keys that would press a focused button are held back.
   const latest = useRef({ register });
   latest.current = { register };
+  // While a row listens, the host suspends that action's global shortcut so its keys reach this page.
+  useEffect(() => {
+    if (!recording) return;
+    void bridge.settings.enterShortcutRecording(recording).catch(() => {});
+    return () => {
+      void bridge.settings.exitShortcutRecording().catch(() => {});
+    };
+  }, [bridge, recording]);
+
   useEffect(() => {
     if (!recording) return;
     const id = recording;

@@ -402,7 +402,7 @@ test("an external surface calls its registered opener instead of creating a wind
 
 test("every surface definition is complete and matches its team plan", () => {
   const { SURFACES } = require("../src/nyx-ui-surfaces");
-  assert.deepEqual(Object.keys(SURFACES).sort(), ["chat", "classic-settings", "dropcard", "gallery", "hello", "onboarding", "palette", "radial", "settings"]);
+  assert.deepEqual(Object.keys(SURFACES).sort(), ["brief", "call", "chat", "classic-settings", "dropcard", "gallery", "hello", "onboarding", "palette", "radial", "settings"]);
   for (const [id, def] of Object.entries(SURFACES)) {
     assert.equal(Object.isFrozen(def), true, id);
     if (def.external) continue;
@@ -422,4 +422,37 @@ test("every surface definition is complete and matches its team plan", () => {
   assert.equal(SURFACES.dropcard.anchor, "pet");
   assert.equal(SURFACES.gallery.material, "mica");
   assert.equal(SURFACES["classic-settings"].external, true);
+  assert.deepEqual(SURFACES.call, { width: 360, height: 320, frame: false, transparent: false, alwaysOnTop: true, anchor: "pet", idleCloseMs: 120000, material: "none", resizable: false, partition: "nyx-call" });
+  assert.deepEqual(SURFACES.brief, { width: 960, height: 680, frame: true, transparent: false, alwaysOnTop: false, anchor: "center", idleCloseMs: 600000, material: "mica", resizable: true, minWidth: 760, minHeight: 520 });
+});
+
+test("partition reaches webPreferences only when the surface defines it, and the preload stays the same", () => {
+  const defs = {
+    plain: { width: 300, height: 200, frame: true, transparent: false, alwaysOnTop: false, anchor: "center", idleCloseMs: 1000, material: "none" },
+    isolated: { width: 300, height: 200, frame: true, transparent: false, alwaysOnTop: false, anchor: "center", idleCloseMs: 1000, material: "none", partition: "nyx-call" },
+  };
+  const { host } = makeHost({ getSurface: id => defs[id] || null });
+  const plain = host.open("plain").options.webPreferences;
+  assert.equal("partition" in plain, false);
+  const isolated = host.open("isolated").options.webPreferences;
+  assert.equal(isolated.partition, "nyx-call");
+  assert.equal(isolated.preload, preloadPath);
+  assert.equal(isolated.contextIsolation, true);
+  assert.equal(isolated.nodeIntegration, false);
+});
+
+test("the real call and brief surfaces open with their window options", () => {
+  const { host } = makeHost();
+  const call = host.open("call");
+  assert.equal(call.options.webPreferences.partition, "nyx-call");
+  assert.equal(call.options.resizable, false);
+  assert.equal(call.options.alwaysOnTop, true);
+  assert.equal(call.options.frame, false);
+  assert.equal(call.options.backgroundMaterial, "none");
+  const brief = host.open("brief");
+  assert.equal("partition" in brief.options.webPreferences, false);
+  assert.equal(brief.options.resizable, true);
+  assert.equal(brief.options.minWidth, 760);
+  assert.equal(brief.options.minHeight, 520);
+  assert.equal(brief.options.backgroundMaterial, "mica");
 });

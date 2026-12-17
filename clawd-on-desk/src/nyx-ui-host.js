@@ -199,6 +199,7 @@ function createNyxUiHost(options = {}) {
         preload: preloadPath,
         contextIsolation: true,
         nodeIntegration: false,
+        ...(def.partition !== undefined ? { partition: def.partition } : {}),
       },
     };
     const material = pickMaterial(def.material, osRelease, platform);
@@ -258,6 +259,30 @@ function createNyxUiHost(options = {}) {
     return true;
   }
 
+  function minimizeForSender(webContents) {
+    const record = recordFor(webContents);
+    if (!record) return false;
+    record.win.minimize();
+    return true;
+  }
+
+  // Resizes the sender's window (the call pill grows and shrinks itself); false when it is not ours.
+  function resizeForSender(webContents, width, height) {
+    const record = recordFor(webContents);
+    if (!record) return false;
+    record.win.setSize(width, height);
+    return true;
+  }
+
+  // A push to one open surface (app:section); false when it is not open.
+  function send(id, domain, event, data) {
+    const record = records.get(id);
+    if (!isLive(record)) return false;
+    try { record.webContents.send(EVENT_CHANNEL, domain, event, data); }
+    catch (err) { log("Nyx UI: send failed:", err && err.message); return false; }
+    return true;
+  }
+
   function broadcast(domain, event, data) {
     for (const record of records.values()) {
       if (!isLive(record)) continue;
@@ -302,7 +327,7 @@ function createNyxUiHost(options = {}) {
     for (const id of [...records.keys()]) close(id);
   }
 
-  return { open, close, isOpen, closeForSender, ownsWebContents, getSurfaceForSender, broadcast, closeIdle, hold, registerOpener, dispose };
+  return { open, close, isOpen, closeForSender, minimizeForSender, resizeForSender, ownsWebContents, getSurfaceForSender, send, broadcast, closeIdle, hold, registerOpener, dispose };
 }
 
 module.exports = { createNyxUiHost, pickMaterial, placeNextToPet, computeBounds };

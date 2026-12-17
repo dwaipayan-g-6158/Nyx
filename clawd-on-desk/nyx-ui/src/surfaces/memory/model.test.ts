@@ -14,10 +14,10 @@ const note = (id: string, text: string, category: Note["category"], extra: Parti
 
 const NOTES: Note[] = [
   note("1", "Prefers technical explanations", "preferences", { tags: ["style"] }),
-  note("2", "Name: Giri", "personal", { pinned: true }),
+  note("2", "Name: Alex", "personal", { pinned: true }),
   note("3", "Nyx Desktop Assistant", "projects", { tags: ["work", "nyx"] }),
   note("4", "Prefers concise responses", "preferences", { tags: ["style"], pinned: true }),
-  note("5", "Role: Enterprise Architect", "personal"),
+  note("5", "Role: Software Engineer", "personal"),
 ];
 
 describe("groupNotes", () => {

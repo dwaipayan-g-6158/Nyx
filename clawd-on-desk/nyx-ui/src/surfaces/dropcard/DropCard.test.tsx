@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { NyxBridge } from "@/lib/bridge";
 import type { DropFile, DropKind } from "@/lib/bridge/pets";
@@ -28,8 +28,15 @@ function makeBridge(drops: DropFile[][], launch: Launch = async () => ({ ok: tru
     throw new Error("unexpected call " + domain + "." + method);
   });
   const closeSurface = vi.fn().mockResolvedValue(undefined);
-  const bridge = { invoke, app: { closeSurface } } as unknown as NyxBridge;
-  return { bridge, invoke, closeSurface };
+  const listeners = new Set<(data: unknown) => void>();
+  const on = (domain: string, event: string, cb: (data: unknown) => void) => {
+    if (domain !== "pets" || event !== "drop") return () => {};
+    listeners.add(cb);
+    return () => listeners.delete(cb);
+  };
+  const pushDrop = (data: unknown) => act(() => { for (const cb of listeners) cb(data); });
+  const bridge = { invoke, on, app: { closeSurface } } as unknown as NyxBridge;
+  return { bridge, invoke, closeSurface, pushDrop };
 }
 
 const actionButtons = () =>
@@ -146,7 +153,7 @@ describe("DropCard", () => {
 
   it("shows a load error instead of a blank card", async () => {
     const invoke = vi.fn().mockRejectedValue(new Error("sender not allowed"));
-    const bridge = { invoke, app: { closeSurface: vi.fn() } } as unknown as NyxBridge;
+    const bridge = { invoke, on: () => () => {}, app: { closeSurface: vi.fn() } } as unknown as NyxBridge;
     render(<DropCard bridge={bridge} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("sender not allowed");
   });
@@ -199,6 +206,18 @@ describe("DropCard", () => {
     fireEvent.focus(window);
     await waitFor(() => expect(invoke.mock.calls.filter((c) => c[1] === "getDrop")).toHaveLength(3));
     expect(screen.getByText("Second.xlsx")).toBeInTheDocument();
+  });
+
+  it("shows a second drop pushed as pets:drop while the card is open, ignoring empty pushes", async () => {
+    const { bridge, pushDrop } = makeBridge([[file("First.pdf", "document")]]);
+    render(<DropCard bridge={bridge} />);
+    await screen.findByText("First.pdf");
+    pushDrop([]);
+    pushDrop("nope");
+    expect(screen.getByText("First.pdf")).toBeInTheDocument();
+    pushDrop([file("Second.xlsx", "spreadsheet")]);
+    expect(await screen.findByText("Second.xlsx")).toBeInTheDocument();
+    expect(actionButtons()).toHaveLength(3);
   });
 
   it("closes from the Close button", async () => {

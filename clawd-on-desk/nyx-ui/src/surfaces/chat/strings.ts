@@ -59,4 +59,5 @@ export const STRINGS = {
   thinkingOff: "Thinking mode off",
   dismiss: "Dismiss",
   sendHint: "Enter to send · Shift+Enter for a new line",
+  narration: "Coding agent update",
 } as const;

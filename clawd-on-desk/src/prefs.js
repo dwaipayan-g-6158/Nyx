@@ -53,6 +53,8 @@ const NYX_PROFILE_IDS = Object.freeze(["lightweight", "balanced", "performance"]
 const NYX_PERSONALITY_IDS = Object.freeze(["companion", "professional", "architect", "creative", "minimalist", "custom"]);
 const NYX_PERSONALITY_CUSTOM_MAX = 600;
 const NYX_THEMES = Object.freeze(["system", "light", "dark"]);
+const NYX_CALL_CONSENT_IDS = Object.freeze(["local-only", "announced", "redacted"]);
+const NYX_CALL_BRIEF_SCOPES = Object.freeze(["actions", "full"]);
 const DEFAULT_INTEGRATION_INSTALLED_IDS = Object.freeze(["claude-code", "codex"]);
 const DEFAULT_INTEGRATION_INSTALLED_SET = new Set(DEFAULT_INTEGRATION_INSTALLED_IDS);
 
@@ -201,6 +203,13 @@ const SCHEMA = {
   nyxHistoryDays: { type: "number", default: 30, validate: (v) => Number.isInteger(v) && v >= 1 && v <= 365 },
   // Switches the whole chat to the nyx-ui surface (plan A1); off until parity.
   nyxUiChat: { type: "boolean", default: false },
+  // Call briefs (plan C2): detection, default consent mode, first-run policy acknowledgement,
+  // retention of transcripts and briefs, and whether a brief shows only actions or everything.
+  nyxCallDetect: { type: "boolean", default: true },
+  nyxCallConsentDefault: { type: "string", default: "local-only", enum: NYX_CALL_CONSENT_IDS },
+  nyxCallPolicyAck: { type: "boolean", default: false },
+  nyxCallRetentionDays: { type: "number", default: 30, validate: (v) => Number.isInteger(v) && v >= 1 && v <= 365 },
+  nyxCallBriefScope: { type: "string", default: "actions", enum: NYX_CALL_BRIEF_SCOPES },
   soundVolume: {
     type: "number",
     default: 1,
@@ -983,6 +992,8 @@ module.exports = {
   NYX_PERSONALITY_IDS,
   NYX_PERSONALITY_CUSTOM_MAX,
   NYX_THEMES,
+  NYX_CALL_CONSENT_IDS,
+  NYX_CALL_BRIEF_SCOPES,
   SCHEMA,
   SCHEMA_KEYS,
   AGENT_FLAGS,

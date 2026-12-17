@@ -6,7 +6,6 @@ import { fakeBridge } from "@/lib/fake-bridge";
 import { SHORTCUT_DEFAULTS } from "@/lib/shortcuts";
 import "@/lib/test-dom";
 import Settings from "../Settings";
-import { RESET_PET_SIZE, RESET_PREFS } from "../resetDefaults";
 import { SECTION_IDS, SECTIONS } from "../sections";
 
 const playBase64Audio = vi.hoisted(() => vi.fn(async (_base64: string) => {}));
@@ -364,6 +363,15 @@ describe("Shortcuts", () => {
     await waitFor(() => expect(screen.queryByText("Press the new keys. Esc cancels.")).toBeNull());
   });
 
+  it("suspends the action's global shortcut while it listens and restores it after", async () => {
+    const { user, bridge } = await show("shortcuts", "Shortcuts");
+    await user.click(screen.getByRole("button", { name: "Change shortcut for Open the command palette" }));
+    await waitFor(() => expect(bridge.payloads("settings", "enterShortcutRecording")).toEqual([{ actionId: "togglePalette" }]));
+    expect(bridge.payloads("settings", "exitShortcutRecording")).toEqual([]);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(bridge.payloads("settings", "exitShortcutRecording")).toHaveLength(1));
+  });
+
   it("shows the keys held so far", async () => {
     const { user } = await show("shortcuts", "Shortcuts");
     await user.click(screen.getByRole("button", { name: "Change shortcut for Open the command palette" }));
@@ -443,7 +451,7 @@ const DIAGNOSTICS = {
   electron: "41.2.0",
   os: "Windows 11 Pro 10.0.26200 (x64)",
   sidecarUrl: "http://127.0.0.1:18765",
-  logsDir: "C:\\Users\\Giri\\AppData\\Roaming\\nyx\\logs",
+  logsDir: "C:\\Users\\Alex\\AppData\\Roaming\\nyx\\logs",
 };
 
 describe("Advanced", () => {
@@ -524,37 +532,34 @@ describe("Advanced", () => {
     await waitFor(() => expect(screen.queryByText("Reset settings to defaults?")).toBeNull());
     expect(bridge.payloads("settings", "update")).toEqual([]);
     expect(bridge.payloads("settings", "command")).toEqual([]);
+    expect(bridge.payloads("settings", "resetToDefaults")).toEqual([]);
   });
 
-  it("Reset writes the defaults, the pet size and the shortcuts, and never the engine profile", async () => {
+  it("Reset runs the host's resetToDefaults once and resets the voice choices", async () => {
     window.localStorage.setItem("nyx.voice", JSON.stringify({ engine: "af_heart", rate: 3, legacy: 1 }));
     const { user, bridge } = await show("advanced", "Advanced", { "advanced.getDiagnostics": DIAGNOSTICS }, { nyxTheme: "dark", nyxUiChat: true });
     await user.click(screen.getByRole("button", { name: /reset settings/i }));
     const dialog = await screen.findByRole("dialog", { name: "Reset settings to defaults?" });
     await user.click(within(dialog).getByRole("button", { name: "Reset settings" }));
     expect(await screen.findByText("Settings were reset to their defaults.")).toBeInTheDocument();
-    expect(bridge.payloads("settings", "update")).toEqual(RESET_PREFS.map(([key, value]) => ({ key, value })));
-    expect(bridge.payloads("settings", "command")).toEqual([
-      { action: "resizePet", payload: RESET_PET_SIZE },
-      { action: "resetAllShortcuts", payload: undefined },
-    ]);
-    expect(bridge.payloads("settings", "update").map((p) => (p as { key: string }).key)).not.toContain("nyxProfile");
+    expect(bridge.payloads("settings", "resetToDefaults")).toEqual([undefined]);
+    // The host does every write; the UI sends none of its own.
+    expect(bridge.payloads("settings", "update")).toEqual([]);
+    expect(bridge.payloads("settings", "command")).toEqual([]);
     expect(voiceStore()).toMatchObject({ engine: "", rate: 0, aloud: true, legacy: 1 });
-    expect(bridge.snapshot.nyxTheme).toBe("system");
   });
 
-  it("stops at the first refused write and says which message", async () => {
-    let writes = 0;
-    const { user, bridge } = await show("advanced", "Advanced", {
+  it("shows the host's refusal and keeps the voice choices", async () => {
+    window.localStorage.setItem("nyx.voice", JSON.stringify({ engine: "af_heart", rate: 3 }));
+    const { user } = await show("advanced", "Advanced", {
       "advanced.getDiagnostics": DIAGNOSTICS,
-      "settings.update": () => (++writes === 3 ? { status: "error", message: "locked" } : { status: "ok" }),
+      "settings.resetToDefaults": { status: "error", message: "locked", key: "soundMuted" },
     });
     await user.click(screen.getByRole("button", { name: /reset settings/i }));
     await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Reset settings" }));
     expect(await screen.findByText("locked")).toBeInTheDocument();
-    expect(bridge.payloads("settings", "update")).toHaveLength(3);
-    expect(bridge.payloads("settings", "command")).toEqual([]);
     expect(screen.queryByText("Settings were reset to their defaults.")).toBeNull();
+    expect(voiceStore()).toMatchObject({ engine: "af_heart", rate: 3 });
   });
 });
 

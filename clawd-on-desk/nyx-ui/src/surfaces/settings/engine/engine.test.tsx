@@ -152,6 +152,15 @@ describe("EnginePopover", () => {
     await user.click(await screen.findByRole("button", { name: /engine settings/i }));
     expect(onAdvanced).toHaveBeenCalledTimes(1);
   });
+
+  it("Engine settings opens Settings at the AI Engine section by default", async () => {
+    const user = userEvent.setup();
+    const bridge = fakeBridge({ "engine.status": READY });
+    render(<EnginePopover bridge={bridge} />);
+    await user.click(screen.getByRole("button", { name: /local engine/i }));
+    await user.click(await screen.findByRole("button", { name: /engine settings/i }));
+    expect(bridge.payloads("app", "openSurface")).toEqual([{ id: "settings", section: "ai-engine" }]);
+  });
 });
 
 function open(search = "") {

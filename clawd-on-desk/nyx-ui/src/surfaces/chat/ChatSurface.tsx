@@ -10,9 +10,11 @@ import { Header } from "./Header";
 import { HistorySidebar } from "./HistorySidebar";
 import { MessageList } from "./MessageList";
 import { NyxMark } from "./NyxMark";
+import { NarrationToast } from "./NarrationToast";
 import { OfflineBanner } from "./OfflineBanner";
 import { STRINGS } from "./strings";
 import { useChat, type ChatRuntime } from "./useChat";
+import { useNarration } from "./useNarration";
 import { isTalkShortcut, VoicePanel } from "./voice/VoicePanel";
 import { useVoiceLevel } from "./voice/useVoice";
 import "./chat.css";
@@ -70,13 +72,15 @@ export default function ChatSurface({ bridge, engineSlot }: { bridge: NyxBridge;
     }
   }, []);
 
-  const { rt, mode, setMode, sessionState: s, healthState: health, voiceState } = useChat(bridge, {
+  const { rt, mode, setMode, sessionState: s, healthState: health, voiceState, speaking } = useChat(bridge, {
     onNotice: setNotice,
     onTranscript: (t) => setDraft((d) => (d.trim() ? d.trimEnd() + " " + t : t)),
     canSend: () => !draftRef.current.trim() && attachedRef.current === 0,
     onIntent,
   });
   attachedRef.current = s.attached;
+  // Coding-agent narration: Compact only, and never over a reply, the mic or speech.
+  const narration = useNarration(bridge, !!rt && mode === "compact" && s.phase === "idle" && voiceState === "idle" && !speaking);
   useVoiceLevel(rt?.loop ?? null, rt?.speaker ?? null, rt?.mood ?? null, voiceState);
 
   useEffect(() => {
@@ -205,6 +209,7 @@ export default function ChatSurface({ bridge, engineSlot }: { bridge: NyxBridge;
         ) : null}
         <main className="flex min-w-0 flex-1 flex-col">
           <OfflineBanner health={health} onRetry={() => void rt.health.retry()} />
+          <NarrationToast text={narration} />
           {empty ? (
             <EmptyState compact={compact} onPick={setDraft} />
           ) : (

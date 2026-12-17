@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { createAdvancedApi, type Diagnostics } from "@/lib/bridge/advanced";
 import { VOICE_DEFAULTS, createVoicePrefs } from "@/lib/voicePrefs";
 import { Facts } from "../facts";
-import { RESET_PET_SIZE, RESET_PREFS } from "../resetDefaults";
+import { resetSettingsToDefaults } from "../resetDefaults";
 import type { SectionProps } from "../sections";
 import { Group, Row, SectionHeader, SwitchRow } from "../ui";
 
@@ -92,19 +92,16 @@ export default function Advanced({ bridge, settings, t }: SectionProps) {
     }
   }
 
-  // Each write goes through the controller, which can refuse; the first refusal ends the reset
-  // (the window's banner shows its message) and what was written before it stays written.
+  // One host command (settings.resetToDefaults): each write goes through the controller, which can
+  // refuse; the first refusal ends the reset (the window's banner shows its message) and what was
+  // written before it stays written.
   async function reset() {
     setResetting(true);
     setResetDone(false);
-    let ok = true;
-    for (const [key, value] of RESET_PREFS) {
-      if (!(await settings.update(key, value))) {
-        ok = false;
-        break;
-      }
-    }
-    ok = ok && (await settings.command("resizePet", RESET_PET_SIZE)) && (await settings.command("resetAllShortcuts"));
+    const result = await resetSettingsToDefaults(bridge);
+    await settings.reload();
+    const ok = result.status === "ok";
+    settings.setError(ok ? null : (result.message ?? null));
     if (ok) {
       createVoicePrefs(window.localStorage).set(VOICE_DEFAULTS);
       setResetDone(true);

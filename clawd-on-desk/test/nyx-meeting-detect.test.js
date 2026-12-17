@@ -1,0 +1,95 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { matchMeeting, create } = require("../src/nyx-meeting-detect");
+const FIXTURES = require("./fixtures/meeting-windows.json");
+
+test("matchMeeting classifies every fixture", () => {
+  assert.ok(FIXTURES.some((f) => f.expect === null), "needs negative fixtures");
+  for (const f of FIXTURES) assert.deepEqual(matchMeeting({ exe: f.exe, title: f.title }), f.expect, f.note);
+});
+
+test("matchMeeting is case-insensitive on exe and tolerates junk", () => {
+  assert.deepEqual(matchMeeting({ exe: "MS-TEAMS.EXE", title: "Q3 pricing review | Microsoft Teams" }), { app: "teams" });
+  assert.equal(matchMeeting({ exe: "", title: "" }), null);
+  assert.equal(matchMeeting({}), null);
+  assert.equal(matchMeeting(null), null);
+});
+
+function harness() {
+  let t = 0;
+  const win = { fg: null, alive: new Map() };
+  const events = [];
+  const probe = {
+    foreground: () => win.fg,
+    inspect: (h) => ({ alive: win.alive.has(h.id), title: win.alive.get(h.id) || "" }),
+  };
+  const det = create({
+    probe, now: () => t, endGraceMs: 20000,
+    onMeeting: (m) => events.push(["meeting", m.app, m.id]),
+    onEnded: (m) => events.push(["ended", m.id, m.reason]),
+    setInterval: () => { throw new Error("create must not start a timer"); },
+  });
+  const show = (id, exe, title) => { const h = { id }; win.fg = { handle: h, id, exe, title }; win.alive.set(id, title); };
+  return { det, win, events, show, advance: (ms) => { t += ms; } };
+}
+
+test("detector offers once per meeting window and reports its end", () => {
+  const h = harness();
+  h.show("1", "ms-teams.exe", "Chat | Priya | Microsoft Teams");
+  h.det.tick();
+  assert.deepEqual(h.events, []);
+  h.show("2", "ms-teams.exe", "Q3 pricing review | Microsoft Teams");
+  h.det.tick(); h.det.tick();
+  assert.deepEqual(h.events, [["meeting", "teams", "2"]]);
+  h.win.fg = { handle: { id: "9" }, id: "9", exe: "code.exe", title: "main.js" };
+  h.det.tick();
+  assert.equal(h.det.current().id, "2", "switching apps does not end the meeting");
+  h.win.alive.delete("2");
+  h.det.tick();
+  assert.equal(h.events.length, 1, "grace period");
+  h.advance(20001); h.det.tick();
+  assert.deepEqual(h.events.at(-1), ["ended", "2", "closed"]);
+  assert.equal(h.det.current(), null);
+});
+
+test("a window that comes back within the grace period keeps the meeting", () => {
+  const h = harness();
+  h.show("2", "ms-teams.exe", "Q3 pricing review | Microsoft Teams");
+  h.det.tick();
+  h.win.alive.delete("2");
+  h.det.tick();
+  h.advance(10000);
+  h.win.alive.set("2", "Sharing | Microsoft Teams");
+  h.det.tick();
+  h.advance(15000); h.det.tick();
+  assert.equal(h.det.current().id, "2");
+  assert.equal(h.events.filter((e) => e[0] === "ended").length, 0);
+});
+
+test("a forgotten meeting is not offered again", () => {
+  const h = harness();
+  h.show("2", "ms-teams.exe", "Q3 pricing review | Microsoft Teams");
+  h.det.tick(); h.det.forget("2"); h.det.tick();
+  assert.equal(h.events.filter((e) => e[0] === "meeting").length, 1);
+});
+
+test("start runs one timer and stop clears it", () => {
+  const timers = [];
+  const det = create({
+    probe: { foreground: () => null, inspect: () => ({ alive: false, title: "" }) },
+    onMeeting() {}, onEnded() {},
+    setInterval: (f, ms) => { timers.push({ f, ms }); return timers.length; },
+    clearInterval: (id) => { timers[id - 1].cleared = true; },
+  });
+  det.start(); det.start();
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, 3000);
+  det.stop();
+  assert.equal(timers[0].cleared, true);
+});
+
+test("a probe that throws does not break the tick", () => {
+  const det = create({ probe: { foreground: () => { throw new Error("ffi"); }, inspect: () => ({ alive: false, title: "" }) }, onMeeting() {}, onEnded() {} });
+  assert.doesNotThrow(() => det.tick());
+});

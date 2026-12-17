@@ -323,6 +323,11 @@ jobs:
             if ($LASTEXITCODE) { throw "Windows memory test failed: $phase" }
           }
 
+      - name: Open a 0.19.2 profile with this build
+        working-directory: clawd-on-desk
+        timeout-minutes: 2
+        run: node node_modules/electron/cli.js test/nyx-upgrade-smoke.cjs
+
       - name: Fetch LoRA adapters
         working-directory: clawd-on-desk
         run: node scripts/fetch-adapters.js

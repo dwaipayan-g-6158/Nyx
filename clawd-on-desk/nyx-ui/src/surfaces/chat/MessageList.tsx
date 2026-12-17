@@ -71,13 +71,13 @@ export function MessageList({
         <div className="mx-auto flex max-w-[760px] flex-col gap-4 px-4 pt-4 pb-4">
           {messages.map((m) =>
             m.role === "user" ? (
-              <div key={m.id} className="nyx-msg-in flex justify-end">
+              <div key={m.id} data-role="user" className="nyx-msg-in flex justify-end">
                 <div className="nyx-bubble-user max-w-[85%] rounded-2xl rounded-br-md px-3.5 py-2 text-[14px] leading-relaxed whitespace-pre-wrap break-words">
                   {m.content}
                 </div>
               </div>
             ) : (
-              <div key={m.id} className="nyx-msg-in group/msg flex gap-3">
+              <div key={m.id} data-role="assistant" className="nyx-msg-in group/msg flex gap-3">
                 <NyxMark className="mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <div className={m === lastAssistant && phase === "streaming" ? "nyx-streaming" : undefined}>

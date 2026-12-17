@@ -6,7 +6,9 @@
 // Fields: width, height, frame, transparent, alwaysOnTop,
 // anchor ("pet" | "center" | "cursor"), idleCloseMs, material ("none" |
 // "mica" | "acrylic"), and optional resizable, minWidth, minHeight (passed to
-// BrowserWindow only when set; Electron's default is resizable). An entry with
+// BrowserWindow only when set; Electron's default is resizable) and partition
+// (webPreferences.partition, an isolated in-memory session when it has no
+// "persist:" prefix). An entry with
 // external: true has no nyx-ui window: the host calls the opener registered
 // with host.registerOpener(id, fn) instead.
 //
@@ -122,6 +124,35 @@ const SURFACES = Object.freeze({
     resizable: true,
     minWidth: 560,
     minHeight: 420,
+  }),
+  // Plan C2 Task 2 (request 2): the recording pill. It shrinks and grows itself
+  // through app.setSize, so resizable stays false for the user; the isolated
+  // partition keeps its media permissions apart from the other surfaces.
+  call: surface({
+    width: 360,
+    height: 320,
+    frame: false,
+    transparent: false,
+    alwaysOnTop: true,
+    anchor: "pet",
+    idleCloseMs: 120000,
+    material: "none",
+    resizable: false,
+    partition: "nyx-call",
+  }),
+  // Plan C2 Task 6 (request 2): the call-brief window.
+  brief: surface({
+    width: 960,
+    height: 680,
+    frame: true,
+    transparent: false,
+    alwaysOnTop: false,
+    anchor: "center",
+    idleCloseMs: 600000,
+    material: "mica",
+    resizable: true,
+    minWidth: 760,
+    minHeight: 520,
   }),
 });
 

@@ -31,9 +31,15 @@ module.exports = { create };          // module-level start(deps)/dispose(deps) 
 - This supersedes the plans' `register(registry, deps)` form for team domains. The integrator wires the plans' main.js calls through `nyxUi.modules.<name>` (for example `nyxUi.modules.palette?.toggle()`).
 - Tests: `registerAll(registry, deps, { exists, load, log })` takes an injected loader; see `test/nyx-ui-domains.test.js`.
 
-**deps** (one bag, built in main.js): `host` and `nyxUiHost` (the same object: `open(id)`, `close(id)`, `isOpen(id)`, `hold(id, reason) -> release()`, `broadcast`, `closeForSender`, `getSurfaceForSender`), `settingsController`, `settingsWindowRuntime`, `store` (`read()`, `update(mutator)`), `app`, `shell`, `screen`, `powerMonitor`, `getPetBounds()`, `getWorkAreaFor(rect)`, `minicpmChat` (getter, null until created), `onboarding` (getter), `getMenu()`, `getMenuCtx()`, `broadcast(domain, event, payload)`, `log(...args)`, `getPrefs()` (settings snapshot). Write settings only through `deps.settingsController`.
+**deps** (one bag, built in main.js): `host` and `nyxUiHost` (the same object: `open(id)`, `close(id)`, `isOpen(id)`, `hold(id, reason) -> release()`, `broadcast`, `closeForSender`, `getSurfaceForSender`), `settingsController`, `settingsWindowRuntime`, `store` (`read()`, `update(mutator)`), `app`, `shell`, `screen`, `powerMonitor`, `getPetBounds()`, `getWorkAreaFor(rect)`, `minicpmChat` (getter, null until created), `onboarding` (getter), `getMenu()`, `getMenuCtx()`, `broadcast(domain, event, payload)`, `log(...args)`, `getPrefs()` (settings snapshot), `codexPetMain` and `shortcutRuntime` (getters, set after registration). Write settings only through `deps.settingsController`. The host also has `send(id, domain, event, data)` (a push to one open surface) and `minimizeForSender(webContents)`.
 
-Core domains: `app` (`getInfo`, `closeSurface`, `openSurface({ id })`), `settings` (`getSnapshot`, `command({ action, payload })`, `update({ key, value })`; `tgMigration` and `autoApproveAllPermissions` are refused), `store` (`read`, `patch(ops)`).
+Core domains: `app` (`getInfo`, `closeSurface`, `minimize`, `openSurface({ id, section? })`, `openExternal({ url })`), `settings` (`getSnapshot`, `command({ action, payload })`, `update({ key, value })`, `resetToDefaults()`, `getShortcutFailures()`, `enterShortcutRecording({ actionId })`, `exitShortcutRecording()`; `tgMigration` and `autoApproveAllPermissions` are refused), `store` (`read`, `patch(ops)`).
+
+- `app.openSurface({ id, section })`: a new window opens with `?section=<section>`; an open one is focused and gets the push `app:section` `{ section }` (Settings listens for it). `section` is a lowercase id (`/^[a-z][a-z0-9-]{0,39}$/`).
+- `app.openExternal({ url })` opens `https://github.com/...` links only (no other host, scheme, port or credentials) and rejects anything else.
+- `settings.resetToDefaults()` writes `RESET_PREF_KEYS` (`src/nyx-ui-settings.js`) back to the prefs.js defaults, then `resizePet` and `resetAllShortcuts`; the first refusal stops it and answers `{ status: "error", message, key|action }`. It never touches `nyxProfile`, `lang`, the pet theme, onboarding or memory. `nyx-ui/src/surfaces/settings/resetDefaults.ts` mirrors the list; the UI asks for confirmation.
+- `settings.enterShortcutRecording({ actionId })` unregisters that action's global shortcut for the calling window while the page records keys itself; `exitShortcutRecording()` or closing the window registers it again unless the binding changed.
+- Pushes: `pets:drop` (the dropped files) reaches an already open drop card on a second drop.
 
 ## Surfaces
 
@@ -50,7 +56,10 @@ Core domains: `app` (`getInfo`, `closeSurface`, `openSurface({ id })`), `setting
 ```
 npm --prefix clawd-on-desk/nyx-ui run build
 node clawd-on-desk/nyx-ui/tools/shot.mjs --surface <id> --theme light|dark [--size 420x640] [--fixture path.json] [--out file.png]
+    [--query key=value]... [--click "css selector"]... [--dist dir]
 ```
+
+Options: `--query key=value` (repeatable; appended after `surface=<id>`, for example `--query section=memory` opens that Settings section), `--click "css selector"` (repeatable; clicked in order once the surface has rendered, to open a menu or dialog before the shot) and `--dist dir` (serve another build instead of `ui-dist`; `npm --prefix clawd-on-desk/nyx-ui exec vite -- build --outDir <dir>` makes one without touching `ui-dist`).
 
 It serves `ui-dist`, opens `host.html?surface=<id>` in headless Edge or Chrome (playwright-core from `scripts/nyx-capture`; run `npm --prefix scripts/nyx-capture install` once) and writes `.nyx-dev/shots/ui/<id>-<theme>.png`. The fixture is a JSON object keyed `"domain.method"`; `invoke` resolves the value, or `undefined` for absent keys; `on()` never fires. Example: `nyx-ui/tools/fixtures/hello.json`. Open the PNGs and fix what looks wrong before reporting.
 

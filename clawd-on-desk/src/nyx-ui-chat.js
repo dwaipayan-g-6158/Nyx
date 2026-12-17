@@ -3,14 +3,16 @@
 // Domain "chat" for the nyx-ui surfaces (contract C14, plan A1 Task 4).
 //
 // Callable from any surface (palette, radial, dropcard): open, startVoice,
-// startWithDocument, ask. Callable only from the chat window itself: takeIntent,
+// startWithDocument, ask. startWithDocument and ask are new-chat-only features,
+// so they open the new chat window whatever the nyxUiChat flag says. Callable
+// only from the chat window itself: takeIntent,
 // setMode, hold, ensureSidecar, getParams, getI18n, voices, speak, stopSpeech,
 // neural, installVoice, readContext, loadAdapter.
 //
 // Pushes to the renderer (nyx.on("chat", <event>)): "intent" (an Intent for a
 // window that already loaded), "pause" (suspend and lock-screen), and
-// "toggleThinking". With the nyxUiChat flag off, open and startVoice hand over
-// to the old chat and the rest answer { ok: false } or reject.
+// "toggleThinking", "narration" (broadcast by main.js). With the nyxUiChat flag
+// off, open, startVoice and toggle hand over to the old chat.
 //
 // Reads nothing from deps in create(); the chat host comes from
 // deps.chatHost or, late, deps.minicpmChat.getNyxUiChatDeps().
@@ -25,7 +27,6 @@ const DOC_ACTIONS = Object.freeze(["summarize", "extract", "ask", "risks", "rewr
 const MAX_ASK_CHARS = 8000;
 const MAX_DOCUMENT_FILES = 8;
 const DEFAULT_CTX_TOKENS = 4096;
-const OFF_MESSAGE = "Turn on Try the new chat in Settings";
 
 function create(deps) {
   let controller = null;
@@ -150,7 +151,6 @@ function create(deps) {
   }
 
   function ask(payload) {
-    if (!enabled()) return { ok: false, error: OFF_MESSAGE };
     const text = payload && typeof payload.text === "string" ? payload.text.trim() : "";
     if (!text) throw new Error("chat.ask needs { text }");
     if (payload.source !== undefined && typeof payload.source !== "string") throw new Error("chat.ask: source must be a string");
@@ -159,7 +159,6 @@ function create(deps) {
   }
 
   async function startWithDocument(payload) {
-    if (!enabled()) return { ok: false, error: OFF_MESSAGE };
     const action = payload && payload.action;
     if (!DOC_ACTIONS.includes(action)) throw new Error("chat.startWithDocument: unknown action");
     const paths = payload && payload.paths;

@@ -93,7 +93,86 @@ function createForegroundFullscreenProbe(options = {}) {
   };
 }
 
+// ── Windows: the foreground window's title and process (Nyx meeting detection) ──
+//
+// Independent of the fullscreen probe above: it declares no koffi struct (koffi type names are
+// global) and needs only handles, ints and UTF-16 buffers. Titles are returned to the caller and
+// never logged here. Never throws; off Windows or when the FFI fails, foreground() is null and
+// inspect() reports a dead window.
+const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
+const TITLE_CHARS = 512;
+
+function createForegroundWindowProbe(options = {}) {
+  const isWin = options.isWin != null ? !!options.isWin : process.platform === "win32";
+  const dead = { foreground: () => null, inspect: () => ({ alive: false, title: "" }) };
+  if (!isWin) return dead;
+
+  let koffi;
+  let fn;
+  try {
+    koffi = options.koffi || require("koffi");
+    const user32 = koffi.load("user32.dll");
+    const kernel32 = koffi.load("kernel32.dll");
+    fn = {
+      GetForegroundWindow: user32.func("void* __stdcall GetForegroundWindow()"),
+      GetWindowTextW: user32.func("int __stdcall GetWindowTextW(void* hWnd, void* lpString, int nMaxCount)"),
+      GetWindowThreadProcessId: user32.func("uint32 __stdcall GetWindowThreadProcessId(void* hWnd, _Out_ uint32* lpdwProcessId)"),
+      IsWindow: user32.func("int __stdcall IsWindow(void* hWnd)"),
+      OpenProcess: kernel32.func("void* __stdcall OpenProcess(uint32 dwDesiredAccess, int bInheritHandle, uint32 dwProcessId)"),
+      QueryFullProcessImageNameW: kernel32.func("int __stdcall QueryFullProcessImageNameW(void* hProcess, uint32 dwFlags, void* lpExeName, _Inout_ uint32* lpdwSize)"),
+      CloseHandle: kernel32.func("int __stdcall CloseHandle(void* hObject)"),
+    };
+  } catch (err) {
+    if (typeof options.onError === "function") options.onError(err);
+    return dead;
+  }
+
+  function titleOf(hwnd) {
+    const buf = Buffer.alloc(TITLE_CHARS * 2);
+    const n = fn.GetWindowTextW(hwnd, buf, TITLE_CHARS);
+    return n > 0 ? buf.toString("utf16le", 0, Math.min(n, TITLE_CHARS) * 2) : "";
+  }
+
+  function exeOf(hwnd) {
+    const pid = [0];
+    fn.GetWindowThreadProcessId(hwnd, pid);
+    if (!pid[0]) return "";
+    const proc = fn.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid[0]);
+    if (!proc) return "";
+    try {
+      const buf = Buffer.alloc(1024);
+      const len = [512];
+      if (!fn.QueryFullProcessImageNameW(proc, 0, buf, len)) return "";
+      const full = buf.toString("utf16le", 0, Math.min(len[0], 512) * 2);
+      return full.split(/[\\/]/).pop().toLowerCase();
+    } finally {
+      fn.CloseHandle(proc);
+    }
+  }
+
+  return {
+    foreground() {
+      try {
+        const hwnd = fn.GetForegroundWindow();
+        if (!hwnd) return null;
+        return { handle: hwnd, id: String(koffi.address(hwnd)), title: titleOf(hwnd), exe: exeOf(hwnd) };
+      } catch {
+        return null;
+      }
+    },
+    inspect(handle) {
+      try {
+        if (!handle || !fn.IsWindow(handle)) return { alive: false, title: "" };
+        return { alive: true, title: titleOf(handle) };
+      } catch {
+        return { alive: false, title: "" };
+      }
+    },
+  };
+}
+
 module.exports = {
+  createForegroundWindowProbe,
   createForegroundFullscreenProbe,
   rectCoversMonitor,
   FULLSCREEN_TOLERANCE_PX,

@@ -19,9 +19,9 @@ afterEach(() => {
 });
 
 describe("section registry", () => {
-  it("knows the eleven sections in the planned order", () => {
+  it("knows the twelve sections in the planned order", () => {
     expect(SECTION_IDS).toEqual([
-      "appearance", "general", "personality", "voice", "memory", "ai-engine", "privacy", "shortcuts", "reminders", "advanced", "about",
+      "appearance", "general", "personality", "voice", "memory", "ai-engine", "privacy", "call-briefs", "shortcuts", "reminders", "advanced", "about",
     ]);
   });
 
@@ -54,6 +54,18 @@ describe("Settings shell", () => {
     open("&section=nope");
     render(<Settings bridge={fakeBridge()} />);
     expect(await screen.findByRole("heading", { level: 1, name: "Appearance" })).toBeInTheDocument();
+  });
+
+  it("moves to the section pushed as app:section to the open window, ignoring unknown ones", async () => {
+    open();
+    const bridge = fakeBridge();
+    render(<Settings bridge={bridge} />);
+    expect(await screen.findByRole("heading", { level: 1, name: "Appearance" })).toBeInTheDocument();
+    act(() => bridge.emit("app", "section", { section: "nope" }));
+    expect(screen.getByRole("tab", { name: "Appearance" })).toHaveAttribute("aria-selected", "true");
+    act(() => bridge.emit("app", "section", { section: "privacy" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Privacy" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Privacy" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("switches sections on click", async () => {

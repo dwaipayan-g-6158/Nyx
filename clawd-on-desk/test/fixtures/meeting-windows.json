@@ -1,0 +1,84 @@
+[
+  {
+    "exe": "ms-teams.exe",
+    "title": "Q3 pricing review | Microsoft Teams",
+    "expect": {
+      "app": "teams"
+    },
+    "note": "Teams meeting window (form not verified on a real call)"
+  },
+  {
+    "exe": "ms-teams.exe",
+    "title": "Meeting with Acme | Microsoft Teams",
+    "expect": {
+      "app": "teams"
+    },
+    "note": "Teams meeting window (form not verified)"
+  },
+  {
+    "exe": "teams.exe",
+    "title": "Weekly sync | Microsoft Teams",
+    "expect": {
+      "app": "teams"
+    },
+    "note": "classic Teams process name"
+  },
+  {
+    "exe": "ms-teams.exe",
+    "title": "Chat | Priya | Microsoft Teams",
+    "expect": null,
+    "note": "Teams chat view"
+  },
+  {
+    "exe": "ms-teams.exe",
+    "title": "Calendar | Microsoft Teams",
+    "expect": null,
+    "note": "Teams calendar view"
+  },
+  {
+    "exe": "ms-teams.exe",
+    "title": "Activity | Microsoft Teams",
+    "expect": null,
+    "note": "Teams activity view"
+  },
+  {
+    "exe": "ms-teams.exe",
+    "title": "Microsoft Teams",
+    "expect": null,
+    "note": "Teams main window"
+  },
+  {
+    "exe": "msedge.exe",
+    "title": "Zoho Meeting - Weekly sync",
+    "expect": {
+      "app": "zoho"
+    },
+    "note": "Zoho Meeting in the browser (form not verified)"
+  },
+  {
+    "exe": "msedge.exe",
+    "title": "Zoho Meeting - Sign in",
+    "expect": null,
+    "note": "Zoho sign-in page"
+  },
+  {
+    "exe": "chrome.exe",
+    "title": "Zoho Meeting pricing - Google Search",
+    "expect": null,
+    "note": "a search for Zoho Meeting"
+  },
+  {
+    "exe": "zohomeeting.exe",
+    "title": "Zoho Meeting",
+    "expect": {
+      "app": "zoho"
+    },
+    "note": "Zoho Meeting desktop app; process name not verified"
+  },
+  {
+    "exe": "notepad.exe",
+    "title": "Microsoft Teams notes.txt",
+    "expect": null,
+    "note": "another app mentioning Teams"
+  }
+]

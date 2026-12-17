@@ -108,6 +108,19 @@ export default function DropCard({ bridge }: { bridge: NyxBridge }) {
     }
   }, [bridge]);
 
+  // A second drop while the card is open also arrives as the push pets:drop (the files themselves).
+  useEffect(
+    () =>
+      bridge.on("pets", "drop", (data) => {
+        if (!Array.isArray(data) || data.length === 0) return;
+        setFiles(data as DropFile[]);
+        setLoadError(null);
+        setLaunchError(null);
+        setLoaded(true);
+      }),
+    [bridge],
+  );
+
   useEffect(() => {
     void refresh();
     // A second drop while the card is open refocuses its window.

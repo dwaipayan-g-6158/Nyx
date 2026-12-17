@@ -25,6 +25,18 @@ describe("planDocumentTurns", () => {
       expect(plan.merge).toBeUndefined();
     }
   });
+  it("an image's OCR text: Extract text shows the text itself, Ask attaches, Translate uses the first 5,000 characters", () => {
+    const extract = planDocumentTurns("extract", "Invoice 42\nTotal 10", "image");
+    expect(extract).toMatchObject({ mode: "literal", turns: [], truncated: false });
+    expect(planDocumentTurns("extract", "x".repeat(9000), "image").truncated).toBe(true);
+    expect(planDocumentTurns("ask", "Invoice 42", "image").mode).toBe("attach");
+    const translate = planDocumentTurns("translate", "b".repeat(6000), "image");
+    expect(translate.mode).toBe("model");
+    expect(translate.turns).toHaveLength(1);
+    expect(translate.truncated).toBe(true);
+    // The other kinds keep their model plan for the same action.
+    expect(planDocumentTurns("extract", "Invoice 42", "text").mode).toBe("model");
+  });
   it("a sheet plan puts the computed statistics in the first turn", () => {
     const plan = planDocumentTurns("summarize", "Item,Cost\nA,10\nB,32", "sheet");
     expect(plan.turns[0]).toContain("Cost: count 2, sum 42, min 10, max 32, mean 21");

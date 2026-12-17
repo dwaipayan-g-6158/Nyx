@@ -1,0 +1,9 @@
+{
+  "brief.callState": {
+    "phase": "offer",
+    "app": "zoho",
+    "defaultMode": "local-only",
+    "policyAck": false,
+    "policyNotice": "Recording client calls may need everyone's consent, and your employer's recording policy applies, Zoho Meeting included. Nyx keeps the audio, transcript and brief on this PC and deletes the audio once it has been transcribed."
+  }
+}

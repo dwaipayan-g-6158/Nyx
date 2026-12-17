@@ -79,7 +79,7 @@
   "memory.list": [
     {
       "id": "n1",
-      "text": "Name: Giri",
+      "text": "Name: Alex",
       "category": "personal",
       "tags": [],
       "pinned": true,
@@ -87,7 +87,7 @@
     },
     {
       "id": "n2",
-      "text": "Role: Enterprise Architect",
+      "text": "Role: Software Engineer",
       "category": "personal",
       "tags": [
         "work"
@@ -128,7 +128,7 @@
     },
     {
       "id": "n6",
-      "text": "Evaluating post-call summaries for Teams and Zoho Meeting",
+      "text": "Evaluating post-call summaries for Teams and Contoso Meeting",
       "category": "projects",
       "tags": [
         "work"
@@ -227,7 +227,7 @@
     "electron": "41.2.0",
     "os": "Windows 11 Pro 10.0.26200 (x64)",
     "sidecarUrl": "http://127.0.0.1:18765",
-    "logsDir": "C:\\Users\\Giri\\AppData\\Roaming\\nyx\\logs"
+    "logsDir": "C:\\Users\\Alex\\AppData\\Roaming\\nyx\\logs"
   },
   "advanced.getAbout": {
     "version": "0.19.2",

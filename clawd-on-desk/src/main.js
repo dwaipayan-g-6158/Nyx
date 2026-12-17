@@ -660,8 +660,13 @@ const nyxUiDeps = {
   getMenuCtx: () => _menuCtx,
   // Assigned below (createCodexPetMain), after the domains register.
   get codexPetMain() { return codexPetMain; },
+  // Assigned below (createShortcutRuntime), after the domains register.
+  get shortcutRuntime() { return shortcutRuntime; },
   broadcast: (domain, event, payload) => nyxUiHost.broadcast(domain, event, payload),
   log: (...args) => console.warn("Nyx UI:", ...args),
+  // Live pet state, read late (plan C2 request 1: the call offer stays quiet while the pet is hidden or in DND).
+  isPetHidden: () => petWindowRuntime.isPetHidden(),
+  isDnd: () => doNotDisturb,
   getPrefs: () => _settingsController.getSnapshot(),
 };
 const nyxUi = registerNyxUiDomains(nyxUiIpc, nyxUiDeps);
@@ -3522,8 +3527,11 @@ function createWindow() {
     openDropcard: (files) => {
       const pets = nyxUi.modules.pets;
       if (!pets || !pets.dropStore || !nyxUiHasSurface("dropcard")) return false;
+      // A second drop on an open card updates it through the push (plan B).
+      const cardWasOpen = nyxUiHost.isOpen("dropcard");
       pets.dropStore.put(files);
       nyxUiHost.open("dropcard");
+      if (cardWasOpen) nyxUiHost.broadcast("pets", "drop", files);
       return true;
     },
     log: (message) => console.log(`Nyx: ${message}`),

@@ -137,7 +137,7 @@ export function EnginePopover({ bridge, onAdvanced }: { bridge: NyxBridge; onAdv
           onAdvanced={() => {
             setOpen(false);
             if (onAdvanced) onAdvanced();
-            else void bridge.app.openSurface("settings").catch(() => {});
+            else void bridge.app.openSurface("settings", { section: "ai-engine" }).catch(() => {});
           }}
         />
       </PopoverContent>

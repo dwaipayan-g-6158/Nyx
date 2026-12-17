@@ -1593,6 +1593,11 @@ describe("prefs Nyx 1.0 keys", () => {
     assert.strictEqual(d.nyxCursorFollow, false);
     assert.strictEqual(d.nyxHistoryDays, 30);
     assert.strictEqual(d.nyxUiChat, false);
+    assert.strictEqual(d.nyxCallDetect, true);
+    assert.strictEqual(d.nyxCallConsentDefault, "local-only");
+    assert.strictEqual(d.nyxCallPolicyAck, false);
+    assert.strictEqual(d.nyxCallRetentionDays, 30);
+    assert.strictEqual(d.nyxCallBriefScope, "actions");
     assert.strictEqual(d.autoUpdateCheck, false, "new profiles never check for updates automatically");
   });
 
@@ -1638,6 +1643,40 @@ describe("prefs Nyx 1.0 keys", () => {
     assert.strictEqual(bad.nyxUiChat, false);
     for (const days of [0, 366, NaN]) {
       assert.strictEqual(prefs.validate({ version: prefs.CURRENT_VERSION, nyxHistoryDays: days }).nyxHistoryDays, 30);
+    }
+  });
+
+  it("keeps valid call-brief values and drops invalid ones", () => {
+    assert.deepStrictEqual([...prefs.NYX_CALL_CONSENT_IDS], ["local-only", "announced", "redacted"]);
+    assert.deepStrictEqual([...prefs.NYX_CALL_BRIEF_SCOPES], ["actions", "full"]);
+    const ok = prefs.validate({
+      version: prefs.CURRENT_VERSION,
+      nyxCallDetect: false,
+      nyxCallConsentDefault: "redacted",
+      nyxCallPolicyAck: true,
+      nyxCallRetentionDays: 365,
+      nyxCallBriefScope: "full",
+    });
+    assert.strictEqual(ok.nyxCallDetect, false);
+    assert.strictEqual(ok.nyxCallConsentDefault, "redacted");
+    assert.strictEqual(ok.nyxCallPolicyAck, true);
+    assert.strictEqual(ok.nyxCallRetentionDays, 365);
+    assert.strictEqual(ok.nyxCallBriefScope, "full");
+    const bad = prefs.validate({
+      version: prefs.CURRENT_VERSION,
+      nyxCallDetect: "yes",
+      nyxCallConsentDefault: "everyone",
+      nyxCallPolicyAck: 1,
+      nyxCallRetentionDays: 1.5,
+      nyxCallBriefScope: "all",
+    });
+    assert.strictEqual(bad.nyxCallDetect, true);
+    assert.strictEqual(bad.nyxCallConsentDefault, "local-only");
+    assert.strictEqual(bad.nyxCallPolicyAck, false);
+    assert.strictEqual(bad.nyxCallRetentionDays, 30);
+    assert.strictEqual(bad.nyxCallBriefScope, "actions");
+    for (const days of [0, 366, NaN]) {
+      assert.strictEqual(prefs.validate({ version: prefs.CURRENT_VERSION, nyxCallRetentionDays: days }).nyxCallRetentionDays, 30);
     }
   });
 });

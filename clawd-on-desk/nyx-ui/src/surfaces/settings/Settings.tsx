@@ -63,6 +63,16 @@ export default function Settings({ bridge }: SurfaceProps) {
   const t = useMemo(() => createT(lang), [lang]);
   const [active, setActive] = useState<SectionId>(initialSection);
 
+  // app.openSurface({ id: "settings", section }) on the open window (the chat's engine popover, Memory).
+  useEffect(
+    () =>
+      bridge.on("app", "section", (data) => {
+        const wanted = data && typeof data === "object" ? (data as { section?: unknown }).section : null;
+        if (typeof wanted === "string" && isSectionId(wanted) && SECTIONS.some((s) => s.id === wanted)) setActive(wanted);
+      }),
+    [bridge],
+  );
+
   // Theme, contrast and motion follow what the controller has stored, never a pending click.
   useEffect(() => {
     if (snapshot) applyA11y(document.documentElement, snapshot);

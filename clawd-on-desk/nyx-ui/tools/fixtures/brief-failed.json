@@ -1,0 +1,56 @@
+{
+  "brief.list": [
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e04",
+      "status": "failed",
+      "app": "teams",
+      "title": "Vendor security review",
+      "mode": "local-only",
+      "startedAt": 1796961600000,
+      "durationMs": 1320000
+    },
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e05",
+      "status": "done",
+      "app": "manual",
+      "title": "Onboarding kickoff",
+      "mode": "redacted",
+      "startedAt": 1765265400000,
+      "durationMs": 3300000,
+      "commitments": 8
+    },
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e01",
+      "status": "done",
+      "app": "teams",
+      "title": "Q3 pricing review with Priya",
+      "mode": "local-only",
+      "startedAt": 1797411600000,
+      "durationMs": 800000,
+      "commitments": 8
+    },
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e02",
+      "status": "done",
+      "app": "zoho",
+      "title": "Weekly sync with Acme",
+      "mode": "announced",
+      "startedAt": 1797309000000,
+      "durationMs": 1680000,
+      "commitments": 5,
+      "partial": "device-lost"
+    }
+  ],
+  "brief.get": {
+    "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e04",
+    "status": "failed",
+    "app": "teams",
+    "title": "Vendor security review",
+    "mode": "local-only",
+    "startedAt": 1796961600000,
+    "durationMs": 1320000,
+    "scope": "actions",
+    "error": "whisper-server did not start",
+    "taskIds": {}
+  }
+}

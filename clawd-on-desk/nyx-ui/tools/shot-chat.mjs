@@ -4,7 +4,8 @@
 //   npm --prefix clawd-on-desk/nyx-ui run build
 //   node clawd-on-desk/nyx-ui/tools/shot-chat.mjs --scenario reply --theme dark --size 420x560 [--out f.png]
 // Scenarios: reply, streaming, draft, history, workspace, workspace-history,
-// sources, offline, voice, voice-settings, thinking, empty.
+// sources, offline, voice, voice-settings, thinking, empty, narration (a coding-agent
+// toast above the Compact reply), image-text (a dropped picture's recognised text).
 // The fake sidecar lives at http://127.0.0.1:9 (discard port) and every request
 // to it is answered by page.route, so a real Nyx on 18765 is never touched.
 import { createReadStream, existsSync, mkdirSync, statSync } from "node:fs";
@@ -92,7 +93,10 @@ function answers(scenario) {
     "app.getInfo": { version: "1.0.0", platform: "win32", sidecarUrl: SIDECAR, surface: "chat" },
     "store.read": doc,
     "store.patch": doc,
-    "chat.takeIntent": scenario.startsWith("workspace") || scenario === "sources" ? { mode: "workspace" } : scenario === "history" || scenario.startsWith("voice") || scenario === "streaming" ? { mode: "conversation" } : null,
+    "chat.takeIntent": scenario.startsWith("workspace") || scenario === "sources" ? { mode: "workspace" }
+      : scenario === "history" || scenario.startsWith("voice") || scenario === "streaming" ? { mode: "conversation" }
+      : scenario === "image-text" ? { mode: "conversation", document: { name: "invoice-0417.png", action: "extract", truncated: false, text: "ACME Supplies Ltd\nInvoice 0417\nDate: 14 Dec 2026\n\nUSB-C dock x2    $118.00\nHDMI cable x4    $36.00\nTotal due        $154.00\n\nPay within 14 days to avoid a late fee." } }
+      : null,
     "chat.readContext": "Quarterly business review, Q3\n\nRevenue grew 12 percent to 4.1 million, led by the analytics add-on. Gross margin held at 71 percent.\n\nRisks: two enterprise renewals slip to Q4; hiring is paused until January.\n\nNext steps: finance to share the regional split by Friday.",
     "engine.status": { state: "ready", device: "cpu", rssMb: 1180, tokensPerSec: 14.2 },
     "chat.getParams": { max_new_tokens: 768 },
@@ -174,10 +178,17 @@ async function main() {
           return Promise.resolve(new Response(body, { headers: { "content-type": "text/event-stream" } }));
         };
       }
+      // Pushes from the host (nyx.on) stay quiet until a scenario calls __nyxEmit.
+      const listeners = [];
+      window.__nyxEmit = (d, e, data) => { for (const l of [...listeners]) if (l.d === d && l.e === e) l.cb(data); };
       window.nyx = {
         surface: "chat",
         invoke: (d, m) => Promise.resolve(Object.prototype.hasOwnProperty.call(answers, d + "." + m) ? answers[d + "." + m] : undefined),
-        on: () => () => {},
+        on: (d, e, cb) => {
+          const l = { d, e, cb };
+          listeners.push(l);
+          return () => { const i = listeners.indexOf(l); if (i >= 0) listeners.splice(i, 1); };
+        },
       };
       // A scripted microphone for the voice capture (the smoke seam).
       window.__NYX_CHAT_TEST__ = {
@@ -204,6 +215,17 @@ async function main() {
       await page.waitForFunction(() => !document.querySelector("textarea")?.disabled, null, { timeout: 5000 });
       await box.fill("Summarize the attached quarterly notes in three bullet points");
     }
+    if (o.scenario === "narration") {
+      await page.waitForFunction(() => !document.querySelector("textarea")?.disabled, null, { timeout: 5000 });
+      await box.fill(QUESTION);
+      await box.press("Enter");
+      await page.getByText("Parquet is").waitFor();
+      await page.waitForSelector("span.hljs-keyword", { timeout: 5000 });
+      await page.waitForFunction(() => !document.querySelector("textarea")?.disabled && !document.querySelector('[aria-label="Stop"]'), null, { timeout: 5000 });
+      await page.evaluate(() => window.__nyxEmit("chat", "narration", { text: "Claude finished: refactored the sales export" }));
+      await page.waitForSelector("[data-narration]");
+    }
+    if (o.scenario === "image-text") await page.getByText("Extract text from invoice-0417.png").waitFor({ timeout: 8000 });
     if (o.scenario === "reply" || o.scenario.startsWith("workspace") || o.scenario === "thinking") {
       await page.waitForFunction(() => !document.querySelector("textarea")?.disabled, null, { timeout: 5000 });
       await box.fill(QUESTION);

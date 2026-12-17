@@ -16,7 +16,8 @@
               -DebugPort <n>     add --remote-debugging-port=<n> so scripts\nyx-capture can screenshot every window
               -AppArgs <args>    extra arguments for Nyx, e.g. '--nyx-open=chat,settings' (opens surfaces; start sets NYX_DEV=1)
   test      npm test (clawd-on-desk) then uv run pytest -q (minicpm-sidecar)
-  smoke     Electron smokes: voice loop + DPAPI vault migrate/restart/cleared (temp profile)
+  smoke     Electron smokes: voice loop, DPAPI vault migrate/restart/cleared, every nyx-ui surface through the host
+            (and a missing ui-dist bundle), upgrade fixture (temp profile; builds ui-dist first when it is absent)
   install   download a CI build, back up %APPDATA%\nyx, run its installer, check the version
               -Run <id>          Actions run id of a green preview-mac.yml run (required)
 #>
@@ -351,8 +352,16 @@ function Invoke-Smoke {
       @('vault migrate', @('node_modules/electron/cli.js', 'test/nyx-windows-smoke.cjs', 'migrate')),
       @('vault restart', @('node_modules/electron/cli.js', 'test/nyx-windows-smoke.cjs', 'restart')),
       @('vault cleared', @('node_modules/electron/cli.js', 'test/nyx-windows-smoke.cjs', 'cleared')),
-      @('upgrade fixture', @('node_modules/electron/cli.js', 'test/nyx-upgrade-smoke.cjs'))
+      @('upgrade fixture', @('node_modules/electron/cli.js', 'test/nyx-upgrade-smoke.cjs')),
+      @('nyx ui surfaces', @('node_modules/electron/cli.js', 'test/nyx-ui-smoke.cjs')),
+      @('nyx ui missing bundle', @('node_modules/electron/cli.js', 'test/nyx-ui-smoke.cjs', 'missing-bundle'))
     )
+    # The surface smoke loads the packaged bundle; build it once when it is not there.
+    if (-not (Test-Path -LiteralPath (Join-Path $App 'ui-dist\host.html'))) {
+      Say 'smoke: ui-dist is missing, building it (npm run build:ui)'
+      $code = Invoke-Native $App 'npm.cmd' @('run', 'build:ui')
+      if ($code -ne 0) { Write-Host "SMOKE FAILED: build:ui (exit $code)" -ForegroundColor Red; return 1 }
+    }
     foreach ($s in $steps) {
       Say "smoke: $($s[0])"
       $code = Invoke-Native $App 'node' $s[1]

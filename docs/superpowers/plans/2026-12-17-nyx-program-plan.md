@@ -62,7 +62,7 @@ Inputs and conditions the spec implies but no feature test would exercise. Each 
 
 **C2 Bridge.** Preload exposes `window.nyx` = `{ surface: string, invoke(domain: string, method: string, payload?: unknown): Promise<unknown>, on(domain: string, event: string, cb: (data: unknown) => void): () => void }`. `invoke` resolves with the handler's value and rejects with an Error on failure. The main side is one `ipcMain.handle("nyx-ui:invoke", ...)` that rejects senders the host did not create; pushes use `webContents.send("nyx-ui:event", domain, event, data)`. The preload never changes after P0. Typed wrappers live in `nyx-ui/src/lib/bridge/<domain>.ts` (renderer) and `src/nyx-ui-<domain>.js` (main), registered by one line in `src/nyx-ui-domains.js` (integrator-owned).
 
-**C3 Domains in P0.** `app` (`getInfo → { version, platform, sidecarUrl, surface }`, `closeSurface()`), `settings` (`getSnapshot`, `command`), `store` (`read`, `patch`). Teams add: `chat`, `mood`, `engine`, `palette`, `brief` and so on.
+**C3 Domains in P0.** `app` (`getInfo → { version, platform, sidecarUrl, surface }`, `closeSurface()`), `settings` (`getSnapshot`, `command`), `store` (`read`, `patch`). Teams add: `chat`, `mood`, `engine`, `palette`, `brief` and so on. Added since P0: `app.openSurface({ id, section? })` (an open window gets the push `app:section` `{ section }`, a new one `?section=`), `app.openExternal({ url })` (https://github.com/ only), `app.minimize()` (the calling window); `settings.update({ key, value })`, `settings.resetToDefaults()` (`RESET_PREF_KEYS` in `src/nyx-ui-settings.js`, then the pet size and the shortcuts; the UI confirms first), `settings.getShortcutFailures()`, `settings.enterShortcutRecording({ actionId })` / `settings.exitShortcutRecording()` (suspend and restore that action's global shortcut for the calling window).
 
 **C4 Surfaces.** Ids: `hello`, `chat`, `settings`, `palette`, `radial`, `onboarding`, `brief`. One entry per id in `src/nyx-ui-surfaces.js`: `{ width, height, frame, transparent, alwaysOnTop, anchor: "pet"|"center"|"cursor", idleCloseMs, material }`. Each team edits only its own entry. Renderer entry is `host.html?surface=<id>`, code-split per surface with `React.lazy`.
 
@@ -70,7 +70,7 @@ Inputs and conditions the spec implies but no feature test would exercise. Each 
 
 **C6 Store (vault v3).** Main-side `src/nyx-store.js`: `createStore({ dir, safeStorage, windows, now }) → { read(): Doc, update(mutator): Doc, exportJson(): string, importJson(text): Doc }`. Renderer access only through the `store` domain: `read()` and `patch(ops)` where `Op = {op:"add",collection,value} | {op:"set",collection,id,value} | {op:"remove",collection,id} | {op:"setSetting",key,value}` and `collection ∈ "notes"|"tasks"|"conversations"`. Doc: `{ version: 3, notes: Note[], tasks: Task[], conversations: Conversation[], settings: { recall: boolean, incognito: boolean, historyDays: number }, meta: {} }` (types in P0 T3).
 
-**C7 Mood.** Main-side `src/nyx-mood.js` (plan B) exports `MOODS` = `["idle","listening","thinking","speaking","reading","remembering","success","confused","error","sleeping","reminder"]` and `setMood(mood, opts?)`. Other teams call it through the `mood` domain: `nyx.invoke("mood","set",{ mood })`. Until plan B lands, the domain is a no-op that logs.
+**C7 Mood.** Main-side `src/nyx-mood.js` (plan B) exports `MOODS` = `["idle","listening","thinking","speaking","reading","remembering","success","confused","error","sleeping","reminder"]` and `setMood(mood, opts?)`. Other teams call it through the `mood` domain: `nyx.invoke("mood","set",{ mood })` and `nyx.invoke("mood","level",{ level })` (a number 0..1, or the bare number; it drives the speaking/listening level). The pet render window receives `mood:change` and `mood:level`.
 
 **C8 Prefs keys** (added by their owning team, through settings-controller): `nyxUiChat` boolean default false (A1), `nyxProfile` "lightweight"|"balanced"|"performance" default "balanced" (A2), `nyxLowResource` boolean default false (B), `nyxPersonality` string default "companion" (A2), `nyxHistoryDays` number default 30 (A3).
 
@@ -80,11 +80,13 @@ Inputs and conditions the spec implies but no feature test would exercise. Each 
 
 **C12 Memory component** (A3 builds, A2 mounts in Settings, Memory). `nyx-ui/src/surfaces/memory/MemoryManager.tsx` default export `MemoryManager({ bridge }: { bridge: NyxBridge })`.
 
-**C13 Pet input** (B builds, integrator wires). `src/nyx-pet-input.js` exports `createPetInput(handlers): { onSingleClick(), onDoubleClick(), onRapidClicks(count), onLongPress(anchor), onDrop(paths: string[]) }` where `handlers = { openChat(), startVoice(), openRadial(anchor), playReaction(kind), dropFiles(paths) }`. Spec D5 timings: rapid = three or more clicks within 600 ms keeps the annoyed/flail reaction; single versus double click is resolved without delaying chat opening by more than one double-click window.
+**C13 Pet input** (B builds, integrator wires). `src/nyx-pet-input.js` exports `createPetInput(handlers): { onSingleClick(), onDoubleClick(), onRapidClicks(count), onLongPress(anchor), onDrop(paths: string[]) }` where `handlers = { openChat(), startVoice(), openRadial(anchor), playReaction(kind), dropFiles(paths) }` and `anchor: { x: number, y: number } | null`. Spec D5 timings: rapid = three or more clicks within 600 ms keeps the annoyed/flail reaction; single versus double click is resolved without delaying chat opening by more than one double-click window.
 
-**C14 Chat domain** (A1 implements; B and A3 call). `chat.open({ mode?: "compact"|"conversation"|"workspace" })`, `chat.startVoice()`, `chat.startWithDocument({ paths: string[], action: "summarize"|"extract"|"ask"|"risks"|"rewrite"|"translate" })`.
+**C14 Chat domain** (A1 implements; B and A3 call). `chat.open({ mode?: "compact"|"conversation"|"workspace" })`, `chat.startVoice()`, `chat.startWithDocument({ paths: string[], action: "summarize"|"extract"|"ask"|"risks"|"rewrite"|"translate" })`, `chat.ask({ text: string, source?: string })` (opens the conversation with the text asked; the palette and snip send `source: "palette"|"snip"`).
 
-**C15 Palette actions** (A3 builds the registry). Actions are static data in `nyx-ui/src/surfaces/palette/actions/<team>.ts`, each exporting `PaletteAction[]` with `{ id, title, section, keywords: string[], invoke: { domain, method, payload? } }`; the palette collects them with `import.meta.glob` so teams never edit a shared file.
+**C15 Palette actions** (A3 builds the registry). Actions are static data in `nyx-ui/src/surfaces/palette/actions/<team>.ts`, each exporting `PaletteAction[]` with `{ id, title, section, keywords: string[], invoke: { domain, method, payload? }, input?: { placeholder: string } }`; with `input` the palette collects one line and merges it into the payload as `text`. The palette collects the files with `import.meta.glob` so teams never edit a shared file.
+
+**C16 Memory domain** (A3; `src/nyx-ui-memory.js`, renderer wrapper `nyx-ui/src/lib/bridge/memory.ts`). Notes over the v3 store: `list`, `add`, `update`, `remove`, `recallCandidates` (what A1 sends to `/api/recall`), `exportNotes`, `importNotes` (guarded), `getState`, `setIncognito`, `setHistoryDays` (writes `nyxHistoryDays` through the controller), `observe` (A1 calls it with each user message), `suggestions`, `acceptSuggestion`, `dismissSuggestion`. Every write pushes `memory:changed`. Retention starts in `start()`. Settings mounts `MemoryManager` (C12) at `?section=memory`.
 
 **C10 Tests.** Host: `node:test` in `clawd-on-desk/test/*.test.js`, run by `npm test`. UI: Vitest in `nyx-ui/`, run by `npm run test:ui` from `clawd-on-desk/`. Gateway: `uv run pytest -q` in `minicpm-sidecar/`. Smokes: `nyx-dev smoke`. Screenshots: `node scripts/nyx-capture/capture.cjs`.
 
@@ -138,10 +140,10 @@ Answers to the team plans' owner questions, so executors do not stop on them:
 - C7 mood domain: `mood.level(n)` (0..1) and push channels `mood:change`, `mood:level`, `mood:behavior`, `mood:tilt`.
 - C9 dev open ids: `--nyx-open=ui:<surface>` opens a nyx-ui surface; bare ids keep opening the old windows until cutover. ID_PATTERN becomes `/^(ui:)?[a-z][a-z0-9-]*$/` (D-R9).
 - C11 tasks: `add({ text, due?, source?: "manual"|"brief" })`.
-- C13 pet input: `openRadial(anchor: { x: number, y: number })`.
-- C14 chat: adds `chat.ask(text: string)`.
-- C15 palette actions: optional `input` field.
-- C16 memory domain: recorded by A3 Request 6.
+- C13 pet input: `openRadial(anchor: { x: number, y: number } | null)`.
+- C14 chat: adds `chat.ask({ text, source? })` (recorded in C14 above).
+- C15 palette actions: optional `input: { placeholder }` field (recorded in C15 above).
+- C16 memory domain: A3 Request 6, recorded as C16 above.
 - New surfaces: `dropcard`, `gallery`, `palette`, `radial`, `onboarding`, `settings`, `chat` (the integrator adds each id to src/nyx-ui-surfaces.js when its team's first UI task lands).
 - New prefs (integrator adds to src/prefs.js with validators): nyxProfile, nyxPersonality, nyxPersonalityCustom, nyxTheme, nyxHighContrast, nyxReducedMotion, nyxLowResource, nyxIdleStretch, nyxSitOnTaskbar, nyxCursorFollow, nyxHistoryDays, nyxUiChat (all per the plans' Requests).
 

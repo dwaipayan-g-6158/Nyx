@@ -11,7 +11,6 @@ const workArea = { x: 0, y: 0, width: 1920, height: 1040 };
 const pet = { x: 1000, y: 300, width: 200, height: 200 };
 const CHAT = { id: "chat-webcontents" };
 const PALETTE = { id: "palette-webcontents" };
-const OFF_MESSAGE = "Turn on Try the new chat in Settings";
 
 class FakeWindow {
   constructor() {
@@ -131,15 +130,44 @@ test("the convention registry loads the chat domain from its file", () => {
   assert.equal(typeof result.modules.chat.toggle, "function");
 });
 
-test("the flag off leaves the old chat in charge", async () => {
+test("the flag off leaves the old chat in charge of open and startVoice", async () => {
   const { call, host, log } = setup({ deps: { getPrefs: () => ({ nyxUiChat: false }) } });
   assert.deepEqual(await call("open", { mode: "compact" }, PALETTE), { ok: true });
   assert.deepEqual(await call("startVoice", undefined, PALETTE), { ok: true });
   assert.deepEqual(log.filter(([n]) => n.startsWith("legacy")), [["legacy.open"], ["legacy.pushToTalk"]]);
   assert.equal(host.opened, 0);
-  assert.deepEqual(await call("startWithDocument", { paths: [path.resolve("a.md")], action: "summarize" }, PALETTE), { ok: false, error: OFF_MESSAGE });
-  assert.deepEqual(await call("ask", { text: "hi" }, PALETTE), { ok: false, error: OFF_MESSAGE });
-  assert.equal(host.opened, 0);
+});
+
+test("ask works while the flag is off: it opens the new chat window and queues the text", async () => {
+  const { call, host, log } = setup({ deps: { getPrefs: () => ({ nyxUiChat: false }) } });
+  assert.deepEqual(await call("ask", { text: "Explain this", source: "palette" }, PALETTE), { ok: true });
+  assert.equal(host.opened, 1);
+  assert.deepEqual(await call("takeIntent"), { mode: "conversation", ask: "Explain this" });
+  assert.deepEqual(log.filter(([n]) => n.startsWith("legacy")), []);
+  await assert.rejects(call("ask", { text: "  " }, PALETTE), /text/i);
+});
+
+test("startWithDocument works while the flag is off: it opens the new chat window with the document", async () => {
+  const file = path.resolve("docs", "notes.md");
+  const { call, host, log } = setup({
+    deps: { getPrefs: () => ({ nyxUiChat: false }), readDocumentFile: async () => "# Notes\nhello" },
+  });
+  assert.deepEqual(await call("startWithDocument", { paths: [file], action: "risks" }, PALETTE), { ok: true, name: "notes.md", truncated: false });
+  assert.equal(host.opened, 1);
+  assert.deepEqual(await call("takeIntent"), {
+    mode: "conversation",
+    document: { name: "notes.md", text: "# Notes\nhello", action: "risks", truncated: false },
+  });
+  assert.deepEqual(log.filter(([n]) => n.startsWith("legacy")), []);
+});
+
+test("with the flag off, toggle still goes to the old chat while an ask window is open", async () => {
+  const { mod, call, host, log } = setup({ deps: { getPrefs: () => ({ nyxUiChat: false }), readDocumentFile: async () => "x" } });
+  await call("ask", { text: "hi" }, PALETTE);
+  assert.equal(host.opened, 1);
+  mod.toggle();
+  assert.deepEqual(log, [["legacy.open"]]);
+  assert.equal(host.win.destroyed, false);
 });
 
 test("the flag comes from the nyxUiChat pref, from NYX_DEV with NYX_UI_CHAT, or from an enabled() override", () => {
@@ -211,6 +239,36 @@ test("startWithDocument reads the file and queues it with its action", async () 
   });
 });
 
+test("startWithDocument reads an image through the host OCR and queues the recognised text as the document", async () => {
+  const { readDocumentFile: realRead } = require("../src/nyx-ui-chat-docs");
+  const file = path.resolve("shots", "invoice.PNG");
+  const seen = [];
+  const io = {
+    stat: async () => ({ size: 2048, isFile: () => true }),
+    execute: async (exe, args, options) => { seen.push({ exe, args, options }); return { stdout: "Invoice 42\r\nTotal 10\r\n" }; },
+  };
+  const { call, host } = setup({ deps: { readDocumentFile: (p, launch) => realRead(p, launch, io) } });
+  const out = await call("startWithDocument", { paths: [file], action: "extract" }, PALETTE);
+  assert.deepEqual(out, { ok: true, name: "invoice.PNG", truncated: false });
+  assert.equal(seen.length, 1);
+  assert.match(seen[0].exe, /powershell\.exe$/i);
+  assert.equal(seen[0].options.env.NYX_OCR_PATH, file);
+  assert.equal(seen[0].args.some((a) => a.includes(file)), false);
+  assert.deepEqual(await call("takeIntent"), {
+    mode: "conversation",
+    document: { name: "invoice.PNG", text: "Invoice 42\r\nTotal 10", action: "extract", truncated: false },
+  });
+  assert.equal(host.opened, 1);
+});
+
+test("startWithDocument says so when OCR finds no text in an image", async () => {
+  const { readDocumentFile: realRead } = require("../src/nyx-ui-chat-docs");
+  const io = { stat: async () => ({ size: 10, isFile: () => true }), execute: async () => ({ stdout: "\r\n" }) };
+  const { call, host } = setup({ deps: { readDocumentFile: (p, launch) => realRead(p, launch, io) } });
+  await assert.rejects(call("startWithDocument", { paths: [path.resolve("blank.jpg")], action: "extract" }, PALETTE), /no readable text found in blank\.jpg/i);
+  assert.equal(host.opened, 0);
+});
+
 test("startWithDocument joins several files, names them and flags a cut", async () => {
   const a = path.resolve("a.pdf");
   const b = path.resolve("b.pdf");
@@ -257,6 +315,28 @@ test("getParams adds the context window from MINICPM_CTX", async () => {
   assert.equal((await setup().call("getParams")).ctxWindowTokens, 4096);
   assert.equal((await setup({ deps: { env: { MINICPM_CTX: "oops" } } }).call("getParams")).ctxWindowTokens, 4096);
   assert.equal((await setup().call("getParams")).temperature, 0.7);
+});
+
+test("getParams follows the engine profile: Performance applies an 8192 window, Balanced goes back to 4096", async () => {
+  const { createRuntimeApplier } = require("../src/nyx-runtime-apply");
+  const env = {};
+  const prefs = { nyxProfile: "balanced" };
+  const applier = createRuntimeApplier({
+    env,
+    platform: "win32",
+    settingsController: { getSnapshot: () => prefs, applyUpdate: async (key, value) => { prefs[key] = value; return { status: "ok" }; } },
+    getHardware: () => ({ ramGb: 16, cores: 8, hasVulkan: false }),
+    isSidecarRunning: async () => false,
+    restartSidecar: async () => ({ ok: true }),
+    engine: { noteRuntimeChanged() {} },
+  });
+  const { call } = setup({ deps: { env } });
+  assert.equal((await call("getParams")).ctxWindowTokens, 4096);
+  await applier.applyProfile({ profile: "performance", restart: false });
+  assert.equal(env.MINICPM_CTX, "8192");
+  assert.equal((await call("getParams")).ctxWindowTokens, 8192);
+  await applier.applyProfile({ profile: "balanced", restart: false });
+  assert.equal((await call("getParams")).ctxWindowTokens, 4096);
 });
 
 test("surface-only methods reject any sender that is not the chat window", async () => {

@@ -1,0 +1,124 @@
+// What the host feeds the chat engine (personality, context window, documents) and what happens
+// when an optional host domain (mood, memory, personality, tasks) is not there.
+import { fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import ChatSurface from "./ChatSurface";
+import { chatBridge, fakeSidecar, tick } from "./test-helpers";
+
+let sidecar: ReturnType<typeof fakeSidecar>;
+
+beforeEach(() => {
+  localStorage.clear();
+  sidecar = fakeSidecar();
+  vi.stubGlobal("fetch", sidecar.fetch);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  delete (globalThis as Record<string, unknown>).__NYX_CHAT_TEST__;
+});
+
+const textbox = () => screen.getByRole("textbox", { name: "Ask Nyx" });
+async function type(text: string) {
+  fireEvent.change(textbox(), { target: { value: text } });
+  fireEvent.keyDown(textbox(), { key: "Enter" });
+  await tick(10);
+}
+const missing = (name: string) => () => { throw new Error("No handler for " + name); };
+
+describe("ChatSurface engine inputs", () => {
+  it("the personality instructions and the generation limits from the host reach the sidecar request", async () => {
+    const { bridge } = chatBridge({
+      answers: {
+        "personality.getInstructions": "You are Nyx the Architect.",
+        "chat.getParams": { ctxWindowTokens: 8192, max_new_tokens: 256, temperature: 0.2 },
+      },
+    });
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    await type("hi");
+    expect(await screen.findByText("Hello there.")).toBeInTheDocument();
+    const body = sidecar.chats[0] as unknown as { system: string; max_new_tokens: number; temperature: number };
+    expect(body.system).toContain("You are Nyx the Architect.");
+    expect(body.max_new_tokens).toBe(256);
+    expect(body.temperature).toBe(0.2);
+  });
+
+  it("a dropped image's text: Extract text shows it in the thread without a model call", async () => {
+    const { bridge } = chatBridge({
+      answers: {
+        "chat.takeIntent": { mode: "conversation", document: { name: "invoice.png", text: "Invoice 42\nTotal 10", action: "extract", truncated: false } },
+      },
+    });
+    render(<ChatSurface bridge={bridge} />);
+    await tick(30);
+    expect(screen.getByText("Extract text from invoice.png")).toBeInTheDocument();
+    const block = document.querySelector(".nyx-code code");
+    expect(block?.textContent).toBe("Invoice 42\nTotal 10");
+    expect(sidecar.chats).toHaveLength(0);
+  });
+
+  it("a dropped image's text: Ask about it attaches the text and the next answer quotes it", async () => {
+    const { bridge } = chatBridge({
+      answers: {
+        "chat.takeIntent": { mode: "conversation", document: { name: "invoice.png", text: "Invoice 42\nTotal 10", action: "ask", truncated: false } },
+      },
+    });
+    render(<ChatSurface bridge={bridge} />);
+    await tick(30);
+    expect(screen.getByText(/I read invoice\.png/)).toBeInTheDocument();
+    await type("What is the total?");
+    expect(await screen.findByText(/Screenshot · line 2/)).toBeInTheDocument();
+    expect(sidecar.chats).toHaveLength(0);
+  });
+});
+
+describe("ChatSurface without the optional host domains", () => {
+  const gone = {
+    "mood.set": missing("mood.set"),
+    "mood.level": missing("mood.level"),
+    "memory.recallCandidates": missing("memory.recallCandidates"),
+    "memory.observe": missing("memory.observe"),
+    "personality.getInstructions": missing("personality.getInstructions"),
+    "tasks.list": missing("tasks.list"),
+  };
+
+  it("a whole turn completes when the mood domain is missing, and the pet was still told", async () => {
+    const { bridge } = chatBridge({ answers: { "mood.set": gone["mood.set"], "mood.level": gone["mood.level"] } });
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    await type("hi");
+    expect(await screen.findByText("Hello there.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    // It tried, and the rejection was swallowed.
+    expect(bridge.payloads("mood", "set")).toContainEqual({ mood: "thinking" });
+    expect(textbox()).toBeEnabled();
+  });
+
+  it("a whole turn completes when mood, memory, personality and tasks are all missing", async () => {
+    const { bridge, store } = chatBridge({ answers: gone });
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    await type("hi");
+    expect(await screen.findByText("Hello there.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(sidecar.chats[0]).toMatchObject({ messages: [{ role: "user", content: "hi" }] });
+    // The conversation is still stored.
+    expect(store.doc.conversations[0].messages.map((m) => m.content)).toEqual(["hi", "Hello there."]);
+  });
+
+  it("voice still listens and releases the mic when the mood domain is missing", async () => {
+    const rec = { started: 0, released: 0 };
+    (globalThis as Record<string, unknown>).__NYX_CHAT_TEST__ = {
+      makeRecorder: () => ({ start: async () => { rec.started++; }, stop: async () => null, cancel: () => { rec.released++; }, analyser: null }),
+    };
+    const { bridge } = chatBridge({ answers: { "mood.set": gone["mood.set"], "mood.level": gone["mood.level"] } });
+    const { unmount } = render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+    await tick(10);
+    expect(document.querySelector('[data-recording="true"]')).not.toBeNull();
+    expect(bridge.payloads("mood", "set")).toContainEqual({ mood: "listening" });
+    unmount();
+    expect(rec.released).toBe(rec.started);
+  });
+});

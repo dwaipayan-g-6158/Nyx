@@ -13,12 +13,41 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 
+// cmdk reads the selected item's id before React has re-rendered the list, so its aria-activedescendant
+// lags one step behind and, after a filter removes that item, names an element that is gone (an axe
+// critical, and a screen reader announces the wrong row). Re-read it from the DOM after each change.
+function useActiveDescendantSync(root: React.RefObject<HTMLElement | null>) {
+  React.useEffect(() => {
+    const el = root.current
+    if (!el) return
+    const sync = () => {
+      const id = el.querySelector('[cmdk-item][aria-selected="true"]')?.id
+      for (const target of el.querySelectorAll("[cmdk-input], [cmdk-list]")) {
+        if (id) target.setAttribute("aria-activedescendant", id)
+        else target.removeAttribute("aria-activedescendant")
+      }
+    }
+    sync()
+    const observer = new MutationObserver(sync)
+    observer.observe(el, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-selected"] })
+    return () => observer.disconnect()
+  }, [root])
+}
+
 function Command({
   className,
+  ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive>) {
+  const root = React.useRef<HTMLDivElement | null>(null)
+  useActiveDescendantSync(root)
   return (
     <CommandPrimitive
+      ref={(node: HTMLDivElement | null) => {
+        root.current = node
+        if (typeof ref === "function") ref(node)
+        else if (ref) ref.current = node
+      }}
       data-slot="command"
       className={cn(
         "flex h-full w-full flex-col overflow-hidden rounded-md bg-popover text-popover-foreground",

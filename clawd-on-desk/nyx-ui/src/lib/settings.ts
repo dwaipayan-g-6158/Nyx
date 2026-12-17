@@ -31,6 +31,8 @@ export type SettingsState = {
   /** Runs a settings command (such as resizePet), then re-reads. Resolves false (and sets error) on a refusal. */
   command(action: string, payload?: unknown): Promise<boolean>;
   setError(message: string | null): void;
+  /** Reads the snapshot again (after a write made outside update and command, such as resetToDefaults). */
+  reload(): Promise<boolean>;
 };
 
 // settings.command resolves { status, message? } like settings.update.
@@ -101,7 +103,7 @@ export function useSettings(bridge: NyxBridge): SettingsState {
     [bridge, load],
   );
 
-  return { snapshot, error, update, command, setError };
+  return { snapshot, error, update, command, setError, reload: load };
 }
 
 // The size slider runs 1..100 and the pref is P:<n> with n up to 30, as in settings-size-slider.js.

@@ -44,6 +44,10 @@ jobs:
 
       - run: npm test
 
+      - run: npm --prefix ../scripts/nyx-capture ci --no-audit --no-fund
+
+      - run: node --test ../scripts/nyx-capture/*.test.cjs
+
   python:
     name: python (minicpm-sidecar)
     runs-on: windows-2022

@@ -14,17 +14,33 @@ export type AppInfo = {
   surface: string;
 };
 
+export type ShortcutResult = { status: "ok" | "error"; message?: string; key?: string; action?: string };
+
 export type NyxBridge = RawNyx & {
   app: {
     getInfo(): Promise<AppInfo>;
     closeSurface(): Promise<void>;
-    openSurface(id: string): Promise<void>;
+    /** Opens (or focuses) a surface. An open window receives the section as the push "app:section" ({ section }); a new one as ?section=. */
+    openSurface(id: string, options?: { section?: string }): Promise<void>;
+    /** Opens an https://github.com/ link in the default browser; the host refuses anything else. */
+    openExternal(url: string): Promise<void>;
+    /** Minimizes the calling surface's window. */
+    minimize(): Promise<void>;
+    /** Resizes the calling surface's window (the call pill grows and shrinks); each side is rounded and clamped to 200..1200. */
+    setSize(size: { width: number; height: number }): Promise<void>;
   };
   settings: {
     getSnapshot(): Promise<unknown>;
     command(action: string, payload?: unknown): Promise<unknown>;
     /** One pref through settings-controller; resolves the controller result ({ status, message? }). */
     update(key: string, value: unknown): Promise<unknown>;
+    /** Resets the user-facing prefs, the pet size and the shortcuts (src/nyx-ui-settings.js RESET_PREF_KEYS); the caller confirms first. */
+    resetToDefaults(): Promise<ShortcutResult>;
+    /** Accelerators the OS refused, by action id. */
+    getShortcutFailures(): Promise<Record<string, string>>;
+    /** Suspends the action's global shortcut while this window records keys; exit (or closing the window) restores it. */
+    enterShortcutRecording(actionId: string): Promise<ShortcutResult>;
+    exitShortcutRecording(): Promise<ShortcutResult>;
   };
   store: {
     read(): Promise<unknown>;
@@ -52,12 +68,20 @@ export function createBridge(raw: RawNyx): NyxBridge {
     app: {
       getInfo: () => call("app", "getInfo") as Promise<AppInfo>,
       closeSurface: () => call("app", "closeSurface") as Promise<void>,
-      openSurface: (id) => call("app", "openSurface", { id }) as Promise<void>,
+      openSurface: (id, options) =>
+        call("app", "openSurface", options?.section ? { id, section: options.section } : { id }) as Promise<void>,
+      openExternal: (url) => call("app", "openExternal", { url }) as Promise<void>,
+      minimize: () => call("app", "minimize") as Promise<void>,
+      setSize: (size) => call("app", "setSize", { width: size.width, height: size.height }) as Promise<void>,
     },
     settings: {
       getSnapshot: () => call("settings", "getSnapshot"),
       command: (action, payload) => call("settings", "command", { action, payload }),
       update: (key, value) => call("settings", "update", { key, value }),
+      resetToDefaults: () => call("settings", "resetToDefaults") as Promise<ShortcutResult>,
+      getShortcutFailures: () => call("settings", "getShortcutFailures") as Promise<Record<string, string>>,
+      enterShortcutRecording: (actionId) => call("settings", "enterShortcutRecording", { actionId }) as Promise<ShortcutResult>,
+      exitShortcutRecording: () => call("settings", "exitShortcutRecording") as Promise<ShortcutResult>,
     },
     store: {
       read: () => call("store", "read"),

@@ -1,0 +1,295 @@
+{
+  "settings.getSnapshot": {
+    "lang": "system",
+    "size": "P:9",
+    "openAtLogin": true,
+    "nyxTheme": "system",
+    "nyxHighContrast": false,
+    "nyxReducedMotion": false,
+    "nyxProfile": "balanced",
+    "nyxPersonality": "companion",
+    "nyxPersonalityCustom": "",
+    "autoUpdateCheck": false,
+    "soundMuted": false,
+    "soundVolume": 0.7,
+    "notificationBubbleAutoCloseSeconds": 6,
+    "shortcuts": {
+      "togglePet": "CommandOrControl+Shift+Alt+C",
+      "permissionAllow": "CommandOrControl+Shift+Y",
+      "permissionDeny": "CommandOrControl+Shift+N",
+      "toggleChat": "CommandOrControl+Alt+K",
+      "toggleThinking": null,
+      "pushToTalk": "CommandOrControl+Shift+Space",
+      "togglePalette": "CommandOrControl+Shift+Alt+Space"
+    },
+    "nyxCallDetect": true,
+    "nyxCallConsentDefault": "local-only",
+    "nyxCallRetentionDays": 30,
+    "nyxCallBriefScope": "actions"
+  },
+  "tasks.list": [
+    {
+      "id": "t1",
+      "text": "Call the dentist",
+      "due": 1797578400000,
+      "done": false,
+      "source": "manual"
+    },
+    {
+      "id": "t2",
+      "text": "Send the quarterly summary to Priya",
+      "due": 1797751200000,
+      "done": false,
+      "source": "manual"
+    },
+    {
+      "id": "t3",
+      "text": "Water the plants",
+      "due": null,
+      "done": true,
+      "source": "manual"
+    }
+  ],
+  "engine.getProfile": {
+    "profile": "balanced",
+    "runtime": {
+      "threads": 0,
+      "ctx": 4096,
+      "device": "cpu",
+      "animationFps": 30,
+      "neuralVoice": true
+    },
+    "hardware": {
+      "ramGb": 16,
+      "cores": 8,
+      "hasVulkan": true
+    },
+    "recommended": "balanced"
+  },
+  "engine.status": {
+    "state": "ready",
+    "device": "cpu",
+    "rssMb": 1847,
+    "tokensPerSec": null,
+    "modelName": "MiniCPM5-1B"
+  },
+  "engine.benchmark": {
+    "rate": 24.5,
+    "tokens": 64,
+    "ms": 2612,
+    "model": "MiniCPM5-1B",
+    "device": "cpu"
+  },
+  "memory.list": [
+    {
+      "id": "n1",
+      "text": "Name: Alex",
+      "category": "personal",
+      "tags": [],
+      "pinned": true,
+      "createdAt": 1790000000000
+    },
+    {
+      "id": "n2",
+      "text": "Role: Software Engineer",
+      "category": "personal",
+      "tags": [
+        "work"
+      ],
+      "pinned": false,
+      "createdAt": 1790000100000
+    },
+    {
+      "id": "n3",
+      "text": "Prefers concise responses",
+      "category": "preferences",
+      "tags": [
+        "style"
+      ],
+      "pinned": true,
+      "createdAt": 1790000200000
+    },
+    {
+      "id": "n4",
+      "text": "Prefers technical explanations over analogies",
+      "category": "preferences",
+      "tags": [
+        "style"
+      ],
+      "pinned": false,
+      "createdAt": 1790000300000
+    },
+    {
+      "id": "n5",
+      "text": "Nyx Desktop Assistant: local-first desktop pet running a 1B model on this PC",
+      "category": "projects",
+      "tags": [
+        "work",
+        "nyx"
+      ],
+      "pinned": false,
+      "createdAt": 1790000400000
+    },
+    {
+      "id": "n6",
+      "text": "Evaluating post-call summaries for Teams and Contoso Meeting",
+      "category": "projects",
+      "tags": [
+        "work"
+      ],
+      "pinned": false,
+      "createdAt": 1790000500000
+    },
+    {
+      "id": "n7",
+      "text": "Weekly architecture review every Monday at 10:00",
+      "category": "general",
+      "tags": [
+        "calendar"
+      ],
+      "pinned": false,
+      "createdAt": 1790000600000
+    }
+  ],
+  "memory.suggestions": [
+    {
+      "id": "s1",
+      "text": "Prefers tea in the afternoon",
+      "category": "preferences"
+    }
+  ],
+  "memory.getState": {
+    "incognito": false,
+    "recall": true,
+    "historyDays": 30,
+    "noteCount": 7
+  },
+  "personality.list": [
+    {
+      "id": "companion",
+      "label": "Companion",
+      "summary": "Warm, playful and encouraging. The default."
+    },
+    {
+      "id": "professional",
+      "label": "Professional",
+      "summary": "Concise and neutral, no small talk."
+    },
+    {
+      "id": "architect",
+      "label": "Architect",
+      "summary": "Structured answers with fixed headings."
+    },
+    {
+      "id": "creative",
+      "label": "Creative",
+      "summary": "Imaginative ideas and playful wording."
+    },
+    {
+      "id": "minimalist",
+      "label": "Minimalist",
+      "summary": "As few words as possible."
+    },
+    {
+      "id": "custom",
+      "label": "Custom",
+      "summary": "Your own description, up to 600 characters."
+    }
+  ],
+  "personality.get": {
+    "id": "companion",
+    "custom": "",
+    "instructions": "You are Nyx, a warm and playful desktop companion."
+  },
+  "voiceSetup.listVoices": {
+    "windows": [
+      "Microsoft Zira Desktop",
+      "Microsoft David Desktop",
+      "Microsoft Mark"
+    ],
+    "kokoro": [
+      {
+        "id": "af_heart",
+        "label": "Heart"
+      },
+      {
+        "id": "am_michael",
+        "label": "Michael"
+      },
+      {
+        "id": "bf_emma",
+        "label": "Emma"
+      }
+    ]
+  },
+  "voiceSetup.sample": {
+    "kind": "error",
+    "code": "unavailable"
+  },
+  "advanced.getDiagnostics": {
+    "appVersion": "0.19.2",
+    "electron": "41.2.0",
+    "os": "Windows 11 Pro 10.0.26200 (x64)",
+    "sidecarUrl": "http://127.0.0.1:18765",
+    "logsDir": "C:\\Users\\Alex\\AppData\\Roaming\\nyx\\logs"
+  },
+  "advanced.getAbout": {
+    "version": "0.19.2",
+    "appName": "Nyx",
+    "repoUrl": "https://github.com/dwaipayan-g-6158/Nyx",
+    "license": "AGPL-3.0-only",
+    "copyright": "© 2026 OpenBMB"
+  },
+  "brief.list": [
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e01",
+      "status": "done",
+      "app": "teams",
+      "title": "Q3 pricing review with Priya",
+      "mode": "local-only",
+      "startedAt": 1797411600000,
+      "durationMs": 800000,
+      "commitments": 8
+    },
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e02",
+      "status": "done",
+      "app": "zoho",
+      "title": "Weekly sync with Acme",
+      "mode": "announced",
+      "startedAt": 1797309000000,
+      "durationMs": 1680000,
+      "commitments": 5,
+      "partial": "device-lost"
+    },
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e03",
+      "status": "done",
+      "app": "teams",
+      "title": "Northwind renewal and rollout plan for the second quarter",
+      "mode": "local-only",
+      "startedAt": 1797072300000,
+      "durationMs": 2460000,
+      "commitments": 11
+    },
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e04",
+      "status": "failed",
+      "app": "teams",
+      "title": "Vendor security review",
+      "mode": "local-only",
+      "startedAt": 1796961600000,
+      "durationMs": 1320000
+    },
+    {
+      "id": "c-0b6f7a52-3d1e-4c8a-9a4e-5f2d7c1b8e05",
+      "status": "done",
+      "app": "manual",
+      "title": "Onboarding kickoff",
+      "mode": "redacted",
+      "startedAt": 1765265400000,
+      "durationMs": 3300000,
+      "commitments": 6
+    }
+  ]
+}

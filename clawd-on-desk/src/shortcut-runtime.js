@@ -106,17 +106,59 @@ function createShortcutRuntime(options = {}) {
     }
 
     const { actionId, tempUnregisteredAccel } = recording;
-    if (tempUnregisteredAccel) {
-      const current = getSnapshotShortcuts()[actionId];
-      if (current === tempUnregisteredAccel) {
-        const handler = getPersistentHandler(actionId);
-        if (handler) {
-          try { globalShortcut.register(tempUnregisteredAccel, handler); } catch {}
-        }
-      }
-    }
+    restoreSuspended(actionId, tempUnregisteredAccel);
 
     recording = null;
+  }
+
+  // Unregisters the action's current persistent accelerator so a key press
+  // can reach the recorder; returns it, or null when nothing was unregistered.
+  function suspendPersistent(actionId) {
+    const meta = SHORTCUT_ACTIONS[actionId];
+    if (!meta || !meta.persistent) return null;
+    const current = getSnapshotShortcuts()[actionId];
+    if (!current) return null;
+    try {
+      if (globalShortcut.isRegistered(current)) {
+        globalShortcut.unregister(current);
+        return current;
+      }
+    } catch {}
+    return null;
+  }
+
+  // Re-registers a suspended accelerator unless the recording replaced it.
+  function restoreSuspended(actionId, accelerator) {
+    if (!accelerator) return;
+    const current = getSnapshotShortcuts()[actionId];
+    if (current !== accelerator) return;
+    const handler = getPersistentHandler(actionId);
+    if (handler) {
+      try { globalShortcut.register(accelerator, handler); } catch {}
+    }
+  }
+
+  // nyx-ui Settings records keys in its own page, so only the global shortcut
+  // is suspended (as startRecording does), bound to the calling surface.
+  let suspension = null;
+
+  function suspendForRecording(actionId, owner) {
+    if (!SHORTCUT_ACTIONS[actionId]) {
+      return { status: "error", message: "unknown shortcut action" };
+    }
+    stopRecording();
+    resumeFromRecording();
+    suspension = { actionId, owner, accelerator: suspendPersistent(actionId) };
+    return { status: "ok" };
+  }
+
+  // Without an owner, ends any suspension; with one, only that owner's.
+  function resumeFromRecording(owner) {
+    if (!suspension) return;
+    if (owner !== undefined && suspension.owner !== owner) return;
+    const { actionId, accelerator } = suspension;
+    suspension = null;
+    restoreSuspended(actionId, accelerator);
   }
 
   function startRecording(actionId) {
@@ -129,20 +171,9 @@ function createShortcutRuntime(options = {}) {
     }
 
     stopRecording();
+    resumeFromRecording();
 
-    let tempUnregisteredAccel = null;
-    const meta = SHORTCUT_ACTIONS[actionId];
-    if (meta && meta.persistent) {
-      const current = getSnapshotShortcuts()[actionId];
-      if (current) {
-        try {
-          if (globalShortcut.isRegistered(current)) {
-            globalShortcut.unregister(current);
-            tempUnregisteredAccel = current;
-          }
-        } catch {}
-      }
-    }
+    const tempUnregisteredAccel = suspendPersistent(actionId);
 
     const listener = (event, input) => {
       if (!input || input.type !== "keyDown") return;
@@ -182,6 +213,7 @@ function createShortcutRuntime(options = {}) {
     clearFailure,
     dispose() {
       stopRecording();
+      resumeFromRecording();
       while (disposers.length) {
         const dispose = disposers.pop();
         try { dispose(); } catch {}
@@ -191,8 +223,10 @@ function createShortcutRuntime(options = {}) {
     getFailures,
     registerPersistentShortcutsFromSettings,
     reportFailure,
+    resumeFromRecording,
     startRecording,
     stopRecording,
+    suspendForRecording,
   };
 }
 

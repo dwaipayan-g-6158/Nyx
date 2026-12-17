@@ -7,7 +7,7 @@ import type { Commands } from "./commands";
 import { buildSystem, DEFAULT_CTX_WINDOW_TOKENS, fitTurns } from "./context";
 import type { Conversations } from "./conversations";
 import { MAX_MESSAGE_CHARS } from "./conversations";
-import { ATTACH_CHARS, planDocumentTurns } from "./documents";
+import { ATTACH_CHARS, LITERAL_CHARS, planDocumentTurns } from "./documents";
 import type { MoodDriver } from "./mood";
 import { createRecallRank, notesPrompt, selectNotes, type RankFn } from "./notes";
 import { buildPassages, type PassageKind } from "./passages";
@@ -49,6 +49,13 @@ const ACTION_LABEL: Record<DocAction, string> = {
 };
 
 class Voided extends Error {}
+
+/** The text in a code fence that no backtick run inside it can close, so its lines stay as they are. */
+function fenced(text: string): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(Math.max(3, longest + 1));
+  return `${fence}\n${text}\n${fence}`;
+}
 
 export function createSession(o: {
   ports: ChatPorts;
@@ -215,14 +222,14 @@ export function createSession(o: {
     moodDone(false);
   }
 
-  async function finishLiteral(id: number, text: string, ok = true): Promise<boolean> {
+  async function finishLiteral(id: number, text: string, ok = true, speak = true): Promise<boolean> {
     if (id !== turnId) return false;
     push(msg("assistant", text));
     pendingUser = false;
     phase = "idle";
     progress = "";
     emit();
-    void o.speaker?.speak(text);
+    if (speak) void o.speaker?.speak(text);
     await persist();
     if (ok) doneAfterSpeech(id);
     else moodDone(false);
@@ -363,10 +370,12 @@ export function createSession(o: {
   async function runDocument(d: { name: string; text: string; action: DocAction }): Promise<boolean> {
     if (phase !== "idle") await stop();
     mood("reading");
-    const sheet = /\.(xlsx|csv)$/i.test(d.name);
-    const plan = planDocumentTurns(d.action, d.text, sheet ? "sheet" : "text");
+    // A dropped picture arrives as the text Windows OCR read from it.
+    const image = d.name.split(", ").every((n) => /\.(png|jpe?g|bmp)$/i.test(n));
+    const sheet = !image && /\.(xlsx|csv)$/i.test(d.name);
+    const plan = planDocumentTurns(d.action, d.text, image ? "image" : sheet ? "sheet" : "text");
     if (plan.mode === "attach") {
-      const count = attach(d.text, "file");
+      const count = attach(d.text, image ? "snip" : "file");
       push(msg("assistant", `I read ${d.name} (${count} passages${plan.truncated ? ", first 50,000 characters" : ""}). Ask me about it and I'll quote the matching lines.`));
       emit();
       mood("idle");
@@ -374,12 +383,13 @@ export function createSession(o: {
     }
     const id = ++turnId;
     error = null;
-    push(msg("user", `${ACTION_LABEL[d.action]} ${d.name}`));
+    push(msg("user", plan.mode === "literal" ? `Extract text from ${d.name}` : `${ACTION_LABEL[d.action]} ${d.name}`));
     pendingUser = true;
     phase = "thinking";
     emit();
     await beginTurn();
     if (id !== turnId) return false;
+    if (plan.mode === "literal") return finishLiteral(id, fenced(d.text.slice(0, LITERAL_CHARS)) + (plan.truncated ? `\n\n(Showing the first ${LITERAL_CHARS.toLocaleString("en-US")} characters.)` : ""), true, false);
     const ctrl = new AbortController();
     current = ctrl;
     think = "";

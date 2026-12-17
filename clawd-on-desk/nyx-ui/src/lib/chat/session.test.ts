@@ -3,11 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import { createConversations } from "./conversations";
 import type { ChatPorts } from "./ports";
 import { createMoodDriver } from "./mood";
+import { estimateTokens } from "./context";
 import { createSession, INCOGNITO_REMEMBER, REMEMBER_FAILED, sessionSubmit } from "./session";
 import { createSpeaker } from "./speaker";
 import { createVoiceLoop } from "./voice-loop";
 import { createFakeStore } from "./store-fake";
-import type { Mood, StoreDoc } from "./types";
+import type { ChatParams, Mood, StoreDoc } from "./types";
 
 const enc = new TextEncoder();
 const ev = (o: object) => enc.encode("data: " + JSON.stringify(o) + "\n\n");
@@ -35,7 +36,7 @@ function sidecar() {
   return { fetchImpl, requests, replies, manual() { auto = null; }, reply: (parts: string[]) => { auto = parts; } };
 }
 
-function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: Partial<ChatPorts["memory"]> } = {}) {
+function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: Partial<ChatPorts["memory"]>; params?: ChatParams; instructions?: string } = {}) {
   const store = createFakeStore((d) => { d.settings.incognito = !!o.incognito; o.init?.(d); });
   const side = sidecar();
   const moods: Mood[] = [];
@@ -46,12 +47,12 @@ function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: 
     ...o.memory,
   };
   const ports = {
-    chat: { getParams: async () => ({}) },
+    chat: { getParams: async () => o.params ?? {} },
     store,
     tasks: {},
     memory,
     mood: { set: async () => {}, level: async () => {} },
-    personality: { getInstructions: vi.fn(async () => "Be kind.") },
+    personality: { getInstructions: vi.fn(async () => o.instructions ?? "Be kind.") },
   } as unknown as ChatPorts;
   let id = 0;
   const conv = createConversations({ store, now: store.now, newId: () => "local-" + ++id });
@@ -250,6 +251,44 @@ describe("createSession", () => {
     expect(s.getState().attached).toBe(1);
   });
 
+  it("an image's text: Extract text answers with the recognised text and no model call, Ask quotes it as a screenshot", async () => {
+    const { s, side, last, store } = setup();
+    await s.runDocument({ name: "invoice.png", text: "Invoice 42\nTotal 10", action: "extract" });
+    expect(side.requests).toHaveLength(0);
+    expect(s.getState().messages[0]).toMatchObject({ role: "user", content: "Extract text from invoice.png" });
+    // In a code fence, so Markdown keeps the lines as Windows OCR read them.
+    expect(last()).toMatchObject({ role: "assistant", content: "```\nInvoice 42\nTotal 10\n```" });
+    expect(s.getState().phase).toBe("idle");
+    expect(store.doc.conversations[0].messages.map((m) => m.content)).toEqual(["Extract text from invoice.png", "```\nInvoice 42\nTotal 10\n```"]);
+    await s.runDocument({ name: "invoice.png", text: "Invoice 42\nTotal 10", action: "ask" });
+    expect(s.getState().attached).toBe(2);
+    await s.send("What is the total?");
+    expect(side.requests).toHaveLength(0);
+    expect(last().content).toBe("“Total 10”\nScreenshot · line 2");
+  });
+
+  it("an image's text is cut at 8,000 characters in Extract text and says so", async () => {
+    const { s, last } = setup();
+    await s.runDocument({ name: "scan.JPG", text: "w".repeat(9000), action: "extract" });
+    expect(last().content.startsWith("```\n" + "w".repeat(8000) + "\n```")).toBe(true);
+    expect(last().content).not.toContain("w".repeat(8001));
+    expect(last().content).toContain("first 8,000 characters");
+  });
+
+  it("an image's text that holds backticks cannot close its own fence", async () => {
+    const { s, last } = setup();
+    await s.runDocument({ name: "code.png", text: "run ```ls``` now", action: "extract" });
+    expect(last().content).toBe("````\nrun ```ls``` now\n````");
+  });
+
+  it("an image's text is translated by the model like any text", async () => {
+    const { s, side } = setup();
+    await s.runDocument({ name: "menu.bmp", text: "Bonjour", action: "translate" });
+    expect(side.requests).toHaveLength(1);
+    expect(side.requests[0].messages[0].content).toContain("Bonjour");
+    expect(s.getState().messages[0].content).toBe("Translate menu.bmp");
+  });
+
   it("opens a stored conversation and continues it", async () => {
     const { s, store, side } = setup({ init: (d) => {
       d.conversations.push({ id: "c9", title: "T", pinned: false, createdAt: 1, updatedAt: 1, messages: [{ role: "user", content: "earlier", at: 5 }, { role: "assistant", content: "yes", at: 6 }] });
@@ -272,6 +311,51 @@ describe("createSession", () => {
     expect(s.getState().error).toBe("Reply interrupted: boom");
     expect(s.getState().phase).toBe("idle");
     expect(moods.at(-1)).toBe("error");
+  });
+});
+
+describe("personality and the context window reach the model", () => {
+  /** Twelve long exchanges, then one more question; returns what the model received for it. */
+  async function lastRequest(params: ChatParams) {
+    const { s, side } = setup({ params, instructions: "I".repeat(900) });
+    side.reply(["r".repeat(1000)]);
+    for (let i = 0; i < 12; i++) await s.send("q".repeat(1000) + i);
+    await s.send("the last question");
+    return side.requests.at(-1)!;
+  }
+  const tokens = (r: { messages: { content: string }[]; system: string }) => estimateTokens(r.system) + r.messages.reduce((n, m) => n + estimateTokens(m.content), 0);
+
+  it("the ctxWindowTokens from chat.getParams sizes the history: 8192 keeps more turns than 4096, and both fit", async () => {
+    const small = await lastRequest({ ctxWindowTokens: 4096, max_new_tokens: 768 });
+    const large = await lastRequest({ ctxWindowTokens: 8192, max_new_tokens: 768 });
+    expect(large.messages.length).toBeGreaterThan(small.messages.length);
+    expect(small.messages.at(-1)).toEqual({ role: "user", content: "the last question" });
+    expect(tokens(small) + 768 + 320).toBeLessThanOrEqual(4096);
+    expect(tokens(large) + 768 + 320).toBeLessThanOrEqual(8192);
+    expect(small.messages[0].role).toBe("user");
+  });
+
+  it("an absent ctxWindowTokens means 4096", async () => {
+    const none = await lastRequest({});
+    const explicit = await lastRequest({ ctxWindowTokens: 4096 });
+    expect(none.messages.length).toBe(explicit.messages.length);
+  });
+
+  it("the personality instructions are in the system prompt of a reply, a regenerated reply and a document run", async () => {
+    const { s, side, lastAssistantId } = setup({ instructions: "You are Nyx the Architect." });
+    await s.send("hi");
+    await s.regenerate(lastAssistantId());
+    await s.runDocument({ name: "notes.md", text: "Some notes.", action: "summarize" });
+    expect(side.requests).toHaveLength(3);
+    for (const r of side.requests) expect(r.system).toContain("You are Nyx the Architect.");
+  });
+
+  it("the instructions come first and the notes follow as background", async () => {
+    const { s, side } = setup({ instructions: "You are Nyx the Architect." });
+    await s.send("hi");
+    const system = side.requests[0].system;
+    expect(system.indexOf("You are Nyx the Architect.")).toBe(0);
+    expect(system.indexOf("n1")).toBeGreaterThan(system.indexOf("Architect."));
   });
 });
 
