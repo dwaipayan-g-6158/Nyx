@@ -1,0 +1,248 @@
+"""Long-audio transcription and the You/Them timeline (plan C Task 4)."""
+
+from __future__ import annotations
+
+import array
+import io
+import math
+import wave
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from gateway import lowprio, transcribe_long
+from gateway.transcribe_long import (
+    Chunk,
+    JobWhisperServer,
+    Segment,
+    dedupe_overlap,
+    merge_tracks,
+    plan_chunks,
+    segments_from_verbose,
+    transcribe_track,
+    wer,
+)
+
+RATE = 16000
+
+
+def test_chunk_time_map_restores_original_offsets():
+    chunks = plan_chunks([(1000, 4000), (20000, 22000)])
+    assert len(chunks) == 1
+    c = chunks[0]
+    assert (c.start_ms, c.end_ms) == (1000, 22000)
+    assert c.to_original(0) == 1000
+    assert c.to_original(2999) == 3999
+    assert c.to_original(3000) == 20000
+    assert c.to_original(4999) == 21999
+
+
+def test_inserted_gaps_map_to_piece_edges():
+    chunks = plan_chunks([(1000, 4000), (20000, 22000)], gap_ms=500)
+    c = chunks[0]
+    assert c.duration_ms() == 5500
+    assert c.to_original(2999) == 3999
+    assert c.to_original(3000) == 20000  # inside the gap: next piece starts
+    assert c.to_original(3499) == 20000
+    assert c.to_original(3500) == 20000
+    assert c.to_original(4000) == 20500
+    assert c.end_to_original(3000) == 4000
+    assert c.end_to_original(3400) == 4000  # an end inside the gap stays in its piece
+    assert c.end_to_original(4000) == 20500
+    assert c.end_to_original(5500) == 22000
+
+
+def test_gaps_count_toward_the_chunk_limit():
+    chunks = plan_chunks([(0, 14000), (20000, 34000)], gap_ms=500)
+    assert len(chunks) == 2
+    assert len(plan_chunks([(0, 14000), (20000, 34000)])) == 1
+
+
+def test_long_region_splits_with_overlap():
+    chunks = plan_chunks([(0, 70000)])
+    assert len(chunks) == 3
+    assert all(c.end_ms - c.start_ms <= 28000 for c in chunks)
+    for a, b in zip(chunks, chunks[1:]):
+        assert a.end_ms - b.start_ms == 1500
+    assert chunks[0].start_ms == 0 and chunks[-1].end_ms == 70000
+
+
+def test_regions_pack_up_to_the_chunk_limit():
+    chunks = plan_chunks([(0, 10000), (12000, 22000), (30000, 40000)])
+    assert [c.pieces for c in chunks] == [[(0, 10000), (12000, 22000)], [(30000, 40000)]]
+
+
+def test_segments_from_verbose_maps_time_and_drops_no_speech():
+    chunk = Chunk(1000, 4000, [(1000, 4000)])
+    body = {"segments": [
+        {"start": 0.5, "end": 2.0, "text": " Hi there", "no_speech_prob": 0.1},
+        {"start": 2.0, "end": 3.0, "text": " Thanks for watching!", "no_speech_prob": 0.9},
+    ]}
+    assert segments_from_verbose(body, chunk, "Them") == [Segment("Them", 1500, 3000, "Hi there")]
+
+
+def test_segment_end_on_a_piece_boundary_stays_in_that_piece():
+    chunk = Chunk(1000, 22000, [(1000, 4000), (20000, 22000)])
+    body = {"segments": [{"start": 2.0, "end": 3.0, "text": "end of piece"}]}
+    assert segments_from_verbose(body, chunk, "You") == [Segment("You", 3000, 4000, "end of piece")]
+
+
+def test_segments_from_verbose_without_start_spans_the_chunk():
+    chunk = Chunk(1000, 4000, [(1000, 4000)])
+    assert segments_from_verbose({"text": " hello  world "}, chunk, "You") == [
+        Segment("You", 1000, 4000, "hello world")
+    ]
+    assert segments_from_verbose({"text": "  "}, chunk, "You") == []
+
+
+def test_dedupe_overlap_removes_repeated_words():
+    prev = Segment("Them", 0, 5000, "we will send the")
+    nxt = Segment("Them", 4000, 7000, "Send the deck Friday.")
+    out = dedupe_overlap(prev, nxt)
+    assert out.text == "deck Friday."
+    assert f"{prev.text} {out.text}" .lower().rstrip(".") == "we will send the deck friday"
+    assert dedupe_overlap(prev, Segment("Them", 4000, 7000, "totally new")).text == "totally new"
+
+
+def test_merge_tracks_orders_and_drops_echo():
+    you = [
+        Segment("You", 1000, 2000, "hello can you hear me"),
+        Segment("You", 5000, 6000, "the budget is forty"),  # echo of Them
+        Segment("You", 9000, 9500, "sounds good"),
+    ]
+    them = [
+        Segment("Them", 1000, 2000, "yes loud and clear"),
+        Segment("Them", 4900, 6200, "So the budget is forty thousand."),
+    ]
+    out = merge_tracks(you, them)
+    assert [(s.speaker, s.start_ms) for s in out] == [
+        ("Them", 1000), ("You", 1000), ("Them", 4900), ("You", 9000)
+    ]
+
+
+def test_merge_tracks_keeps_same_words_when_not_overlapping_in_time():
+    you = [Segment("You", 20000, 21000, "the budget is forty")]
+    them = [Segment("Them", 4900, 6200, "So the budget is forty thousand.")]
+    assert len(merge_tracks(you, them)) == 2
+
+
+def test_wer():
+    assert wer("the cat sat", "the cat sat") == 0.0
+    assert wer("the cat sat on the mat", "the cat sit on mat") == pytest.approx(2 / 6)
+    assert wer("The cat, sat.", "the CAT sat") == 0.0
+
+
+def _tone(ms: int) -> list[int]:
+    return [int(9000 * math.sin(2 * math.pi * 440 * i / RATE)) for i in range(RATE * ms // 1000)]
+
+
+def _silence(ms: int) -> list[int]:
+    return [0] * (RATE * ms // 1000)
+
+
+@pytest.mark.asyncio
+async def test_transcribe_track_calls_once_per_chunk_and_reports_progress():
+    pcm = array.array("h", _silence(5000) + _tone(10000) + _silence(5000) + _tone(40000))
+    sent: list[bytes] = []
+    progress: list[float] = []
+
+    async def call(wav: bytes) -> dict:
+        sent.append(wav)
+        return {"segments": [{"start": 0.0, "end": 1.0, "text": f"chunk {len(sent)}"}]}
+
+    segs = await transcribe_track(pcm, RATE, "You", call, progress.append)
+    assert len(sent) == 3
+    assert progress[-1] == 1.0
+    assert progress == sorted(progress)
+    assert [s.text for s in segs] == ["chunk 1", "chunk 2", "chunk 3"]
+    assert segs[0].start_ms == 4850
+    with wave.open(io.BytesIO(sent[0]), "rb") as w:
+        assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (16000, 1, 2)
+        assert w.getnframes() == RATE * 10300 // 1000
+
+
+@pytest.mark.asyncio
+async def test_transcribe_track_puts_silence_between_packed_pieces():
+    pcm = array.array("h", _silence(1000) + _tone(2000) + _silence(3000) + _tone(2000) + _silence(1000))
+    sent: list[bytes] = []
+
+    async def call(wav: bytes) -> dict:
+        sent.append(wav)
+        return {"segments": [{"start": 0.1, "end": 2.4, "text": "first"},
+                             {"start": 2.8, "end": 4.6, "text": "second"}]}
+
+    segs = await transcribe_track(pcm, RATE, "You", call, lambda p: None)
+    assert len(sent) == 1
+    with wave.open(io.BytesIO(sent[0]), "rb") as w:
+        frames = w.readframes(w.getnframes())
+    samples = array.array("h", frames)
+    assert len(samples) == RATE * (2300 + transcribe_long.PIECE_GAP_MS + 2300) // 1000
+    gap = samples[RATE * 2300 // 1000:RATE * (2300 + transcribe_long.PIECE_GAP_MS) // 1000]
+    assert max(abs(x) for x in gap) == 0
+    assert [(s.start_ms, s.end_ms) for s in segs] == [(950, 3150), (5850, 7650)]
+
+
+@pytest.mark.asyncio
+async def test_transcribe_track_on_silence_reports_done():
+    progress: list[float] = []
+
+    async def call(wav: bytes) -> dict:
+        raise AssertionError("no speech, no call")
+
+    assert await transcribe_track(array.array("h", _silence(3000)), RATE, "Them", call, progress.append) == []
+    assert progress == [1.0]
+
+
+def test_job_whisper_argv_and_pid_file(tmp_path, monkeypatch):
+    monkeypatch.setenv("MINICPM_LOG_DIR", str(tmp_path / "logs"))
+    monkeypatch.delenv("MINICPM_WHISPER_MODEL", raising=False)
+    ws = JobWhisperServer(model_root=tmp_path, model_file="ggml-base-q5_1.bin")
+    argv = ws._argv(Path("w.exe"))
+    assert "--no-timestamps" not in argv
+    i = argv.index("--language")
+    assert argv[i + 1] == "en"
+    assert argv[argv.index("--threads") + 1] == "4"
+    assert ws.model_path == tmp_path / "whisper" / "ggml-base-q5_1.bin"
+    assert ws._pid_file.name == "whisper-job.pid"
+
+
+def test_set_priority_is_false_off_windows():
+    with patch.object(lowprio.platform, "system", return_value="Linux"):
+        assert lowprio.set_priority(1, True) is False
+
+
+@pytest.mark.skipif(transcribe_long.platform.system() != "Windows", reason="Windows only")
+def test_set_priority_lowers_and_restores_a_child():
+    import ctypes
+    import subprocess
+    import sys
+    from ctypes import wintypes
+
+    k32 = ctypes.WinDLL("kernel32")
+    k32.OpenProcess.restype = wintypes.HANDLE
+    k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    k32.GetPriorityClass.argtypes = [wintypes.HANDLE]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+
+    def priority(pid: int) -> int:
+        h = k32.OpenProcess(0x1000, False, pid)
+        try:
+            return k32.GetPriorityClass(h)
+        finally:
+            k32.CloseHandle(h)
+
+    child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        assert lowprio.set_priority(child.pid, True) is True
+        assert priority(child.pid) == lowprio.BELOW_NORMAL_PRIORITY_CLASS
+        assert lowprio.set_priority(child.pid, False) is True
+        assert priority(child.pid) == lowprio.NORMAL_PRIORITY_CLASS
+    finally:
+        child.kill()
+        child.wait()
+
+
+@pytest.mark.skipif(transcribe_long.platform.system() != "Windows", reason="Windows only")
+def test_set_priority_on_a_missing_pid_is_false():
+    assert lowprio.set_priority(0x7FFFFFF0, True) is False

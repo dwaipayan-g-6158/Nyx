@@ -23,6 +23,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from .brief_jobs import register_brief
+from .chat_gate import GATED_PATHS, ChatGate, ChatGateMiddleware
 from .clawd_state import ClawdBridge
 from .llama_client import LlamaServer, detect_backend
 from .log_setup import get_logger
@@ -391,6 +393,11 @@ def build_app(
         Path(initial_model).expanduser().resolve().parent if initial_model else None
     )
     whisper = WhisperServer(model_root=whisper_root, threads=threads)
+    # Call briefs (plan C spike): chat-like requests hold the gate so brief
+    # extraction yields to them.
+    gate = ChatGate()
+    app.add_middleware(ChatGateMiddleware, gate=gate, paths=GATED_PATHS)
+    register_brief(app, server=server, gate=gate, model_root=whisper_root)
 
     # ─── Health / introspection ────────────────────────────────────────
 
