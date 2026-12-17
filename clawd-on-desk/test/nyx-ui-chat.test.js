@@ -72,6 +72,7 @@ function makeChatHost(log) {
     ensureSidecar: async () => { log.push(["ensureSidecar"]); return { ok: true, status: "started", url: "http://127.0.0.1:18765" }; },
     getI18n: () => ({ lang: "en", strings: {} }),
     getVoice: () => ({ speech, neural }),
+    getGatewayToken: () => "0123456789abcdef0123456789abcdef",
     legacy: { open: () => log.push(["legacy.open"]), pushToTalk: () => log.push(["legacy.pushToTalk"]) },
   };
 }
@@ -111,7 +112,7 @@ test("create touches nothing in deps and exposes the C14 and surface methods", (
   const names = [
     "open", "startVoice", "startWithDocument", "ask",
     "takeIntent", "setMode", "hold", "ensureSidecar", "getParams", "getI18n", "voices", "speak", "stopSpeech",
-    "neural", "installVoice", "readContext", "loadAdapter",
+    "neural", "installVoice", "readContext", "loadAdapter", "getGatewayToken",
   ];
   for (const name of names) assert.equal(typeof mod.handlers[name], "function", name);
   for (const name of ["enabled", "open", "toggle", "startVoice", "reposition", "setPetDragging", "isOpen", "dismiss", "toggleThinking", "start", "dispose"]) {
@@ -690,4 +691,23 @@ test("results are structured-cloneable", async () => {
     await call("setMode", { mode: "compact" }), await call("hold", { busy: false }),
   ];
   assert.doesNotThrow(() => structuredClone(results));
+});
+
+test("getGatewayToken answers the chat window with the host's 32-character hex token, the same every time", async () => {
+  const { call } = setup();
+  const token = await call("getGatewayToken");
+  assert.match(token, /^[0-9a-f]{32}$/);
+  assert.equal(await call("getGatewayToken"), token);
+});
+
+test("getGatewayToken is for the chat window only", async () => {
+  const { call } = setup();
+  await assert.rejects(call("getGatewayToken", undefined, PALETTE), /Chat window required/);
+  await assert.rejects(call("getGatewayToken", undefined, { id: "somebody-else" }), /Chat window required/);
+});
+
+test("getGatewayToken says so when the chat engine cannot give one yet", async () => {
+  const { call, deps } = setup();
+  delete deps.chatHost.getGatewayToken;
+  await assert.rejects(call("getGatewayToken"), /not ready/);
 });

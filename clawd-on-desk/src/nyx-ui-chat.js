@@ -7,7 +7,7 @@
 // so they open the new chat window whatever the nyxUiChat flag says. Callable
 // only from the chat window itself: takeIntent,
 // setMode, hold, ensureSidecar, getParams, getI18n, voices, speak, stopSpeech,
-// neural, installVoice, readContext, loadAdapter.
+// neural, installVoice, readContext, loadAdapter, getGatewayToken.
 //
 // Pushes to the renderer (nyx.on("chat", <event>)): "intent" (an Intent for a
 // window that already loaded), "pause" (suspend and lock-screen), and
@@ -248,6 +248,13 @@ function create(deps) {
     return { ok: true };
   }
 
+  // The per-run token the gateway wants in X-Nyx-Token before it answers with Claude.
+  function getGatewayToken() {
+    const host = chatHost();
+    if (typeof host.getGatewayToken !== "function") throw new Error("The chat engine is not ready yet");
+    return host.getGatewayToken();
+  }
+
   function getParams() {
     const env = deps.env || process.env;
     return { ...chatHost().getChatParams(), ctxWindowTokens: Number(env.MINICPM_CTX) || DEFAULT_CTX_TOKENS };
@@ -290,6 +297,7 @@ function create(deps) {
     hold: onChatWindow((payload) => { windowCtl().hold(!!(payload && payload.busy)); }),
     ensureSidecar: fromChat(ensureSidecar),
     getParams: fromChat(getParams),
+    getGatewayToken: fromChat(getGatewayToken),
     getI18n: fromChat(() => chatHost().getI18n()),
     voices: fromChat(() => voice().speech.voices()),
     speak: fromChat((payload) => {

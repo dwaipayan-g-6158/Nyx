@@ -10,7 +10,7 @@ const http = require("node:http");
 
 const HEALTH_KEYS = Object.freeze([
   "ok", "alive", "backend", "accel", "device", "dtype", "model_dir", "model_name",
-  "adapter", "persona", "llama_server", "port", "startup_error",
+  "adapter", "persona", "llama_server", "port", "startup_error", "cloud",
 ]);
 
 function healthBody() {
@@ -28,6 +28,8 @@ function healthBody() {
     llama_server: null,
     port: null,
     startup_error: null,
+    // CloudEngine.status() for a gateway nobody has configured: off, nothing to retry.
+    cloud: { enabled: false, configured: false, model: "claude-sonnet-5-5", state: "off", reason: null, retry_in_s: 0 },
   };
 }
 
