@@ -1,0 +1,54 @@
+// @vitest-environment node
+import { describe, expect, it, vi } from "vitest";
+import { createChatApi, createChatPorts, createMoodPort } from "./ports";
+import type { NyxBridge } from "@/lib/bridge";
+
+function fakeBridge(invoke: (d: string, m: string, p?: unknown) => Promise<unknown>) {
+  return { surface: "chat", invoke, on: () => () => {}, store: { read: () => invoke("store", "read"), patch: (ops: unknown[]) => invoke("store", "patch", ops) } } as unknown as NyxBridge;
+}
+
+describe("ports", () => {
+  it("createMoodPort never throws, even when the domain is missing", async () => {
+    const port = createMoodPort(() => Promise.reject(new Error("No handler for mood.set")));
+    await expect(port.set("thinking")).resolves.toBeUndefined();
+    const sync = createMoodPort(() => { throw new Error("boom"); });
+    await expect(sync.level(0.5)).resolves.toBeUndefined();
+  });
+  it("sends mood payloads as { mood } and { level }", async () => {
+    const calls: unknown[] = [];
+    const port = createMoodPort((method, payload) => { calls.push([method, payload]); return Promise.resolve(); });
+    await port.set("listening");
+    await port.level(0.25);
+    expect(calls).toEqual([["set", { mood: "listening" }], ["level", { level: 0.25 }]]);
+  });
+  it("createChatApi maps each method to the chat domain", async () => {
+    const invoke = vi.fn(async () => ({ ok: true }));
+    const api = createChatApi(fakeBridge(invoke));
+    await api.open({ mode: "workspace" });
+    await api.setMode("conversation");
+    await api.hold(true);
+    await api.loadAdapter(null);
+    await api.readContext("snip");
+    await api.ask("Explain this");
+    expect(invoke.mock.calls).toEqual([
+      ["chat", "open", { mode: "workspace" }],
+      ["chat", "setMode", { mode: "conversation" }],
+      ["chat", "hold", { busy: true }],
+      ["chat", "loadAdapter", { path: null }],
+      ["chat", "readContext", { kind: "snip" }],
+      ["chat", "ask", { text: "Explain this" }],
+    ]);
+  });
+  it("createChatPorts routes memory, personality and tasks", async () => {
+    const invoke = vi.fn(async (d: string, m: string) => (d === "memory" && m === "recallCandidates" ? ["a"] : d === "personality" ? "Be kind" : []));
+    const ports = createChatPorts(fakeBridge(invoke));
+    expect(await ports.memory.recallCandidates()).toEqual(["a"]);
+    expect(await ports.personality.getInstructions()).toBe("Be kind");
+    await ports.memory.add({ text: "x", category: "general" });
+    await ports.memory.observe({ turns: [] });
+    await ports.tasks.toggle("t1");
+    expect(invoke).toHaveBeenCalledWith("memory", "add", { text: "x", category: "general" });
+    expect(invoke).toHaveBeenCalledWith("memory", "observe", { turns: [] });
+    expect(invoke).toHaveBeenCalledWith("tasks", "toggle", "t1");
+  });
+});

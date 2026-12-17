@@ -1,0 +1,6 @@
+/* The radial window is transparent (nyx-ui-surfaces.js), but globals.css paints body and the tokens set a
+   color-scheme on :root, so both are cleared here for this surface only. */
+html:has([data-nyx-surface="radial"]),
+body:has([data-nyx-surface="radial"]) {
+  background: transparent;
+}

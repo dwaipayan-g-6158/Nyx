@@ -1,0 +1,70 @@
+{
+  "settings.getSnapshot": {
+    "lang": "system",
+    "size": "P:9",
+    "openAtLogin": true,
+    "nyxTheme": "system",
+    "nyxHighContrast": false,
+    "nyxReducedMotion": false,
+    "nyxProfile": "balanced",
+    "nyxPersonality": "companion",
+    "nyxPersonalityCustom": "",
+    "autoUpdateCheck": false,
+    "soundMuted": false,
+    "soundVolume": 0.7,
+    "notificationBubbleAutoCloseSeconds": 6
+  },
+  "tasks.list": [
+    {
+      "id": "t1",
+      "text": "Call the dentist",
+      "due": 1797578400000,
+      "done": false,
+      "source": "manual"
+    },
+    {
+      "id": "t2",
+      "text": "Send the quarterly summary to Priya",
+      "due": 1797751200000,
+      "done": false,
+      "source": "manual"
+    },
+    {
+      "id": "t3",
+      "text": "Water the plants",
+      "due": null,
+      "done": true,
+      "source": "manual"
+    }
+  ],
+  "engine.getProfile": {
+    "profile": "balanced",
+    "runtime": {
+      "threads": 0,
+      "ctx": 4096,
+      "device": "cpu",
+      "animationFps": 30,
+      "neuralVoice": true
+    },
+    "hardware": {
+      "ramGb": 16,
+      "cores": 8,
+      "hasVulkan": true
+    },
+    "recommended": "balanced"
+  },
+  "engine.status": {
+    "state": "ready",
+    "device": "cpu",
+    "rssMb": 1847,
+    "tokensPerSec": null,
+    "modelName": "MiniCPM5-1B"
+  },
+  "engine.benchmark": {
+    "rate": 24.5,
+    "tokens": 64,
+    "ms": 2612,
+    "model": "MiniCPM5-1B",
+    "device": "cpu"
+  }
+}

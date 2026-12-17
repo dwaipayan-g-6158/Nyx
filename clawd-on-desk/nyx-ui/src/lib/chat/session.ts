@@ -1,0 +1,488 @@
+// The chat session: messages, streaming, stop and regenerate, notes recall,
+// "Remember that", persona commands, attachments and document runs. React only
+// renders getState(). One turn counter guards every await, so a late chunk or a
+// late result from a stopped turn never lands; the reply is stored once, on
+// completion (or on Stop, flagged stopped in the session only).
+import type { Commands } from "./commands";
+import { buildSystem, DEFAULT_CTX_WINDOW_TOKENS, fitTurns } from "./context";
+import type { Conversations } from "./conversations";
+import { MAX_MESSAGE_CHARS } from "./conversations";
+import { ATTACH_CHARS, planDocumentTurns } from "./documents";
+import type { MoodDriver } from "./mood";
+import { createRecallRank, notesPrompt, selectNotes, type RankFn } from "./notes";
+import { buildPassages, type PassageKind } from "./passages";
+import type { ChatPorts } from "./ports";
+import { streamReply } from "./stream";
+import type { ChatMessage, ChatParams, DocAction, Msg, StoreDoc } from "./types";
+
+type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
+export type SessionSpeaker = {
+  stream(force?: boolean): (delta: string, final?: boolean) => void;
+  speak(text: string, force?: boolean): Promise<boolean>;
+  stop(): void;
+  /** When present, the success mood waits until the reply has been spoken. */
+  drained?(): Promise<boolean>;
+};
+export type SessionState = {
+  messages: ChatMessage[];
+  phase: "idle" | "thinking" | "streaming";
+  conversationId: string;
+  incognito: boolean;
+  error: string | null;
+  /** Passages in the attached text, 0 when nothing is attached. */
+  attached: number;
+  /** Session override of the thinking mode; null follows chat.getParams().thinking. */
+  thinking: boolean | null;
+  /** The model's reasoning for the current turn (thinking mode). */
+  think: string;
+  /** Progress text of a persona command or document run. */
+  progress: string;
+};
+
+export const INCOGNITO_REMEMBER = "Incognito is on, so I won't save that.";
+export const REMEMBER_SAVED = "Saved on this device. Manage notes in Memory.";
+export const REMEMBER_FAILED = "I couldn't save that.";
+const SEED_MESSAGES = 12;
+const MERGE_PART_CHARS = 1200;
+const ACTION_LABEL: Record<DocAction, string> = {
+  summarize: "Summarize", extract: "Extract key points from", ask: "Ask about", risks: "Find risks in", rewrite: "Rewrite", translate: "Translate",
+};
+
+class Voided extends Error {}
+
+export function createSession(o: {
+  ports: ChatPorts;
+  url: string;
+  conversations: Conversations;
+  speaker?: SessionSpeaker | null;
+  mood?: MoodDriver | null;
+  commands?: Commands | null;
+  fetchImpl?: FetchLike;
+  rank?: RankFn;
+  now?: () => number;
+}) {
+  const now = o.now ?? (() => Date.now());
+  const fetchImpl = o.fetchImpl ?? ((u: string, i?: RequestInit) => fetch(u, i));
+  const rank = o.rank ?? createRecallRank(o.url, fetchImpl);
+  const subs = new Set<(s: SessionState) => void>();
+  const mood = (m: Parameters<MoodDriver["set"]>[0]) => { try { o.mood?.set(m); } catch { /* optional */ } };
+  const moodDone = (ok: boolean) => { try { o.mood?.done(ok); } catch { /* optional */ } };
+
+  let messages: ChatMessage[] = [];
+  let phase: SessionState["phase"] = "idle";
+  let conversationId = o.conversations.newId();
+  let createdAt = now();
+  let incognito = false;
+  let error: string | null = null;
+  let thinking: boolean | null = null;
+  let think = "";
+  let progress = "";
+  let index: ReturnType<typeof buildPassages> | null = null;
+  let contextStart = 0;
+  let seed: Msg[] = [];
+  let seeded = false;
+  /** Decided at a conversation's first turn: a conversation begun in incognito is never stored. */
+  let convIncognito: boolean | null = null;
+  let turnId = 0;
+  let current: AbortController | null = null;
+  let feed: ((delta: string, final?: boolean) => void) | null = null;
+  let pendingUser = false;
+  let snapshot = build();
+
+  function build(): SessionState {
+    return { messages, phase, conversationId, incognito, error, attached: index?.count ?? 0, thinking, think, progress };
+  }
+  function emit() {
+    snapshot = build();
+    for (const cb of subs) cb(snapshot);
+  }
+  function msg(role: ChatMessage["role"], content: string): ChatMessage {
+    const at = now();
+    return { id: `${at}-${messages.length}`, role, content, at };
+  }
+  function push(m: ChatMessage) { messages = [...messages, m]; }
+  function update(id: string, fn: (m: ChatMessage) => ChatMessage) { messages = messages.map((m) => (m.id === id ? fn(m) : m)); }
+
+  async function readDoc(): Promise<StoreDoc | null> {
+    try { return await o.ports.store.read(); } catch { return null; }
+  }
+
+  /** Reads incognito fresh; at a conversation's first turn also fixes its incognito and its recall seed. */
+  async function beginTurn(): Promise<boolean> {
+    const doc = await readDoc();
+    incognito = doc ? !!doc.settings?.incognito : true;
+    // Latched: once any turn runs under incognito, the conversation is never stored.
+    convIncognito = convIncognito === true || incognito;
+    if (!seeded) {
+      seeded = true;
+      if (doc?.settings?.recall && !incognito) {
+        const mine = o.conversations.resolve(conversationId);
+        const latest = doc.conversations.filter((c) => c.id !== mine && c.messages.length).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+        if (latest) seed = latest.messages.slice(-SEED_MESSAGES).map(({ role, content }) => ({ role, content }));
+      }
+    }
+    return incognito || convIncognito;
+  }
+
+  async function persist(): Promise<boolean> {
+    if (convIncognito !== false) return false;
+    return o.conversations.save({ id: conversationId, createdAt, messages: messages.map(({ role, content, at }) => ({ role, content, at })) });
+  }
+
+  /** Completed exchanges plus the current user turn: a stopped or failed turn never reaches the model. */
+  function contextMessages(): Msg[] {
+    const list = messages.slice(contextStart);
+    const out: Msg[] = [];
+    list.forEach((m, i) => {
+      if (m.role === "assistant") {
+        if (m.content && !m.stopped) out.push({ role: m.role, content: m.content });
+        return;
+      }
+      const next = list[i + 1];
+      const current = i === list.length - 1;
+      if (current || (next?.role === "assistant" && next.content && !next.stopped)) out.push({ role: m.role, content: m.content });
+    });
+    return out;
+  }
+
+  function doneAfterSpeech(id: number) {
+    const spoken = o.speaker?.drained?.();
+    if (!spoken) { moodDone(true); return; }
+    void spoken.then((ok) => { if (ok && id === turnId) moodDone(true); }, () => {});
+  }
+
+  async function prepare(query: string, withNotes = true) {
+    const params: ChatParams = await o.ports.chat.getParams().then((p) => p || {}, () => ({}));
+    const [instructions, candidates] = await Promise.all([
+      o.ports.personality.getInstructions().then((s) => (typeof s === "string" ? s : ""), () => ""),
+      withNotes ? o.ports.memory.recallCandidates().then((a) => (Array.isArray(a) ? a : []), () => [] as string[]) : Promise.resolve([] as string[]),
+    ]);
+    const notes = withNotes ? await selectNotes(candidates, query, rank) : [];
+    return {
+      params,
+      system: buildSystem({ instructions, notes: notesPrompt(notes) }),
+      thinking: thinking ?? !!params.thinking,
+      maxNew: params.max_new_tokens || 768,
+      window: params.ctxWindowTokens || DEFAULT_CTX_WINDOW_TOKENS,
+    };
+  }
+
+  async function generate(id: number, ctrl: AbortController, turns: Msg[], system: string, params: ChatParams, withThinking: boolean, onDelta: (t: string) => void): Promise<string> {
+    let text = "";
+    for await (const ev of streamReply({ url: o.url, messages: turns, system, params, thinking: withThinking, signal: ctrl.signal, fetchImpl })) {
+      if (id !== turnId) throw new Voided();
+      if (ev.kind === "think") { think += ev.text; emit(); continue; }
+      text += ev.text;
+      onDelta(ev.text);
+    }
+    if (id !== turnId) throw new Voided();
+    return text;
+  }
+
+  /** Streams into one assistant message created on the first delta. */
+  function streamTarget() {
+    let mid: string | null = null;
+    return {
+      get id() { return mid; },
+      delta(t: string) {
+        if (!mid) {
+          const m = msg("assistant", "");
+          mid = m.id;
+          push(m);
+          phase = "streaming";
+          pendingUser = false;
+          progress = "";
+          feed = o.speaker?.stream() ?? null;
+        }
+        update(mid, (m) => ({ ...m, content: m.content + t }));
+        feed?.(t);
+        emit();
+      },
+    };
+  }
+
+  function fail(id: number, err: unknown, mid: string | null) {
+    if (err instanceof Voided || id !== turnId) return;
+    current = null;
+    feed = null;
+    o.speaker?.stop();
+    if (mid) update(mid, (m) => ({ ...m, stopped: true }));
+    pendingUser = false;
+    error = "Reply interrupted: " + (err instanceof Error ? err.message : String(err));
+    phase = "idle";
+    progress = "";
+    emit();
+    moodDone(false);
+  }
+
+  async function finishLiteral(id: number, text: string, ok = true): Promise<boolean> {
+    if (id !== turnId) return false;
+    push(msg("assistant", text));
+    pendingUser = false;
+    phase = "idle";
+    progress = "";
+    emit();
+    void o.speaker?.speak(text);
+    await persist();
+    if (ok) doneAfterSpeech(id);
+    else moodDone(false);
+    return true;
+  }
+
+  async function modelTurn(id: number, userText: string, quiet: boolean): Promise<boolean> {
+    const ctrl = new AbortController();
+    current = ctrl;
+    think = "";
+    mood("thinking");
+    const target = streamTarget();
+    try {
+      const c = await prepare(userText);
+      if (id !== turnId) return false;
+      const turns = fitTurns([...seed, ...contextMessages()], c.system, c.maxNew, c.window);
+      const reply = await generate(id, ctrl, turns, c.system, c.params, c.thinking, (t) => target.delta(t));
+      feed?.("", true);
+      feed = null;
+      if (!reply.trim()) throw new Error("No reply received");
+      current = null;
+      phase = "idle";
+      emit();
+      await persist();
+      if (!quiet) {
+        const turns2 = [{ role: "user" as const, content: userText }, { role: "assistant" as const, content: reply.slice(0, MAX_MESSAGE_CHARS) }];
+        Promise.resolve().then(() => o.ports.memory.observe({ turns: turns2 })).catch(() => {});
+      }
+      doneAfterSpeech(id);
+      return true;
+    } catch (err) {
+      fail(id, err, target.id);
+      return false;
+    }
+  }
+
+  async function stop(): Promise<void> {
+    if (phase === "idle") return;
+    turnId++;
+    current?.abort();
+    current = null;
+    o.speaker?.stop();
+    feed = null;
+    progress = "";
+    const last = messages.at(-1);
+    if (phase === "streaming" && last?.role === "assistant") {
+      update(last.id, (m) => ({ ...m, stopped: true }));
+      pendingUser = false;
+      phase = "idle";
+      emit();
+      mood("idle");
+      await persist();
+      return;
+    }
+    if (pendingUser && last?.role === "user") messages = messages.slice(0, -1);
+    pendingUser = false;
+    phase = "idle";
+    emit();
+    mood("idle");
+  }
+
+  /** Resolves true when the turn got a reply, false when it was stopped, voided or failed. */
+  async function send(raw: string): Promise<boolean> {
+    const text = raw.trim().slice(0, MAX_MESSAGE_CHARS);
+    if (!text) return false;
+    if (phase !== "idle") await stop();
+    const id = ++turnId;
+    error = null;
+    push(msg("user", text));
+    pendingUser = true;
+    phase = "thinking";
+    emit();
+    const quiet = await beginTurn();
+    if (id !== turnId) return false;
+    emit();
+
+    if (index) {
+      const answer = index.answer(text);
+      index = null;
+      return finishLiteral(id, answer);
+    }
+
+    const remember = text.match(/^remember (?:that )?(.+)$/i);
+    if (remember) {
+      mood("remembering");
+      if (quiet) return finishLiteral(id, INCOGNITO_REMEMBER);
+      try {
+        await o.ports.memory.add({ text: remember[1].trim(), category: "general" });
+        return finishLiteral(id, REMEMBER_SAVED);
+      } catch {
+        return finishLiteral(id, REMEMBER_FAILED, false);
+      }
+    }
+
+    if (o.commands) {
+      try {
+        const r = await o.commands.tryHandle(text, (p) => { if (id === turnId) { progress = p; emit(); } });
+        if (id !== turnId) return false;
+        if (r) {
+          if (r.persona && r.persona !== "default" && thinking !== false) thinking = false;
+          const done = await finishLiteral(id, r.text, r.ok);
+          if (r.resetHistory) { contextStart = messages.length; seed = []; }
+          return done;
+        }
+      } catch {
+        // Commands are optional; fall through to chat.
+      }
+      if (id !== turnId) return false;
+    }
+    return modelTurn(id, text, quiet);
+  }
+
+  async function regenerate(assistantId: string): Promise<boolean> {
+    if (phase !== "idle") await stop();
+    const at = messages.findIndex((m) => m.id === assistantId && m.role === "assistant");
+    if (at < 0) return false;
+    let u = at - 1;
+    while (u >= 0 && messages[u].role !== "user") u--;
+    if (u < 0) return false;
+    const userText = messages[u].content;
+    messages = messages.slice(0, at);
+    const id = ++turnId;
+    error = null;
+    pendingUser = false;
+    phase = "thinking";
+    emit();
+    const quiet = await beginTurn();
+    if (id !== turnId) return false;
+    return modelTurn(id, userText, quiet);
+  }
+
+  function attach(text: string, kind: PassageKind | string): number {
+    index = buildPassages(text.slice(0, ATTACH_CHARS), kind);
+    emit();
+    return index.count;
+  }
+
+  async function runDocument(d: { name: string; text: string; action: DocAction }): Promise<boolean> {
+    if (phase !== "idle") await stop();
+    mood("reading");
+    const sheet = /\.(xlsx|csv)$/i.test(d.name);
+    const plan = planDocumentTurns(d.action, d.text, sheet ? "sheet" : "text");
+    if (plan.mode === "attach") {
+      const count = attach(d.text, "file");
+      push(msg("assistant", `I read ${d.name} (${count} passages${plan.truncated ? ", first 50,000 characters" : ""}). Ask me about it and I'll quote the matching lines.`));
+      emit();
+      mood("idle");
+      return true;
+    }
+    const id = ++turnId;
+    error = null;
+    push(msg("user", `${ACTION_LABEL[d.action]} ${d.name}`));
+    pendingUser = true;
+    phase = "thinking";
+    emit();
+    await beginTurn();
+    if (id !== turnId) return false;
+    const ctrl = new AbortController();
+    current = ctrl;
+    think = "";
+    const target = streamTarget();
+    try {
+      const c = await prepare(d.name, false);
+      if (id !== turnId) return false;
+      const ask = (prompt: string, onDelta: (t: string) => void) => generate(id, ctrl, [{ role: "user", content: prompt }], c.system, c.params, false, onDelta);
+      if (plan.merge && plan.turns.length > 1) {
+        const parts: string[] = [];
+        for (const [i, prompt] of plan.turns.entries()) {
+          progress = `Reading part ${i + 1} of ${plan.turns.length}…`;
+          emit();
+          parts.push((await ask(prompt, () => {})).trim());
+        }
+        const merged = plan.merge.replace("{{parts}}", parts.map((p, i) => `Part ${i + 1}:\n${p.slice(0, MERGE_PART_CHARS)}`).join("\n\n"));
+        await ask(merged, (t) => target.delta(t));
+      } else {
+        for (const [i, prompt] of plan.turns.entries()) {
+          if (i > 0) target.delta("\n\n");
+          await ask(prompt, (t) => target.delta(t));
+        }
+      }
+      if (!target.id) throw new Error("No reply received");
+      if (plan.truncated) {
+        const limit = d.action === "rewrite" || d.action === "translate" ? "5,000" : "20,000";
+        update(target.id, (m) => ({ ...m, content: m.content + `\n\n(I read the first ${limit} characters.)` }));
+      }
+      feed?.("", true);
+      feed = null;
+      current = null;
+      phase = "idle";
+      progress = "";
+      emit();
+      await persist();
+      doneAfterSpeech(id);
+      return true;
+    } catch (err) {
+      fail(id, err, target.id);
+      return false;
+    }
+  }
+
+  function reset() {
+    messages = [];
+    conversationId = o.conversations.newId();
+    createdAt = now();
+    contextStart = 0;
+    seed = [];
+    seeded = false;
+    convIncognito = null;
+    index = null;
+    error = null;
+    think = "";
+  }
+
+  return {
+    getState: () => snapshot,
+    subscribe(cb: (s: SessionState) => void) { subs.add(cb); return () => { subs.delete(cb); }; },
+    send,
+    stop,
+    regenerate,
+    attach,
+    detach() { index = null; emit(); },
+    runDocument,
+    newConversation() {
+      if (phase !== "idle") void stop();
+      reset();
+      emit();
+    },
+    async openConversation(id: string): Promise<boolean> {
+      if (phase !== "idle") await stop();
+      const c = await o.conversations.load(id);
+      if (!c) return false;
+      reset();
+      messages = c.messages.map((m, i) => ({ id: `${m.at}-${i}`, role: m.role, content: m.content, at: m.at }));
+      conversationId = c.id;
+      createdAt = c.createdAt;
+      seeded = true;
+      convIncognito = false;
+      emit();
+      return true;
+    },
+    setThinking(v: boolean | null) { thinking = v; emit(); },
+  };
+}
+export type Session = ReturnType<typeof createSession>;
+
+/**
+ * The voice loop's submit for a session: an aborted signal (interrupt, end) stops
+ * the turn, and a failed or stopped turn rejects so a hands-free loop ends
+ * instead of relistening after an error.
+ */
+export function sessionSubmit(session: Pick<Session, "send" | "stop" | "getState">) {
+  return async (text: string, signal: AbortSignal): Promise<void> => {
+    if (signal.aborted) return;
+    const onAbort = () => { void session.stop(); };
+    signal.addEventListener("abort", onAbort, { once: true });
+    try {
+      const ok = await session.send(text);
+      if (!ok && !signal.aborted) throw new Error(session.getState().error || "No reply");
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+    }
+  };
+}

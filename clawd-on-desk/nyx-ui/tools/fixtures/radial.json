@@ -1,0 +1,52 @@
+{
+  "radial.getMore": [
+    {
+      "id": "mini",
+      "label": "Mini Mode",
+      "enabled": true
+    },
+    {
+      "id": "dnd",
+      "label": "Sleep (Do Not Disturb)",
+      "enabled": true
+    },
+    {
+      "id": "hide",
+      "label": "Hide Pet",
+      "enabled": true
+    },
+    {
+      "id": "display",
+      "label": "Send to Display",
+      "enabled": true,
+      "children": [
+        {
+          "id": "display:0",
+          "label": "Display 1 (current)",
+          "enabled": false
+        },
+        {
+          "id": "display:1",
+          "label": "Display 2",
+          "enabled": true
+        }
+      ]
+    },
+    {
+      "id": "login",
+      "label": "Start on Login",
+      "enabled": true,
+      "checked": true
+    },
+    {
+      "id": "dashboard",
+      "label": "Open Dashboard",
+      "enabled": true
+    },
+    {
+      "id": "quit",
+      "label": "Quit",
+      "enabled": true
+    }
+  ]
+}

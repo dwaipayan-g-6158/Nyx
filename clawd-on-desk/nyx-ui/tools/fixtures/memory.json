@@ -1,0 +1,86 @@
+{
+  "memory.list": [
+    {
+      "id": "n1",
+      "text": "Name: Giri",
+      "category": "personal",
+      "tags": [],
+      "pinned": true,
+      "createdAt": 1790000000000
+    },
+    {
+      "id": "n2",
+      "text": "Role: Enterprise Architect",
+      "category": "personal",
+      "tags": [
+        "work"
+      ],
+      "pinned": false,
+      "createdAt": 1790000100000
+    },
+    {
+      "id": "n3",
+      "text": "Prefers concise responses",
+      "category": "preferences",
+      "tags": [
+        "style"
+      ],
+      "pinned": true,
+      "createdAt": 1790000200000
+    },
+    {
+      "id": "n4",
+      "text": "Prefers technical explanations over analogies",
+      "category": "preferences",
+      "tags": [
+        "style"
+      ],
+      "pinned": false,
+      "createdAt": 1790000300000
+    },
+    {
+      "id": "n5",
+      "text": "Nyx Desktop Assistant: local-first desktop pet running a 1B model on this PC",
+      "category": "projects",
+      "tags": [
+        "work",
+        "nyx"
+      ],
+      "pinned": false,
+      "createdAt": 1790000400000
+    },
+    {
+      "id": "n6",
+      "text": "Evaluating post-call summaries for Teams and Zoho Meeting",
+      "category": "projects",
+      "tags": [
+        "work"
+      ],
+      "pinned": false,
+      "createdAt": 1790000500000
+    },
+    {
+      "id": "n7",
+      "text": "Weekly architecture review every Monday at 10:00",
+      "category": "general",
+      "tags": [
+        "calendar"
+      ],
+      "pinned": false,
+      "createdAt": 1790000600000
+    }
+  ],
+  "memory.suggestions": [
+    {
+      "id": "s1",
+      "text": "Prefers tea in the afternoon",
+      "category": "preferences"
+    }
+  ],
+  "memory.getState": {
+    "incognito": false,
+    "recall": true,
+    "historyDays": 30,
+    "noteCount": 7
+  }
+}

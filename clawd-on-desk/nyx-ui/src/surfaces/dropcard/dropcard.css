@@ -1,0 +1,11 @@
+/* The dropcard window is transparent (see the dropcard entry in src/nyx-ui-surfaces.js), so the page
+   must not paint the theme background. color-scheme: normal keeps Chromium from painting a dark
+   canvas behind the card when the dark tokens are active. */
+html:root:has([data-nyx-surface="dropcard"]),
+body:has([data-nyx-surface="dropcard"]) {
+  background: transparent;
+}
+
+html:root:has([data-nyx-surface="dropcard"]) {
+  color-scheme: normal;
+}

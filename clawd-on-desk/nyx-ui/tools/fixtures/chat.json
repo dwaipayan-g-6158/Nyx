@@ -1,0 +1,31 @@
+{
+  "app.getInfo": {
+    "version": "1.0.0",
+    "platform": "win32",
+    "sidecarUrl": "http://127.0.0.1:9",
+    "surface": "chat"
+  },
+  "store.read": {
+    "version": 3,
+    "notes": [],
+    "tasks": [],
+    "conversations": [],
+    "settings": {
+      "recall": false,
+      "incognito": false,
+      "historyDays": 30
+    },
+    "meta": {}
+  },
+  "chat.takeIntent": {
+    "mode": "conversation"
+  },
+  "chat.getParams": {
+    "max_new_tokens": 768
+  },
+  "chat.ensureSidecar": {
+    "ok": false,
+    "error": "The engine is not running in this preview."
+  },
+  "tasks.list": []
+}

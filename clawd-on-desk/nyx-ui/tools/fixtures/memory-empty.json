@@ -1,0 +1,10 @@
+{
+  "memory.list": [],
+  "memory.suggestions": [],
+  "memory.getState": {
+    "incognito": false,
+    "recall": true,
+    "historyDays": 30,
+    "noteCount": 0
+  }
+}

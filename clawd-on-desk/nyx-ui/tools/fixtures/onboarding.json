@@ -1,0 +1,67 @@
+{
+  "onboarding.getState": {
+    "sidecarUrl": "http://127.0.0.1:18765",
+    "sidecarReachable": false,
+    "modelDir": null,
+    "defaultModelDir": "C:\\Users\\me\\AppData\\Roaming\\nyx\\models",
+    "modelPresent": false,
+    "device": null,
+    "platform": "win32",
+    "appVersion": "0.19.2",
+    "hardware": {
+      "ramGb": 16,
+      "cores": 8,
+      "hasVulkan": true
+    },
+    "recommended": "balanced",
+    "profile": "balanced",
+    "personality": "companion",
+    "name": "",
+    "diskOk": true,
+    "chip": "Intel(R) Core(TM) i7"
+  },
+  "personality.list": [
+    {
+      "id": "companion",
+      "label": "Companion",
+      "summary": "Warm, playful and encouraging. The default."
+    },
+    {
+      "id": "professional",
+      "label": "Professional",
+      "summary": "Concise and neutral, no small talk."
+    },
+    {
+      "id": "architect",
+      "label": "Architect",
+      "summary": "Structured answers with fixed headings."
+    },
+    {
+      "id": "creative",
+      "label": "Creative",
+      "summary": "Imaginative ideas and playful wording."
+    },
+    {
+      "id": "minimalist",
+      "label": "Minimalist",
+      "summary": "As few words as possible."
+    },
+    {
+      "id": "custom",
+      "label": "Custom",
+      "summary": "Your own description, up to 600 characters."
+    }
+  ],
+  "engine.applyProfile": {
+    "profile": "balanced",
+    "runtime": {},
+    "restarted": false,
+    "fellBackToCpu": false
+  },
+  "onboarding.warmup": {
+    "ok": true
+  },
+  "voiceSetup.sample": {
+    "kind": "played"
+  }
+}

@@ -1,0 +1,114 @@
+// Typed access to the host domains the chat uses (contracts C2, C7, C11, C14, C16).
+// Domains that are not registered reject; callers treat that as a missing feature.
+import type { NyxBridge } from "@/lib/bridge";
+import type { I18nPayload } from "./commands";
+import type { ChatParams, DocAction, Mood, StoreDoc, StoreOp, StorePort, Task } from "./types";
+
+export type ChatMode = "compact" | "conversation" | "workspace";
+export type Intent = {
+  mode?: ChatMode;
+  voice?: boolean;
+  ask?: string;
+  document?: { name: string; text: string; action: DocAction; truncated: boolean };
+};
+export type Size = { width: number; height: number };
+export type Result = { ok: boolean; error?: string };
+
+/** One method per chat domain handler (plan A1 Task 4). */
+export type ChatApi = {
+  open(o?: { mode?: ChatMode }): Promise<unknown>;
+  startVoice(): Promise<unknown>;
+  startWithDocument(o: { paths: string[]; action: DocAction }): Promise<unknown>;
+  ask(text: string, source?: string): Promise<unknown>;
+  takeIntent(): Promise<Intent | null>;
+  setMode(mode: ChatMode): Promise<Size | unknown>;
+  hold(busy: boolean): Promise<unknown>;
+  ensureSidecar(): Promise<Result | void>;
+  getParams(): Promise<ChatParams>;
+  getI18n(): Promise<I18nPayload>;
+  voices(): Promise<string[]>;
+  speak(o: { text: string; voice?: string; rate?: number }): Promise<boolean | unknown>;
+  stopSpeech(): Promise<unknown>;
+  neural(o: { text: string; voice: string; rate?: number }): Promise<string>;
+  installVoice(): Promise<unknown>;
+  readContext(kind: "file" | "snip"): Promise<string | null>;
+  loadAdapter(path: string | null): Promise<{ ok: boolean; error?: string; persona?: string }>;
+};
+
+export function createChatApi(bridge: Pick<NyxBridge, "invoke">): ChatApi {
+  const call = <T>(method: string, payload?: unknown) => bridge.invoke("chat", method, payload) as Promise<T>;
+  return {
+    open: (o = {}) => call("open", o),
+    startVoice: () => call("startVoice"),
+    startWithDocument: (o) => call("startWithDocument", o),
+    ask: (text, source) => call("ask", source ? { text, source } : { text }),
+    takeIntent: () => call("takeIntent"),
+    setMode: (mode) => call("setMode", { mode }),
+    hold: (busy) => call("hold", { busy }),
+    ensureSidecar: () => call("ensureSidecar"),
+    getParams: () => call("getParams"),
+    getI18n: () => call("getI18n"),
+    voices: () => call("voices"),
+    speak: (o) => call("speak", o),
+    stopSpeech: () => call("stopSpeech"),
+    neural: (o) => call("neural", o),
+    installVoice: () => call("installVoice"),
+    readContext: (kind) => call("readContext", { kind }),
+    loadAdapter: (path) => call("loadAdapter", { path }),
+  };
+}
+
+export type MoodPort = { set(mood: Mood): Promise<void>; level(level: number): Promise<void> };
+
+/** Never throws or rejects: plan B's mood domain may be missing. */
+export function createMoodPort(raw: (method: "set" | "level", payload: unknown) => Promise<unknown>): MoodPort {
+  const safe = (method: "set" | "level", payload: unknown) => {
+    try {
+      return Promise.resolve(raw(method, payload)).then(() => undefined, () => undefined);
+    } catch {
+      return Promise.resolve();
+    }
+  };
+  return { set: (mood) => safe("set", { mood }), level: (level) => safe("level", { level }) };
+}
+
+export type MemoryPort = {
+  recallCandidates(): Promise<string[]>;
+  add(o: { text: string; category?: string }): Promise<unknown>;
+  observe(o: { turns: { role: "user" | "assistant"; content: string }[] }): Promise<unknown>;
+};
+export type TasksPort = {
+  list(): Promise<Task[]>;
+  add(o: { text: string; due?: number; source?: "manual" | "brief" }): Promise<Task>;
+  toggle(id: string): Promise<Task>;
+  remove(id: string): Promise<void>;
+};
+export type ChatPorts = {
+  chat: ChatApi;
+  store: StorePort;
+  tasks: TasksPort;
+  memory: MemoryPort;
+  mood: MoodPort;
+  personality: { getInstructions(): Promise<string> };
+};
+
+export function createChatPorts(bridge: Pick<NyxBridge, "invoke">): ChatPorts {
+  const call = <T>(domain: string, method: string, payload?: unknown) => bridge.invoke(domain, method, payload) as Promise<T>;
+  return {
+    chat: createChatApi(bridge),
+    store: { read: () => call<StoreDoc>("store", "read"), patch: (ops: StoreOp[]) => call<StoreDoc>("store", "patch", ops) },
+    tasks: {
+      list: () => call("tasks", "list"),
+      add: (o) => call("tasks", "add", o),
+      toggle: (id) => call("tasks", "toggle", id),
+      remove: (id) => call("tasks", "remove", id),
+    },
+    memory: {
+      recallCandidates: () => call("memory", "recallCandidates"),
+      add: (o) => call("memory", "add", o),
+      observe: (o) => call("memory", "observe", o),
+    },
+    mood: createMoodPort((method, payload) => call("mood", method, payload)),
+    personality: { getInstructions: () => call("personality", "getInstructions") },
+  };
+}

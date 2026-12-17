@@ -1,0 +1,63 @@
+// Shared chat types. The store shapes mirror src/nyx-store-ops.js (vault v3, contract C6).
+
+export type Role = "user" | "assistant" | "system";
+export type Msg = { role: Role; content: string };
+
+/** A message in the session. `id` is `${at}-${index}`; `stopped` is session-only. */
+export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; at: number; stopped?: boolean };
+/** A message as the store keeps it. */
+export type StoredMessage = { role: "user" | "assistant"; content: string; at: number };
+
+export const DOC_ACTIONS = ["summarize", "extract", "ask", "risks", "rewrite", "translate"] as const;
+export type DocAction = (typeof DOC_ACTIONS)[number];
+
+export const MOODS = ["idle", "listening", "thinking", "speaking", "reading", "remembering", "success", "confused", "error", "sleeping", "reminder"] as const;
+export type Mood = (typeof MOODS)[number];
+
+/** The chat.getParams result: the old get-chat-params values plus the context window. */
+export type ChatParams = {
+  max_new_tokens?: number;
+  temperature?: number;
+  top_p?: number;
+  top_k?: number;
+  repetition_penalty?: number;
+  thinking?: boolean;
+  ctxWindowTokens?: number;
+};
+
+export type Note = { id: string; text: string; category: string; tags: string[]; pinned: boolean; createdAt: number };
+export type Task = { id: string; text: string; due: number | null; done: boolean; source: "manual" | "brief"; createdAt: number };
+export type Conversation = { id: string; title: string; pinned: boolean; createdAt: number; updatedAt: number; messages: StoredMessage[] };
+export type ConvSummary = { id: string; title: string; pinned: boolean; updatedAt: number; preview: string };
+
+export type StoreDoc = {
+  version: 3;
+  notes: Note[];
+  tasks: Task[];
+  conversations: Conversation[];
+  settings: { recall: boolean; incognito: boolean; historyDays: number };
+  meta: Record<string, unknown>;
+};
+export type StoreCollection = "notes" | "tasks" | "conversations";
+export type StoreOp =
+  | { op: "add"; collection: StoreCollection; value: Record<string, unknown> }
+  | { op: "set"; collection: StoreCollection; id: string; value: Record<string, unknown> }
+  | { op: "remove"; collection: StoreCollection; id: string }
+  | { op: "setSetting"; key: "recall" | "incognito" | "historyDays"; value: boolean | number };
+/** store.patch resolves the updated document. */
+export type StorePort = { read(): Promise<StoreDoc>; patch(ops: StoreOp[]): Promise<StoreDoc> };
+
+export type Unsubscribe = () => void;
+
+/** Voice settings kept in localStorage["nyx.voice"] (shared with the old chat). */
+export type VoicePrefs = {
+  live: boolean;
+  silence: boolean;
+  aloud: boolean;
+  auto: boolean;
+  language: string;
+  engine: string;
+  voice: string;
+  micId: string;
+  rate: number;
+};

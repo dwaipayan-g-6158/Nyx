@@ -1,0 +1,16 @@
+/* The idle row of a Codex pet atlas: six frames, 280/110/110/140/140/320 ms (src/codex-pet-adapter.js
+   ATLAS_ROWS). The sprite sheet is 8 columns wide, so each frame is a 12.5% step of its own width.
+   The shared reduced-motion rule in nyx-tokens.css shortens this to a single still frame. */
+@keyframes gallery-pet-idle {
+  0% { transform: translateX(0); }
+  25.45% { transform: translateX(-12.5%); }
+  35.45% { transform: translateX(-25%); }
+  45.45% { transform: translateX(-37.5%); }
+  58.18% { transform: translateX(-50%); }
+  70.91% { transform: translateX(-62.5%); }
+  100% { transform: translateX(-62.5%); }
+}
+
+.gallery-sprite {
+  animation: gallery-pet-idle 1.1s step-end infinite;
+}

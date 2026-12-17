@@ -1,0 +1,122 @@
+{
+  "pets.galleryList": {
+    "generatedAt": "2026-12-16T09:00:00Z",
+    "total": 214,
+    "offset": 0,
+    "limit": 30,
+    "pets": [
+      {
+        "slug": "homelander",
+        "displayName": "Homelander",
+        "kind": "creature",
+        "submittedBy": "aria",
+        "zipUrl": "https://assets.petdex.dev/pets/homelander.zip",
+        "spritesheetUrl": "https://assets.petdex.dev/pets/homelander/sprite.webp",
+        "atlasVersion": 2
+      },
+      {
+        "slug": "byte-bunny",
+        "displayName": "Byte Bunny",
+        "kind": "creature",
+        "submittedBy": "nyx-team",
+        "zipUrl": "https://assets.petdex.dev/pets/byte-bunny.zip",
+        "spritesheetUrl": "https://assets.petdex.dev/pets/byte-bunny/sprite.webp",
+        "atlasVersion": 1
+      },
+      {
+        "slug": "codex-frog",
+        "displayName": "Codex Frog",
+        "kind": "creature",
+        "submittedBy": "nyx-team",
+        "zipUrl": "https://assets.petdex.dev/pets/codex-frog.zip",
+        "spritesheetUrl": "https://assets.petdex.dev/pets/codex-frog/sprite.webp",
+        "atlasVersion": 1
+      },
+      {
+        "slug": "prompt-penguin",
+        "displayName": "Prompt Penguin",
+        "kind": "creature",
+        "submittedBy": "nyx-team",
+        "zipUrl": "https://assets.petdex.dev/pets/prompt-penguin.zip",
+        "spritesheetUrl": "https://assets.petdex.dev/pets/prompt-penguin/sprite.webp",
+        "atlasVersion": 1
+      },
+      {
+        "slug": "red-panda",
+        "displayName": "Red Panda",
+        "kind": "creature",
+        "submittedBy": "lumen",
+        "zipUrl": "https://assets.petdex.dev/pets/red-panda.zip",
+        "spritesheetUrl": "https://assets.petdex.dev/pets/red-panda/sprite.webp",
+        "atlasVersion": 1
+      },
+      {
+        "slug": "pixel-fox",
+        "displayName": "Pixel Fox",
+        "kind": "creature",
+        "submittedBy": "mika",
+        "zipUrl": "https://assets.petdex.dev/pets/pixel-fox.zip",
+        "spritesheetUrl": "https://assets.petdex.dev/pets/pixel-fox/sprite.webp",
+        "atlasVersion": 2
+      },
+      {
+        "slug": "moss-golem",
+        "displayName": "Moss Golem",
+        "kind": "object",
+        "submittedBy": "tobias",
+        "zipUrl": "https://assets.petdex.dev/pets/moss-golem.zip",
+        "spritesheetUrl": "https://assets.petdex.dev/pets/moss-golem/sprite.webp",
+        "atlasVersion": 1
+      },
+      {
+        "slug": "orbit-cat",
+        "displayName": "Orbit Cat",
+        "kind": "creature",
+        "submittedBy": "sunil",
+        "zipUrl": "https://assets.petdex.dev/pets/orbit-cat.zip",
+        "spritesheetUrl": "https://assets.petdex.dev/pets/orbit-cat/sprite.webp",
+        "atlasVersion": 1
+      },
+      {
+        "slug": "tiny-dragon",
+        "displayName": "Tiny Dragon",
+        "kind": "creature",
+        "submittedBy": "aria",
+        "zipUrl": "https://assets.petdex.dev/pets/tiny-dragon.zip",
+        "spritesheetUrl": "https://assets.petdex.dev/pets/tiny-dragon/sprite.webp",
+        "atlasVersion": 1
+      },
+      {
+        "slug": "night-owl",
+        "displayName": "Night Owl",
+        "kind": "creature",
+        "submittedBy": "devi",
+        "zipUrl": "https://assets.petdex.dev/pets/night-owl.zip",
+        "spritesheetUrl": "https://assets.petdex.dev/pets/night-owl/sprite.webp",
+        "atlasVersion": 1
+      },
+      {
+        "slug": "paper-crane",
+        "displayName": "Paper Crane",
+        "kind": "object",
+        "submittedBy": "hana",
+        "zipUrl": "https://assets.petdex.dev/pets/paper-crane.zip",
+        "spritesheetUrl": "https://assets.petdex.dev/pets/paper-crane/sprite.webp",
+        "atlasVersion": 2
+      },
+      {
+        "slug": "salt-the-seal",
+        "displayName": "Salt the Seal",
+        "kind": "creature",
+        "submittedBy": "lumen",
+        "zipUrl": "https://assets.petdex.dev/pets/salt-the-seal.zip",
+        "spritesheetUrl": "https://assets.petdex.dev/pets/salt-the-seal/sprite.webp",
+        "atlasVersion": 1
+      }
+    ]
+  },
+  "pets.galleryInstall": {
+    "status": "ok",
+    "themeId": "codex-pet-homelander"
+  }
+}
