@@ -49,3 +49,11 @@ test("a whole fixture call through the domain logs no sentinel", async () => {
   assert.ok(lines.length > 0, "the run logs something");
   for (const l of lines) assert.equal(l.includes(SENTINEL), false, l);
 });
+
+test("a recording keeps Nyx's own sounds and the classic chat's speech out of the call", () => {
+  const read = (name) => fs.readFileSync(path.join(__dirname, "..", "src", name), "utf8");
+  assert.match(read("main.js"), /function playSound\(name\) \{\r?\n  if \(soundMuted \|\| doNotDisturb \|\| nyxUiDeps\.isQuiet\(\)\) return;/);
+  const chat = read("minicpm-chat.js");
+  assert.match(chat, /"nyx:speak": fromBubble\(data => \(\(ctx\.isQuiet && ctx\.isQuiet\(\)\) \? false : speech\.speak\(data\)\)\)/);
+  assert.match(chat, /"nyx:neural": fromBubble\([^)]*\) => \{\r?\n\s+if \(ctx\.isQuiet && ctx\.isQuiet\(\)\) throw/);
+});

@@ -1185,7 +1185,7 @@ let lastSoundTime = 0;
 const SOUND_COOLDOWN_MS = 10000;
 
 function playSound(name) {
-  if (soundMuted || doNotDisturb) return;
+  if (soundMuted || doNotDisturb || nyxUiDeps.isQuiet()) return;
   const now = Date.now();
   if (now - lastSoundTime < SOUND_COOLDOWN_MS) return;
   const url = themeRuntime.getSoundUrl(name);
@@ -1827,6 +1827,8 @@ _minicpmChat = require("./minicpm-chat")({
   },
   getNearestWorkArea,
   getLang: () => lang,
+  // True while a call is recorded: the classic chat speaks nothing (the new chat is told by chat:quiet).
+  isQuiet: () => nyxUiDeps.isQuiet(),
   // toggle() hands over to the new chat while the nyxUiChat flag is on.
   nyxUiChat: {
     enabled: () => !!nyxChat(),

@@ -2200,9 +2200,13 @@ module.exports = function initMinicpmChat(ctx) {
     }),
     "nyx:reminders": fromBubble(change => reminders.update(change)),
     "nyx:install-voice": fromBubble(() => neural.request({ install: true })),
-    "nyx:neural": fromBubble(({ text, voice, rate }) => neural.request({ text, voice, rate })),
+    // While a call is recorded nothing is spoken (plan C2 request 9); ctx.isQuiet comes from main.js.
+    "nyx:neural": fromBubble(({ text, voice, rate }) => {
+      if (ctx.isQuiet && ctx.isQuiet()) throw new Error("Quiet while a call is being recorded");
+      return neural.request({ text, voice, rate });
+    }),
     "nyx:voices": fromBubble(() => speech.voices()),
-    "nyx:speak": fromBubble(data => speech.speak(data)),
+    "nyx:speak": fromBubble(data => ((ctx.isQuiet && ctx.isQuiet()) ? false : speech.speak(data))),
     "nyx:stop": fromBubble(stopVoice),
     "nyx:state": fromBubble(state => ctx.voiceState?.(state)),
     "minicpm:status": async () => ({
