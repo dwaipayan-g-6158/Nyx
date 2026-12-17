@@ -13,6 +13,11 @@ function register(registry, { host, app, platform = process.platform, getSidecar
     closeSurface: (_payload, { sender }) => {
       host.closeForSender(sender);
     },
+    // Returns nothing: host.open() gives a BrowserWindow, which IPC cannot clone.
+    openSurface: (payload) => {
+      if (!payload || typeof payload.id !== "string" || !payload.id) throw new Error("app.openSurface needs { id }");
+      host.open(payload.id);
+    },
   });
 }
 

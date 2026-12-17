@@ -304,3 +304,122 @@ test("SURFACES is frozen and hello matches the contract", () => {
   assert.equal(getSurface("nope"), null);
   assert.equal(getSurface("toString"), null);
 });
+
+test("resizable, minWidth and minHeight reach the window only when the surface defines them", () => {
+  const defs = {
+    plain: { width: 300, height: 200, frame: true, transparent: false, alwaysOnTop: false, anchor: "center", idleCloseMs: 1000, material: "none" },
+    sized: { width: 440, height: 380, frame: false, transparent: false, alwaysOnTop: true, anchor: "center", idleCloseMs: 1000, material: "none", resizable: true, minWidth: 360, minHeight: 240 },
+    fixed: { width: 300, height: 200, frame: false, transparent: true, alwaysOnTop: true, anchor: "center", idleCloseMs: 1000, material: "none", resizable: false },
+  };
+  const { host } = makeHost({ getSurface: id => defs[id] || null });
+  const plain = host.open("plain");
+  assert.equal("resizable" in plain.options, false);
+  assert.equal("minWidth" in plain.options, false);
+  assert.equal("minHeight" in plain.options, false);
+  const sized = host.open("sized");
+  assert.equal(sized.options.resizable, true);
+  assert.equal(sized.options.minWidth, 360);
+  assert.equal(sized.options.minHeight, 240);
+  assert.equal(host.open("fixed").options.resizable, false);
+});
+
+test("a held surface survives blur, the idle timer and closeIdle", () => {
+  const { host, timers } = makeHost();
+  const win = host.open("hello");
+  win.emit("focus");
+  const release = host.hold("hello", "streaming");
+  assert.equal(typeof release, "function");
+  win.emit("blur");
+  assert.equal(timers.pending().length, 0, "no idle timer while held");
+  assert.equal(host.closeIdle(), 0);
+  assert.equal(win.destroyed, false);
+  release();
+  assert.deepEqual(timers.pending().map(t => t.ms), [180000], "release restarts the idle timer of an idle surface");
+  assert.equal(host.closeIdle(), 1);
+  assert.equal(win.destroyed, true);
+});
+
+test("hold clears a running idle timer and release does not arm one for a focused surface", () => {
+  const { host, timers } = makeHost();
+  const win = host.open("hello");
+  assert.equal(timers.pending().length, 1);
+  const release = host.hold("hello", "busy");
+  assert.equal(timers.pending().length, 0);
+  win.emit("focus");
+  release();
+  assert.equal(timers.pending().length, 0);
+});
+
+test("every hold must be released, and release is idempotent", () => {
+  const { host, timers } = makeHost();
+  const win = host.open("hello");
+  const a = host.hold("hello", "a");
+  const b = host.hold("hello", "b");
+  win.emit("blur");
+  a();
+  a();
+  assert.equal(timers.pending().length, 0, "b still holds");
+  assert.equal(host.closeIdle(), 0);
+  b();
+  assert.equal(timers.pending().length, 1);
+});
+
+test("explicit close and dispose still close a held surface, and holds die with the window", () => {
+  const { host, timers } = makeHost();
+  const first = host.open("hello");
+  const release = host.hold("hello", "busy");
+  host.close("hello");
+  assert.equal(first.destroyed, true);
+  const second = host.open("hello");
+  second.emit("blur");
+  assert.equal(timers.pending().length, 1, "the new window is not held by the old hold");
+  release();
+  assert.equal(timers.pending().length, 1);
+  host.hold("hello", "busy");
+  host.dispose();
+  assert.equal(second.destroyed, true);
+});
+
+test("hold on a surface that is not open returns a harmless release", () => {
+  const { host } = makeHost();
+  const release = host.hold("hello", "early");
+  assert.doesNotThrow(release);
+  assert.throws(() => host.hold("nope", "x"), /unknown surface/);
+});
+
+test("an external surface calls its registered opener instead of creating a window", () => {
+  const defs = { classic: { external: true } };
+  const { host } = makeHost({ getSurface: id => defs[id] || null });
+  assert.throws(() => host.open("classic"), /no opener/);
+  const calls = [];
+  host.registerOpener("classic", (opts) => { calls.push(opts); return "opened"; });
+  assert.equal(host.open("classic", { query: { a: "1" } }), "opened");
+  assert.deepEqual(calls, [{ query: { a: "1" } }]);
+  assert.equal(FakeBrowserWindow.instances.length, 0);
+  assert.equal(host.isOpen("classic"), false);
+  assert.throws(() => host.registerOpener("classic", "nope"), /function/);
+});
+
+test("every surface definition is complete and matches its team plan", () => {
+  const { SURFACES } = require("../src/nyx-ui-surfaces");
+  assert.deepEqual(Object.keys(SURFACES).sort(), ["chat", "classic-settings", "dropcard", "gallery", "hello", "onboarding", "palette", "radial", "settings"]);
+  for (const [id, def] of Object.entries(SURFACES)) {
+    assert.equal(Object.isFrozen(def), true, id);
+    if (def.external) continue;
+    for (const key of ["width", "height", "idleCloseMs"]) assert.ok(Number.isInteger(def[key]) && def[key] > 0, id + "." + key);
+    for (const key of ["frame", "transparent", "alwaysOnTop"]) assert.equal(typeof def[key], "boolean", id + "." + key);
+    assert.ok(["pet", "center", "cursor"].includes(def.anchor), id + ".anchor");
+    assert.ok(["none", "mica", "acrylic"].includes(def.material), id + ".material");
+    if (def.transparent) assert.notEqual(def.resizable, true, id + ": transparent windows cannot resize");
+  }
+  assert.deepEqual(SURFACES.chat, { width: 440, height: 380, frame: false, transparent: false, alwaysOnTop: true, anchor: "pet", idleCloseMs: 600000, material: "none", resizable: true, minWidth: 360, minHeight: 240 });
+  assert.equal(SURFACES.settings.width, 920);
+  assert.equal(SURFACES.settings.height, 640);
+  assert.equal(SURFACES.settings.idleCloseMs, 180000);
+  assert.ok(SURFACES.onboarding.idleCloseMs >= 3600000, "onboarding never idle-closes mid-download");
+  assert.equal(SURFACES.palette.anchor, "center");
+  assert.equal(SURFACES.radial.anchor, "pet");
+  assert.equal(SURFACES.dropcard.anchor, "pet");
+  assert.equal(SURFACES.gallery.material, "mica");
+  assert.equal(SURFACES["classic-settings"].external, true);
+});

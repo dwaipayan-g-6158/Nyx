@@ -2282,3 +2282,31 @@ describe("version validator", () => {
     assert.strictEqual(updateRegistry.version("1", deps).status, "error");
   });
 });
+
+describe("updateRegistry Nyx 1.0 keys", () => {
+  const ok = (key, value) => assert.strictEqual(updateRegistry[key](value, {}).status, "ok", key + "=" + JSON.stringify(value));
+  const err = (key, value) => assert.strictEqual(updateRegistry[key](value, {}).status, "error", key + "=" + JSON.stringify(value));
+  it("validates the enums", () => {
+    for (const v of ["lightweight", "balanced", "performance"]) ok("nyxProfile", v);
+    err("nyxProfile", "turbo");
+    for (const v of ["companion", "professional", "architect", "creative", "minimalist", "custom"]) ok("nyxPersonality", v);
+    err("nyxPersonality", "pirate");
+    for (const v of ["system", "light", "dark"]) ok("nyxTheme", v);
+    err("nyxTheme", "sepia");
+  });
+  it("caps custom personality text at 600 characters", () => {
+    ok("nyxPersonalityCustom", "");
+    ok("nyxPersonalityCustom", "x".repeat(600));
+    err("nyxPersonalityCustom", "x".repeat(601));
+    err("nyxPersonalityCustom", 5);
+  });
+  it("validates the booleans", () => {
+    for (const key of ["nyxHighContrast", "nyxReducedMotion", "nyxLowResource", "nyxIdleStretch", "nyxSitOnTaskbar", "nyxCursorFollow", "nyxUiChat"]) {
+      ok(key, true); ok(key, false); err(key, "true");
+    }
+  });
+  it("accepts whole history days from 1 to 365", () => {
+    ok("nyxHistoryDays", 1); ok("nyxHistoryDays", 365);
+    err("nyxHistoryDays", 0); err("nyxHistoryDays", 366); err("nyxHistoryDays", 1.5); err("nyxHistoryDays", "30");
+  });
+});

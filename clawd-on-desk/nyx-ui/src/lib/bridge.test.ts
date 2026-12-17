@@ -38,6 +38,19 @@ describe("createBridge", () => {
   });
 });
 
+describe("app.openSurface and settings.update", () => {
+  it("call app.openSurface with { id } and settings.update with { key, value }", async () => {
+    const invoke = vi.fn().mockResolvedValue({ status: "ok" });
+    const bridge = createBridge(makeRaw(invoke));
+    await expect(bridge.app.openSurface("gallery")).resolves.toEqual({ status: "ok" });
+    await expect(bridge.settings.update("nyxTheme", "dark")).resolves.toEqual({ status: "ok" });
+    expect(invoke.mock.calls).toEqual([
+      ["app", "openSurface", { id: "gallery" }],
+      ["settings", "update", { key: "nyxTheme", value: "dark" }],
+    ]);
+  });
+});
+
 describe("getRawBridge", () => {
   it("throws when window.nyx is missing", () => {
     expect(() => getRawBridge({})).toThrow(/window.nyx is not available/);

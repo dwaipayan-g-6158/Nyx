@@ -1,6 +1,6 @@
 "use strict";
 
-const { runSettingsCommand } = require("./settings-ipc");
+const { runSettingsCommand, runSettingsUpdate } = require("./settings-ipc");
 
 function register(registry, { settingsController }) {
   registry.registerDomain("settings", {
@@ -11,6 +11,9 @@ function register(registry, { settingsController }) {
       }
       return runSettingsCommand(settingsController, payload.action, payload.payload);
     },
+    // Same path and guards as settings:update (tgMigration and
+    // autoApproveAllPermissions are refused); returns the controller result.
+    update: (payload) => runSettingsUpdate(settingsController, payload),
   });
 }
 

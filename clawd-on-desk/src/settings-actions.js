@@ -48,7 +48,13 @@
 // prefs without writing them right back. Object-form entries must therefore
 // keep validate side-effect-free.
 
-const { CURRENT_VERSION } = require("./prefs");
+const {
+  CURRENT_VERSION,
+  NYX_PROFILE_IDS,
+  NYX_PERSONALITY_IDS,
+  NYX_PERSONALITY_CUSTOM_MAX,
+  NYX_THEMES,
+} = require("./prefs");
 const {
   TEXT_SCALE_MIN,
   TEXT_SCALE_MAX,
@@ -212,6 +218,24 @@ const updateRegistry = {
   // ── Pure data prefs (function-form: validator only) ──
   lang: requireEnum("lang", ["system", "en", "ko", "ja"]),
   soundMuted: requireBoolean("soundMuted"),
+  // ── Nyx 1.0 ──
+  nyxProfile: requireEnum("nyxProfile", NYX_PROFILE_IDS),
+  nyxPersonality: requireEnum("nyxPersonality", NYX_PERSONALITY_IDS),
+  nyxPersonalityCustom(value) {
+    if (typeof value !== "string" || value.length > NYX_PERSONALITY_CUSTOM_MAX) {
+      return { status: "error", message: `nyxPersonalityCustom must be a string of at most ${NYX_PERSONALITY_CUSTOM_MAX} characters` };
+    }
+    return { status: "ok" };
+  },
+  nyxTheme: requireEnum("nyxTheme", NYX_THEMES),
+  nyxHighContrast: requireBoolean("nyxHighContrast"),
+  nyxReducedMotion: requireBoolean("nyxReducedMotion"),
+  nyxLowResource: requireBoolean("nyxLowResource"),
+  nyxIdleStretch: requireBoolean("nyxIdleStretch"),
+  nyxSitOnTaskbar: requireBoolean("nyxSitOnTaskbar"),
+  nyxCursorFollow: requireBoolean("nyxCursorFollow"),
+  nyxHistoryDays: requireIntegerInRange("nyxHistoryDays", 1, 365),
+  nyxUiChat: requireBoolean("nyxUiChat"),
   soundVolume: requireNumberInRange("soundVolume", 0, 1),
   textScale: requireNumberInRange("textScale", TEXT_SCALE_MIN, TEXT_SCALE_MAX),
   // Committed by the setTextScaleForDisplay command (the controller requires

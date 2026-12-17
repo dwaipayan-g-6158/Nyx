@@ -235,3 +235,16 @@ test("exportJson and importJson round-trip; other versions are refused", t => {
   assert.throws(() => other.importJson('{"version":3,"notes":5}'));
   assert.deepEqual(other.read(), store.read());
 });
+
+test("a mutator that returns undefined or a non-object throws and changes nothing", t => {
+  const dir = tempDir(t);
+  const store = open(dir);
+  const saved = store.update(d => applyOps(d, [{ op: "add", collection: "notes", value: { text: "Keep me" } }]));
+  const bytes = fs.readFileSync(storeFile(dir));
+  for (const bad of [() => undefined, () => null, () => 42, () => "doc", () => [], d => { d.notes = []; }]) {
+    assert.throws(() => store.update(bad));
+    assert.deepEqual(fs.readFileSync(storeFile(dir)), bytes, "file unchanged");
+    assert.deepEqual(store.read(), saved, "in-memory copy unchanged");
+  }
+  assert.deepEqual(open(dir).read(), saved, "a fresh store reads the same document");
+});

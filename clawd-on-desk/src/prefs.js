@@ -45,7 +45,14 @@ const {
 } = require("./text-scale");
 const { DEFAULT_THEME_ID } = require("./default-theme");
 
-const CURRENT_VERSION = 11;
+const CURRENT_VERSION = 12;
+// Nyx 1.0 enum ids (plan A2 Tasks 1 and 4). Inlined here so prefs.js keeps no
+// dependency on the team modules; nyx-profile.js / nyx-personality.js should
+// import these rather than redefine them.
+const NYX_PROFILE_IDS = Object.freeze(["lightweight", "balanced", "performance"]);
+const NYX_PERSONALITY_IDS = Object.freeze(["companion", "professional", "architect", "creative", "minimalist", "custom"]);
+const NYX_PERSONALITY_CUSTOM_MAX = 600;
+const NYX_THEMES = Object.freeze(["system", "light", "dark"]);
 const DEFAULT_INTEGRATION_INSTALLED_IDS = Object.freeze(["claude-code", "codex"]);
 const DEFAULT_INTEGRATION_INSTALLED_SET = new Set(DEFAULT_INTEGRATION_INSTALLED_IDS);
 
@@ -180,6 +187,20 @@ const SCHEMA = {
     validate: (v) => Number.isInteger(v) && v >= 0 && v <= MAX_AUTO_CLOSE_SECONDS,
   },
   soundMuted: { type: "boolean", default: false },
+  // ── Nyx 1.0 (program plan C8 and the team plans' integrator requests) ──
+  nyxProfile: { type: "string", default: "balanced", enum: NYX_PROFILE_IDS },
+  nyxPersonality: { type: "string", default: "companion", enum: NYX_PERSONALITY_IDS },
+  nyxPersonalityCustom: { type: "string", default: "", validate: (v) => v.length <= NYX_PERSONALITY_CUSTOM_MAX },
+  nyxTheme: { type: "string", default: "system", enum: NYX_THEMES },
+  nyxHighContrast: { type: "boolean", default: false },
+  nyxReducedMotion: { type: "boolean", default: false },
+  nyxLowResource: { type: "boolean", default: false },
+  nyxIdleStretch: { type: "boolean", default: true },
+  nyxSitOnTaskbar: { type: "boolean", default: false },
+  nyxCursorFollow: { type: "boolean", default: false },
+  nyxHistoryDays: { type: "number", default: 30, validate: (v) => Number.isInteger(v) && v >= 1 && v <= 365 },
+  // Switches the whole chat to the nyx-ui surface (plan A1); off until parity.
+  nyxUiChat: { type: "boolean", default: false },
   soundVolume: {
     type: "number",
     default: 1,
@@ -352,8 +373,9 @@ const SCHEMA = {
   },
   // Background update-check toggle. When true, the scheduler in updater.js
   // runs a quiet GitHub discovery on a 12-hour cycle (packaged builds only).
-  // Default on per #329.
-  autoUpdateCheck: { type: "boolean", default: true },
+  // Default on per #329 upstream; Nyx 1.0 turns it off (local-first, no
+  // automatic update checks). The v12 migration turns it off for upgraders.
+  autoUpdateCheck: { type: "boolean", default: false },
   // Last version the scheduler discovered that is newer than the running
   // app. Empty string = none pending. Surfaced in the tray label and the
   // About version-row hint. Cleared on install or by
@@ -594,6 +616,14 @@ function migrate(raw) {
   // Settings before Clawd manages its hooks/plugins again.
   if (out.version < 11) {
     out.version = 11;
+  }
+  // v11 -> v12 (Nyx 1.0): upgraders keep the cybercat pet even if a later
+  // build changes DEFAULT_THEME_ID for new profiles, and automatic update
+  // checks turn off (spec: no automatic update checking).
+  if (out.version < 12) {
+    if (!("theme" in out)) out.theme = "cybercat";
+    out.autoUpdateCheck = false;
+    out.version = 12;
   }
   if ((typeof out.version === "number" ? out.version : 0) < CURRENT_VERSION) {
     out.version = CURRENT_VERSION;
@@ -949,6 +979,10 @@ function save(prefsPath, snapshot) {
 
 module.exports = {
   CURRENT_VERSION,
+  NYX_PROFILE_IDS,
+  NYX_PERSONALITY_IDS,
+  NYX_PERSONALITY_CUSTOM_MAX,
+  NYX_THEMES,
   SCHEMA,
   SCHEMA_KEYS,
   AGENT_FLAGS,

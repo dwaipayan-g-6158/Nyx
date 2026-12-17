@@ -118,8 +118,10 @@ function createNyxUiHost(options = {}) {
   const log = options.log || ((...args) => console.warn(...args));
   const getSurface = options.getSurface || defaultGetSurface;
 
-  // id -> { id, def, win, webContents, timer, idle }
+  // id -> { id, def, win, webContents, timer, idle, holds }
   const records = new Map();
+  // id -> opener for surfaces with external: true (no nyx-ui window)
+  const openers = new Map();
 
   function isLive(record) {
     return !!record && !record.win.isDestroyed();
@@ -133,6 +135,8 @@ function createNyxUiHost(options = {}) {
   function startIdle(record) {
     clearIdle(record);
     record.idle = true;
+    // A held surface stays idle-marked but arms no timer; release re-arms it.
+    if (record.holds.size > 0) return;
     const timer = setTimeoutFn(() => {
       record.timer = null;
       if (records.get(record.id) === record) close(record.id);
@@ -143,6 +147,7 @@ function createNyxUiHost(options = {}) {
 
   function forget(record) {
     clearIdle(record);
+    record.holds.clear();
     if (records.get(record.id) === record) records.delete(record.id);
   }
 
@@ -164,6 +169,11 @@ function createNyxUiHost(options = {}) {
   function open(id, opts = {}) {
     const def = getSurface(id);
     if (!def) throw new Error(`unknown surface: ${String(id)}`);
+    if (def.external) {
+      const opener = openers.get(id);
+      if (!opener) throw new Error(`no opener registered for surface ${id}`);
+      return opener(opts);
+    }
     const existing = records.get(id);
     if (isLive(existing)) {
       if (typeof existing.win.isVisible === "function" && !existing.win.isVisible()) existing.win.show();
@@ -180,6 +190,9 @@ function createNyxUiHost(options = {}) {
       frame: def.frame,
       transparent: def.transparent,
       alwaysOnTop: def.alwaysOnTop,
+      ...(def.resizable !== undefined ? { resizable: def.resizable } : {}),
+      ...(def.minWidth !== undefined ? { minWidth: def.minWidth } : {}),
+      ...(def.minHeight !== undefined ? { minHeight: def.minHeight } : {}),
       skipTaskbar: false,
       backgroundColor: def.transparent ? "#00000000" : (nativeTheme.shouldUseDarkColors ? DARK_BG : LIGHT_BG),
       webPreferences: {
@@ -192,7 +205,7 @@ function createNyxUiHost(options = {}) {
     if (material !== undefined) windowOptions.backgroundMaterial = material;
 
     const win = new BrowserWindow(windowOptions);
-    const record = { id, def, win, webContents: win.webContents, timer: null, idle: false };
+    const record = { id, def, win, webContents: win.webContents, timer: null, idle: false, holds: new Set() };
     records.set(id, record);
 
     win.once("ready-to-show", () => {
@@ -257,18 +270,39 @@ function createNyxUiHost(options = {}) {
   function closeIdle() {
     let count = 0;
     for (const record of [...records.values()]) {
-      if (!record.idle) continue;
+      if (!record.idle || record.holds.size > 0) continue;
       close(record.id);
       count += 1;
     }
     return count;
   }
 
+  // Keeps an open surface from being idle-closed (a stream, a recording, a
+  // native dialog) until the returned release() runs. Holds are per window:
+  // closing the window drops them, and explicit close() still closes it.
+  function hold(id, reason) {
+    if (!getSurface(id)) throw new Error(`unknown surface: ${String(id)}`);
+    const record = records.get(id);
+    if (!isLive(record)) return () => {};
+    const token = { reason: String(reason || "") };
+    record.holds.add(token);
+    clearIdle(record);
+    return () => {
+      if (!record.holds.delete(token)) return;
+      if (record.holds.size === 0 && record.idle && records.get(id) === record && isLive(record)) startIdle(record);
+    };
+  }
+
+  function registerOpener(id, fn) {
+    if (typeof fn !== "function") throw new TypeError("registerOpener needs a function");
+    openers.set(id, fn);
+  }
+
   function dispose() {
     for (const id of [...records.keys()]) close(id);
   }
 
-  return { open, close, isOpen, closeForSender, ownsWebContents, getSurfaceForSender, broadcast, closeIdle, dispose };
+  return { open, close, isOpen, closeForSender, ownsWebContents, getSurfaceForSender, broadcast, closeIdle, hold, registerOpener, dispose };
 }
 
 module.exports = { createNyxUiHost, pickMaterial, placeNextToPet, computeBounds };

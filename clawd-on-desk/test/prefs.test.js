@@ -1573,3 +1573,96 @@ it('maps saved Chinese UI preferences to English without resetting other setting
     assert.equal(saved.soundMuted, true);
   }
 });
+
+describe("prefs Nyx 1.0 keys", () => {
+  it("defaults every Nyx key", () => {
+    const d = prefs.getDefaults();
+    assert.strictEqual(d.nyxProfile, "balanced");
+    assert.strictEqual(d.nyxPersonality, "companion");
+    assert.strictEqual(d.nyxPersonalityCustom, "");
+    assert.strictEqual(d.nyxTheme, "system");
+    assert.strictEqual(d.nyxHighContrast, false);
+    assert.strictEqual(d.nyxReducedMotion, false);
+    assert.strictEqual(d.nyxLowResource, false);
+    assert.strictEqual(d.nyxIdleStretch, true);
+    assert.strictEqual(d.nyxSitOnTaskbar, false);
+    assert.strictEqual(d.nyxCursorFollow, false);
+    assert.strictEqual(d.nyxHistoryDays, 30);
+    assert.strictEqual(d.nyxUiChat, false);
+    assert.strictEqual(d.autoUpdateCheck, false, "new profiles never check for updates automatically");
+  });
+
+  it("exports the profile and personality ids", () => {
+    assert.deepStrictEqual([...prefs.NYX_PROFILE_IDS], ["lightweight", "balanced", "performance"]);
+    assert.deepStrictEqual([...prefs.NYX_PERSONALITY_IDS], ["companion", "professional", "architect", "creative", "minimalist", "custom"]);
+  });
+
+  it("keeps valid values and drops invalid ones", () => {
+    const ok = prefs.validate({
+      version: prefs.CURRENT_VERSION,
+      nyxProfile: "performance",
+      nyxPersonality: "custom",
+      nyxPersonalityCustom: "x".repeat(600),
+      nyxTheme: "dark",
+      nyxHighContrast: true,
+      nyxHistoryDays: 365,
+      nyxUiChat: true,
+    });
+    assert.strictEqual(ok.nyxProfile, "performance");
+    assert.strictEqual(ok.nyxPersonality, "custom");
+    assert.strictEqual(ok.nyxPersonalityCustom.length, 600);
+    assert.strictEqual(ok.nyxTheme, "dark");
+    assert.strictEqual(ok.nyxHighContrast, true);
+    assert.strictEqual(ok.nyxHistoryDays, 365);
+    assert.strictEqual(ok.nyxUiChat, true);
+    const bad = prefs.validate({
+      version: prefs.CURRENT_VERSION,
+      nyxProfile: "turbo",
+      nyxPersonality: "pirate",
+      nyxPersonalityCustom: "x".repeat(601),
+      nyxTheme: "sepia",
+      nyxHighContrast: "yes",
+      nyxHistoryDays: 1.5,
+      nyxUiChat: 1,
+    });
+    assert.strictEqual(bad.nyxProfile, "balanced");
+    assert.strictEqual(bad.nyxPersonality, "companion");
+    assert.strictEqual(bad.nyxPersonalityCustom, "");
+    assert.strictEqual(bad.nyxTheme, "system");
+    assert.strictEqual(bad.nyxHighContrast, false);
+    assert.strictEqual(bad.nyxHistoryDays, 30);
+    assert.strictEqual(bad.nyxUiChat, false);
+    for (const days of [0, 366, NaN]) {
+      assert.strictEqual(prefs.validate({ version: prefs.CURRENT_VERSION, nyxHistoryDays: days }).nyxHistoryDays, 30);
+    }
+  });
+});
+
+describe("prefs.migrate v11 → v12 (Nyx 1.0: cybercat pin, update checks off)", () => {
+  it("is CURRENT_VERSION 12", () => {
+    assert.strictEqual(prefs.CURRENT_VERSION, 12);
+  });
+
+  it("turns automatic update checks off for an upgrading profile", () => {
+    const validated = prefs.validate(prefs.migrate({ version: 11, autoUpdateCheck: true, theme: "calico" }));
+    assert.strictEqual(validated.version, 12);
+    assert.strictEqual(validated.autoUpdateCheck, false);
+  });
+
+  it("pins cybercat when an upgrading profile stored no theme", () => {
+    const upgraded = prefs.migrate({ version: 11 });
+    assert.strictEqual(upgraded.theme, "cybercat");
+    assert.strictEqual(upgraded.autoUpdateCheck, false);
+    assert.strictEqual(prefs.migrate({ lang: "en" }).theme, "cybercat", "unversioned files upgrade too");
+  });
+
+  it("keeps a stored theme", () => {
+    assert.strictEqual(prefs.migrate({ version: 11, theme: "calico" }).theme, "calico");
+  });
+
+  it("leaves a v12 profile alone", () => {
+    const upgraded = prefs.migrate({ version: 12, autoUpdateCheck: true });
+    assert.strictEqual(upgraded.autoUpdateCheck, true);
+    assert.strictEqual("theme" in upgraded, false);
+  });
+});

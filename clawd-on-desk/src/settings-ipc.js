@@ -85,6 +85,23 @@ function mapAgentMetadata(agent) {
 }
 
 // Shared by the settings:command handler and the nyx-ui settings domain.
+// Body of the settings:update handler, shared with the nyx-ui settings domain.
+function runSettingsUpdate(controller, payload) {
+  if (!payload || typeof payload !== "object") {
+    return { status: "error", message: "settings:update payload must be { key, value }" };
+  }
+  if (payload.key === "tgMigration") {
+    return { status: "error", message: "tgMigration is internal; use telegramMigration.dispatch" };
+  }
+  // DANGER "auto-pilot": never let a plain settings:update flip this on. It
+  // must go through the setAutoApproveAll command, which demands confirmed:true.
+  // This makes the confirmation dialog a real boundary instead of UI-only.
+  if (payload.key === "autoApproveAllPermissions") {
+    return { status: "error", message: "autoApproveAllPermissions is gated; use the setAutoApproveAll command" };
+  }
+  return controller.applyUpdate(payload.key, payload.value);
+}
+
 function runSettingsCommand(controller, action, payload) {
   return controller.applyCommand(action, payload);
 }
@@ -160,21 +177,7 @@ function registerSettingsIpc(options = {}) {
   }
 
   handle("settings:get-snapshot", () => settingsController.getSnapshot());
-  handle("settings:update", (_event, payload) => {
-    if (!payload || typeof payload !== "object") {
-      return { status: "error", message: "settings:update payload must be { key, value }" };
-    }
-    if (payload.key === "tgMigration") {
-      return { status: "error", message: "tgMigration is internal; use telegramMigration.dispatch" };
-    }
-    // DANGER "auto-pilot": never let a plain settings:update flip this on. It
-    // must go through the setAutoApproveAll command, which demands confirmed:true.
-    // This makes the confirmation dialog a real boundary instead of UI-only.
-    if (payload.key === "autoApproveAllPermissions") {
-      return { status: "error", message: "autoApproveAllPermissions is gated; use the setAutoApproveAll command" };
-    }
-    return settingsController.applyUpdate(payload.key, payload.value);
-  });
+  handle("settings:update", (_event, payload) => runSettingsUpdate(settingsController, payload));
   handle("settings:begin-size-preview", () => settingsSizePreviewSession.begin());
   handle("settings:preview-size", (_event, value) => {
     if (!isValidSizePreviewKey(value)) {
@@ -531,4 +534,5 @@ function registerSettingsIpc(options = {}) {
 module.exports = {
   registerSettingsIpc,
   runSettingsCommand,
+  runSettingsUpdate,
 };

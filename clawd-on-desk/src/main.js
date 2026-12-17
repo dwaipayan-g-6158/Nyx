@@ -87,7 +87,7 @@ const {
   createSettingsSizePreviewSession,
 } = require("./settings-size-preview-session");
 const { registerSettingsIpc } = require("./settings-ipc");
-const { parseOpenArgs } = require("./nyx-dev-open");
+const { parseOpenArgs, routeDevOpen } = require("./nyx-dev-open");
 const { createNyxUiHost } = require("./nyx-ui-host");
 const { registerNyxUiIpc } = require("./nyx-ui-ipc");
 const { registerAll: registerNyxUiDomains } = require("./nyx-ui-domains");
@@ -618,12 +618,33 @@ function getNyxStore() {
   }
   return _nyxStore;
 }
-registerNyxUiDomains(nyxUiIpc, {
+// The vanilla settings window as surface "classic-settings" (A2 Request 4).
+nyxUiHost.registerOpener("classic-settings", () => { settingsWindowRuntime.open(); });
+// One shared deps bag for every nyx-ui domain module (docs/superpowers/plans/SEAMS.md).
+// Getters and functions read late: _minicpmChat, _minicpmOnboarding, _menu and
+// _menuCtx are created further down, after the domains register.
+const nyxUiDeps = {
   host: nyxUiHost,
+  nyxUiHost,
   settingsController: _settingsController,
+  settingsWindowRuntime,
   store: { read: () => getNyxStore().read(), update: (mutator) => getNyxStore().update(mutator) },
   app,
-});
+  shell,
+  screen,
+  powerMonitor,
+  getPetBounds: () => getPetWindowBounds(),
+  // (rect) -> work area of the display nearest the rect's centre (A1 R4).
+  getWorkAreaFor: (rect) => getNearestWorkArea(rect.x + rect.width / 2, rect.y + rect.height / 2),
+  get minicpmChat() { return _minicpmChat; },
+  get onboarding() { return _minicpmOnboarding; },
+  getMenu: () => _menu,
+  getMenuCtx: () => _menuCtx,
+  broadcast: (domain, event, payload) => nyxUiHost.broadcast(domain, event, payload),
+  log: (...args) => console.warn("Nyx UI:", ...args),
+  getPrefs: () => _settingsController.getSnapshot(),
+};
+const nyxUi = registerNyxUiDomains(nyxUiIpc, nyxUiDeps);
 
 shortcutRuntime = createShortcutRuntime({
   ipcMain,
@@ -3802,15 +3823,23 @@ if (!gotTheLock) {
     if (shouldOpenSettingsWindowFromArgv(process.argv)) {
       settingsWindowRuntime.open();
     }
+    // nyx-ui domain modules start once the app is ready (never at registration).
+    nyxUi.start();
     // Dev only (nyx-dev start sets NYX_DEV=1): open surfaces named by --nyx-open=a,b.
     if (process.env.NYX_DEV === "1") {
-      const openDevSurface = (id) => {
-        if (id === "chat") return openMinicpmChat();
-        if (id === "settings") return settingsWindowRuntime.open();
-        if (id === "dashboard") return showDashboard();
-        if (getNyxUiSurface(id)) return nyxUiHost.open(id);
-        console.warn("Nyx: --nyx-open: no opener for surface", id);
-      };
+      // ui:<id> opens a nyx-ui surface; bare chat/settings/dashboard keep the old windows.
+      const openDevSurface = (id) => routeDevOpen(id, {
+        ui: (surfaceId) => nyxUiHost.open(surfaceId),
+        legacy: {
+          chat: () => openMinicpmChat(),
+          settings: () => settingsWindowRuntime.open(),
+          dashboard: () => showDashboard(),
+        },
+        fallback: (surfaceId) => {
+          if (getNyxUiSurface(surfaceId)) return nyxUiHost.open(surfaceId);
+          console.warn("Nyx: --nyx-open: no opener for surface", surfaceId);
+        },
+      });
       for (const id of parseOpenArgs(process.argv)) {
         try { openDevSurface(id); } catch (err) { console.warn("Nyx: --nyx-open failed:", id, err && err.message); }
       }
@@ -3882,6 +3911,7 @@ if (!gotTheLock) {
     try { _remoteSshIpc.dispose(); } catch {}
     try { _remoteSshRuntime.cleanup(); } catch {}
     try { if (_minicpmChat && typeof _minicpmChat.shutdown === "function") _minicpmChat.shutdown(); } catch {}
+    try { nyxUi.dispose(); } catch {}
     try { nyxUiIpc.dispose(); } catch {}
     try { nyxUiHost.dispose(); } catch {}
     if (hitWin && !hitWin.isDestroyed()) hitWin.destroy();
