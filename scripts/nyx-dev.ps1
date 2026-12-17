@@ -280,6 +280,38 @@ function Stop-DevOrphans {
   return $stopped
 }
 
+# A dev run's first toast makes Electron register this checkout's electron.exe as a COM toast server: an HKCU CLSID whose
+# LocalServer32 is the bare exe, and a Start-menu shortcut that points at it. A toast clicked after the run has exited
+# then starts electron.exe with no app, which opens Electron's "path-to-app" window instead of Nyx. Lists them.
+function Get-DevToastRegistrations {
+  $devExe = Join-Path $App 'node_modules\electron\dist\electron.exe'
+  $found = @()
+  foreach ($key in Get-ChildItem 'HKCU:\Software\Classes\CLSID' -ErrorAction SilentlyContinue) {
+    $server = Join-Path $key.PSPath 'LocalServer32'
+    if (-not (Test-Path -LiteralPath $server)) { continue }
+    $target = [string](Get-ItemProperty -LiteralPath $server -ErrorAction SilentlyContinue).'(default)'
+    if ($target.Trim('"') -ieq $devExe) { $found += [pscustomobject]@{ Kind = 'CLSID'; Name = $key.PSChildName; Path = $key.PSPath } }
+  }
+  $programs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
+  if (Test-Path -LiteralPath $programs) {
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($lnk in Get-ChildItem -LiteralPath $programs -Filter '*.lnk' -File -ErrorAction SilentlyContinue) {
+      if ($shell.CreateShortcut($lnk.FullName).TargetPath -ieq $devExe) { $found += [pscustomobject]@{ Kind = 'shortcut'; Name = $lnk.Name; Path = $lnk.FullName } }
+    }
+  }
+  return $found
+}
+
+function Remove-DevToastRegistrations {
+  $removed = @()
+  foreach ($item in @(Get-DevToastRegistrations)) {
+    if ($item.Kind -eq 'CLSID') { Remove-Item -LiteralPath $item.Path -Recurse -Force -ErrorAction SilentlyContinue }
+    else { Remove-Item -LiteralPath $item.Path -Force -ErrorAction SilentlyContinue }
+    $removed += "$($item.Kind) $($item.Name)"
+  }
+  return $removed
+}
+
 function Invoke-Start {
   foreach ($need in $VenvPython, (Join-Path $BinDir 'llama-server.exe'), (Join-Path $App 'node_modules\electron\dist\electron.exe'), (Join-Path $DevProfile 'clawd-prefs.json')) {
     if (-not (Test-Path $need)) { throw "Missing $need. Run: nyx-dev.ps1 setup" }
@@ -318,6 +350,8 @@ function Invoke-Start {
 
   # After a hard kill the gateway notices its dead parent within a moment, which orphans its llama-server.
   for ($i = 0; $i -lt 4; $i++) { [void](Stop-DevOrphans); Start-Sleep -Milliseconds 500 }
+  $toast = @(Remove-DevToastRegistrations)
+  if ($toast.Count -gt 0) { Say "Removed the dev toast launcher this checkout left behind: $($toast -join ', ')" }
   $changed = Compare-IsolationSnapshot $before (Get-IsolationSnapshot)
   if ($changed.Count -gt 0) {
     Write-Host ''
