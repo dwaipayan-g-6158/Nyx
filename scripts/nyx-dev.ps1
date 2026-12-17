@@ -526,7 +526,10 @@ function Get-CiRuns([string]$Slug, [string]$Sha) {
   if ($LASTEXITCODE -ne 0) { throw "gh run list failed with exit code $LASTEXITCODE" }
   $text = ($json -join [Environment]::NewLine).Trim()
   if (-not $text) { return @() }
-  return @($text | ConvertFrom-Json)
+  # Windows PowerShell 5.1 returns a JSON array as one object; foreach unrolls it.
+  $runs = @()
+  foreach ($run in (ConvertFrom-Json $text)) { $runs += $run }
+  return $runs
 }
 
 # Pushes this branch, waits for the CI and Preview build runs of that commit, and reports. Exit 0 only when both are green.
