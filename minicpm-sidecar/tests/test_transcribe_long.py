@@ -260,7 +260,9 @@ def test_resentence_rejoins_a_sentence_cut_by_whisper_mid_way():
         "I can send you the pricing sheet and a security overview by Friday.",
         "I will ask our compliance lead to share the SOC 2 report this week.",
     ]
-    assert out[2].start_ms == 15000 and out[2].end_ms == 48000
+    # starts where "I will" is heard in the second segment; lasts as long as the two pieces it covers
+    assert 15000 <= out[2].start_ms < 25000
+    assert out[2].end_ms - out[2].start_ms < 18000
 
 
 def test_resentence_does_not_split_numbers_and_cuts_a_run_without_punctuation():
@@ -279,3 +281,24 @@ def test_merge_tracks_keeps_the_other_sides_turn_out_of_a_sentence():
     texts = [s.text for s in out]
     assert "I will ask our compliance lead to share the SOC 2 report." in texts
     assert not any(t.endswith("compliance") for t in texts)
+
+def test_resentence_shares_a_segments_time_between_its_sentences_and_never_counts_it_twice():
+    segs = [
+        Segment("Them", 0, 6000, "Thanks for joining. We are evaluating three vendors. Our budget is forty thousand."),
+        Segment("Them", 20000, 26000, "That would help."),
+    ]
+    out = resentence(segs)
+    assert [s.text for s in out] == ["Thanks for joining.", "We are evaluating three vendors.", "Our budget is forty thousand.", "That would help."]
+    total = sum(s.end_ms - s.start_ms for s in out)
+    assert 11500 <= total <= 12000, total  # the spaces between sentences carry no time, but nothing is counted twice
+    assert [s.start_ms for s in out] == sorted(s.start_ms for s in out)
+    assert out[0].start_ms == 0 and out[1].start_ms > out[0].start_ms
+
+def test_a_segment_across_a_cut_silence_lasts_only_as_long_as_it_was_spoken():
+    chunk = Chunk(1000, 12000, [(1000, 3000), (10000, 12000)], 500)  # chunk time: 0-2000, gap, 2500-4500
+    assert chunk.spoken_ms(1500, 3000) == 1000  # 500 ms before the gap, 500 after
+    assert chunk.spoken_ms(0, 4500) == 4000
+    assert chunk.spoken_ms(2600, 4000) == 1400
+    body = {"segments": [{"start": 1.5, "end": 3.0, "text": "I will ask our compliance lead.", "no_speech_prob": 0.0}]}
+    (seg,) = segments_from_verbose(body, chunk, "You")
+    assert seg.start_ms == 2500 and seg.end_ms == 3500  # not 11000: the other side's turn is not this speaker's talk

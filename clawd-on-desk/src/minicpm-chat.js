@@ -71,6 +71,17 @@ const MIN_HEIGHT = 40;
 // MINICPM_SIDECAR_BIN / MINICPM_SIDECAR_DIR / MINICPM_PYTHON env vars
 // override every mode for local debugging.
 
+// 50 ms of silence as a base64 WAV: what the classic chat plays in place of speech while a call is recorded.
+function silentWavBase64() {
+  const data = Buffer.alloc(1600);
+  const head = Buffer.alloc(44);
+  head.write("RIFF", 0); head.writeUInt32LE(36 + data.length, 4); head.write("WAVE", 8);
+  head.write("fmt ", 12); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(16000, 24); head.writeUInt32LE(32000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34);
+  head.write("data", 36); head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]).toString("base64");
+}
+
 function locateSidecarBinary(appRoot) {
   const override = process.env.MINICPM_SIDECAR_BIN;
   if (override && fs.existsSync(override)) return path.resolve(override);
@@ -2201,8 +2212,9 @@ module.exports = function initMinicpmChat(ctx) {
     "nyx:reminders": fromBubble(change => reminders.update(change)),
     "nyx:install-voice": fromBubble(() => neural.request({ install: true })),
     // While a call is recorded nothing is spoken (plan C2 request 9); ctx.isQuiet comes from main.js.
+    // The classic voice clears its Kokoro choice when this fails, so it gets 50 ms of silence instead of an error.
     "nyx:neural": fromBubble(({ text, voice, rate }) => {
-      if (ctx.isQuiet && ctx.isQuiet()) throw new Error("Quiet while a call is being recorded");
+      if (ctx.isQuiet && ctx.isQuiet()) return silentWavBase64();
       return neural.request({ text, voice, rate });
     }),
     "nyx:voices": fromBubble(() => speech.voices()),

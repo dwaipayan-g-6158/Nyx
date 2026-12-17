@@ -72,6 +72,18 @@ class Chunk:
                 offset -= self.gap_ms
         return self.pieces[-1][1] if self.pieces else self.start_ms
 
+    def spoken_ms(self, start_ms: int, end_ms: int) -> int:
+        """Length of the chunk-time span [start, end] without the silence inserted between pieces."""
+        span = max(0, int(end_ms) - int(start_ms))
+        if self.gap_ms <= 0 or len(self.pieces) < 2:
+            return span
+        lost, offset = 0, 0
+        for a, b in self.pieces[:-1]:
+            offset += b - a
+            lost += max(0, min(end_ms, offset + self.gap_ms) - max(start_ms, offset))
+            offset += self.gap_ms
+        return max(0, span - lost)
+
     def end_to_original(self, chunk_ms: int) -> int:
         """An end time; it stays in its piece, so it never jumps a trimmed span."""
         offset = max(0, int(chunk_ms))
@@ -147,7 +159,9 @@ def segments_from_verbose(body: dict, chunk: Chunk, speaker: Speaker) -> list[Se
         start = int(round(float(s["start"]) * 1000))
         end = int(round(float(s.get("end", s["start"])) * 1000))
         a = chunk.to_original(start)
-        out.append(Segment(speaker, a, max(a, chunk.end_to_original(end)), text))
+        # A segment can run across silence that was cut out; its length is what was spoken, so a
+        # pause (the other side's turn) is never counted as this speaker's talk time.
+        out.append(Segment(speaker, a, a + chunk.spoken_ms(start, end), text))
     return out
 
 
@@ -178,32 +192,52 @@ def resentence(segments: list[Segment], max_pending: int = 300) -> list[Segment]
 
     Whisper ends a segment wherever its window ends, often mid-sentence. Once the two tracks
     are interleaved by start time, the other side's turn lands in the middle of that sentence
-    and the commitment finder sees two fragments. Each sentence keeps the start of the segment
-    it began in and the end of the segment it finished in. A run with no sentence end for
-    max_pending characters is cut at the segment boundary instead of growing without limit.
+    and the commitment finder sees two fragments.
+
+    A sentence starts where its first word is heard and lasts as long as the pieces of the
+    segments it covers (a segment's time is shared out by characters), so talk time is never
+    counted twice. A sentence longer than max_pending characters is cut at segment starts.
     """
-    out: list[Segment] = []
-    text, start, end, who = "", 0, 0, None
-    for seg in sorted(segments, key=lambda s: s.start_ms):
-        piece = seg.text.strip()
-        if not piece:
-            continue
-        who = seg.speaker
+    segs = [s for s in sorted(segments, key=lambda s: s.start_ms) if s.text.strip()]
+    if not segs:
+        return []
+    text = ""
+    spans: list[tuple[int, int, Segment]] = []
+    for s in segs:
+        piece = s.text.strip()
         if text:
-            text = f"{text} {piece}"
-            end = seg.end_ms
-        else:
-            text, start, end = piece, seg.start_ms, seg.end_ms
-        parts = _SENTENCE_GAP.split(text)
-        tail = "" if _SENTENCE_END.search(text) else parts.pop()
-        for k, sentence in enumerate(parts):
-            out.append(Segment(who, start if k == 0 else seg.start_ms, seg.end_ms, sentence))
-        if tail and len(tail) > max_pending:
-            out.append(Segment(who, seg.start_ms if parts else start, seg.end_ms, tail))
-            tail = ""
-        text, start, end = tail, seg.start_ms, seg.end_ms
-    if text and who is not None:
-        out.append(Segment(who, start, end, text))
+            text += " "
+        spans.append((len(text), len(text) + len(piece), s))
+        text += piece
+    ranges: list[tuple[int, int]] = []
+    pos = 0
+    for m in _SENTENCE_GAP.finditer(text):
+        ranges.append((pos, m.start()))
+        pos = m.end()
+    if pos < len(text):
+        ranges.append((pos, len(text)))
+    cut: list[tuple[int, int]] = []
+    for a, b in ranges:
+        if b - a <= max_pending:
+            cut.append((a, b))
+            continue
+        edges = [a] + [cs for cs, _, _ in spans if a < cs < b] + [b]
+        cut.extend(zip(edges, edges[1:]))
+    out: list[Segment] = []
+    for a, b in cut:
+        first_ms: Optional[int] = None
+        talk = 0.0
+        for cs, ce, seg in spans:
+            lo, hi = max(a, cs), min(b, ce)
+            if hi <= lo or ce <= cs:
+                continue
+            length = seg.end_ms - seg.start_ms
+            if first_ms is None:
+                first_ms = seg.start_ms + round(length * (lo - cs) / (ce - cs))
+            talk += length * (hi - lo) / (ce - cs)
+        if first_ms is None:
+            continue
+        out.append(Segment(segs[0].speaker, first_ms, first_ms + round(talk), text[a:b]))
     return out
 
 

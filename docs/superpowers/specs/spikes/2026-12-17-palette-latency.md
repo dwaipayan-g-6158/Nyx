@@ -9,4 +9,4 @@ Measured in the real app (dev profile, `node scripts/nyx-palette-latency.cjs --p
 
 Decision: `PALETTE_KEEP_ALIVE = true` in `src/nyx-ui-palette.js`, and the palette's `idleCloseMs` is 1800000 (30 minutes) in `src/nyx-ui-surfaces.js`.
 After 30 idle minutes the host destroys the hidden window, so the next open is cold once (about 0.4 s) and warm again after that.
-Cost: one hidden renderer stays resident while Nyx is in use. The perf gate (`scripts/nyx-perf.ps1 -Compare`) covers it through the idle RSS budget.
+Cost: once the palette has been opened, one hidden renderer stays resident (about one window of memory; an open settings window measured +88 MB) until it is destroyed after 30 idle minutes. The idle perf run (1875 MB) was taken before any palette was opened, so it does not include that.

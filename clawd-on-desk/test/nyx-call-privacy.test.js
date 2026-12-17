@@ -55,5 +55,7 @@ test("a recording keeps Nyx's own sounds and the classic chat's speech out of th
   assert.match(read("main.js"), /function playSound\(name\) \{\r?\n  if \(soundMuted \|\| doNotDisturb \|\| nyxUiDeps\.isQuiet\(\)\) return;/);
   const chat = read("minicpm-chat.js");
   assert.match(chat, /"nyx:speak": fromBubble\(data => \(\(ctx\.isQuiet && ctx\.isQuiet\(\)\) \? false : speech\.speak\(data\)\)\)/);
-  assert.match(chat, /"nyx:neural": fromBubble\([^)]*\) => \{\r?\n\s+if \(ctx\.isQuiet && ctx\.isQuiet\(\)\) throw/);
+  assert.match(chat, /"nyx:neural": fromBubble\([^)]*\) => \{\r?\n\s+if \(ctx\.isQuiet && ctx\.isQuiet\(\)\) return silentWavBase64\(\);/);
+  // The classic voice drops its Kokoro choice when a neural request fails, so quiet must not be an error.
+  assert.doesNotMatch(chat, /isQuiet\(\)\) throw/);
 });
