@@ -571,7 +571,7 @@ function Invoke-Ci {
       $errors++
       if ($errors -ge 6) { throw }
     }
-    $line = (@($runs | ForEach-Object {
+    $line = (@($runs | Sort-Object workflowName | ForEach-Object {
       $state = if ($_.status -eq 'completed') { $_.conclusion } else { $_.status }
       ($_.workflowName -split ' ')[0] + ': ' + $state
     }) -join '    ')
