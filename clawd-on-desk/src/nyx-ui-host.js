@@ -296,7 +296,13 @@ function createNyxUiHost(options = {}) {
   function resizeForSender(webContents, width, height) {
     const record = recordFor(webContents);
     if (!record) return false;
-    record.win.setSize(width, height);
+    // On Windows a window that is not resizable keeps the size it has: setSize is ignored (measured
+    // on the call window), so resizing is unlocked for the call and locked again.
+    const win = record.win;
+    const locked = typeof win.isResizable === "function" && !win.isResizable();
+    if (locked) win.setResizable(true);
+    try { win.setSize(width, height); }
+    finally { if (locked) win.setResizable(false); }
     return true;
   }
 

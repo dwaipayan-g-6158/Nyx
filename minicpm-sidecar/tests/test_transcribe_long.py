@@ -18,6 +18,7 @@ from gateway.transcribe_long import (
     Segment,
     dedupe_overlap,
     merge_tracks,
+    resentence,
     plan_chunks,
     segments_from_verbose,
     transcribe_track,
@@ -107,12 +108,12 @@ def test_dedupe_overlap_removes_repeated_words():
 
 def test_merge_tracks_orders_and_drops_echo():
     you = [
-        Segment("You", 1000, 2000, "hello can you hear me"),
+        Segment("You", 1000, 2000, "Hello, can you hear me?"),
         Segment("You", 5000, 6000, "the budget is forty"),  # echo of Them
-        Segment("You", 9000, 9500, "sounds good"),
+        Segment("You", 9000, 9500, "Sounds good."),
     ]
     them = [
-        Segment("Them", 1000, 2000, "yes loud and clear"),
+        Segment("Them", 1000, 2000, "Yes, loud and clear."),
         Segment("Them", 4900, 6200, "So the budget is forty thousand."),
     ]
     out = merge_tracks(you, them)
@@ -246,3 +247,35 @@ def test_set_priority_lowers_and_restores_a_child():
 @pytest.mark.skipif(transcribe_long.platform.system() != "Windows", reason="Windows only")
 def test_set_priority_on_a_missing_pid_is_false():
     assert lowprio.set_priority(0x7FFFFFF0, True) is False
+
+def test_resentence_rejoins_a_sentence_cut_by_whisper_mid_way():
+    segs = [
+        Segment("You", 9000, 17000, "Great! I can send you the pricing sheet and a security"),
+        Segment("You", 15000, 25000, "overview by Friday. I will ask our compliance"),
+        Segment("You", 40000, 48000, "lead to share the SOC 2 report this week."),
+    ]
+    out = resentence(segs)
+    assert [s.text for s in out] == [
+        "Great!",
+        "I can send you the pricing sheet and a security overview by Friday.",
+        "I will ask our compliance lead to share the SOC 2 report this week.",
+    ]
+    assert out[2].start_ms == 15000 and out[2].end_ms == 48000
+
+
+def test_resentence_does_not_split_numbers_and_cuts_a_run_without_punctuation():
+    out = resentence([Segment("Them", 0, 5000, "The budget is $40,000 and the rate is 3.5 percent.")])
+    assert len(out) == 1
+    long_run = [Segment("Them", i * 1000, i * 1000 + 900, "word " * 20) for i in range(6)]
+    cut = resentence(long_run, max_pending=100)
+    assert len(cut) > 1 and all(len(s.text) <= 400 for s in cut)
+    assert " ".join(s.text for s in cut).split() == " ".join(s.text for s in long_run).split()
+
+
+def test_merge_tracks_keeps_the_other_sides_turn_out_of_a_sentence():
+    you = [Segment("You", 9000, 17000, "I will ask our compliance"), Segment("You", 40000, 48000, "lead to share the SOC 2 report.")]
+    them = [Segment("Them", 18000, 26000, "That would help. Our security team needs it.")]
+    out = merge_tracks(you, them)
+    texts = [s.text for s in out]
+    assert "I will ask our compliance lead to share the SOC 2 report." in texts
+    assert not any(t.endswith("compliance") for t in texts)

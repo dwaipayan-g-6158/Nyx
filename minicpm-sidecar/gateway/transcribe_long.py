@@ -169,8 +169,49 @@ def dedupe_overlap(prev: Segment, nxt: Segment) -> Segment:
     return nxt
 
 
+_SENTENCE_GAP = re.compile(r"(?<=[.!?])\s+")
+_SENTENCE_END = re.compile(r"[.!?][\"')\]]*$")
+
+
+def resentence(segments: list[Segment], max_pending: int = 300) -> list[Segment]:
+    """Re-cut one speaker's segments at sentence ends.
+
+    Whisper ends a segment wherever its window ends, often mid-sentence. Once the two tracks
+    are interleaved by start time, the other side's turn lands in the middle of that sentence
+    and the commitment finder sees two fragments. Each sentence keeps the start of the segment
+    it began in and the end of the segment it finished in. A run with no sentence end for
+    max_pending characters is cut at the segment boundary instead of growing without limit.
+    """
+    out: list[Segment] = []
+    text, start, end, who = "", 0, 0, None
+    for seg in sorted(segments, key=lambda s: s.start_ms):
+        piece = seg.text.strip()
+        if not piece:
+            continue
+        who = seg.speaker
+        if text:
+            text = f"{text} {piece}"
+            end = seg.end_ms
+        else:
+            text, start, end = piece, seg.start_ms, seg.end_ms
+        parts = _SENTENCE_GAP.split(text)
+        tail = "" if _SENTENCE_END.search(text) else parts.pop()
+        for k, sentence in enumerate(parts):
+            out.append(Segment(who, start if k == 0 else seg.start_ms, seg.end_ms, sentence))
+        if tail and len(tail) > max_pending:
+            out.append(Segment(who, seg.start_ms if parts else start, seg.end_ms, tail))
+            tail = ""
+        text, start, end = tail, seg.start_ms, seg.end_ms
+    if text and who is not None:
+        out.append(Segment(who, start, end, text))
+    return out
+
+
 def merge_tracks(you: list[Segment], them: list[Segment], echo_ratio: float = 0.8) -> list[Segment]:
-    """One timeline ordered by start (ties: Them first), without speaker echo on You."""
+    """One timeline ordered by start (ties: Them first), without speaker echo on You.
+
+    Echo is judged on Whisper's own segments (their times overlap); what is kept is then
+    re-cut into whole sentences (resentence)."""
     kept: list[Segment] = []
     them_words = [(t, set(_words(t.text))) for t in them]
     for y in you:
@@ -184,7 +225,7 @@ def merge_tracks(you: list[Segment], them: list[Segment], echo_ratio: float = 0.
                         break
         if not echo:
             kept.append(y)
-    return sorted(kept + list(them), key=lambda s: (s.start_ms, 0 if s.speaker == "Them" else 1))
+    return sorted(resentence(kept) + resentence(list(them)), key=lambda s: (s.start_ms, 0 if s.speaker == "Them" else 1))
 
 
 def wer(reference: str, hypothesis: str) -> float:

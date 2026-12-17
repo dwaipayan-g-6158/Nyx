@@ -145,7 +145,9 @@ class FakeWindow {
   show() {}
   isVisible() { return true; }
   minimize() { this.minimized += 1; }
-  setSize(width, height) { this.size = [width, height]; }
+  setSize(width, height) { this.size = [width, height]; if (this.resizable === false) this.ignoredResize = true; }
+  isResizable() { return this.resizable !== false; }
+  setResizable(value) { this.resizable = value; }
   isDestroyed() { return this.destroyed; }
   destroy() { this.destroyed = true; for (const fn of this.handlers.closed || []) fn(); }
 }
@@ -182,6 +184,16 @@ test("host.resizeForSender resizes the sender's window only", () => {
   assert.deepEqual(win.size, [360, 96]);
   assert.equal(other.size, undefined);
   assert.equal(host.resizeForSender({}, 300, 300), false);
+});
+
+test("host.resizeForSender unlocks a window that is not resizable for the resize and locks it again", () => {
+  const host = realHost();
+  const win = host.open("call");
+  win.resizable = false;
+  assert.equal(host.resizeForSender(win.webContents, 360, 88), true);
+  assert.deepEqual(win.size, [360, 88]);
+  assert.equal(win.ignoredResize, undefined, "setSize ran while resizing was unlocked");
+  assert.equal(win.isResizable(), false);
 });
 
 test("host.minimizeForSender minimizes the sender's window only", () => {
