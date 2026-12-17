@@ -242,6 +242,15 @@ function normalizeSessionsIterable(sessions) {
   return [];
 }
 
+// The Nyx gateway reports each chat turn to the pet as a claude-code session named minicpm-<hex> so the pet
+// animates (gateway/clawd_state.py). Those are not user sessions, so no list built from the snapshot shows them.
+// The pet reads the session map directly, so its animation is unaffected.
+const NYX_CHAT_SESSION_PREFIX = "minicpm-";
+
+function isNyxChatSessionId(id) {
+  return typeof id === "string" && id.startsWith(NYX_CHAT_SESSION_PREFIX);
+}
+
 function buildSessionSnapshot(sessions, options = {}) {
   const entries = [];
   const sessionAliases = options.sessionAliases && typeof options.sessionAliases === "object"
@@ -249,6 +258,7 @@ function buildSessionSnapshot(sessions, options = {}) {
     : {};
   const latestLocalCodexProcessIds = buildLatestLocalCodexProcessIds(sessions);
   for (const [id, session] of normalizeSessionsIterable(sessions)) {
+    if (isNyxChatSessionId(id)) continue;
     entries.push(buildSessionSnapshotEntry(id, session, sessionAliases, {
       ...options,
       latestLocalCodexProcessIds,
@@ -364,4 +374,5 @@ module.exports = {
   buildSessionSnapshot,
   getActiveSessionAliasKeys,
   sessionSnapshotSignature,
+  isNyxChatSessionId,
 };

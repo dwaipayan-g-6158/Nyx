@@ -339,6 +339,43 @@ function createFoldedRow(count) {
   return row;
 }
 
+const EXPAND_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>`;
+const DESKTOP_PREV_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>`;
+const DESKTOP_NEXT_SVG = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>`;
+const TASK_VIEW_SVG = `<svg width="15" height="12" viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="1" y="1" width="12" height="10" rx="2"/><path d="M16 5h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2"/></svg>`;
+
+function createFooterButton(svg, tipKey, onClick) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "hud-btn";
+  btn.innerHTML = svg;
+  btn.title = t(tipKey);
+  btn.setAttribute("aria-label", btn.title);
+  btn.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    Promise.resolve()
+      .then(onClick)
+      .catch((err) => console.warn("HUD footer action failed:", err));
+  });
+  return btn;
+}
+
+// Expand opens the dashboard (the window with the "Jump to Terminal" buttons). The desktop buttons only exist on
+// Windows, where the preload exposes them.
+function createFooter() {
+  const footer = document.createElement("div");
+  footer.className = "hud-footer";
+  footer.appendChild(createFooterButton(EXPAND_SVG, "sessionHudExpandTooltip", () => window.sessionHudAPI.openDashboard()));
+  if (window.sessionHudAPI.desktop) {
+    footer.appendChild(createFooterButton(DESKTOP_PREV_SVG, "sessionHudDesktopPrevTooltip", () => window.sessionHudAPI.desktop("prev")));
+    footer.appendChild(createFooterButton(DESKTOP_NEXT_SVG, "sessionHudDesktopNextTooltip", () => window.sessionHudAPI.desktop("next")));
+  }
+  if (window.sessionHudAPI.taskView) {
+    footer.appendChild(createFooterButton(TASK_VIEW_SVG, "sessionHudTaskViewTooltip", () => window.sessionHudAPI.taskView()));
+  }
+  return footer;
+}
+
 function createPinButton(pinned) {
   const btn = document.createElement("button");
   btn.type = "button";
@@ -371,18 +408,7 @@ function render() {
     hudEl.appendChild(createFoldedRow(folded.length));
   }
 
-  if (window.sessionHudAPI.taskView) {
-    const desktops = document.createElement('button');
-    desktops.className = 'pin-btn task-view';
-    desktops.title = 'Switch desktops (Win + Tab)';
-    desktops.setAttribute('aria-label', desktops.title);
-    desktops.innerHTML = '<svg width="17" height="14" viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="1" y="1" width="12" height="10" rx="2"/><path d="M16 5h1a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2"/></svg>';
-    desktops.onclick = async () => {
-      try { await window.sessionHudAPI.taskView(); }
-      catch { desktops.title = 'Use Win + Tab to open Task View'; desktops.textContent = 'Win+Tab'; }
-    };
-    hudEl.appendChild(desktops);
-  }
+  hudEl.appendChild(createFooter());
   hudEl.appendChild(createPinButton(snapshot.hudPinned === true));
 }
 

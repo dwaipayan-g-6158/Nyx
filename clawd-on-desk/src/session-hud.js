@@ -17,6 +17,8 @@ const HUD_WIDTH_LABELS_COMPACT = 260;
 const HUD_CONTEXT_USAGE_WIDTH_BUMP = 36;
 const HUD_LABELS_ONLY_WIDTH_TRIM = 36;
 const HUD_ROW_HEIGHT = 28;
+// Slim strip under the session rows holding the expand, desktop and Task View buttons.
+const HUD_FOOTER_HEIGHT = 22;
 const HUD_MAX_EXPANDED_ROWS = 3;
 const HUD_MAX_EXPANDED_ROWS_LABELS = 5;
 const HUD_HEIGHT = HUD_ROW_HEIGHT + HUD_BORDER_Y;
@@ -171,7 +173,7 @@ function computeHudLayout(snapshot, options = {}) {
 
 function computeHudHeight(rowCount) {
   if (!Number.isFinite(rowCount) || rowCount <= 0) return HUD_ROW_HEIGHT;
-  return rowCount * HUD_ROW_HEIGHT + HUD_BORDER_Y;
+  return rowCount * HUD_ROW_HEIGHT + HUD_FOOTER_HEIGHT + HUD_BORDER_Y;
 }
 
 function computeHudReservedOffset(cardHeight) {
@@ -771,6 +773,7 @@ module.exports.__test = {
     HUD_LABELS_ONLY_WIDTH_TRIM,
     HUD_HEIGHT,
     HUD_ROW_HEIGHT,
+    HUD_FOOTER_HEIGHT,
     HUD_MAX_EXPANDED_ROWS,
     HUD_MAX_EXPANDED_ROWS_LABELS,
     HUD_WINDOW_SHELL,

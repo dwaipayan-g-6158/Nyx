@@ -346,10 +346,11 @@ describe("session HUD layout", () => {
     assert.strictEqual(rowCount, 0);
   });
 
-  it("computeHudHeight multiplies row count by row height", () => {
+  it("computeHudHeight multiplies row count by row height and adds the footer", () => {
     assert.strictEqual(
       computeHudHeight(3),
       constants.HUD_ROW_HEIGHT * 3
+        + constants.HUD_FOOTER_HEIGHT
         + constants.HUD_BORDER_Y
     );
     assert.strictEqual(computeHudHeight(0), constants.HUD_ROW_HEIGHT);

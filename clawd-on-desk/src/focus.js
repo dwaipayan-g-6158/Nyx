@@ -101,6 +101,8 @@ public class WinFocus {
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool AttachConsole(uint dwProcessId);
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool FreeConsole();
     [DllImport("kernel32.dll")] public static extern IntPtr GetConsoleWindow();
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern uint GetConsoleTitle(StringBuilder sb, uint size);
     public delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
     [DllImport("user32.dll")] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr lParam);
     public static void Focus(IntPtr hWnd) {
@@ -131,6 +133,19 @@ public class WinFocus {
     }
     public static bool IsLegacyConsoleWindow(IntPtr hWnd) {
         return IsUsableWindow(hWnd) && IsWindowClass(hWnd, "ConsoleWindowClass");
+    }
+    // Every tab of Windows Terminal is its own pseudo console, so the console title of any process in a tab is the
+    // tab title. The helper has no console of its own (its stdio is piped), so attaching briefly is safe.
+    public static string ConsoleTitleForPid(uint targetPid) {
+        FreeConsole();
+        if (!AttachConsole(targetPid)) return "";
+        try {
+            var sb = new StringBuilder(1024);
+            GetConsoleTitle(sb, (uint)sb.Capacity);
+            return sb.ToString();
+        } finally {
+            FreeConsole();
+        }
     }
     public static IntPtr FindConsoleWindowForPid(uint targetPid) {
         // Console shells such as powershell.exe / pwsh.exe can have
@@ -206,19 +221,71 @@ public class WinFocus {
 }
 "@
 
-function Write-ClawdFocusResult([string]$token, [string]$reason, [IntPtr]$targetHwnd, [IntPtr]$foregroundHwnd, [bool]$confirmed) {
+function Write-ClawdFocusResult([string]$token, [string]$reason, [IntPtr]$targetHwnd, [IntPtr]$foregroundHwnd, [bool]$confirmed, [string]$tab = '') {
     if (-not $token) { $token = '' }
     if (-not $reason) { $reason = 'unknown' }
     $status = if ($confirmed) { 'confirmed' } else { 'unconfirmed' }
-    $payload = [ordered]@{
+    $fields = [ordered]@{
         token = $token
         reason = $reason
         targetHwnd = if ($targetHwnd -ne [IntPtr]::Zero) { [string]$targetHwnd.ToInt64() } else { $null }
         foregroundHwnd = if ($foregroundHwnd -ne [IntPtr]::Zero) { [string]$foregroundHwnd.ToInt64() } else { $null }
         confirmed = [bool]$confirmed
         status = $status
-    } | ConvertTo-Json -Compress
-    Write-Output ('${FOCUS_RESULT_PREFIX}' + $payload)
+    }
+    if ($tab) { $fields['tab'] = $tab }
+    Write-Output ('${FOCUS_RESULT_PREFIX}' + ($fields | ConvertTo-Json -Compress))
+}
+# The leading status glyph of a tab title (a spinner or star Claude Code prefixes) changes between reads, so tabs are
+# compared without it.
+function ConvertTo-ClawdTabKey([string]$text) {
+    if (-not $text) { return '' }
+    return ($text -replace '^[^\\p{L}\\p{N}]+', '').Trim()
+}
+# Finds the Windows Terminal tab whose title equals the console title of one of the session's processes and selects
+# it. Exactly one match is acted on; zero or several return a status and leave the window untouched, so the caller
+# falls back to its window-level guess instead of raising a wrong tab.
+function Select-ClawdWtTab([int[]]$pids, [int]$sourcePid) {
+    $result = @{ status = 'none'; hwnd = [IntPtr]::Zero }
+    $wtPids = @()
+    foreach ($wtName in @('WindowsTerminal', 'WindowsTerminalPreview')) {
+        foreach ($wtProc in @(Get-Process -Name $wtName -ErrorAction SilentlyContinue)) { $wtPids += [int]$wtProc.Id }
+    }
+    $inWt = $wtPids -contains $sourcePid
+    foreach ($p in @($pids)) { if ($wtPids -contains [int]$p) { $inWt = $true } }
+    if (-not $inWt) { $result.status = 'not-wt'; return $result }
+    $title = ''
+    foreach ($p in @($pids)) {
+        if (-not $p -or $p -le 0) { continue }
+        $title = [WinFocus]::ConsoleTitleForPid([uint32]$p)
+        if ($title) { break }
+    }
+    $key = ConvertTo-ClawdTabKey $title
+    if (-not $key) { $result.status = 'no-title'; return $result }
+    try { Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes -ErrorAction Stop } catch { $result.status = 'uia-unavailable'; return $result }
+    $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ControlTypeProperty, [System.Windows.Automation.ControlType]::TabItem)
+    $hits = @()
+    foreach ($hwnd in @(Get-ClawdWindowsTerminalWindows)) {
+        try {
+            $root = [System.Windows.Automation.AutomationElement]::FromHandle($hwnd)
+            foreach ($tab in @($root.FindAll([System.Windows.Automation.TreeScope]::Descendants, $cond))) {
+                if ((ConvertTo-ClawdTabKey $tab.Current.Name) -ieq $key) { $hits += ,@{ hwnd = $hwnd; tab = $tab } }
+            }
+        } catch {}
+    }
+    if ($hits.Count -eq 1) {
+        try {
+            [WinFocus]::Focus($hits[0].hwnd)
+            $hits[0].tab.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select()
+            $result.status = 'selected'
+            $result.hwnd = $hits[0].hwnd
+        } catch { $result.status = 'select-failed' }
+    } elseif ($hits.Count -gt 1) {
+        $result.status = 'ambiguous'
+    } else {
+        $result.status = 'none'
+    }
+    return $result
 }
 `;
 
@@ -242,7 +309,7 @@ function psSingleQuotedString(value) {
   return `'${String(value || "").replace(/'/g, "''")}'`;
 }
 
-function makeFocusCmd(sourcePid, cwdCandidates, focusCacheKey = null, wtHwnd = null, focusToken = "", cacheCwdCandidates = cwdCandidates) {
+function makeFocusCmd(sourcePid, cwdCandidates, focusCacheKey = null, wtHwnd = null, focusToken = "", cacheCwdCandidates = cwdCandidates, tabPids = []) {
   // Walk up the process tree (same proven logic as before).
   // Windows Terminal needs title matching because one WT process can represent
   // multiple tabs/windows. Other parent windows keep direct PID focus.
@@ -261,6 +328,7 @@ function makeFocusCmd(sourcePid, cwdCandidates, focusCacheKey = null, wtHwnd = n
   const cacheKey = focusCacheKey ? psUtf8Expression(focusCacheKey) : "$null";
   const wtHwndLiteral = normalizeHwndString(wtHwnd) || "0";
   const tokenLiteral = psSingleQuotedString(focusToken);
+  const tabPidList = (Array.isArray(tabPids) ? tabPids : []).filter((pid) => Number.isInteger(pid) && pid > 0).join(",");
   const parentWindowBlock = psNames ? `
         if ($wtProcessNames -contains $proc.ProcessName) {
             $matches = @([WinFocus]::FindByPidTitles([uint32]$curPid, [string[]]$titleNames))
@@ -470,8 +538,22 @@ $selectedTargetHwnd = [IntPtr]::Zero
 $pendingConsoleHwnd = [IntPtr]::Zero
 $consoleShimSkipped = $false
 $wtHwndFromHookInvalid = $false
+$tabPids = @(${tabPidList})
+$knownPids = @(${tabPidList})
+$visitedPids = @()
+$tabStatus = ''
+if ($tabPids.Count -gt 0) {
+    $tabResult = Select-ClawdWtTab -pids $tabPids -sourcePid $curPid
+    $tabStatus = [string]$tabResult.status
+    if ($tabResult.status -eq 'selected') {
+        $selectedTargetHwnd = $tabResult.hwnd
+        Save-ClawdFocusCache $tabResult.hwnd
+        $focused = $true
+        $reason = 'wt-tab-selected'
+    }
+}
 $cachedHwnd = Get-ClawdCachedWindow
-if ($cachedHwnd -ne [IntPtr]::Zero) {
+if (-not $focused -and $cachedHwnd -ne [IntPtr]::Zero) {
     [WinFocus]::Focus($cachedHwnd)
     $selectedTargetHwnd = $cachedHwnd
     $focused = $true
@@ -490,7 +572,17 @@ if (-not $focused -and $wtHwndFromHook -ne [IntPtr]::Zero) {
 }
 if (-not $focused) {
 for ($i = 0; $i -lt 8; $i++) {
+    $visitedPids += [int]$curPid
     $proc = Get-Process -Id $curPid -ErrorAction SilentlyContinue
+    if (-not $proc) {
+        # The source process may have exited already (a Codex Desktop worker, a short-lived hook); the hook's pid
+        # chain still names its live ancestors, so carry on with the next one instead of giving up.
+        $nextKnown = $null
+        foreach ($known in $knownPids) {
+            if (($visitedPids -notcontains [int]$known) -and (Get-Process -Id $known -ErrorAction SilentlyContinue)) { $nextKnown = $known; break }
+        }
+        if ($nextKnown) { $curPid = $nextKnown; continue }
+    }
     if (-not $proc -or $proc.ProcessName -eq 'explorer') { break }
     if ($wtProcessNames -contains $proc.ProcessName) {
         if (-not ($chainWindowsTerminalPids -contains [int]$curPid)) {
@@ -554,7 +646,7 @@ if ($focused -and $selectedTargetHwnd -ne [IntPtr]::Zero) {
     }
 }
 $confirmed = $focused -and $selectedTargetHwnd -ne [IntPtr]::Zero -and $foregroundHwnd -eq $selectedTargetHwnd
-Write-ClawdFocusResult $focusToken $reason $selectedTargetHwnd $foregroundHwnd $confirmed
+Write-ClawdFocusResult $focusToken $reason $selectedTargetHwnd $foregroundHwnd $confirmed $tabStatus
 `;
 }
 
@@ -577,6 +669,7 @@ const WINDOWS_FOCUS_POSITIVE_REASONS = new Set([
   "editor-parent-title-match",
   "wt-parent-title-match",
   "wt-title-match",
+  "wt-tab-selected",
 ]);
 let macFocusInFlight = false;
 let macFocusLastRunAt = 0;
@@ -629,6 +722,7 @@ function normalizeFocusRequest(sourcePidOrRequest, cwd, editor, pidChain, meta =
     const request = sourcePidOrRequest;
     return {
       sourcePid: normalizePid(request.sourcePid ?? request.source_pid),
+      agentPid: normalizePid(request.agentPid ?? request.agent_pid),
       cwd: typeof request.cwd === "string" ? request.cwd : "",
       editor: request.editor === "code" || request.editor === "cursor" ? request.editor : null,
       pidChain: normalizePidChain(request.pidChain ?? request.pid_chain),
@@ -644,6 +738,7 @@ function normalizeFocusRequest(sourcePidOrRequest, cwd, editor, pidChain, meta =
 
   return {
     sourcePid: normalizePid(sourcePidOrRequest),
+    agentPid: normalizePid(meta && (meta.agentPid ?? meta.agent_pid)),
     cwd: typeof cwd === "string" ? cwd : "",
     editor: editor === "code" || editor === "cursor" ? editor : null,
     pidChain: normalizePidChain(pidChain),
@@ -660,6 +755,19 @@ function normalizeFocusRequest(sourcePidOrRequest, cwd, editor, pidChain, meta =
 function safeLogValue(value) {
   if (value === null || value === undefined || value === "") return "-";
   return String(value).replace(/[\r\n\t]+/g, " ").trim() || "-";
+}
+
+// The processes that share the session's terminal tab: the agent itself, then the hook's parent chain (shell,
+// terminal). Any of them reports the tab title as its console title. Capped so a deep chain stays cheap.
+const TAB_PID_LIMIT = 8;
+function buildTabPids(request) {
+  const out = [];
+  const add = (pid) => {
+    if (Number.isInteger(pid) && pid > 0 && !out.includes(pid) && out.length < TAB_PID_LIMIT) out.push(pid);
+  };
+  add(request && request.agentPid);
+  if (request && Array.isArray(request.pidChain)) request.pidChain.forEach(add);
+  return out;
 }
 
 function summarizeCwd(cwd) {
@@ -740,6 +848,7 @@ function normalizeFocusResultPayload(payload) {
   const targetHwnd = normalizeHwndString(raw.targetHwnd ?? raw.selectedTargetHwnd ?? raw.target_hwnd);
   const foregroundHwnd = normalizeHwndString(raw.foregroundHwnd ?? raw.foreground_hwnd);
   const confirmed = confirmForeground({ reason, targetHwnd, foregroundHwnd }, { hwnd: targetHwnd });
+  const tab = typeof raw.tab === "string" ? raw.tab.replace(/[^a-z-]/gi, "").slice(0, 32) : "";
   return {
     token,
     reason,
@@ -747,6 +856,7 @@ function normalizeFocusResultPayload(payload) {
     foregroundHwnd,
     confirmed,
     status: confirmed ? "confirmed" : "unconfirmed",
+    ...(tab ? { tab } : {}),
   };
 }
 
@@ -813,6 +923,7 @@ function logFocusRequest(request) {
     `sid=${safeLogValue(request.sessionId)}`,
     `agent=${safeLogValue(request.agentId)}`,
     `sourcePid=${request.sourcePid || "-"}`,
+    `agentPid=${request.agentPid || "-"}`,
     `cwdTail=${safeLogValue(cwd.tail)}`,
     `cwdHash=${safeLogValue(cwd.hash)}`,
     `chain=${formatPidChain(request.pidChain)}`,
@@ -836,6 +947,7 @@ function handleFocusHelperLine(line) {
     `token=${safeLogValue(result.token)}`,
     `targetHwnd=${safeLogValue(result.targetHwnd)}`,
     `foregroundHwnd=${safeLogValue(result.foregroundHwnd)}`,
+    `tab=${safeLogValue(result.tab)}`,
   ].join(" "));
   if (result.token) completeWindowsFocusRequest(result.token, result);
 }
@@ -1777,7 +1889,7 @@ function focusTerminalWindowLegacy(request, onDone) {
 
   // Windows: send command to persistent PowerShell process (near-instant)
   const titleCandidates = buildWindowsTitleCandidates(request, cwdCandidates);
-  const cmd = makeFocusCmd(sourcePid, titleCandidates, buildFocusCacheKey(request), request.wtHwnd, request.focusToken, cwdCandidates);
+  const cmd = makeFocusCmd(sourcePid, titleCandidates, buildFocusCacheKey(request), request.wtHwnd, request.focusToken, cwdCandidates, buildTabPids(request));
   if (psProc && psProc.stdin.writable) {
     psProc.stdin.write(cmd + "\n");
     return true;
@@ -1817,6 +1929,7 @@ return {
   cleanup,
   __test: {
     makeFocusCmd,
+    buildTabPids,
     extractMacAppBundlePath,
     buildWindowsTitleCandidates,
     confirmForeground,

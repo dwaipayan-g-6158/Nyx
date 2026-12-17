@@ -18,7 +18,10 @@ ipcRenderer.on("session-hud:lang-change", (_event, payload) => {
 });
 
 contextBridge.exposeInMainWorld("sessionHudAPI", {
-  ...(process.platform === 'win32' ? { taskView: () => ipcRenderer.invoke('session-hud:task-view') } : {}),
+  ...(process.platform === 'win32' ? {
+    taskView: () => ipcRenderer.invoke('session-hud:task-view'),
+    desktop: (direction) => ipcRenderer.invoke('session-hud:desktop', direction),
+  } : {}),
   getI18n: () => ipcRenderer.invoke("session-hud:get-i18n"),
   focusSession: (sessionId) => ipcRenderer.send("session-hud:focus-session", sessionId),
   openDashboard: () => ipcRenderer.send("session-hud:open-dashboard"),

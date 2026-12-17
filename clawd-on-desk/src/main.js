@@ -1748,6 +1748,7 @@ function focusTerminalSession(session, sessionId, requestSource) {
     ghosttyTerminalId: session.ghosttyTerminalId,
     sessionId: String(sessionId),
     agentId: session.agentId,
+    agentPid: session.agentPid,
     requestSource,
   });
 }
@@ -3398,6 +3399,7 @@ registerSettingsIpc({
 });
 
 if (process.platform === 'win32') {
+  require('./nyx-desktop-switch').registerDesktopSwitch({ ipcMain, getHudWebContents: () => getSessionHudWindow()?.webContents });
   ipcMain.handle('session-hud:task-view', event => {
     if (event.sender !== getSessionHudWindow()?.webContents) throw Error('HUD only');
     const user = require('koffi').load('user32.dll');

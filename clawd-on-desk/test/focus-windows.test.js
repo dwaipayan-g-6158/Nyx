@@ -203,6 +203,122 @@ describe("Windows terminal focus", () => {
     }
   });
 
+  it("carries the agent pid into the focus request", () => {
+    const { initFocus, cleanup } = loadFocusWithMock();
+    try {
+      const focus = initFocus({});
+      const { normalizeFocusRequest } = focus.__test;
+      assert.strictEqual(normalizeFocusRequest({ sourcePid: 10, agentPid: 9416 }).agentPid, 9416);
+      assert.strictEqual(normalizeFocusRequest({ sourcePid: 10, agent_pid: "21508" }).agentPid, 21508);
+      assert.strictEqual(normalizeFocusRequest({ sourcePid: 10, agentPid: -1 }).agentPid, null);
+      assert.strictEqual(normalizeFocusRequest(10, "", null, [], { agentPid: 77 }).agentPid, 77);
+      assert.strictEqual(normalizeFocusRequest(10).agentPid, null);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("collects the pids whose console title is the terminal tab title", () => {
+    const { initFocus, cleanup } = loadFocusWithMock();
+    try {
+      const focus = initFocus({});
+      const { buildTabPids } = focus.__test;
+      assert.deepStrictEqual(buildTabPids({ agentPid: 9416, pidChain: [11144, 15832, 21748, 1316] }), [9416, 11144, 15832, 21748, 1316]);
+      assert.deepStrictEqual(buildTabPids({ agentPid: 9416, pidChain: [9416, 21748] }), [9416, 21748]);
+      assert.deepStrictEqual(buildTabPids({ agentPid: null, pidChain: null }), []);
+      assert.strictEqual(buildTabPids({ agentPid: 1, pidChain: Array.from({ length: 30 }, (_, i) => i + 2) }).length, 8);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("selects the Windows Terminal tab whose title is the agent's console title before any window guess", () => {
+    const { initFocus, cleanup } = loadFocusWithMock();
+    try {
+      const focus = initFocus({});
+      const helperScript = focus.__test.PS_FOCUS_ADDTYPE;
+      const cmd = focus.__test.makeFocusCmd(1316, ["repo"], "claude-code|s1", null, "tok", ["repo"], [9416, 21748]);
+
+      assert.match(helperScript, /ConsoleTitleForPid/);
+      assert.match(helperScript, /UIAutomationClient/);
+      assert.match(helperScript, /function Select-ClawdWtTab/);
+      assert.match(helperScript, /SelectionItemPattern/);
+      // The leading status glyph (for example the spinner Claude Code puts in the title) changes between reads.
+      assert.match(helperScript, /function ConvertTo-ClawdTabKey/);
+      assert.match(helperScript, /\\p\{L\}\\p\{N\}/);
+      assert.match(cmd, /\$tabPids = @\(9416,21748\)/);
+      assert.match(cmd, /Select-ClawdWtTab -pids \$tabPids -sourcePid \$curPid/);
+      assert.match(cmd, /reason = 'wt-tab-selected'/);
+      assert.ok(cmd.indexOf("Select-ClawdWtTab -pids") < cmd.indexOf("Get-ClawdCachedWindow\n"));
+      assert.ok(cmd.indexOf("Select-ClawdWtTab -pids") < cmd.indexOf("reason = 'wt-hwnd-from-hook'"));
+      // A cached window must not override a tab that was just selected.
+      assert.match(cmd, /if \(-not \$focused -and \$cachedHwnd -ne \[IntPtr\]::Zero\)/);
+      assert.match(cmd, /Write-ClawdFocusResult \$focusToken \$reason \$selectedTargetHwnd \$foregroundHwnd \$confirmed \$tabStatus/);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("never guesses a tab: zero or several matches fall through to the existing window focus", () => {
+    const { initFocus, cleanup } = loadFocusWithMock();
+    try {
+      const focus = initFocus({});
+      const helperScript = focus.__test.PS_FOCUS_ADDTYPE;
+      assert.match(helperScript, /status = 'ambiguous'/);
+      assert.match(helperScript, /status = 'none'/);
+      assert.match(helperScript, /\$hits\.Count -eq 1/);
+      const cmd = focus.__test.makeFocusCmd(1316, ["repo"], null, null, "tok", ["repo"], [9416]);
+      // Only the 'selected' status may mark the request focused.
+      assert.match(cmd, /if \(\$tabResult\.status -eq 'selected'\) \{[\s\S]*?\$focused = \$true[\s\S]*?\n    \}/);
+      assert.doesNotMatch(cmd, /\$tabResult\.status -eq '(none|ambiguous)'[\s\S]{0,80}\$focused = \$true/);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("keeps walking the known process chain when the source process has already exited", () => {
+    const { initFocus, cleanup } = loadFocusWithMock();
+    try {
+      const focus = initFocus({});
+      const cmd = focus.__test.makeFocusCmd(22188, ["MEPrime", "codex"], "codex|s1", null, "tok", ["MEPrime"], [33008, 5600, 28604]);
+      assert.match(cmd, /\$knownPids = @\(33008,5600,28604\)/);
+      assert.match(cmd, /\$visitedPids = @\(\)/);
+      // A dead process no longer ends the walk: the next live pid of the hook's chain takes its place.
+      assert.match(cmd, /if \(-not \$proc\) \{[\s\S]*?\$knownPids[\s\S]*?continue[\s\S]*?\}/);
+      assert.match(cmd, /if \(-not \$proc -or \$proc\.ProcessName -eq 'explorer'\) \{ break \}/);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("skips the tab step when no pid is known", () => {
+    const { initFocus, cleanup } = loadFocusWithMock();
+    try {
+      const focus = initFocus({});
+      const cmd = focus.__test.makeFocusCmd(1316, ["repo"], null, null, "tok", ["repo"]);
+      assert.match(cmd, /\$tabPids = @\(\)/);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("treats a selected tab as a confirmed focus and logs the tab outcome", () => {
+    const { initFocus, cleanup } = loadFocusWithMock();
+    try {
+      const focus = initFocus({});
+      const { confirmForeground, normalizeFocusResultPayload } = focus.__test;
+      assert.equal(confirmForeground(
+        { reason: "wt-tab-selected", targetHwnd: "9001", foregroundHwnd: "9001" },
+        { hwnd: "9001" }
+      ), true);
+      assert.equal(normalizeFocusResultPayload({ reason: "wt-parent-pid-window", tab: "ambiguous" }).tab, "ambiguous");
+      assert.equal(normalizeFocusResultPayload({ reason: "x", tab: "bad value!\n" }).tab, "badvalue");
+      assert.ok(!("tab" in normalizeFocusResultPayload({ reason: "x" })));
+    } finally {
+      cleanup();
+    }
+  });
+
   it("adds agent title candidates for Windows Terminal matching", () => {
     const { initFocus, cleanup } = loadFocusWithMock();
     try {

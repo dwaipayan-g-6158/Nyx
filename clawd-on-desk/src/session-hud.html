@@ -87,8 +87,6 @@ body { padding: 2px 3px 8px; }
   transition: opacity 100ms ease, background 100ms ease, color 100ms ease;
 }
 
-.hud:has(.task-view) .row { padding-right: 58px; }
-.pin-btn.task-view { right: 26px; width: 26px; height: 22px; top: 1px; opacity: .9; font-size: 9px; }
 .pin-btn:hover {
   opacity: 1;
   background: rgba(0, 0, 0, 0.06);
@@ -101,6 +99,45 @@ body { padding: 2px 3px 8px; }
 
 @media (prefers-color-scheme: dark) {
   .pin-btn:hover {
+    background: rgba(255, 255, 255, 0.10);
+  }
+}
+
+.hud-footer {
+  flex: 0 0 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: 0 6px;
+  border-top: 1px solid var(--hud-border);
+}
+
+.hud-btn {
+  width: 24px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  opacity: 0.75;
+  font-size: 9px;
+  transition: opacity 100ms ease, background 100ms ease;
+}
+
+.hud-btn:hover {
+  opacity: 1;
+  background: rgba(0, 0, 0, 0.06);
+}
+
+@media (prefers-color-scheme: dark) {
+  .hud-btn:hover {
     background: rgba(255, 255, 255, 0.10);
   }
 }

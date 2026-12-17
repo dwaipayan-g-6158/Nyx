@@ -25,6 +25,21 @@ describe("session HUD visual shell", () => {
     assert.doesNotMatch(sessionHudHtml, /\.hud\.has-pin\s+\.row\s+\.right\s*\{[\s\S]*padding-right:/);
   });
 
+  it("puts expand, desktop and Task View controls in a footer row instead of squeezing the session rows", () => {
+    assert.match(sessionHudHtml, /\.hud-footer\s*\{[\s\S]*flex:\s*0 0 22px;[\s\S]*\}/);
+    assert.match(sessionHudHtml, /\.hud-btn\s*\{/);
+    assert.doesNotMatch(sessionHudHtml, /:has\(\.task-view\)/);
+    assert.doesNotMatch(sessionHudHtml, /\.pin-btn\.task-view/);
+    assert.match(sessionHudRenderer, /className = "hud-footer"/);
+    assert.match(sessionHudRenderer, /window\.sessionHudAPI\.openDashboard\(\)/);
+    assert.match(sessionHudRenderer, /window\.sessionHudAPI\.desktop\b/);
+    assert.match(sessionHudRenderer, /sessionHudAPI\.desktop\("prev"\)/);
+    assert.match(sessionHudRenderer, /sessionHudAPI\.desktop\("next"\)/);
+    assert.match(sessionHudRenderer, /sessionHudExpandTooltip/);
+    assert.match(sessionHudRenderer, /sessionHudDesktopPrevTooltip/);
+    assert.match(sessionHudRenderer, /sessionHudDesktopNextTooltip/);
+  });
+
   it("marks non-focusable HUD sessions without attempting terminal focus", () => {
     assert.match(sessionHudHtml, /\.row-unfocusable\s*\{[\s\S]*cursor:\s*default;[\s\S]*\}/);
     assert.match(sessionHudHtml, /\.focus-unavailable\s*\{[\s\S]*width:\s*13px;[\s\S]*\}/);

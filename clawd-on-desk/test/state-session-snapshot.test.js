@@ -9,6 +9,7 @@ const {
   buildSessionSnapshot,
   getActiveSessionAliasKeys,
   sessionSnapshotSignature,
+  isNyxChatSessionId,
 } = require("../src/state-session-snapshot");
 
 const STATE_PRIORITY = {
@@ -476,6 +477,26 @@ describe("state-session-snapshot builder", () => {
     ]), { statePriority: STATE_PRIORITY, getAgentIconUrl: () => null });
     const entry = snapshot.sessions.find((s) => s.id === "a");
     assert.strictEqual(Object.prototype.hasOwnProperty.call(entry, "ackedAt"), false);
+  });
+
+  it("omits Nyx chat sessions (minicpm-*) from every list but keeps claude-code sessions", () => {
+    const snapshot = buildSessionSnapshot(new Map([
+      ["minicpm-1a2b3c4d", session("working", { updatedAt: 3000 })],
+      ["real-claude-session", session("working", { updatedAt: 2000 })],
+    ]), { statePriority: STATE_PRIORITY, getAgentIconUrl: () => null });
+    assert.deepStrictEqual(snapshot.sessions.map((s) => s.id), ["real-claude-session"]);
+    assert.deepStrictEqual(snapshot.orderedIds, ["real-claude-session"]);
+    assert.deepStrictEqual(snapshot.menuOrderedIds, ["real-claude-session"]);
+    assert.deepStrictEqual(snapshot.groups, [{ host: "", ids: ["real-claude-session"] }]);
+    assert.strictEqual(snapshot.hudTotalNonIdle, 1);
+    assert.strictEqual(snapshot.hudLastSessionId, "real-claude-session");
+  });
+
+  it("recognises Nyx chat session ids by prefix only", () => {
+    assert.strictEqual(isNyxChatSessionId("minicpm-1a2b3c4d"), true);
+    assert.strictEqual(isNyxChatSessionId("claude-minicpm-1a2b3c4d"), false);
+    assert.strictEqual(isNyxChatSessionId("codex:abc"), false);
+    assert.strictEqual(isNyxChatSessionId(null), false);
   });
 
   it("snapshot signature changes when requiresCompletionAck flips", () => {
