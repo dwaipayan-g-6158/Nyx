@@ -440,6 +440,56 @@ def test_refused_and_request_failures_change_nothing(reason):
     assert engine.status() == before and engine.ready()
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "late_failure",
+    [lambda: sdk_error(401), lambda: sdk_connection_error()],
+    ids=["auth", "network"],
+)
+async def test_failure_from_a_replaced_config_is_ignored(late_failure):
+    # The owner swaps the key while a reply is streaming; that reply then fails with the OLD key's error.
+    client = FakeClient([START, text("a"), late_failure()])
+    engine = make_engine(client, api_key="sk-ant-old")
+
+    running = chat(engine)
+    assert await running.__anext__() == ("start", "")
+    engine.configure(enabled=True, api_key="sk-ant-new", model=SONNET, proxy=None)
+    items, failure = await drain(running)
+    assert items == [("content", "a")] and failure is not None
+
+    engine.note_failure(failure)
+    assert engine.status()["state"] == "ready" and engine.ready()
+
+    # A failure nobody stamped (built by the caller) still applies, as before.
+    engine.note_failure(CloudUnavailable("network"))
+    assert engine.status()["state"] == "cooldown"
+
+
+@pytest.mark.asyncio
+async def test_failure_from_the_current_config_applies():
+    engine = make_engine(FakeClient([START, sdk_error(401)]))
+    items, failure = await drain(chat(engine))
+    assert items == [("start", "")] and failure.generation is not None
+    engine.note_failure(failure)
+    assert (engine.status()["state"], engine.status()["reason"]) == ("invalid_key", "auth")
+
+
+@pytest.mark.asyncio
+async def test_list_models_failure_carries_the_generation():
+    engine = CloudEngine(clock=Clock(), client_factory=Factory(FakeClient(models_error=sdk_error(401))))
+    engine.configure(enabled=True, api_key=KEY, model=SONNET, proxy=None)
+    with pytest.raises(CloudUnavailable) as raised:
+        await engine.list_models(api_key="sk-ant-candidate", proxy=None)
+    failure = raised.value
+    assert failure.generation is not None
+
+    engine.note_failure(failure)  # same generation: applies
+    assert engine.status()["state"] == "invalid_key"
+    engine.configure(enabled=True, api_key=KEY, model=SONNET, proxy=None)
+    engine.note_failure(failure)  # an older generation now: ignored
+    assert engine.ready()
+
+
 def test_status_without_a_working_config():
     engine = CloudEngine(clock=Clock(), client_factory=Factory())
     assert engine.status() == {

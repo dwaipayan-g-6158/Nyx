@@ -78,6 +78,8 @@ _STREAM_ERROR_REASONS = {
 class CloudUnavailable(Exception):
     """Claude cannot answer this request. `args[0]` is a fixed sentence, safe to show."""
 
+    generation: int | None = None  # set by CloudEngine: the config generation the failed request started under
+
     def __init__(self, reason: str) -> None:
         super().__init__(_MESSAGES[reason])
         self.reason = reason
@@ -181,6 +183,7 @@ class CloudEngine:
         # Built on first use and dropped by `configure`. A reply still running keeps the client it
         # started with and is never closed under it; the old one is freed once that reply ends.
         self._client: Any = None
+        self._generation = 0  # bumped by `configure`; stamped on failures so `note_failure` can tell stale ones
         self._sticky: str | None = None  # reason of a failure that lasts until the next `configure`
         self._cooldown_until = 0.0
         self._cooldown_reason: str | None = None
@@ -189,6 +192,7 @@ class CloudEngine:
         """Replace the whole config and forget every earlier failure."""
         self._enabled, self._api_key, self._model, self._proxy = enabled, api_key, model, proxy
         self._client = None
+        self._generation += 1
         self._sticky = None
         self._cooldown_until = 0.0
         self._cooldown_reason = None
@@ -225,7 +229,13 @@ class CloudEngine:
         return MODEL_LABELS.get(self._model, self._model)
 
     def note_failure(self, failure: CloudUnavailable) -> None:
-        """Sticky failures last until `configure`, cooldown ones for COOLDOWN_S; the rest change nothing."""
+        """Sticky failures last until `configure`, cooldown ones for COOLDOWN_S; the rest change nothing.
+
+        A failure stamped with an older config generation (its request started before the last
+        `configure`, say with the key the owner has since replaced) is ignored.
+        """
+        if failure.generation is not None and failure.generation != self._generation:
+            return
         if failure.sticky:
             self._sticky = failure.reason
         elif failure.cooldown:
@@ -236,8 +246,10 @@ class CloudEngine:
         """Yield `("start", "")` when the API accepts the request, then `("content" | "reasoning", text)`.
 
         Raises CloudUnavailable. The config is read when iteration starts, before any await, so a
-        reply keeps its model, key and proxy even if `configure` runs while it streams.
+        reply keeps its model, key and proxy even if `configure` runs while it streams. The failure it
+        raises carries that config's `generation`.
         """
+        generation = self._generation
         failure: CloudUnavailable | None = None
         try:
             model = self._model
@@ -275,15 +287,18 @@ class CloudEngine:
         except Exception as exc:  # not BaseException: cancellation and aclose() pass through
             failure = classify(exc)
         if failure is not None:
+            failure.generation = generation
             log.warning("claude unavailable: %s", failure.reason)
             raise failure
 
     async def list_models(self, *, api_key: str, proxy: str | None) -> list[dict]:
         """The `claude-*` models this key can use, as `{"id", "display_name"}`. Raises CloudUnavailable."""
+        generation = self._generation
         try:
             return await _claude_models(self._client_factory(api_key, proxy))
         except Exception as exc:
             failure = classify(exc)
+        failure.generation = generation
         log.warning("claude unavailable (model list): %s", failure.reason)
         raise failure
 
