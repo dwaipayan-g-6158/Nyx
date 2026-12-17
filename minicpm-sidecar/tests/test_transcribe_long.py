@@ -294,11 +294,23 @@ def test_resentence_shares_a_segments_time_between_its_sentences_and_never_count
     assert [s.start_ms for s in out] == sorted(s.start_ms for s in out)
     assert out[0].start_ms == 0 and out[1].start_ms > out[0].start_ms
 
-def test_a_segment_across_a_cut_silence_lasts_only_as_long_as_it_was_spoken():
+def test_a_segment_across_cut_silence_splits_per_piece_and_keeps_each_part_in_place():
     chunk = Chunk(1000, 12000, [(1000, 3000), (10000, 12000)], 500)  # chunk time: 0-2000, gap, 2500-4500
-    assert chunk.spoken_ms(1500, 3000) == 1000  # 500 ms before the gap, 500 after
-    assert chunk.spoken_ms(0, 4500) == 4000
-    assert chunk.spoken_ms(2600, 4000) == 1400
-    body = {"segments": [{"start": 1.5, "end": 3.0, "text": "I will ask our compliance lead.", "no_speech_prob": 0.0}]}
-    (seg,) = segments_from_verbose(body, chunk, "You")
-    assert seg.start_ms == 2500 and seg.end_ms == 3500  # not 11000: the other side's turn is not this speaker's talk
+    assert chunk.spans(1500, 3500) == [(2500, 500), (10000, 1000)]
+    assert chunk.spans(0, 4500) == [(1000, 2000), (10000, 2000)]
+    assert chunk.spans(2100, 2400) == []  # entirely inside the inserted silence
+    body = {"segments": [{"start": 1.5, "end": 3.5, "text": "First sentence here. Second sentence here too.", "no_speech_prob": 0.0}]}
+    parts = segments_from_verbose(body, chunk, "You")
+    assert [(s.start_ms, s.end_ms - s.start_ms) for s in parts] == [(2500, 500), (10000, 1000)]
+    assert " ".join(s.text for s in parts) == "First sentence here. Second sentence here too."
+    sentences = resentence(parts)
+    assert [s.text for s in sentences] == ["First sentence here.", "Second sentence here too."]
+    assert sentences[0].start_ms == 2500
+    assert sentences[1].start_ms >= 10000  # the reply stays after the other side's turn it follows
+
+
+def test_a_segment_inside_one_piece_is_unchanged():
+    chunk = Chunk(1000, 12000, [(1000, 3000), (10000, 12000)], 500)
+    body = {"segments": [{"start": 2.6, "end": 4.0, "text": "All in the second piece.", "no_speech_prob": 0.0}]}
+    (seg,) = segments_from_verbose(body, chunk, "Them")
+    assert (seg.start_ms, seg.end_ms) == (10100, 11500)

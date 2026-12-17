@@ -72,17 +72,20 @@ class Chunk:
                 offset -= self.gap_ms
         return self.pieces[-1][1] if self.pieces else self.start_ms
 
-    def spoken_ms(self, start_ms: int, end_ms: int) -> int:
-        """Length of the chunk-time span [start, end] without the silence inserted between pieces."""
-        span = max(0, int(end_ms) - int(start_ms))
-        if self.gap_ms <= 0 or len(self.pieces) < 2:
-            return span
-        lost, offset = 0, 0
-        for a, b in self.pieces[:-1]:
-            offset += b - a
-            lost += max(0, min(end_ms, offset + self.gap_ms) - max(start_ms, offset))
-            offset += self.gap_ms
-        return max(0, span - lost)
+    def spans(self, start_ms: int, end_ms: int) -> list[tuple[int, int]]:
+        """The (original start, length) of each piece of audio the chunk-time span [start, end] covers.
+
+        The silence inserted between pieces belongs to no one, so a span that crosses it comes
+        back as one entry per piece, each at its place in the original track.
+        """
+        out: list[tuple[int, int]] = []
+        offset = 0
+        for a, b in self.pieces:
+            lo, hi = max(int(start_ms), offset), min(int(end_ms), offset + (b - a))
+            if hi > lo:
+                out.append((a + lo - offset, hi - lo))
+            offset += (b - a) + self.gap_ms
+        return out
 
     def end_to_original(self, chunk_ms: int) -> int:
         """An end time; it stays in its piece, so it never jumps a trimmed span."""
@@ -158,10 +161,22 @@ def segments_from_verbose(body: dict, chunk: Chunk, speaker: Speaker) -> list[Se
             continue
         start = int(round(float(s["start"]) * 1000))
         end = int(round(float(s.get("end", s["start"])) * 1000))
-        a = chunk.to_original(start)
-        # A segment can run across silence that was cut out; its length is what was spoken, so a
-        # pause (the other side's turn) is never counted as this speaker's talk time.
-        out.append(Segment(speaker, a, a + chunk.spoken_ms(start, end), text))
+        spans = chunk.spans(start, end)
+        if len(spans) < 2:
+            a = chunk.to_original(start)
+            out.append(Segment(speaker, a, max(a, chunk.end_to_original(end)), text))
+            continue
+        # A segment that runs across cut silence (the other side's turn) becomes one segment per
+        # piece, the words shared out by length, so each part keeps its own place in the track.
+        words = text.split()
+        total = sum(length for _, length in spans)
+        done = taken = 0
+        for n, (a, length) in enumerate(spans):
+            taken += length
+            upto = len(words) if n == len(spans) - 1 else round(len(words) * taken / total)
+            if upto > done:
+                out.append(Segment(speaker, a, a + length, " ".join(words[done:upto])))
+            done = upto
     return out
 
 
