@@ -147,13 +147,13 @@ def test_jobs_run_one_at_a_time_and_queued_job_cancels(env):
         time.sleep(0.2)
         assert client.get(f"/api/brief/{second}").json()["status"] == "queued"
         r = client.delete(f"/api/brief/{third}")
-        assert r.status_code == 200 and r.json() == {"cancelled": True}
+        assert r.status_code == 200 and r.json() == {"cancelled": True, "forgotten": False}
         assert client.get(f"/api/brief/{third}").json()["status"] == "cancelled"
         release.set()
         assert wait_status(client, first, {"done"})["status"] == "done"
         assert wait_status(client, second, {"done"})["status"] == "done"
         assert client.get(f"/api/brief/{third}").json()["status"] == "cancelled"
-        assert client.delete(f"/api/brief/{first}").json() == {"cancelled": False}
+        assert client.delete(f"/api/brief/{first}").json() == {"cancelled": False, "forgotten": True}
 
 
 def test_running_job_can_be_cancelled(env):
@@ -161,9 +161,63 @@ def test_running_job_can_be_cancelled(env):
     with TestClient(env["app"]) as client:
         job = client.post("/api/brief/transcript", json={"segments": SEGMENTS}).json()["job_id"]
         wait_status(client, job, {"writing"})  # blocked in the model's subject call
-        assert client.delete(f"/api/brief/{job}").json() == {"cancelled": True}
+        assert client.delete(f"/api/brief/{job}").json() == {"cancelled": True, "forgotten": False}
         assert wait_status(client, job, {"cancelled"})["status"] == "cancelled"
     assert env["lows"][-1] is False
+
+
+def test_scope_reaches_build_brief_and_delete_forgets_finished_jobs(env, monkeypatch):
+    seen = []
+    real = brief_jobs_mod.build_brief
+
+    async def spy(*a, **kw):
+        seen.append(kw.get("scope"))
+        return await real(*a, **kw)
+
+    monkeypatch.setattr(brief_jobs_mod, "build_brief", spy)
+    with TestClient(env["app"]) as client:
+        job = client.post("/api/brief/transcript", json={"segments": SEGMENTS}).json()["job_id"]
+        wait_status(client, job, {"done"})
+        full = client.post("/api/brief/transcript", json={"segments": SEGMENTS, "scope": "full"}).json()["job_id"]
+        wait_status(client, full, {"done"})
+        assert client.delete(f"/api/brief/{job}").json() == {"cancelled": False, "forgotten": True}
+        assert client.get(f"/api/brief/{job}").status_code == 404
+        assert client.post("/api/brief/transcript", json={"segments": SEGMENTS, "scope": "everything"}).status_code == 422
+    assert seen == ["actions", "full"]
+
+
+def test_a_forgotten_queued_job_does_not_stop_the_worker(env):
+    release = threading.Event()
+    env["llm"] = FakeLlm(release)
+    with TestClient(env["app"]) as client:
+        first = client.post("/api/brief/transcript", json={"segments": SEGMENTS}).json()["job_id"]
+        second = client.post("/api/brief/transcript", json={"segments": SEGMENTS}).json()["job_id"]
+        third = client.post("/api/brief/transcript", json={"segments": SEGMENTS}).json()["job_id"]
+        wait_status(client, first, {"writing"})
+        assert client.delete(f"/api/brief/{second}").json() == {"cancelled": True, "forgotten": False}
+        assert client.delete(f"/api/brief/{second}").json() == {"cancelled": False, "forgotten": True}
+        assert client.get(f"/api/brief/{second}").status_code == 404
+        release.set()
+        assert wait_status(client, first, {"done"})["status"] == "done"
+        assert wait_status(client, third, {"done"})["status"] == "done"
+
+
+def test_audio_request_scope_defaults_to_actions(env):
+    you, them = env["calls"] / "you.wav", env["calls"] / "them.wav"
+    you.write_bytes(_speech_wav())
+    them.write_bytes(_speech_wav())
+    seen = []
+    real = brief_jobs_mod.build_brief
+
+    async def spy(*a, **kw):
+        seen.append(kw.get("scope"))
+        return await real(*a, **kw)
+
+    with patch.object(brief_jobs_mod, "build_brief", spy), TestClient(env["app"]) as client:
+        job = client.post("/api/brief", json={"you": str(you), "them": str(them)}).json()["job_id"]
+        assert wait_status(client, job, {"done", "error"})["status"] == "done"
+        assert client.post("/api/brief", json={"you": str(you), "them": str(them), "scope": "x"}).status_code == 422
+    assert seen == ["actions"]
 
 
 def test_unknown_job_is_404(env):

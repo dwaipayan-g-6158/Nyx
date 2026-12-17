@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Awaitable, Callable, TypeVar
+from typing import Awaitable, Callable, Literal, TypeVar
 
 from .brief_core import Item, Window, coalesce_turns, compute_metrics, merge_items, verify_quote
 from .brief_llm import Preempted
@@ -70,14 +70,17 @@ class Brief:
     dropped: int
     failed_windows: int  # candidate batches the model could not check (kept unchecked)
     timings: dict[str, float] = field(default_factory=dict)
+    scope: str = "full"  # "actions" builds and renders commitments only
 
 
-def _summary(items: list[Item]) -> list[str]:
+def _summary(items: list[Item], scope: str = "full") -> list[str]:
     lines = []
     for owner, who in (("You", "you"), ("Them", "them")):
         first = next((i for i in items if i.kind == "commitment" and i.owner == owner), None)
         if first:
             lines.append(f"Next step for {who}: {first.text.rstrip('.')}.")
+    if scope == "actions":
+        return lines
     topics: list[str] = []
     for i in items:
         if i.kind == "objection" and i.text.lower() not in topics:
@@ -98,13 +101,19 @@ async def build_brief(
     on_progress: Callable[[str, float], None] = lambda stage, p: None,
     max_output: int = 800,
     classify: bool = False,
+    scope: Literal["actions", "full"] = "full",
 ) -> Brief:
     """Rules pick candidate sentences; every shown quote passes verify_quote.
 
     classify=True also asks the model yes/no on commitment candidates. It is off
     by default: on the dev set the 1B veto removed 9 of 78 true commitments and
     no false one (G6 note, change log). ctx_size and max_output are kept for
-    the job API; the calls made here are far below them."""
+    the job API; the calls made here are far below them.
+
+    scope="actions" (the product default) finds commitments only: no objection
+    or signal candidates, no objection summary line, no such sections in the
+    markdown. "full" adds objections and signals, which the viewer labels
+    "possible" (objection precision on the dev set was 50 to 78 percent)."""
     preemptions = 0
 
     async def run(call: Callable[[], Awaitable[T]]) -> T:
@@ -126,8 +135,9 @@ async def build_brief(
     turns = coalesce_turns(segments)
     whole = Window(0, 0, turns[-1].end_ms if turns else 0, turns, "")
     commits = commitment_candidates(turns)
-    objections = objection_candidates(turns)
-    signals = signal_candidates(turns, {c.quote for c in commits + objections})
+    full = scope == "full"
+    objections = objection_candidates(turns) if full else []
+    signals = signal_candidates(turns, {c.quote for c in commits + objections}) if full else []
 
     keep = [True] * len(commits)
     failed = 0
@@ -183,12 +193,13 @@ async def build_brief(
     return Brief(
         items=items,
         metrics=metrics,
-        summary=_summary(items),
+        summary=_summary(items, scope),
         email=email,
         transcript=list(segments),
         dropped=dropped,
         failed_windows=failed,
         timings={"extract_s": round(t1 - t0, 3), "write_s": round(t2 - t1, 3), "preemptions": preemptions},
+        scope=scope,
     )
 
 
@@ -221,11 +232,12 @@ def render_markdown(brief: Brief) -> str:
     out = ["# Call brief", ""]
     if brief.summary:
         out += ["## Summary", ""] + [f"- {line}" for line in brief.summary] + [""]
-    sections = [
-        ("Commitments", [i for i in brief.items if i.kind == "commitment"], False),
-        ("Objections", [i for i in brief.items if i.kind == "objection"], False),
-        ("Signals", [i for i in brief.items if i.kind in _SIGNAL_LABELS], True),
-    ]
+    sections = [("Commitments", [i for i in brief.items if i.kind == "commitment"], False)]
+    if brief.scope != "actions":
+        sections += [
+            ("Objections", [i for i in brief.items if i.kind == "objection"], False),
+            ("Signals", [i for i in brief.items if i.kind in _SIGNAL_LABELS], True),
+        ]
     for title, items, labelled in sections:
         out += [f"## {title}", ""]
         if not items:

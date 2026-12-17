@@ -115,6 +115,7 @@ scripts/*
 !scripts/verify-adapters.js
 !scripts/make-pet-atlas.cjs
 !scripts/make-nyx-pet-frames.cjs
+!scripts/nyx-foreground-probe.cjs
 
 # oh-my-cursor state
 .omc/

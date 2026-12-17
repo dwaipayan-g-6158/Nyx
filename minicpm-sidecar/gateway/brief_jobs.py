@@ -7,7 +7,9 @@ while a window runs. Results stay in memory. The input WAVs are deleted
 when the job is done (a failed job keeps them for a retry).
 
 Routes: POST /api/brief, POST /api/brief/transcript, GET /api/brief/{id},
-DELETE /api/brief/{id}.
+DELETE /api/brief/{id}. DELETE cancels a queued or running job, and forgets a
+finished one (done, error or cancelled), which drops its result and transcript
+from memory.
 """
 
 from __future__ import annotations
@@ -37,6 +39,8 @@ from .transcribe_long import JobWhisperServer, Segment, make_whisper_call, merge
 # Program decision: English, Whisper base only (no small-model download).
 ALLOWED_WHISPER_MODELS = ("ggml-base-q5_1.bin",)
 _ACTIVE = ("transcribing", "extracting", "writing")
+_FINISHED = ("done", "error", "cancelled")
+Scope = Literal["actions", "full"]
 
 
 def default_calls_dir() -> Path:
@@ -84,11 +88,13 @@ class BriefJobs:
             raise FileNotFoundError(f"{raw} does not exist")
         return path
 
-    def submit_audio(self, you: Path, them: Path, whisper_model: Optional[str] = None) -> str:
-        return self._submit({"kind": "audio", "you": Path(you), "them": Path(them), "whisper_model": whisper_model})
+    def submit_audio(self, you: Path, them: Path, whisper_model: Optional[str] = None, scope: Scope = "actions") -> str:
+        return self._submit(
+            {"kind": "audio", "you": Path(you), "them": Path(them), "whisper_model": whisper_model, "scope": scope}
+        )
 
-    def submit_transcript(self, segments: list[Segment]) -> str:
-        return self._submit({"kind": "transcript", "segments": list(segments)})
+    def submit_transcript(self, segments: list[Segment], scope: Scope = "actions") -> str:
+        return self._submit({"kind": "transcript", "segments": list(segments), "scope": scope})
 
     def get(self, job_id: str) -> dict:
         job = self._jobs[job_id]
@@ -112,6 +118,14 @@ class BriefJobs:
             self._running.cancel()
             return True
         return False
+
+    def forget(self, job_id: str) -> bool:
+        """Drop a finished job (and its result) from memory. Queued and running jobs stay."""
+        job = self._jobs.get(job_id)
+        if job is None or job["status"] not in _FINISHED:
+            return False
+        del self._jobs[job_id]
+        return True
 
     async def aclose(self) -> None:
         for task in (self._running, self._worker):
@@ -137,9 +151,9 @@ class BriefJobs:
         assert self._queue is not None
         while True:
             job_id = await self._queue.get()
-            job = self._jobs[job_id]
-            if job["status"] != "queued":
-                continue
+            job = self._jobs.get(job_id)
+            if job is None or job["status"] != "queued":
+                continue  # cancelled (and possibly forgotten) while it waited
             self._running = asyncio.ensure_future(self._run(job))
             try:
                 await self._running
@@ -185,6 +199,7 @@ class BriefJobs:
             brief = await build_brief(
                 segments, llm, self.gate, int(ctx),
                 set_low_priority=self.set_low_priority, on_progress=on_progress,
+                scope=spec["scope"],
             )
             timings.update({k: v for k, v in brief.timings.items()})
             timings["total_s"] = round(time.monotonic() - t0, 3)
@@ -239,6 +254,7 @@ class BriefAudioRequest(BaseModel):
     you: str
     them: str
     whisper_model: Optional[str] = None
+    scope: Scope = "actions"
 
 
 class SegmentIn(BaseModel):
@@ -250,6 +266,7 @@ class SegmentIn(BaseModel):
 
 class BriefTranscriptRequest(BaseModel):
     segments: list[SegmentIn]
+    scope: Scope = "actions"
 
 
 def add_brief_routes(app: FastAPI, jobs: BriefJobs) -> None:
@@ -264,12 +281,12 @@ def add_brief_routes(app: FastAPI, jobs: BriefJobs) -> None:
             return JSONResponse({"error": str(exc)}, status_code=403)
         except FileNotFoundError as exc:
             return JSONResponse({"error": str(exc)}, status_code=404)
-        return JSONResponse({"job_id": jobs.submit_audio(you, them, req.whisper_model)}, status_code=202)
+        return JSONResponse({"job_id": jobs.submit_audio(you, them, req.whisper_model, req.scope)}, status_code=202)
 
     @app.post("/api/brief/transcript")
     async def brief_transcript(req: BriefTranscriptRequest):
         segments = [Segment(s.speaker, s.start_ms, max(s.start_ms, s.end_ms), s.text) for s in req.segments]
-        return JSONResponse({"job_id": jobs.submit_transcript(segments)}, status_code=202)
+        return JSONResponse({"job_id": jobs.submit_transcript(segments, req.scope)}, status_code=202)
 
     @app.get("/api/brief/{job_id}")
     async def brief_status(job_id: str):
@@ -281,9 +298,10 @@ def add_brief_routes(app: FastAPI, jobs: BriefJobs) -> None:
     @app.delete("/api/brief/{job_id}")
     async def brief_cancel(job_id: str):
         try:
-            return {"cancelled": jobs.cancel(job_id)}
+            cancelled = jobs.cancel(job_id)
         except KeyError:
             return JSONResponse({"error": "unknown job"}, status_code=404)
+        return {"cancelled": cancelled, "forgotten": False if cancelled else jobs.forget(job_id)}
 
 
 def register_brief(app: FastAPI, *, server, gate: ChatGate, model_root: Optional[Path]) -> BriefJobs:

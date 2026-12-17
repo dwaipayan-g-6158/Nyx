@@ -179,3 +179,14 @@ def test_render_markdown():
     assert "Hello there" in md and "Line one." in md
     for item in items:
         assert any(line.lstrip().startswith("> [") and item.quote in line for line in md.splitlines())
+
+
+@pytest.mark.asyncio
+async def test_actions_scope_builds_no_objections_signals_or_objection_summary_line():
+    full = await build_brief(transcript(), FakeLlm(), ChatGate(), 4096)
+    assert any(i.kind == "objection" for i in full.items), "fixture must carry PRICE as an objection"
+    brief = await build_brief(transcript(), FakeLlm(), ChatGate(), 4096, scope="actions")
+    assert {i.kind for i in brief.items} == {"commitment"}
+    assert not any("bjection" in line for line in brief.summary)
+    assert "Objections" not in render_markdown(brief)
+    assert "Signals" not in render_markdown(brief)
