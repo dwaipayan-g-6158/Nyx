@@ -83,6 +83,7 @@ const {
   shouldOpenSettingsWindowFromArgv,
 } = require("./settings-window-icon");
 const createSettingsWindowRuntime = require("./settings-window");
+const { nyxBrandIcon } = require("./nyx-brand-icon");
 const {
   createSettingsSizePreviewSession,
 } = require("./settings-size-preview-session");
@@ -627,6 +628,7 @@ const nyxUiHost = createNyxUiHost({
   distDir: path.join(__dirname, "..", "ui-dist"),
   preloadPath: path.join(__dirname, "preload-nyx-ui.js"),
   fs,
+  icon: nyxBrandIcon(),
 });
 const nyxUiIpc = registerNyxUiIpc({ ipcMain, host: nyxUiHost });
 let _nyxStore = null;

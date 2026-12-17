@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "../../../src/nyx-tokens.css";
+@import "./nyx-logo.css";
 
 /* Effective dark follows the tokens: an explicit data-theme wins, otherwise dark unless the OS prefers light. */
 @custom-variant dark {

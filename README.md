@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/nyx-banner.png" alt="Nyx" width="640">
+</p>
+
 # Nyx
 
 Nyx is a local-first desktop pet for Windows. It lives on your desktop, chats, remembers things, reminds you, listens when you ask it to, and can take notes on your Teams and Zoho Meeting calls. The chat, the memory, the voice and the search run on your own PC with one small language model, MiniCPM5-1B. There is no account and no cloud inference.

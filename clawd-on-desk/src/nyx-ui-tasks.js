@@ -112,7 +112,7 @@ function createTaskScheduler({ store, notify, now = Date.now, log = () => {} }) 
 // silent while a call is recorded: the loopback track would record the chime.
 function defaultNotify(text, opts) {
   const { Notification } = require("electron");
-  new Notification({ title: "Nyx reminder", body: text, silent: !!(opts && opts.silent) }).show();
+  new Notification({ title: "Nyx reminder", body: text, silent: !!(opts && opts.silent), icon: require("./nyx-brand-icon").nyxBrandIcon() }).show();
 }
 
 const idOf = payload => (payload && typeof payload === "object" ? payload.id : payload);

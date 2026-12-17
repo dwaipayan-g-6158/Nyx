@@ -235,7 +235,7 @@
     "appName": "Nyx",
     "repoUrl": "https://github.com/dwaipayan-g-6158/Nyx",
     "license": "AGPL-3.0-only",
-    "copyright": "© 2026 OpenBMB"
+    "copyright": ""
   },
   "pets.listInstalled": [
     {

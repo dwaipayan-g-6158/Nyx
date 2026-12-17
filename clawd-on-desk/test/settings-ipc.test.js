@@ -672,7 +672,7 @@ test("settings IPC serves agent/about/update/external and remove-theme dialog he
       repoUrl: "https://github.com/dwaipayan-g-6158/Nyx",
       modelRepoUrl: "https://huggingface.co/openbmb/MiniCPM5-1B-GGUF",
       license: "AGPL-3.0-only",
-      copyright: "\u00a9 2026 OpenBMB",
+      copyright: "",
       upstreamRepoUrl: "https://github.com/rullerzhou-afk/clawd-on-desk",
       upstreamLabel: "clawd-on-desk",
       heroSvgContent: "<svg id=\"hero\"></svg>",

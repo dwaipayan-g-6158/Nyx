@@ -59,12 +59,7 @@
 
 .nyx-close:hover { background: #C42B1C; color: #FFFFFF; }
 
-.nyx-mark {
-  color: #FFFFFF;
-  background: linear-gradient(140deg, #8B5CF6 0%, #6D5BF0 45%, #22D3EE 130%);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
-}
-.nyx-mark-hero { box-shadow: 0 0 0 6px color-mix(in srgb, var(--nyx-primary) 14%, transparent), inset 0 0 0 1px rgb(255 255 255 / 0.12); }
+.nyx-mark-hero { filter: drop-shadow(0 6px 16px color-mix(in srgb, var(--nyx-primary) 38%, transparent)); }
 
 .nyx-bubble-user {
   background: var(--chat-user-bg);

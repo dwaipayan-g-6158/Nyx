@@ -68,7 +68,7 @@ Day to day: branch off `main` → tiers 1–3 → push (CI runs tiers 1 and 4) �
 - Commit messages are plain imperative sentences without type prefixes, like `git log` ("Persist Nyx memory atomically, exercise abrupt Windows exits and reduce embedding overhead").
 - Use `path.join(__dirname, …)` for resource paths.
 - Append to existing Claude hook arrays; overwriting them breaks the owner's other hooks.
-- Edit assets from a copy in `assets/source/`. The icon master is `assets/source/icon-master.png`; regenerate icons with `python3 clawd-on-desk/scripts/generate-icons.py`. Icons stay full-bleed squares so macOS tiles them.
+- Edit assets from a copy in `assets/source/`. The logo is drawn in code by `clawd-on-desk/scripts/nyx-logo-art.cjs`; change it there, then run `npm --prefix clawd-on-desk run render:icons` (needs Edge or Chrome and `npm --prefix scripts/nyx-capture install`) to rewrite every icon, the About SVG, the README banner and the nyx-ui logo files. Windows icons and the tray are squircles with transparent corners; `icon.png`, `dock-icon.png`, `icon.icns` and the PWA icons stay full-bleed squares so macOS and phones tile them.
 - Windows builds produce separate x64 and ARM64 installers (`nsis.buildUniversalInstaller: false`).
 - The gateway stays dependency-light: no torch or transformers.
 - macOS: CI only (`preview/**` branches build a dmg in `preview-mac.yml`).

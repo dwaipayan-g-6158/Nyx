@@ -117,6 +117,7 @@ function createNyxUiHost(options = {}) {
   const platform = options.platform || process.platform;
   const log = options.log || ((...args) => console.warn(...args));
   const getSurface = options.getSurface || defaultGetSurface;
+  const icon = options.icon;
 
   // id -> { id, def, win, webContents, timer, idle, holds }
   const records = new Map();
@@ -202,6 +203,7 @@ function createNyxUiHost(options = {}) {
     const windowOptions = {
       ...bounds,
       title: "Nyx",
+      ...(icon ? { icon } : {}),
       show: false,
       frame: def.frame,
       transparent: def.transparent,
