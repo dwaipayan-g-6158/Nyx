@@ -33,6 +33,11 @@ contextBridge.exposeInMainWorld("hitAPI", {
   },
   dropPaths: (paths) => ipcRenderer.send("pet-drop-paths", paths),
   onDropAccepted: (cb) => ipcRenderer.on("pet-drop-accepted", () => cb()),
+  // Nyx pet actions (plan B Task 4, contract C13) → main routes "nyx-pet:action"
+  openChat: () => ipcRenderer.send("nyx-pet:action", { action: "openChat" }),
+  startVoice: () => ipcRenderer.send("nyx-pet:action", { action: "startVoice" }),
+  openRadial: (anchor) => ipcRenderer.send("nyx-pet:action", { action: "openRadial", anchor }),
+  dropFiles: (paths) => ipcRenderer.send("nyx-pet:action", { action: "dropFiles", paths }),
   exitMiniMode: () => ipcRenderer.send("exit-mini-mode"),
   showDashboard: () => ipcRenderer.send("show-dashboard"),
   revealSessionHud: () => ipcRenderer.send("pet-interaction:reveal-session-hud"),

@@ -1,12 +1,14 @@
+/* The palette comes from src/nyx-tokens.css (linked first in minicpm-onboarding.html),
+   which already follows the OS light/dark preference. */
 :root {
-  --bg: #0f0f12;
-  --surface: #1a1b22;
-  --surface-2: #23252e;
+  --bg: var(--nyx-bg);
+  --surface: var(--nyx-surface);
+  --surface-2: var(--nyx-surface-2);
   --border: rgba(255,255,255,0.08);
-  --text: #e8e8ec;
-  --text-dim: #9a9aa3;
-  --accent: #373ED8;
-  --accent-soft: rgba(55, 62, 216, 0.22);
+  --text: var(--nyx-text);
+  --text-dim: var(--nyx-muted);
+  --accent: var(--nyx-primary);
+  --accent-soft: rgba(139, 92, 246, 0.22);
   /* Softer mint-green so the wizard reads calmly even with several
      success states on screen. --ok is the tinted accent (text/border);
      --ok-soft is the panel background; --ok-border is the divider. */
@@ -23,14 +25,8 @@
 
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #f7f7f9;
-    --surface: #ffffff;
-    --surface-2: #f0f0f3;
     --border: rgba(0,0,0,0.08);
-    --text: #18181b;
-    --text-dim: #6b6b75;
-    --accent: #373ED8;
-    --accent-soft: rgba(55, 62, 216, 0.14);
+    --accent-soft: rgba(139, 92, 246, 0.14);
     --ok: #86efac;
     --ok-strong: #16a34a;
     --ok-text: #166534;

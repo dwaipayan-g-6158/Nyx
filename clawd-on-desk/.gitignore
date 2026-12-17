@@ -113,6 +113,8 @@ scripts/*
 !scripts/ensure-sidecar-binaries.js
 !scripts/fetch-adapters.js
 !scripts/verify-adapters.js
+!scripts/make-pet-atlas.cjs
+!scripts/make-nyx-pet-frames.cjs
 
 # oh-my-cursor state
 .omc/

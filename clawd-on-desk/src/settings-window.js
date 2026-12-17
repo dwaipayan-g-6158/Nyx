@@ -257,10 +257,10 @@ function createSettingsWindowRuntime(options = {}) {
       skipTaskbar: false,
       alwaysOnTop: false,
       title: SETTINGS_WINDOW_TITLE,
-      // Match settings.html's dark-mode palette to avoid a white flash before
-      // CSS media query kicks in. Hex values must stay in sync with the
-      // `--bg` CSS variable in settings.html for each theme.
-      backgroundColor: nativeTheme.shouldUseDarkColors ? "#1c1c1f" : "#f5f5f7",
+      // Match settings.html's palette to avoid a white flash before CSS kicks
+      // in. Hex values must stay in sync with `--nyx-bg` in nyx-tokens.css
+      // (the dark and light sets).
+      backgroundColor: nativeTheme.shouldUseDarkColors ? "#0B0D14" : "#F8FAFC",
       webPreferences: {
         preload: preloadPath,
         nodeIntegration: false,

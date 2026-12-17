@@ -98,6 +98,7 @@ function createHarness(overrides = {}) {
       return state.openTerminalResult;
     },
     dropLog: (message) => calls.push(["dropLog", message]),
+    onDragEnd: overrides.onDragEnd ? () => calls.push(["onDragEnd"]) : undefined,
     // Default to the enabled platforms so the suite behaves the same on a
     // macOS dev machine; the macOS-disabled path has its own explicit test.
     isMacPlatform: overrides.isMacPlatform != null ? overrides.isMacPlatform : false,
@@ -237,6 +238,32 @@ test("pet interaction IPC finalizes drag end and always clears drag state", () =
     ["setDragLocked", false],
     ["clearDragSnapshot"],
   ]);
+});
+
+test("pet interaction IPC calls onDragEnd after the drag state is cleared", () => {
+  const { ipcMain, calls } = createHarness({ onDragEnd: true });
+
+  ipcMain.send("drag-end");
+
+  assert.deepStrictEqual(calls.slice(-3), [
+    ["setDragLocked", false],
+    ["clearDragSnapshot"],
+    ["onDragEnd"],
+  ]);
+});
+
+test("pet interaction IPC skips onDragEnd when mini snap starts", () => {
+  const { ipcMain, calls } = createHarness({
+    onDragEnd: true,
+    checkMiniModeSnap: ({ calls, state }) => {
+      calls.push(["checkMiniModeSnap"]);
+      state.miniMode = true;
+    },
+  });
+
+  ipcMain.send("drag-end");
+
+  assert.ok(!calls.some((c) => c[0] === "onDragEnd"));
 });
 
 test("pet interaction IPC skips drag-end clamp when mini snap starts", () => {

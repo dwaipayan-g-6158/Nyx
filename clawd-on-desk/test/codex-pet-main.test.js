@@ -376,3 +376,52 @@ test("Codex Pet import queue ignores overlapping flush calls while the first dra
   ]);
   assert.strictEqual(importCalls.length, 2);
 });
+
+test("Codex Pet importFromUrl materializes the pet and switches to it", async () => {
+  const commands = [];
+  const importCalls = [];
+  const { runtime } = createQueueRuntime({
+    settingsController: {
+      async applyCommand(name, payload) {
+        commands.push([name, payload]);
+        return { status: "ok" };
+      },
+    },
+    codexPetAdapter: {
+      syncCodexPetThemes: () => ({ themes: [{ packageDir: path.resolve("pets", "homelander"), themeId: "codex-pet-homelander", operation: "created" }] }),
+    },
+    codexPetImporter: {
+      async importCodexPetFromUrl(url, options) {
+        importCalls.push({ url, hasConfirm: typeof options.confirmReplaceExistingPackage === "function", fetchBuffer: options.fetchBuffer });
+        return { packageDir: path.resolve("pets", "homelander"), packageInfo: { id: "homelander", displayName: "Homelander" } };
+      },
+    },
+  });
+  const fetchBuffer = async () => Buffer.alloc(0);
+  const result = await runtime.importFromUrl("https://assets.petdex.dev/pets/homelander/zip.zip", { fetchBuffer });
+  assert.strictEqual(result.status, "ok");
+  assert.strictEqual(result.themeId, "codex-pet-homelander");
+  assert.deepStrictEqual(result.imported, { id: "homelander", displayName: "Homelander" });
+  assert.deepStrictEqual(importCalls, [{ url: "https://assets.petdex.dev/pets/homelander/zip.zip", hasConfirm: true, fetchBuffer }]);
+  assert.deepStrictEqual(commands, [["setThemeSelection", { themeId: "codex-pet-homelander" }]]);
+});
+
+test("Codex Pet importFromUrl reports a declined replace as cancel and failures as error", async () => {
+  const declined = createQueueRuntime({
+    codexPetImporter: {
+      ERR_REPLACE_DECLINED: "DECLINED",
+      async importCodexPetFromUrl() {
+        const err = new Error("declined");
+        err.code = "DECLINED";
+        throw err;
+      },
+    },
+  }).runtime;
+  assert.deepStrictEqual(await declined.importFromUrl("https://assets.petdex.dev/x.zip"), { status: "cancel" });
+  const failing = createQueueRuntime({
+    codexPetImporter: {
+      async importCodexPetFromUrl() { throw new Error("bad zip"); },
+    },
+  }).runtime;
+  assert.deepStrictEqual(await failing.importFromUrl("https://assets.petdex.dev/x.zip"), { status: "error", message: "bad zip" });
+});

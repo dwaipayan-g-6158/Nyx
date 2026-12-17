@@ -3,6 +3,7 @@
 const defaultFs = require("fs");
 const defaultPath = require("path");
 const { pathToFileURL: defaultPathToFileURL } = require("url");
+const { MOODS, resolveMoodFile } = require("./nyx-mood-map");
 
 function createThemeContext(theme, options = {}) {
   const fs = options.fs || defaultFs;
@@ -85,7 +86,14 @@ function createThemeContext(theme, options = {}) {
       rendering: theme.rendering || { svgChannel: "auto" },
       objectScale: theme.objectScale,
       transitions: theme.transitions || {},
+      moods: resolveMoods(),
     };
+  }
+
+  function resolveMoods() {
+    const out = {};
+    for (const mood of MOODS) out[mood] = resolveMoodFile(theme.moods || null, mood, theme.states || {});
+    return out;
   }
 
   function getHitRendererConfig() {

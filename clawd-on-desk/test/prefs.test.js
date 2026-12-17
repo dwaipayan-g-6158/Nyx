@@ -686,6 +686,7 @@ describe("prefs.validate", () => {
       toggleChat: "CommandOrControl+Shift+M",
       toggleThinking: "CommandOrControl+Shift+T",
       pushToTalk: "CommandOrControl+Shift+Space",
+      togglePalette: "CommandOrControl+Shift+Alt+Space",
     });
   });
 
@@ -702,6 +703,7 @@ describe("prefs.validate", () => {
       toggleChat: "CommandOrControl+Shift+M",
       toggleThinking: "CommandOrControl+Shift+T",
       pushToTalk: "CommandOrControl+Shift+Space",
+      togglePalette: "CommandOrControl+Shift+Alt+Space",
     });
   });
 
@@ -720,6 +722,7 @@ describe("prefs.validate", () => {
       toggleChat: "CommandOrControl+Shift+M",
       toggleThinking: "CommandOrControl+Shift+T",
       pushToTalk: "CommandOrControl+Shift+Space",
+      togglePalette: "CommandOrControl+Shift+Alt+Space",
     });
   });
 
@@ -738,6 +741,7 @@ describe("prefs.validate", () => {
       toggleChat: "CommandOrControl+Shift+M",
       toggleThinking: "CommandOrControl+Shift+T",
       pushToTalk: "CommandOrControl+Shift+Space",
+      togglePalette: "CommandOrControl+Shift+Alt+Space",
     });
   });
 

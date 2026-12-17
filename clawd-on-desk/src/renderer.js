@@ -24,6 +24,7 @@ let lastSystemWakeStatus = null;
 let pendingSystemWakeId = null;
 let queuedSystemWakePayload = null;
 let queuedSystemWakeReplayTimer = null;
+let moodDisplayActive = false; // a Nyx mood file is showing (plan B Task 3)
 
 // ── Theme config (injected via preload.js additionalArguments) ──
 let tc = window.themeConfig || {};
@@ -123,7 +124,7 @@ function setCurrentScriptedSvgLowPowerPaused(paused) {
 }
 
 function shouldPauseForLowPower() {
-  if (isReacting || isDragReacting) return false;
+  if (isReacting || isDragReacting || moodDisplayActive) return false;
   return lowPowerIdleMode && LOW_POWER_PAUSE_STATES.has(currentState);
 }
 
@@ -964,26 +965,49 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
 }
 
 // --- State change → switch animation (preload + instant swap) ---
-let voiceMotion;
+// Voice motion now comes from the mood overlays (listening / speaking); this
+// handler only keeps the accessible activity text.
 window.electronAPI.onVoiceState?.(state => {
-  voiceMotion?.cancel();
   const indicator = document.getElementById('nyx-activity');
   if (indicator) {
     indicator.textContent = state === 'listening' ? 'Listening' : state === 'speaking' ? 'Speaking' : '';
     indicator.hidden = !indicator.textContent;
   }
-  if (state === "idle" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const pet = document.getElementById("pet-container");
-  voiceMotion = pet.animate([{ translate: "0 0" }, { translate: state === "listening" ? "0 -2px" : "0 -5px" }],
-    { duration: state === "listening" ? 650 : 210, direction: "alternate", iterations: Infinity, easing: "ease-in-out" });
 });
-window.electronAPI.onStateChange((state, svg) => {
+
+// --- Nyx moods (plan B Task 3) ---
+// Main pushes mood:change { mood, overlay, base, lowResource }. A mood shows
+// its theme file only while NyxMoodMap.pickDisplay says it beats the agent
+// state; base === false (hidden, DND, mini, fullscreen) keeps the agent file.
+let lastAgentState = null;
+let lastAgentSvg = null;
+let currentMood = "idle";
+let moodBaseAllowed = true;
+
+function resolveMoodDisplay(state, svg) {
+  if (typeof NyxMoodMap === "undefined" || !moodBaseAllowed || currentMood === "idle") {
+    return { file: svg, source: "agent" };
+  }
+  const moodFile = (tc.moods && tc.moods[currentMood]) || null;
+  return NyxMoodMap.pickDisplay({ agentState: state, agentSvg: svg, mood: currentMood, moodFile });
+}
+
+function onAgentStateChange(state, svg) {
   // Main process state change → cancel any active click reaction
   cancelReaction();
   // Track the latest state name so the Kimi permission pulse can re-trigger
   // swapToFile() with the matching state for eye-tracking decisions.
   currentState = state;
   noteLowPowerActivity();
+  lastAgentState = state;
+  lastAgentSvg = svg;
+  const display = resolveMoodDisplay(state, svg);
+  moodDisplayActive = display.source === "mood" && display.file !== svg;
+  if (moodDisplayActive) {
+    // A mood file is not an agent-state file: no eye tracking on it.
+    svg = display.file;
+    state = "nyx-mood";
+  }
 
   // ── Roam state: add walk animation class for visual movement ──
   // When the pet is roaming (free-roam mode), add a CSS animation to simulate
@@ -1033,6 +1057,65 @@ window.electronAPI.onStateChange((state, svg) => {
 
   swapToFile(svg, state);
   currentIdleSvg = svg;
+}
+window.electronAPI.onStateChange(onAgentStateChange);
+
+let moodOverlay = null;
+if (typeof NyxMoodOverlay !== "undefined") {
+  const moodCanvas = document.getElementById("nyx-mood-overlay");
+  let moodCtx = null;
+  try { moodCtx = moodCanvas && moodCanvas.getContext ? moodCanvas.getContext("2d") : null; } catch { moodCtx = null; }
+  const setPetVar = (name, value) => {
+    if (container && container.style && typeof container.style.setProperty === "function") {
+      container.style.setProperty(name, value);
+    }
+  };
+  let moodClass = null;
+  moodOverlay = NyxMoodOverlay.createOverlayController({
+    now: () => Date.now(),
+    requestFrame: (cb) => requestAnimationFrame(cb),
+    cancelFrame: (id) => cancelAnimationFrame(id),
+    reducedMotion: () => typeof window.matchMedia === "function"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    draw(kind, t, level, opts) {
+      const frame = NyxMoodOverlay.frameFor(kind, t, level, opts);
+      if (kind === "bob") setPetVar("--nyx-bob", `${-frame.bobPx}px`);
+      else if (moodCtx) NyxMoodOverlay.paintFrame(moodCtx, frame, moodCanvas.width, moodCanvas.height);
+    },
+    clear() {
+      if (moodCtx) moodCtx.clearRect(0, 0, moodCanvas.width, moodCanvas.height);
+      setPetVar("--nyx-bob", "0px");
+    },
+    setClass(cls) {
+      if (!container || !container.classList) return;
+      if (moodClass) container.classList.remove(moodClass);
+      moodClass = cls || null;
+      if (moodClass) container.classList.add(moodClass);
+    },
+  });
+}
+
+window.electronAPI.onMoodChange?.((change) => {
+  if (!change || typeof change !== "object") return;
+  const nextMood = typeof change.mood === "string" ? change.mood : "idle";
+  const nextBase = change.base !== false;
+  if (moodOverlay) moodOverlay.apply(change);
+  if (nextMood === currentMood && nextBase === moodBaseAllowed) return;
+  currentMood = nextMood;
+  moodBaseAllowed = nextBase;
+  // Re-resolve the displayed file (mood on, or decay back to the last agent
+  // visual). A running click/drag reaction restores it on its own state-change.
+  if (lastAgentState !== null && !isReacting && !isDragReacting) {
+    onAgentStateChange(lastAgentState, lastAgentSvg);
+  }
+});
+window.electronAPI.onMoodLevel?.((level) => { if (moodOverlay) moodOverlay.setLevel(level); });
+window.electronAPI.onMoodBehavior?.((payload) => { if (moodOverlay) moodOverlay.onBehavior(payload); });
+window.electronAPI.onMoodTilt?.((payload) => {
+  const deg = payload && Number.isFinite(payload.deg) ? payload.deg : 0;
+  if (container && container.style && typeof container.style.setProperty === "function") {
+    container.style.setProperty("--nyx-tilt", `${deg}deg`);
+  }
 });
 
 // Kimi CLI permission hold: re-trigger the current animation so it loops
@@ -1633,6 +1716,7 @@ window.electronAPI.onInvalidateSoundCache((url) => {
 
 // --- Wake from doze (smooth eye opening) ---
 window.electronAPI.onWakeFromDoze(() => {
+  if (moodOverlay) moodOverlay.onWake();
   if (clawdEl && clawdEl.tagName === "OBJECT" && clawdEl.contentDocument) {
     try {
       const eyes = clawdEl.contentDocument.getElementById(_eyeIds.dozeEyes || "eyes-doze");

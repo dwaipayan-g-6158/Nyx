@@ -467,3 +467,94 @@ describe("roam module", () => {
     assert.ok(true, "tick should not throw when in roam state");
   });
 });
+
+describe("roam.moveTo and directional roaming (plan B Task 7)", () => {
+  const { roamSvgFor } = require("../src/nyx-pet-behaviors");
+  const CODEX_REACTIONS = {
+    drag: {
+      file: "codex-pet-running-loop.svg",
+      fileLeft: "codex-pet-running-left-loop.svg",
+      fileRight: "codex-pet-running-right-loop.svg",
+    },
+  };
+
+  beforeEach(() => { mock.timers.enable({ apis: ["setTimeout", "Date"] }); });
+  afterEach(() => { mock.timers.reset(); });
+
+  function runToEnd() {
+    for (let i = 0; i < 2000; i++) mock.timers.tick(16);
+  }
+
+  it("(f) a target under ROAM_MIN_DIST returns false and does not move", () => {
+    const ctx = makeCtx();
+    const roam = roamModule(ctx);
+    assert.strictEqual(roam.moveTo(450, 300), false);
+    mock.timers.tick(1000);
+    assert.strictEqual(ctx._stateLog.length, 0);
+    assert.deepStrictEqual({ x: ctx._realBounds.x, y: ctx._realBounds.y }, { x: 400, y: 300 });
+  });
+
+  it("moves without free roam enabled, returns to idle and schedules no further roam", () => {
+    const ctx = makeCtx();
+    const roam = roamModule(ctx);
+    assert.strictEqual(roam.enabled, false);
+    assert.strictEqual(roam.moveTo(400, 800), true);
+    runToEnd();
+    assert.deepStrictEqual({ x: ctx._realBounds.x, y: ctx._realBounds.y }, { x: 400, y: 800 });
+    assert.deepStrictEqual(ctx._stateLog.map((e) => e.state), ["roam", "idle"]);
+    mock.timers.tick(30000);
+    assert.deepStrictEqual(ctx._stateLog.map((e) => e.state), ["roam", "idle"], "no follow-up roam");
+  });
+
+  it("returns false in mini mode or a busy state", () => {
+    const mini = makeCtx({ getMiniMode() { return true; } });
+    assert.strictEqual(roamModule(mini).moveTo(400, 800), false);
+    const busy = makeCtx();
+    busy.setCurrentState("working");
+    assert.strictEqual(roamModule(busy).moveTo(400, 800), false);
+  });
+
+  it("(f) animateTo passes the directional roam file to applyState", () => {
+    const applied = [];
+    const ctx = makeCtx({
+      getRoamSvg: (dx) => roamSvgFor(dx, CODEX_REACTIONS),
+      applyState(state, svg) { applied.push([state, svg]); ctx.setCurrentState(state); },
+    });
+    const roam = roamModule(ctx);
+    assert.strictEqual(roam.moveTo(100, 300), true);
+    assert.deepStrictEqual(applied[0], ["roam", "codex-pet-running-left-loop.svg"]);
+  });
+
+  it("moveTo clamps without edge pinning so the visible-margin overshoot survives", () => {
+    const clampCalls = [];
+    const ctx = makeCtx({
+      clampToScreenVisual(x, y, w, h, options) {
+        clampCalls.push(options);
+        return { x, y: options && options.allowEdgePinning === false ? y : Math.min(y, 960), width: w, height: h };
+      },
+    });
+    const roam = roamModule(ctx);
+    assert.strictEqual(roam.moveTo(400, 980), true);
+    runToEnd();
+    assert.deepStrictEqual(clampCalls, [{ allowEdgePinning: false }]);
+    assert.strictEqual(ctx._realBounds.y, 980);
+  });
+
+  it("free roam keeps the default clamp options", () => {
+    const clampCalls = [];
+    const ctx = makeCtx({
+      clampToScreenVisual(x, y, w, h, options) { clampCalls.push(options); return { x, y, width: w, height: h }; },
+    });
+    const originalRandom = Math.random;
+    Math.random = () => 0.9; // a target far from the start, so a roam always starts
+    try {
+      const roam = roamModule(ctx);
+      roam.setEnabled(true);
+      roam.tick();
+      mock.timers.tick(8020);
+    } finally {
+      Math.random = originalRandom;
+    }
+    assert.deepStrictEqual(clampCalls, [undefined]);
+  });
+});

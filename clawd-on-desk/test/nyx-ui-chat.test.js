@@ -1,0 +1,458 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const { EventEmitter } = require("node:events");
+const { create } = require("../src/nyx-ui-chat");
+const { registerAll } = require("../src/nyx-ui-domains");
+
+const workArea = { x: 0, y: 0, width: 1920, height: 1040 };
+const pet = { x: 1000, y: 300, width: 200, height: 200 };
+const CHAT = { id: "chat-webcontents" };
+const PALETTE = { id: "palette-webcontents" };
+const OFF_MESSAGE = "Turn on Try the new chat in Settings";
+
+class FakeWindow {
+  constructor() {
+    this.bounds = { x: 5, y: 5, width: 440, height: 380 };
+    this.handlers = {};
+    this.visible = true;
+    this.destroyed = false;
+  }
+  on(name, fn) { (this.handlers[name] ||= []).push(fn); return this; }
+  removeListener(name, fn) { this.handlers[name] = (this.handlers[name] || []).filter(f => f !== fn); return this; }
+  emit(name) { for (const fn of [...(this.handlers[name] || [])]) fn(); }
+  getBounds() { return { ...this.bounds }; }
+  setBounds(b) { this.bounds = { ...b }; }
+  setMinimumSize() {}
+  hide() { this.visible = false; }
+  showInactive() { this.visible = true; }
+  isVisible() { return this.visible; }
+  isDestroyed() { return this.destroyed; }
+  destroy() { this.destroyed = true; this.emit("closed"); }
+}
+
+function makeHost() {
+  const host = {
+    holds: 0,
+    win: null,
+    opened: 0,
+    broadcasts: [],
+    surfaces: new Map([[CHAT, "chat"], [PALETTE, "palette"]]),
+    open(id) {
+      assert.equal(id, "chat");
+      if (!host.win || host.win.destroyed) { host.win = new FakeWindow(); host.opened += 1; }
+      return host.win;
+    },
+    isOpen: () => !!host.win && !host.win.destroyed,
+    close() { if (host.win) host.win.destroy(); },
+    hold() { host.holds += 1; let done = false; return () => { if (!done) { done = true; host.holds -= 1; } }; },
+    broadcast(domain, event, data) { host.broadcasts.push([domain, event, data]); },
+    getSurfaceForSender: (sender) => host.surfaces.get(sender) || null,
+  };
+  return host;
+}
+
+function makeChatHost(log) {
+  const speech = {
+    voices: async () => ["Zira", "David"],
+    speak: async (data) => { log.push(["speak", data]); return true; },
+    stop: () => log.push(["stopSpeech"]),
+  };
+  const neural = {
+    request: async (data) => { log.push(["neural", data]); return "BASE64"; },
+    close: () => {},
+  };
+  return {
+    launch: { binary: "B.exe", python: "py", cwd: "cwd" },
+    getChatParams: () => ({ temperature: 0.7, max_new_tokens: 512 }),
+    loadAdapter: async (p) => { log.push(["loadAdapter", p]); return { ok: true, adapter: p }; },
+    getBubblePos: () => ({ side: "left", dx: -45, dy: 45 }),
+    warmup: async () => { log.push(["warmup"]); },
+    ensureSidecar: async () => { log.push(["ensureSidecar"]); return { ok: true, status: "started", url: "http://127.0.0.1:18765" }; },
+    getI18n: () => ({ lang: "en", strings: {} }),
+    getVoice: () => ({ speech, neural }),
+    legacy: { open: () => log.push(["legacy.open"]), pushToTalk: () => log.push(["legacy.pushToTalk"]) },
+  };
+}
+
+function setup(over = {}) {
+  const log = [];
+  const host = over.host || makeHost();
+  const powerMonitor = new EventEmitter();
+  const sizes = { value: {} };
+  const deps = {
+    host,
+    powerMonitor,
+    getPrefs: () => ({ nyxUiChat: true }),
+    getPetBounds: () => pet,
+    getWorkAreaFor: () => workArea,
+    chatHost: makeChatHost(log),
+    windowFor: (sender) => (sender === CHAT ? host.win : null),
+    env: {},
+    platform: "win32",
+    readSizes: () => sizes.value,
+    writeSizes: (next) => { sizes.value = next; },
+    setTimeoutFn: () => 1,
+    clearTimeoutFn: () => {},
+    log: () => {},
+  };
+  // defineProperties, not spread: a test may pass a getter (minicpmChat) that must stay lazy.
+  Object.defineProperties(deps, Object.getOwnPropertyDescriptors(over.deps || {}));
+  const mod = create(deps);
+  // ipcMain.handle runs handlers inside an async function, so a throw is a rejection there too.
+  const call = async (method, payload, sender = CHAT) => mod.handlers[method](payload, { sender });
+  return { mod, call, deps, host, log, powerMonitor };
+}
+
+test("create touches nothing in deps and exposes the C14 and surface methods", () => {
+  const trap = new Proxy({}, { get() { throw new Error("create read deps"); }, has() { throw new Error("create read deps"); } });
+  const mod = create(trap);
+  const names = [
+    "open", "startVoice", "startWithDocument", "ask",
+    "takeIntent", "setMode", "hold", "ensureSidecar", "getParams", "getI18n", "voices", "speak", "stopSpeech",
+    "neural", "installVoice", "readContext", "loadAdapter",
+  ];
+  for (const name of names) assert.equal(typeof mod.handlers[name], "function", name);
+  for (const name of ["enabled", "open", "toggle", "startVoice", "reposition", "setPetDragging", "isOpen", "dismiss", "toggleThinking", "start", "dispose"]) {
+    assert.equal(typeof mod[name], "function", name);
+  }
+});
+
+test("the convention registry loads the chat domain from its file", () => {
+  const domains = {};
+  const registry = { registerDomain: (name, handlers) => { domains[name] = handlers; } };
+  const host = makeHost();
+  const result = registerAll(registry, {
+    host, settingsController: {}, store: {}, app: { getVersion: () => "1" }, log: () => {},
+  }, { names: ["chat"], log: (m) => { throw new Error(m); } });
+  assert.equal(typeof domains.chat.open, "function");
+  assert.equal(typeof result.modules.chat.toggle, "function");
+});
+
+test("the flag off leaves the old chat in charge", async () => {
+  const { call, host, log } = setup({ deps: { getPrefs: () => ({ nyxUiChat: false }) } });
+  assert.deepEqual(await call("open", { mode: "compact" }, PALETTE), { ok: true });
+  assert.deepEqual(await call("startVoice", undefined, PALETTE), { ok: true });
+  assert.deepEqual(log.filter(([n]) => n.startsWith("legacy")), [["legacy.open"], ["legacy.pushToTalk"]]);
+  assert.equal(host.opened, 0);
+  assert.deepEqual(await call("startWithDocument", { paths: [path.resolve("a.md")], action: "summarize" }, PALETTE), { ok: false, error: OFF_MESSAGE });
+  assert.deepEqual(await call("ask", { text: "hi" }, PALETTE), { ok: false, error: OFF_MESSAGE });
+  assert.equal(host.opened, 0);
+});
+
+test("the flag comes from the nyxUiChat pref, from NYX_DEV with NYX_UI_CHAT, or from an enabled() override", () => {
+  assert.equal(setup({ deps: { getPrefs: () => ({ nyxUiChat: true }) } }).mod.enabled(), true);
+  assert.equal(setup({ deps: { getPrefs: () => ({ nyxUiChat: false }) } }).mod.enabled(), false);
+  assert.equal(setup({ deps: { getPrefs: () => ({}), env: { NYX_DEV: "1", NYX_UI_CHAT: "1" } } }).mod.enabled(), true);
+  assert.equal(setup({ deps: { getPrefs: () => ({}), env: { NYX_UI_CHAT: "1" } } }).mod.enabled(), false);
+  assert.equal(setup({ deps: { getPrefs: () => ({}), env: { NYX_DEV: "1" } } }).mod.enabled(), false);
+  assert.equal(setup({ deps: { getPrefs: () => { throw new Error("no snapshot yet"); } } }).mod.enabled(), false);
+  assert.equal(setup({ deps: { enabled: () => true, getPrefs: () => ({ nyxUiChat: false }) } }).mod.enabled(), true);
+});
+
+test("the chat host is read late from minicpmChat.getNyxUiChatDeps()", async () => {
+  const log = [];
+  let chat = null;
+  const { call } = setup({ deps: { chatHost: undefined, get minicpmChat() { return chat; } } });
+  await assert.rejects(call("getParams"), /not ready/i);
+  chat = { getNyxUiChatDeps: () => makeChatHost(log) };
+  assert.deepEqual((await call("getParams")).temperature, 0.7);
+});
+
+test("open shows the window and queues the mode as the renderer's first intent", async () => {
+  const { call, host } = setup();
+  assert.deepEqual(await call("open", { mode: "workspace" }, PALETTE), { ok: true });
+  assert.equal(host.opened, 1);
+  assert.deepEqual(host.win.bounds.width, 960);
+  assert.deepEqual(await call("takeIntent"), { mode: "workspace" });
+  assert.equal(await call("takeIntent"), null);
+});
+
+test("open rejects an unknown mode", async () => {
+  const { call } = setup();
+  await assert.rejects(call("open", { mode: "huge" }, PALETTE), /mode/i);
+});
+
+test("startVoice opens with the voice intent", async () => {
+  const { call } = setup();
+  assert.deepEqual(await call("startVoice", undefined, PALETTE), { ok: true });
+  assert.deepEqual(await call("takeIntent"), { mode: "compact", voice: true });
+});
+
+test("ask({ text }) pushes a conversation intent with that text", async () => {
+  const { call } = setup();
+  assert.deepEqual(await call("ask", { text: "Explain this" }, PALETTE), { ok: true });
+  assert.deepEqual(await call("takeIntent"), { mode: "conversation", ask: "Explain this" });
+});
+
+test("ask validates and bounds its input", async () => {
+  const { call, host } = setup();
+  await assert.rejects(call("ask", { text: "   " }, PALETTE), /text/i);
+  await assert.rejects(call("ask", undefined, PALETTE), /text/i);
+  await assert.rejects(call("ask", { text: 5 }, PALETTE), /text/i);
+  await assert.rejects(call("ask", { text: "hi", source: 5 }, PALETTE), /source/i);
+  assert.deepEqual(await call("ask", { text: "hi", source: "a-new-caller" }, PALETTE), { ok: true });
+  await call("takeIntent");
+  await call("ask", { text: "x".repeat(9000), source: "snip" }, PALETTE);
+  assert.equal(host.broadcasts.at(-1)[2].ask.length, 8000);
+});
+
+test("startWithDocument reads the file and queues it with its action", async () => {
+  const read = [];
+  const file = path.resolve("docs", "notes.md");
+  const { call } = setup({ deps: { readDocumentFile: async (p, launch) => { read.push([p, launch]); return "# Notes\nhello"; } } });
+  assert.deepEqual(await call("startWithDocument", { paths: [file], action: "summarize" }, PALETTE), { ok: true, name: "notes.md", truncated: false });
+  assert.deepEqual(read, [[file, { binary: "B.exe", python: "py", cwd: "cwd" }]]);
+  assert.deepEqual(await call("takeIntent"), {
+    mode: "conversation",
+    document: { name: "notes.md", text: "# Notes\nhello", action: "summarize", truncated: false },
+  });
+});
+
+test("startWithDocument joins several files, names them and flags a cut", async () => {
+  const a = path.resolve("a.pdf");
+  const b = path.resolve("b.pdf");
+  const texts = { [a]: "alpha", [b]: "x".repeat(50000) };
+  const { call } = setup({ deps: { readDocumentFile: async (p) => texts[p] } });
+  const out = await call("startWithDocument", { paths: [a, b], action: "risks" }, PALETTE);
+  assert.equal(out.ok, true);
+  assert.equal(out.truncated, true);
+  const { document } = await call("takeIntent");
+  assert.equal(document.name, "a.pdf, b.pdf");
+  assert.equal(document.action, "risks");
+  assert.equal(document.truncated, true);
+  assert.ok(document.text.startsWith("[a.pdf]\nalpha\n\n[b.pdf]\n"));
+  assert.ok(document.text.length <= 50000);
+});
+
+test("startWithDocument refuses a document with no text in it", async () => {
+  const { call, host } = setup({ deps: { readDocumentFile: async () => "  \n" } });
+  await assert.rejects(call("startWithDocument", { paths: [path.resolve("scan.pdf")], action: "summarize" }, PALETTE), /no readable text/i);
+  assert.equal(host.opened, 0);
+});
+
+test("startWithDocument reads at most eight files and says so", async () => {
+  const files = Array.from({ length: 10 }, (_, i) => path.resolve("f" + i + ".txt"));
+  const seen = [];
+  const { call } = setup({ deps: { readDocumentFile: async (p) => { seen.push(p); return "t"; } } });
+  const out = await call("startWithDocument", { paths: files, action: "summarize" }, PALETTE);
+  assert.equal(seen.length, 8);
+  assert.equal(out.truncated, true);
+});
+
+test("startWithDocument rejects an unknown action, a bad path list and a failed read", async () => {
+  const file = path.resolve("notes.md");
+  const { call, host } = setup({ deps: { readDocumentFile: async () => { throw new Error("Nyx reads files under 10 MB"); } } });
+  await assert.rejects(call("startWithDocument", { paths: [file], action: "nope" }, PALETTE), /action/i);
+  await assert.rejects(call("startWithDocument", { paths: [], action: "summarize" }, PALETTE), /paths/i);
+  await assert.rejects(call("startWithDocument", { paths: "a.md", action: "summarize" }, PALETTE), /paths/i);
+  await assert.rejects(call("startWithDocument", { paths: [file], action: "summarize" }, PALETTE), /10 MB/);
+  assert.equal(host.opened, 0);
+});
+
+test("getParams adds the context window from MINICPM_CTX", async () => {
+  assert.equal((await setup({ deps: { env: { MINICPM_CTX: "8192" } } }).call("getParams")).ctxWindowTokens, 8192);
+  assert.equal((await setup().call("getParams")).ctxWindowTokens, 4096);
+  assert.equal((await setup({ deps: { env: { MINICPM_CTX: "oops" } } }).call("getParams")).ctxWindowTokens, 4096);
+  assert.equal((await setup().call("getParams")).temperature, 0.7);
+});
+
+test("surface-only methods reject any sender that is not the chat window", async () => {
+  const { call, log } = setup();
+  const surfaceOnly = [
+    ["takeIntent"], ["setMode", { mode: "compact" }], ["hold", { busy: true }], ["ensureSidecar"], ["getParams"], ["getI18n"],
+    ["voices"], ["speak", { text: "a" }], ["stopSpeech"], ["neural", { text: "a" }], ["installVoice"],
+    ["readContext", { kind: "file" }], ["loadAdapter", { path: null }],
+  ];
+  for (const [method, payload] of surfaceOnly) {
+    await assert.rejects(call(method, payload, PALETTE), /chat window required/i, method);
+    await assert.rejects(call(method, payload, { id: "stranger" }), /chat window required/i, method);
+  }
+  assert.deepEqual(log, []);
+});
+
+test("takeIntent from the palette cannot steal the chat window's intent", async () => {
+  const { call } = setup();
+  await call("ask", { text: "keep me" }, PALETTE);
+  await assert.rejects(call("takeIntent", undefined, PALETTE));
+  assert.deepEqual(await call("takeIntent"), { mode: "conversation", ask: "keep me" });
+});
+
+test("setMode accepts a mode or { mode } and returns the size", async () => {
+  const { call, host } = setup();
+  await call("open", { mode: "compact" }, PALETTE);
+  assert.deepEqual(await call("setMode", { mode: "workspace" }), { width: 960, height: 680 });
+  assert.deepEqual(await call("setMode", "conversation"), { width: 560, height: 620 });
+  assert.equal(host.win.bounds.height, 620);
+  await assert.rejects(call("setMode", { mode: "wide" }), /mode/i);
+});
+
+test("hold({ busy }) keeps the window alive and releases it", async () => {
+  const { call, host } = setup();
+  await call("open", {}, PALETTE);
+  await call("hold", { busy: true });
+  await call("hold", { busy: true });
+  assert.equal(host.holds, 1);
+  await call("hold", { busy: false });
+  assert.equal(host.holds, 0);
+});
+
+test("ensureSidecar, getI18n, loadAdapter and warmup go to the chat host", async () => {
+  const { call, log } = setup();
+  assert.deepEqual(await call("ensureSidecar"), { ok: true, status: "started", url: "http://127.0.0.1:18765" });
+  assert.deepEqual(await call("getI18n"), { lang: "en", strings: {} });
+  assert.deepEqual(await call("loadAdapter", { path: "a/neko.gguf" }), { ok: true, adapter: "a/neko.gguf" });
+  await call("loadAdapter", { path: null });
+  await call("loadAdapter");
+  assert.deepEqual(log.filter(([n]) => n === "loadAdapter"), [["loadAdapter", "a/neko.gguf"], ["loadAdapter", null], ["loadAdapter", null]]);
+  await assert.rejects(call("loadAdapter", { path: 7 }), /path/i);
+});
+
+test("loadAdapter always answers with an object, even when the engine did not", async () => {
+  const chatHost = makeChatHost([]);
+  chatHost.loadAdapter = async () => null;
+  const { call } = setup({ deps: { chatHost } });
+  assert.deepEqual(await call("loadAdapter", { path: "a.gguf" }), { ok: false, error: "The engine did not answer" });
+});
+
+test("a chat window the host opened by itself is adopted by the first chat-only call", async () => {
+  const { call, host } = setup();
+  host.open("chat"); // --nyx-open=ui:chat or app.openSurface({ id: "chat" })
+  assert.equal(await call("takeIntent"), null);
+  assert.equal(host.win.bounds.width, 440);
+  assert.equal(host.win.bounds.x, 597);
+  await call("hold", { busy: true });
+  assert.equal(host.holds, 1);
+  assert.deepEqual(await call("setMode", { mode: "workspace" }), { width: 960, height: 680 });
+  assert.equal(host.win.bounds.width, 960);
+  await call("ask", { text: "later" }, PALETTE);
+  assert.deepEqual(host.broadcasts, [["chat", "intent", { mode: "conversation", ask: "later" }]]);
+  assert.equal(await call("takeIntent"), null);
+});
+
+test("ensureSidecar falls back to warmup when the host has no ensureSidecar", async () => {
+  const log = [];
+  const chatHost = makeChatHost(log);
+  delete chatHost.ensureSidecar;
+  const { call } = setup({ deps: { chatHost } });
+  assert.deepEqual(await call("ensureSidecar"), { ok: true });
+  assert.deepEqual(log, [["warmup"]]);
+});
+
+test("voice methods use the one speech and neural pair from getVoice()", async () => {
+  const { call, log } = setup();
+  assert.deepEqual(await call("voices"), ["Zira", "David"]);
+  assert.equal(await call("speak", { text: "hello", voice: "Zira", rate: 1 }), true);
+  assert.equal(await call("neural", { text: "hello", voice: "af_heart", rate: 1 }), "BASE64");
+  assert.equal(await call("installVoice"), "BASE64");
+  await call("stopSpeech");
+  assert.deepEqual(log, [
+    ["speak", { text: "hello", voice: "Zira", rate: 1 }],
+    ["neural", { text: "hello", voice: "af_heart", rate: 1 }],
+    ["neural", { install: true }],
+    ["stopSpeech"],
+  ]);
+});
+
+test("readContext reads a file or a snip, holding the window during the dialog", async () => {
+  const calls = [];
+  const parent = { id: "chat-window" };
+  let holdsDuring = null;
+  const harness = setup({
+    deps: {
+      windowFor: (sender) => (sender === CHAT ? parent : null),
+      tools: {
+        readDocument: async (...args) => { calls.push(["readDocument", ...args]); holdsDuring = harness.host.holds; return "file text"; },
+        readSnip: async () => "snip text",
+      },
+    },
+  });
+  await harness.call("open", {}, PALETTE);
+  assert.equal(await harness.call("readContext", { kind: "file" }), "file text");
+  assert.deepEqual(calls, [["readDocument", parent, "B.exe", "py", "cwd"]]);
+  assert.equal(holdsDuring, 1);
+  assert.equal(harness.host.holds, 0);
+  assert.equal(await harness.call("readContext", { kind: "snip" }), "snip text");
+  await assert.rejects(harness.call("readContext", { kind: "camera" }), /unsupported/i);
+  await assert.rejects(harness.call("readContext"), /unsupported/i);
+});
+
+test("a snip is Windows only", async () => {
+  const { call } = setup({ deps: { platform: "linux", tools: { readSnip: async () => "x", readDocument: async () => null } } });
+  await assert.rejects(call("readContext", { kind: "snip" }), /unsupported/i);
+});
+
+test("start listens for suspend and lock-screen and sends chat:pause once each; dispose stops listening", async () => {
+  const { mod, call, host, powerMonitor } = setup();
+  await call("open", {}, PALETTE);
+  assert.equal(powerMonitor.listenerCount("suspend"), 0);
+  mod.start();
+  assert.equal(powerMonitor.listenerCount("suspend"), 1);
+  powerMonitor.emit("suspend");
+  assert.deepEqual(host.broadcasts, [["chat", "pause", undefined]]);
+  powerMonitor.emit("lock-screen");
+  assert.equal(host.broadcasts.length, 2);
+  mod.dispose();
+  assert.equal(powerMonitor.listenerCount("suspend"), 0);
+  assert.equal(powerMonitor.listenerCount("lock-screen"), 0);
+  powerMonitor.emit("suspend");
+  assert.equal(host.broadcasts.length, 2);
+});
+
+test("an intent for a window that already loaded goes out as chat:intent", async () => {
+  const { call, host } = setup();
+  await call("open", { mode: "compact" }, PALETTE);
+  await call("takeIntent");
+  await call("ask", { text: "Again" }, PALETTE);
+  assert.deepEqual(host.broadcasts, [["chat", "intent", { mode: "conversation", ask: "Again" }]]);
+});
+
+test("toggle, dismiss, isOpen and toggleThinking drive the window", async () => {
+  const { mod, host } = setup();
+  assert.equal(mod.isOpen(), false);
+  mod.toggle();
+  assert.equal(mod.isOpen(), true);
+  mod.toggleThinking();
+  assert.deepEqual(host.broadcasts.at(-1).slice(0, 2), ["chat", "toggleThinking"]);
+  mod.dismiss();
+  assert.equal(mod.isOpen(), false);
+});
+
+test("stopSpeech and closing the window use the host's stopVoice, which also resets the pet's voice state", async () => {
+  const log = [];
+  const chatHost = makeChatHost(log);
+  chatHost.stopVoice = () => log.push(["stopVoice"]);
+  const { call, host } = setup({ deps: { chatHost } });
+  await call("open", {}, PALETTE);
+  await call("stopSpeech");
+  host.win.destroy();
+  assert.deepEqual(log, [["stopVoice"], ["stopVoice"]]);
+});
+
+test("closing the chat window stops Windows speech", async () => {
+  const { call, host, log } = setup();
+  await call("open", {}, PALETTE);
+  host.win.destroy();
+  assert.deepEqual(log, [["stopSpeech"]]);
+});
+
+test("with the flag off the pet helpers do nothing and toggle falls back to the old chat", () => {
+  const { mod, host, log } = setup({ deps: { getPrefs: () => ({ nyxUiChat: false }) } });
+  mod.reposition();
+  mod.setPetDragging(true);
+  assert.equal(mod.isOpen(), false);
+  mod.toggle();
+  assert.deepEqual(log, [["legacy.open"]]);
+  assert.equal(host.opened, 0);
+});
+
+test("results are structured-cloneable", async () => {
+  const { call } = setup();
+  const results = [
+    await call("open", {}, PALETTE), await call("getParams"), await call("takeIntent"),
+    await call("setMode", { mode: "compact" }), await call("hold", { busy: false }),
+  ];
+  assert.doesNotThrow(() => structuredClone(results));
+});

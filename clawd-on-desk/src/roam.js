@@ -35,6 +35,18 @@ module.exports = function initRoam(ctx) {
     if (roamPauseTimer) { clearTimeout(roamPauseTimer); roamPauseTimer = null; }
   }
 
+  let oneShotMove = false; // true while a moveTo() animation runs
+
+  // State and mini checks only; free roam's enabled flag is checked by the
+  // callers that need it, so moveTo() (sit-on-taskbar) works without it.
+  function canMove() {
+    if (ctx.getMiniMode && ctx.getMiniMode()) return false;
+    const state = ctx.getCurrentState ? ctx.getCurrentState() : "idle";
+    if (state !== "idle" && state !== "roam") return false;
+    if (ctx.miniTransitioning) return false;
+    return true;
+  }
+
   function isRoamAllowed() {
     if (!enabled) return false;
     if (ctx.getMiniMode && ctx.getMiniMode()) return false;
@@ -80,7 +92,11 @@ module.exports = function initRoam(ctx) {
     let finalX = targetX;
     let finalY = targetY;
     if (ctx.clampToScreenVisual) {
-      const clamped = ctx.clampToScreenVisual(finalX, finalY, startBounds.width, startBounds.height);
+      // A moveTo() (sit-on-taskbar) targets the visible-bottom-margin overshoot;
+      // edge pinning's taskbar-capped allowance can be smaller than that margin,
+      // so one-shot moves clamp by the visible margins alone.
+      const clampOptions = oneShotMove ? { allowEdgePinning: false } : undefined;
+      const clamped = ctx.clampToScreenVisual(finalX, finalY, startBounds.width, startBounds.height, clampOptions);
       finalX = clamped.x;
       finalY = clamped.y;
     }
@@ -95,7 +111,7 @@ module.exports = function initRoam(ctx) {
     // or at least the idle SVG via fallback, instead of being "dragged" in
     // whatever frozen pose the previous state left it in.
     if (typeof ctx.applyState === "function") {
-      ctx.applyState("roam");
+      ctx.applyState("roam", ctx.getRoamSvg ? ctx.getRoamSvg(dx) : undefined);
     }
 
     roamActive = true;
@@ -108,8 +124,9 @@ module.exports = function initRoam(ctx) {
       if (!win || win.isDestroyed()) { roamActive = false; return; }
       // Re-check state on every frame: if the pet is no longer idle/roam (e.g. a
       // working/notification event arrived), stop the animation immediately.
-      if (!isRoamAllowed()) {
+      if (oneShotMove ? !canMove() : !isRoamAllowed()) {
         roamActive = false;
+        oneShotMove = false;
         cleanupTimers();
         // State changed away from idle/roam — next idle entry should wait full delay
         firstRoam = true;
@@ -142,7 +159,11 @@ module.exports = function initRoam(ctx) {
         if (typeof ctx.setState === "function") {
           ctx.setState("idle");
         }
-        scheduleNextRoam();
+        if (oneShotMove) {
+          oneShotMove = false;
+        } else {
+          scheduleNextRoam();
+        }
       }
     }
     step();
@@ -158,8 +179,25 @@ module.exports = function initRoam(ctx) {
       if (!isRoamAllowed()) return;
       const target = pickRandomTarget();
       if (!target) { scheduleNextRoam(); return; }
+      oneShotMove = false;
       animateTo(target.x, target.y);
     }, delay);
+  }
+
+  // One walk to (x, y) through the roam animation (Nyx sit-on-taskbar, plan
+  // B Task 7). False when the pet cannot move now or the target is closer
+  // than ROAM_MIN_DIST. Does not schedule another roam.
+  function moveTo(x, y) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+    if (!canMove()) return false;
+    const bounds = ctx.getPetWindowBounds();
+    if (!bounds) return false;
+    const dist = Math.sqrt((x - bounds.x) ** 2 + (y - bounds.y) ** 2);
+    if (dist < ROAM_MIN_DIST) return false;
+    if (roamPauseTimer) { clearTimeout(roamPauseTimer); roamPauseTimer = null; }
+    oneShotMove = true;
+    animateTo(x, y);
+    return true;
   }
 
   function setEnabled(value) {
@@ -181,6 +219,7 @@ module.exports = function initRoam(ctx) {
       && typeof ctx.setState === "function";
     cleanupTimers();
     roamActive = false;
+    oneShotMove = false;
     if (shouldRestoreIdle) ctx.setState("idle");
   }
 
@@ -197,5 +236,5 @@ module.exports = function initRoam(ctx) {
     scheduleNextRoam();
   }
 
-  return { setEnabled, cancelRoam, tick, get enabled() { return enabled; } };
+  return { setEnabled, cancelRoam, tick, moveTo, get enabled() { return enabled; } };
 };

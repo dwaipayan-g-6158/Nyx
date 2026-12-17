@@ -81,3 +81,117 @@ html, body {
   pointer-events: none;
   font: 600 clamp(9px, 7vw, 13px) 'Segoe UI', sans-serif;
 }
+
+/* ── Nyx mood overlays (plan B Task 3) ──
+   renderer.js puts one .nyx-ov-<kind> class on #pet-container. The pet
+   window does not load nyx-tokens.css, so the palette hexes are literal
+   (Cyber Cyan #22D3EE, Electric Violet #8B5CF6, Lavender #C4B5FD). Only the
+   individual translate / rotate / scale properties are used: .mini-left owns
+   transform on the container and roam-walk animates #clawd's transform. */
+#pet-container {
+  rotate: var(--nyx-tilt, 0deg);
+  transform-origin: 50% 100%;
+  transition: rotate 0.3s ease-out;
+}
+
+#nyx-mood-overlay {
+  position: absolute;
+  top: 2%;
+  left: 50%;
+  width: 96px;
+  height: 40px;
+  translate: -50% 0;
+  z-index: 2;
+  pointer-events: none;
+  display: none;
+}
+
+#pet-container.nyx-ov-waveform #nyx-mood-overlay,
+#pet-container.nyx-ov-particles #nyx-mood-overlay {
+  display: block;
+}
+
+#pet-container.nyx-ov-bob #clawd {
+  translate: 0 var(--nyx-bob, 0px);
+}
+
+#pet-container.nyx-ov-glow-tilt #clawd {
+  rotate: -4deg;
+  filter: drop-shadow(0 0 5px rgba(139, 92, 246, 0.75));
+  animation: nyx-ov-think 2.4s ease-in-out infinite;
+}
+
+#pet-container.nyx-ov-tilt #clawd {
+  rotate: 8deg;
+  animation: nyx-ov-wobble 1.5s ease-in-out 2;
+}
+
+#pet-container.nyx-ov-bounce #clawd {
+  animation: nyx-ov-bounce 0.6s ease-out 2;
+  filter: drop-shadow(0 0 4px rgba(34, 211, 238, 0.6));
+}
+
+#pet-container.nyx-ov-concern #clawd {
+  filter: saturate(0.6);
+  animation: nyx-ov-shake 0.4s ease-in-out 3;
+}
+
+/* filter, not opacity: the swap code owns #clawd's inline opacity. */
+#pet-container.nyx-ov-dim #clawd {
+  filter: brightness(0.85) opacity(0.8);
+}
+
+#pet-container.nyx-ov-wave #clawd {
+  filter: drop-shadow(0 0 5px rgba(34, 211, 238, 0.7));
+  animation: nyx-ov-wave 0.9s ease-in-out 3;
+}
+
+#pet-container.nyx-ov-stretch #clawd {
+  transform-origin: 50% 100%;
+  animation: nyx-ov-stretch 1.2s ease-in-out 1;
+}
+
+@keyframes nyx-ov-think {
+  0%, 100% { rotate: -4deg; }
+  50% { rotate: -1deg; }
+}
+
+@keyframes nyx-ov-wobble {
+  0%, 100% { rotate: 8deg; }
+  50% { rotate: 4deg; }
+}
+
+@keyframes nyx-ov-bounce {
+  0%, 100% { translate: 0 0; }
+  40% { translate: 0 -10px; }
+  70% { translate: 0 -3px; }
+}
+
+@keyframes nyx-ov-shake {
+  0%, 100% { translate: 0 0; }
+  25% { translate: -2px 0; }
+  75% { translate: 2px 0; }
+}
+
+@keyframes nyx-ov-wave {
+  0%, 100% { rotate: 0deg; }
+  25% { rotate: -6deg; }
+  75% { rotate: 6deg; }
+}
+
+@keyframes nyx-ov-stretch {
+  0%, 100% { scale: 1 1; }
+  45% { scale: 0.95 1.08; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #pet-container {
+    transition: none;
+  }
+  #pet-container[class*="nyx-ov-"] #clawd {
+    animation: none;
+  }
+  #pet-container.nyx-ov-bob #clawd {
+    translate: none;
+  }
+}

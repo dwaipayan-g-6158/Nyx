@@ -58,6 +58,8 @@ function registerPetInteractionIpc(options = {}) {
   const statPath = requiredDependency(options.statPath, "statPath");
   const openTerminalAt = requiredDependency(options.openTerminalAt, "openTerminalAt");
   const dropLog = options.dropLog || (() => {});
+  // Nyx sit-on-taskbar (plan B R2): after the final drag-end position settles.
+  const onDragEnd = options.onDragEnd || (() => {});
   const isMacPlatform = options.isMacPlatform != null
     ? !!options.isMacPlatform
     : process.platform === "darwin";
@@ -103,6 +105,7 @@ function registerPetInteractionIpc(options = {}) {
   });
 
   on("drag-end", () => {
+    let settled = false;
     try {
       if (!isMiniMode() && !isMiniTransitioning()) {
         if (!getDisableMiniMode()) checkMiniModeSnap();
@@ -119,12 +122,14 @@ function registerPetInteractionIpc(options = {}) {
           scheduleHwndRecovery();
           syncHitWin();
           repositionFloatingBubbles();
+          settled = true;
         }
       }
     } finally {
       setDragLocked(false);
       clearDragSnapshot();
     }
+    if (settled) onDragEnd();
   });
 
   on("exit-mini-mode", () => {

@@ -30,3 +30,15 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Bundled pets
+
+The starter pets under `themes/<slug>/` (sources in `assets/source/pets/<slug>/`)
+are Codex pet packages downloaded from the Petdex gallery on 2026-12-17 and
+converted with `scripts/make-pet-atlas.cjs theme`. Each remains the work of its
+submitter; Petdex lists no licence for them.
+
+- `red-panda`: "Red Panda" by pp33pant, https://petdex.dev/pets/red-panda (package https://assets.petdex.dev/pets/red-panda-92e0542b04d2/zip.zip), fetched 2026-12-17.
+- `codex-frog`: "Codex Frog" by Maneesh K., https://petdex.dev/pets/codex-frog (package https://assets.petdex.dev/pets/codex-frog-ca728cf95091/zip.zip), fetched 2026-12-17.
+- `prompt-penguin`: "Prompt Penguin" by railly, https://petdex.dev/pets/prompt-penguin (package https://assets.petdex.dev/curated/prompt-penguin/prompt-penguin.zip), fetched 2026-12-17.
+- `byte-bunny`: "Byte Bunny" by railly, https://petdex.dev/pets/byte-bunny (package https://assets.petdex.dev/curated/byte-bunny/byte-bunny.zip), fetched 2026-12-17.

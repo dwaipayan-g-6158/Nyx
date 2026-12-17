@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "surfaces": {
+    "surface-hello": {
+      "threshold": 0.1,
+      "maxDiffRatio": 0.002
+    }
+  }
+}

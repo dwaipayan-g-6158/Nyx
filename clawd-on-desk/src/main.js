@@ -93,6 +93,13 @@ const { registerNyxUiIpc } = require("./nyx-ui-ipc");
 const { registerAll: registerNyxUiDomains } = require("./nyx-ui-domains");
 const { getSurface: getNyxUiSurface } = require("./nyx-ui-surfaces");
 const { createStore: createNyxStore } = require("./nyx-store");
+const { activeNyxChat, hasBuiltSurface, openSettingsRoute, toggleThinkingRoute } = require("./nyx-host-routing");
+const nyxMood = require("./nyx-mood");
+const { createPetBehaviors, roamSvgFor } = require("./nyx-pet-behaviors");
+const { classifyDrop } = require("./nyx-drop-router");
+const { createPetActionRouter, voiceStateMood, createGateWatcher } = require("./nyx-pet-actions");
+const { applyEnvAtBoot: applyNyxRuntimeEnvAtBoot } = require("./nyx-runtime-apply");
+const { hardwareFor: nyxHardwareFor } = require("./nyx-ui-engine");
 const createSettingsEffectRouter = require("./settings-effect-router");
 const { registerSessionIpc } = require("./session-ipc");
 const { registerPetInteractionIpc } = require("./pet-interaction-ipc");
@@ -335,24 +342,35 @@ let lastHardwareBuddyStatusLogKey = "";
 let unsubscribeHardwareBuddySettings = null;
 let _minicpmChat = null;
 let _minicpmOnboarding = null;
+// Nyx moods and pet behaviours (plan B R2); created after the roam module.
+let nyxMoodEngine = null;
+let nyxPetBehaviors = null;
+let nyxPetGateWatcher = null;
+let nyxLastForegroundFullscreen = false; // recorded by the topmost watchdog's probe calls
+function refreshNyxPet() {
+  try { if (nyxMoodEngine) nyxMoodEngine.refreshGate(); } catch (err) { console.warn("Nyx: mood gate refresh failed:", err && err.message); }
+  try { if (nyxPetBehaviors) nyxPetBehaviors.refresh(); } catch (err) { console.warn("Nyx: pet behaviours refresh failed:", err && err.message); }
+}
+// Called right after pet hide/show, DND and mini mode flip (they all rebuild
+// the tray menu) and when the topmost watchdog sees a fullscreen foreground
+// come or go; the watcher defers and acts only when the gate changed.
+function notifyNyxPetGate() {
+  if (nyxPetGateWatcher) nyxPetGateWatcher.check();
+}
 const shortcutHandlers = {
   togglePet: () => togglePetVisibility(),
   toggleChat: () => {
     if (_minicpmChat && typeof _minicpmChat.toggle === "function") _minicpmChat.toggle();
   },
   pushToTalk: () => {
-    if (_minicpmChat && typeof _minicpmChat.pushToTalk === "function") _minicpmChat.pushToTalk();
+    const chat = nyxChat();
+    if (chat) chat.startVoice();
+    else if (_minicpmChat && typeof _minicpmChat.pushToTalk === "function") _minicpmChat.pushToTalk();
   },
   toggleThinking: () => {
-    try {
-      if (_minicpmChat && typeof _minicpmChat.isOpen === "function" && !_minicpmChat.isOpen()) {
-        _minicpmChat.toggle();
-      }
-      if (_minicpmChat && typeof _minicpmChat.toggleThinking === "function") {
-        _minicpmChat.toggleThinking();
-      }
-    } catch {}
+    try { toggleThinkingRoute(nyxChat(), _minicpmChat); } catch {}
   },
+  togglePalette: () => nyxUi.modules.palette && nyxUi.modules.palette.toggle(),
 };
 const _settingsController = createSettingsController({
   prefsPath: PREFS_PATH,
@@ -640,11 +658,37 @@ const nyxUiDeps = {
   get onboarding() { return _minicpmOnboarding; },
   getMenu: () => _menu,
   getMenuCtx: () => _menuCtx,
+  // Assigned below (createCodexPetMain), after the domains register.
+  get codexPetMain() { return codexPetMain; },
   broadcast: (domain, event, payload) => nyxUiHost.broadcast(domain, event, payload),
   log: (...args) => console.warn("Nyx UI:", ...args),
   getPrefs: () => _settingsController.getSnapshot(),
 };
 const nyxUi = registerNyxUiDomains(nyxUiIpc, nyxUiDeps);
+
+// The new chat (nyxUi.modules.chat) when the nyxUiChat flag is on, else null
+// and the old minicpm-chat bubble stays in charge.
+function nyxChat() {
+  return activeNyxChat(nyxUi && nyxUi.modules);
+}
+
+// True once ui-dist holds a build of nyx-ui/src/surfaces/<id>/index.tsx.
+const NYX_UI_DIST = path.join(__dirname, "..", "ui-dist");
+function nyxUiHasSurface(id) {
+  return hasBuiltSurface(NYX_UI_DIST, id, fs);
+}
+
+// The real Settings entry points (tray and context menu, --open-settings-window):
+// the nyx-ui settings surface once it is built, else the classic window.
+// Surface "classic-settings" and dev --nyx-open=settings keep the classic window.
+function openSettings({ whenReady = false } = {}) {
+  return openSettingsRoute({
+    hasSurface: nyxUiHasSurface,
+    openUi: (id) => nyxUiHost.open(id),
+    openClassic: () => (whenReady ? settingsWindowRuntime.openWhenReady() : settingsWindowRuntime.open()),
+    log: (...args) => console.warn("Nyx:", ...args),
+  });
+}
 
 shortcutRuntime = createShortcutRuntime({
   ipcMain,
@@ -767,7 +811,7 @@ const petWindowRuntime = createPetWindowRuntime({
   hideFloatingSurfacesForPet: () => floatingWindowRuntime.hideFloatingSurfacesForPet(),
   syncSessionHudVisibilityAndBubbles: () => syncSessionHudVisibilityAndBubbles(),
   syncPermissionShortcuts: () => syncPermissionShortcuts(),
-  buildTrayMenu: () => buildTrayMenu(),
+  buildTrayMenu: () => { buildTrayMenu(); notifyNyxPetGate(); },
   buildContextMenu: () => buildContextMenu(),
   reapplyMacVisibility: () => reapplyMacVisibility(),
   reassertWinTopmost: () => reassertWinTopmost(),
@@ -1072,6 +1116,8 @@ function syncHitStateAfterLoad() {
 
 function syncRendererStateAfterLoad({ includeStartupRecovery = true } = {}) {
   syncSoundPreloads();
+  // Renderer load and theme reload: idle-stretch pref, eye tracking, sit.
+  setImmediate(refreshNyxPet);
   sendToRenderer("low-power-idle-mode-change", lowPowerIdleMode);
   if (_mini.getMiniMode()) {
     sendToRenderer("mini-mode-change", true, _mini.getMiniEdge());
@@ -1304,7 +1350,14 @@ const topmostRuntime = createTopmostRuntime({
   isDragLocked: () => petWindowRuntime.isDragLocked(),
   isMiniAnimating: () => _mini.getIsAnimating(),
   isMiniTransitioning: () => _mini.getMiniTransitioning(),
-  isForegroundFullscreen: () => _isForegroundFullscreen(),
+  isForegroundFullscreen: () => {
+    const fullscreen = _isForegroundFullscreen();
+    if (fullscreen !== nyxLastForegroundFullscreen) {
+      nyxLastForegroundFullscreen = fullscreen;
+      notifyNyxPetGate();
+    }
+    return fullscreen;
+  },
   getFullscreenOverlay: () => fullscreenOverlayCached,
   setHitWinFocusable,
   keepOutOfTaskbar,
@@ -1446,7 +1499,10 @@ floatingWindowRuntime = createFloatingWindowRuntime({
 function repositionFloatingBubbles() {
   const result = floatingWindowRuntime.repositionFloatingBubbles();
   try {
-    if (_minicpmChat && typeof _minicpmChat.isOpen === "function" && _minicpmChat.isOpen()) {
+    const chat = nyxChat();
+    if (chat) {
+      if (chat.isOpen()) chat.reposition();
+    } else if (_minicpmChat && typeof _minicpmChat.isOpen === "function" && _minicpmChat.isOpen()) {
       _minicpmChat.reposition();
     }
   } catch {}
@@ -1511,7 +1567,7 @@ const _stateCtx = {
   miniPeekIn: () => miniPeekIn(),
   miniPeekOut: () => miniPeekOut(),
   buildContextMenu: () => buildContextMenu(),
-  buildTrayMenu: () => buildTrayMenu(),
+  buildTrayMenu: () => { buildTrayMenu(); notifyNyxPetGate(); },
   debugLog: (msg) => sessionLog(msg),
   broadcastSessionSnapshot: (snapshot) => {
     reconcilePowerSaveBlocker();
@@ -1747,16 +1803,43 @@ broadcastDashboardSessionSnapshot = _dashboard.broadcastSessionSnapshot;
 sendDashboardI18n = _dashboard.sendI18n;
 
 _minicpmChat = require("./minicpm-chat")({
-  voiceState: state => { if (win && !win.isDestroyed()) win.webContents.send("nyx:voice-state", state); },
+  voiceState: state => {
+    if (win && !win.isDestroyed()) win.webContents.send("nyx:voice-state", state);
+    const mood = voiceStateMood(state);
+    if (mood) nyxMood.setMood(mood);
+  },
   getPetWindowBounds,
   getPetHitRect: () => {
     try { return getHitRectScreen(); } catch { return null; }
   },
   getNearestWorkArea,
   getLang: () => lang,
+  // toggle() hands over to the new chat while the nyxUiChat flag is on.
+  nyxUiChat: {
+    enabled: () => !!nyxChat(),
+    toggle: () => {
+      const chat = nyxChat();
+      return chat ? chat.toggle() : undefined;
+    },
+    // Coding-agent narration as a one-line toast in the new chat.
+    narrate: ({ text }) => nyxUiDeps.broadcast("chat", "narration", { text }),
+  },
 });
 
+// The runtime profile's MINICPM_* env (only keys the launcher left unset), before
+// the first sidecar start (onboarding's ensureSidecarRunning or the warmup).
+try {
+  applyNyxRuntimeEnvAtBoot(process.env, _settingsController.getSnapshot().nyxProfile, nyxHardwareFor({ minicpmChat: _minicpmChat }));
+} catch (err) {
+  console.warn("Nyx: runtime profile env not applied:", err && err.message);
+}
+
 function openMinicpmChat() {
+  const chat = nyxChat();
+  if (chat) {
+    chat.open({ mode: "compact" });
+    return;
+  }
   if (_minicpmChat && typeof _minicpmChat.open === "function") {
     _minicpmChat.open();
   }
@@ -1785,6 +1868,9 @@ _minicpmOnboarding = require("./minicpm-onboarding")({
   onCancel: () => {
     app.quit();
   },
+  // The onboarding surface replaces the classic wizard once it is built.
+  nyxUi: nyxUiHost,
+  hasUiBundle: () => nyxUiHasSurface("onboarding"),
 });
 
 const _sessionHud = require("./session-hud")({
@@ -3036,7 +3122,7 @@ const _menuCtx = {
   getActiveThemeId: () => themeRuntime.getActiveThemeId(DEFAULT_THEME_ID),
   getActiveThemeCapabilities: () => themeRuntime.getActiveThemeCapabilities(),
   ensureUserThemesDir: () => themeLoader.ensureUserThemesDir(),
-  openSettingsWindow: () => settingsWindowRuntime.open(),
+  openSettingsWindow: () => openSettings(),
   openMinicpmChat: () => openMinicpmChat(),
 };
 const _menu = require("./menu")(_menuCtx);
@@ -3419,6 +3505,32 @@ function createWindow() {
     try { openMinicpmChat(); } catch (err) { console.error("openMinicpmChat:", err); }
   });
 
+  // Pet gestures from the hit window (plan B R2, contract C13).
+  const petActions = createPetActionRouter({
+    isHitSender: (sender) => !!sender && !!hitWin && !hitWin.isDestroyed() && sender === hitWin.webContents,
+    isMacPlatform: isMac,
+    isMiniBlocked: () => _mini.getMiniMode() || _mini.getMiniTransitioning(),
+    openChat: () => openMinicpmChat(),
+    startVoice: () => shortcutHandlers.pushToTalk(),
+    openRadial: (anchor) => {
+      const radial = nyxUi.modules.radial;
+      if (radial) radial.open(anchor || undefined);
+      else showPetContextMenu();
+    },
+    classifyDrop: (paths) => classifyDrop(paths, fs.promises.stat),
+    openTerminalAt: (dir) => openTerminalAt(dir),
+    openDropcard: (files) => {
+      const pets = nyxUi.modules.pets;
+      if (!pets || !pets.dropStore || !nyxUiHasSurface("dropcard")) return false;
+      pets.dropStore.put(files);
+      nyxUiHost.open("dropcard");
+      return true;
+    },
+    log: (message) => console.log(`Nyx: ${message}`),
+  });
+  ipcMain.removeAllListeners("nyx-pet:action");
+  ipcMain.on("nyx-pet:action", (event, payload) => { void petActions.handle(event, payload); });
+
   registerPetInteractionIpc({
     ipcMain,
     showContextMenu: (event) => showPetContextMenu(event),
@@ -3435,6 +3547,10 @@ function createWindow() {
         if (_minicpmChat && typeof _minicpmChat.setPetDragging === "function") {
           _minicpmChat.setPetDragging(!!value);
         }
+      } catch {}
+      try {
+        const chatModule = nyxUi.modules.chat;
+        if (chatModule && typeof chatModule.setPetDragging === "function") chatModule.setPetDragging(!!value);
       } catch {}
     },
     setMouseOverPet: (value) => { mouseOverPet = !!value; },
@@ -3469,6 +3585,9 @@ function createWindow() {
     statPath: (p) => fs.promises.stat(p),
     openTerminalAt: (dir) => openTerminalAt(dir),
     dropLog: (message) => console.log(`Clawd: ${message}`),
+    onDragEnd: () => {
+      try { if (nyxPetBehaviors) nyxPetBehaviors.onDragEnd(); } catch (err) { console.warn("Nyx: onDragEnd failed:", err && err.message); }
+    },
   });
 
   registerPermissionIpc({
@@ -3602,7 +3721,7 @@ const _miniCtx = {
   syncSessionHudVisibility: () => syncSessionHudVisibilityAndBubbles(),
   repositionSessionHud: () => repositionSessionHud(),
   buildContextMenu: () => buildContextMenu(),
-  buildTrayMenu: () => buildTrayMenu(),
+  buildTrayMenu: () => { buildTrayMenu(); notifyNyxPetGate(); },
   getAnimationAssetCycleMs: (file) => {
     if (!file) return null;
     const probe = animationOverridesMain && typeof animationOverridesMain.buildAnimationAssetProbe === "function"
@@ -3635,8 +3754,64 @@ const _roamCtx = {
   get miniTransitioning() { return _mini.getMiniTransitioning(); },
   applyState: (state, svgOverride, opts) => _state.applyState(state, svgOverride, opts),
   setState: (state, svgOverride, opts) => _state.setState(state, svgOverride, opts),
+  // Directional walk file for Codex-format pets (plan B Task 7).
+  getRoamSvg: (dx) => {
+    const theme = getActiveTheme();
+    return theme ? roamSvgFor(dx, theme.reactions) : undefined;
+  },
 };
 const _roam = require("./roam")(_roamCtx);
+
+// ── Nyx moods and pet behaviours (plan B R2) ──
+function isNyxPetGateOpen() {
+  return !petWindowRuntime.isPetHidden() && !doNotDisturb && !_mini.getMiniMode() && !_isForegroundFullscreen();
+}
+nyxMoodEngine = nyxMood.createMoodEngine({
+  send: (ch, p) => { if (win && !win.isDestroyed()) win.webContents.send(ch, p); },
+  probes: {
+    isPetHidden: () => petWindowRuntime.isPetHidden(),
+    isDnd: () => doNotDisturb,
+    isMiniMode: () => _mini.getMiniMode(),
+    isForegroundFullscreen: () => _isForegroundFullscreen(),
+    isLowResource: () => _settingsController.get("nyxLowResource") === true,
+  },
+});
+nyxMood.installMoodEngine(nyxMoodEngine);
+nyxPetBehaviors = createPetBehaviors({
+  prefs: () => _settingsController.getSnapshot(),
+  probes: {
+    getPetBounds: () => getPetWindowBounds(),
+    getWorkArea: (b) => getNearestWorkArea(b.x + b.width / 2, b.y + b.height / 2),
+    getVisibleBottomMargin: (b) => {
+      const margins = petWindowRuntime.getVisibleContentMargins(b);
+      return (margins && margins.bottom) || 0;
+    },
+    getCursor: () => screen.getCursorScreenPoint(),
+    hasEyeTracking: () => {
+      const theme = getActiveTheme();
+      return !!(theme && theme.eyeTracking && theme.eyeTracking.enabled);
+    },
+    isGateOpen: () => isNyxPetGateOpen(),
+  },
+  send: (ch, p) => { if (win && !win.isDestroyed()) win.webContents.send(ch, p); },
+  roam: _roam,
+});
+nyxPetGateWatcher = createGateWatcher({
+  readKey: () => [petWindowRuntime.isPetHidden(), doNotDisturb, _mini.getMiniMode(), nyxLastForegroundFullscreen].join("|"),
+  onChange: refreshNyxPet,
+});
+try {
+  _settingsController.subscribeKey("nyxLowResource", () => {
+    try { nyxMoodEngine.refreshGate(); } catch {}
+  });
+  for (const key of ["nyxIdleStretch", "nyxSitOnTaskbar", "nyxCursorFollow"]) {
+    _settingsController.subscribeKey(key, () => {
+      try { nyxPetBehaviors.refresh(); } catch (err) { console.warn("Nyx: pet behaviours refresh failed:", err && err.message); }
+    });
+  }
+} catch (err) {
+  console.warn("Nyx: pet pref subscriptions failed:", err && err.message);
+}
 
 // Free roam: initialize from prefs and react to toggle changes
 _roam.setEnabled(_settingsController.get("freeRoam") === true);
@@ -3735,7 +3910,7 @@ if (!gotTheLock) {
       }
     }
     if (shouldOpenSettingsWindowFromArgv(commandLine)) {
-      settingsWindowRuntime.openWhenReady();
+      openSettings({ whenReady: true });
     }
     codexPetMain.enqueueImportUrlsFromArgv(commandLine);
     reapplyMacVisibility();
@@ -3821,7 +3996,7 @@ if (!gotTheLock) {
       app.on("activate", () => { if (macHideController) macHideController.onActivate(); });
     }
     if (shouldOpenSettingsWindowFromArgv(process.argv)) {
-      settingsWindowRuntime.open();
+      openSettings();
     }
     // nyx-ui domain modules start once the app is ready (never at registration).
     nyxUi.start();
@@ -3911,6 +4086,8 @@ if (!gotTheLock) {
     try { _remoteSshIpc.dispose(); } catch {}
     try { _remoteSshRuntime.cleanup(); } catch {}
     try { if (_minicpmChat && typeof _minicpmChat.shutdown === "function") _minicpmChat.shutdown(); } catch {}
+    try { if (nyxMoodEngine) nyxMoodEngine.dispose(); } catch {}
+    try { if (nyxPetBehaviors) nyxPetBehaviors.dispose(); } catch {}
     try { nyxUi.dispose(); } catch {}
     try { nyxUiIpc.dispose(); } catch {}
     try { nyxUiHost.dispose(); } catch {}

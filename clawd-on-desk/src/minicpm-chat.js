@@ -47,8 +47,9 @@ const LINUX_WINDOW_TYPE = "splash";
 // to remember. Override via MINICPM_PORT env if you need something else.
 const DEFAULT_PORT = 18765;
 const DEFAULT_HOST = "127.0.0.1";
-const BUBBLE_GAP = 8;   // pixels between visible pet sprite and bubble
-const EDGE_MARGIN = 8;
+// Bubble placement (BUBBLE_GAP 8 px, EDGE_MARGIN 8 px) is shared with the nyx-ui chat window.
+const { pickSide, computeBubbleBoundsForSide, EDGE_MARGIN } = require("./nyx-bubble-placement");
+const { setDeviceEnv, restoreDeviceEnv } = require("./nyx-device-env");
 
 const ASK_WIDTH = 410;
 const ASK_HEIGHT = 372;
@@ -763,69 +764,6 @@ class Sidecar {
       throw new Error("Timed out waiting for sidecar port to close");
     }
   }
-}
-
-// ── Bubble positioning ──────────────────────────────────────────────────────
-
-function pickSide(petBounds, workArea, width, height, preferred = "auto") {
-  const wb = workArea.x + workArea.width;
-  const hb = workArea.y + workArea.height;
-  const fitsRight = (petBounds.x + petBounds.width + BUBBLE_GAP + width) <= (wb - EDGE_MARGIN);
-  const fitsLeft = (petBounds.x - BUBBLE_GAP - width) >= (workArea.x + EDGE_MARGIN);
-  const fitsBelow = (petBounds.y + petBounds.height + BUBBLE_GAP + height) <= (hb - EDGE_MARGIN);
-  const fitsAbove = (petBounds.y - BUBBLE_GAP - height) >= (workArea.y + EDGE_MARGIN);
-  // Honor the user's preferred side when it fits; fall back to the
-  // opposite if there's no room there. "auto" preserves the original
-  // right-first ordering for backward compatibility.
-  if (preferred === "left") {
-    if (fitsLeft) return "left";
-    if (fitsRight) return "right";
-  } else if (preferred === "right") {
-    if (fitsRight) return "right";
-    if (fitsLeft) return "left";
-  } else {
-    if (fitsRight) return "right";
-    if (fitsLeft) return "left";
-  }
-  if (fitsBelow) return "below";
-  if (fitsAbove) return "above";
-  return preferred === "left" ? "left" : "right";
-}
-
-function computeBubbleBoundsForSide(side, petBounds, workArea, width, height, opts = {}) {
-  const cx = petBounds.x + petBounds.width / 2;
-  const cy = petBounds.y + petBounds.height / 2;
-  const wb = workArea.x + workArea.width;
-  const hb = workArea.y + workArea.height;
-  // verticalAnchor: "center" (default) — bubble grows from middle; "bottom" —
-  // bubble's bottom edge stays put as it grows (used during continuous-chat
-  // typing so the textarea position stays stable under the cursor).
-  const vAnchor = opts.verticalAnchor || "center";
-  const anchorBottomY = opts.anchorBottomY;
-  // User-saved offsets (from drag-to-position in Settings). dx is signed
-  // "further from pet"; dy is signed "downward from pet vertical center".
-  const offsetDx = Number.isFinite(opts.offsetDx) ? opts.offsetDx : 0;
-  const offsetDy = Number.isFinite(opts.offsetDy) ? opts.offsetDy : 0;
-
-  let x, y;
-  if (side === "left" || side === "right") {
-    if (side === "left") x = petBounds.x - BUBBLE_GAP - width - offsetDx;
-    else                 x = petBounds.x + petBounds.width + BUBBLE_GAP + offsetDx;
-    if (vAnchor === "bottom" && Number.isFinite(anchorBottomY)) {
-      y = anchorBottomY - height;
-    } else {
-      y = cy - height / 2 + offsetDy;
-    }
-  } else if (side === "above") {
-    x = cx - width / 2 + offsetDx;
-    y = petBounds.y - BUBBLE_GAP - height - offsetDy;
-  } else { // below
-    x = cx - width / 2 + offsetDx;
-    y = petBounds.y + petBounds.height + BUBBLE_GAP + offsetDy;
-  }
-  x = Math.round(Math.max(workArea.x + EDGE_MARGIN, Math.min(x, wb - EDGE_MARGIN - width)));
-  y = Math.round(Math.max(workArea.y + EDGE_MARGIN, Math.min(y, hb - EDGE_MARGIN - height)));
-  return { x, y, width: Math.round(width), height: Math.round(height) };
 }
 
 // ── Window manager ──────────────────────────────────────────────────────────
@@ -1788,6 +1726,7 @@ module.exports = function initMinicpmChat(ctx) {
   }
 
   function toggle() {
+    if (ctx.nyxUiChat && ctx.nyxUiChat.enabled()) return ctx.nyxUiChat.toggle();
     if (bubble && !bubble.isDestroyed() && bubble.isVisible()) {
       bubble.webContents.send("minicpm:cmd-dismiss");
       return;
@@ -1894,6 +1833,9 @@ module.exports = function initMinicpmChat(ctx) {
   const eventBuffers = new Map();  // sessionId → { data, score, timer }
 
   function onStateEvent(data) {
+    // The nyx-ui chat replaces the old bubble; it narrates only through
+    // ctx.nyxUiChat.narrate (a one-line toast in the new chat).
+    if (ctx.nyxUiChat && ctx.nyxUiChat.enabled() && typeof ctx.nyxUiChat.narrate !== "function") return;
     if (!narrationEnabled) return;
     if (bubbleEditing) return;  // Don't intrude while the user is positioning the bubble.
     if (!data || typeof data !== "object") return;
@@ -2071,6 +2013,12 @@ module.exports = function initMinicpmChat(ctx) {
         return;
       }
       log(`[narrator] reply: ${text}`);
+      // The new chat shows the line itself; a buffered event can also land
+      // here after it is switched on.
+      if (ctx.nyxUiChat && ctx.nyxUiChat.enabled()) {
+        if (typeof ctx.nyxUiChat.narrate === "function") ctx.nyxUiChat.narrate({ text, kind: data.event, agent: data.agent_id });
+        return;
+      }
       ensureBubble();
       reposition();
       bubble.webContents.send("minicpm:narrate", { text, kind: data.event, agent: data.agent_id });
@@ -2437,11 +2385,14 @@ module.exports = function initMinicpmChat(ctx) {
         else if (personaName) text = `Already using LoRA · ${personaName}.`;
         else text = `Already using LoRA · ${adapterName || "?"}.`;
         try {
-          ensureBubble();
-          reposition();
-          if (!bubble.isVisible()) bubble.showInactive();
-          bubbleShown = true;
-          bubble.webContents.send("minicpm:cmd-reply", { text, ok: true });
+          // With the new chat on, its window reports the result; leave the old bubble shut.
+          if (!(ctx.nyxUiChat && ctx.nyxUiChat.enabled())) {
+            ensureBubble();
+            reposition();
+            if (!bubble.isVisible()) bubble.showInactive();
+            bubbleShown = true;
+            bubble.webContents.send("minicpm:cmd-reply", { text, ok: true });
+          }
         } catch (err) {
           log(`[minicpm] adapter no-op notify failed: ${err && err.message}`);
         }
@@ -2480,11 +2431,13 @@ module.exports = function initMinicpmChat(ctx) {
         else if (personaName) text = `Switched to LoRA · ${personaName}. Chat history cleared.`;
         else text = `Loaded LoRA · ${adapterName || "?"}. Chat history cleared.`;
         try {
-          ensureBubble();
-          reposition();
-          if (!bubble.isVisible()) bubble.showInactive();
-          bubbleShown = true;
-          bubble.webContents.send("minicpm:cmd-reply", { text, ok: true, resetHistory: true });
+          if (!(ctx.nyxUiChat && ctx.nyxUiChat.enabled())) {
+            ensureBubble();
+            reposition();
+            if (!bubble.isVisible()) bubble.showInactive();
+            bubbleShown = true;
+            bubble.webContents.send("minicpm:cmd-reply", { text, ok: true, resetHistory: true });
+          }
         } catch (err) {
           log(`[minicpm] adapter swap notify failed: ${err && err.message}`);
         }
@@ -2508,8 +2461,9 @@ module.exports = function initMinicpmChat(ctx) {
       }
       // Persist for the next sidecar spawn even if /api/set-device is
       // unreachable (sidecar may have crashed). MINICPM_DEVICE is the
-      // single source of truth our server.py reads at start.
-      process.env.MINICPM_DEVICE = device;
+      // single source of truth our server.py reads at start. GPU layers
+      // move with it so the Vulkan binary gets --gpu-layers.
+      setDeviceEnv(process.env, device);
       try {
         await httpJson("POST", `${sidecar.baseUrl()}/api/set-device`, { device }, 1500);
       } catch {}
@@ -2520,12 +2474,11 @@ module.exports = function initMinicpmChat(ctx) {
       if (device === "vulkan" && process.platform !== "win32") {
         return { ok: false, device, error: "Vulkan backend is only configurable on Windows" };
       }
-      const previousDevice = process.env.MINICPM_DEVICE || "";
-      process.env.MINICPM_DEVICE = device;
+      const previous = setDeviceEnv(process.env, device);
       try {
         await sidecar.stopAndWait();
       } catch (stopErr) {
-        process.env.MINICPM_DEVICE = previousDevice;
+        restoreDeviceEnv(process.env, previous);
         return { ok: false, device, phase: "stop", error: localizeError(stopErr) };
       }
       try {
@@ -2534,7 +2487,7 @@ module.exports = function initMinicpmChat(ctx) {
       } catch (err) {
         if (process.platform === "win32" && device === "vulkan") {
           const originalError = localizeError(err);
-          process.env.MINICPM_DEVICE = "cpu";
+          setDeviceEnv(process.env, "cpu");
           try {
             await sidecar.stopAndWait();
           } catch (fallbackStopErr) {
@@ -2995,6 +2948,26 @@ module.exports = function initMinicpmChat(ctx) {
     } catch {}
   }
 
+  // What the nyx-ui chat domain (src/nyx-ui-chat.js) needs from this closure.
+  // Called late, never at registration. loadAdapter goes through the Settings
+  // handler so the persisted choice and the manifest stay in one place.
+  function getNyxUiChatDeps() {
+    return {
+      launch: { binary: sidecarBin, python: locatePython(sidecarDir), cwd: sidecarDir },
+      getChatParams,
+      loadAdapter: (adapterPath) => settingsHandlers["minicpm-settings:load-adapter"](null, { path: adapterPath || null }),
+      getBubblePos,
+      warmup,
+      ensureSidecar: () => handlers["minicpm:start"](null, {}),
+      getI18n: () => minicpmI18n.getMinicpmI18nPayload(getLang()),
+      getVoice: () => ({ speech, neural }),
+      stopVoice,
+      // The visible sprite, not the pet window with its transparent margins.
+      getPetBounds: getPetBoundsSafe,
+      legacy: { open: () => { void open(); }, pushToTalk },
+    };
+  }
+
   return {
     open,
     toggle,
@@ -3015,6 +2988,9 @@ module.exports = function initMinicpmChat(ctx) {
     getSidecarUrl: () => sidecar.baseUrl(),
     getBridgeDir: () => bridgeDir,
     getSidecarBinary: () => sidecarBin,
+    getSidecarPid: () => (sidecar.proc && sidecar.proc.pid) || null,
+    getVoice: () => ({ speech, neural }),
+    getNyxUiChatDeps,
     getLogsDir: () => logsDir,
     getSidecarLogPath: () => sidecarLogPath,
     // Model directory introspection — consumed by Onboarding + Settings.

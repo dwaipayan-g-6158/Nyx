@@ -1,0 +1,46 @@
+{
+  "generatedAt": "2026-12-16T23:40:08.331Z",
+  "total": 5477,
+  "pets": [
+    {
+      "slug": "homelander",
+      "displayName": "Homelander",
+      "kind": "character",
+      "submittedBy": "Serhat",
+      "spritesheetUrl": "https://assets.petdex.dev/pets/homelander-dbbb6a60a484/sprite.webp",
+      "petJsonUrl": "https://assets.petdex.dev/pets/homelander-dbbb6a60a484/petjson.json",
+      "zipUrl": "https://assets.petdex.dev/pets/homelander-dbbb6a60a484/zip.zip",
+      "spriteVersionNumber": 1
+    },
+    {
+      "slug": "sakiko-pixel-pet",
+      "displayName": "Sakiko Togawa",
+      "kind": "creature",
+      "submittedBy": "ppepperkok-hue",
+      "spritesheetUrl": "https://assets.petdex.dev/pets/sakiko-pixel-pet-a822963c7d6f/sprite.webp",
+      "petJsonUrl": "https://assets.petdex.dev/pets/sakiko-pixel-pet-a822963c7d6f/petjson.json",
+      "zipUrl": "https://assets.petdex.dev/pets/sakiko-pixel-pet-a822963c7d6f/zip.zip",
+      "spriteVersionNumber": 2
+    },
+    {
+      "slug": "red-panda",
+      "displayName": "Red Panda",
+      "kind": "creature",
+      "submittedBy": "pp33pant",
+      "spritesheetUrl": "https://assets.petdex.dev/pets/red-panda-92e0542b04d2/sprite.webp",
+      "petJsonUrl": "https://assets.petdex.dev/pets/red-panda-92e0542b04d2/petjson.json",
+      "zipUrl": "https://assets.petdex.dev/pets/red-panda-92e0542b04d2/zip.zip",
+      "spriteVersionNumber": 1
+    },
+    {
+      "slug": "codex-frog",
+      "displayName": "Codex Frog",
+      "kind": "creature",
+      "submittedBy": "Maneesh K.",
+      "spritesheetUrl": "https://assets.petdex.dev/pets/codex-frog-ca728cf95091/sprite.webp",
+      "petJsonUrl": "https://assets.petdex.dev/pets/codex-frog-ca728cf95091/petjson.json",
+      "zipUrl": "https://assets.petdex.dev/pets/codex-frog-ca728cf95091/zip.zip",
+      "spriteVersionNumber": 1
+    }
+  ]
+}

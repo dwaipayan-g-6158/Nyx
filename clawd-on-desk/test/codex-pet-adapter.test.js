@@ -288,7 +288,7 @@ describe("codex-pet-adapter package validation", () => {
 
     const result = adapter.validateCodexPetPackage(packageDir);
     assert.strictEqual(result.ok, false);
-    assert.match(result.errors.join("; "), /must be 1536x1872, got 1535x1872/);
+    assert.match(result.errors.join("; "), /must be 1536x1872 or 1536x2288, got 1535x1872/);
   });
 
   it("accepts valid VP8X and VP8L WebP atlas headers", () => {

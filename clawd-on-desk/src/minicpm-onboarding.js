@@ -33,6 +33,11 @@ const { downloadMiniCpmModel } = require("./minicpm-model-download");
 const isMac = process.platform === "darwin";
 const SENTINEL_FILE = "minicpm-onboarding.json";
 const CURRENT_VERSION = 1;
+// nyx-ui surface id and its bundle (plan A2 Task 6).
+const UI_SURFACE = "onboarding";
+const UI_BUNDLE = path.join(__dirname, "..", "ui-dist", "host.html");
+// Sentinel fields the renderer may never set through onboarding:complete's extra.
+const PINNED_SENTINEL_FIELDS = ["complete", "version", "completedAt", "device"];
 
 function userDataPath(name) {
   try { return path.join(app.getPath("userData"), name); }
@@ -83,6 +88,11 @@ module.exports = function initOnboarding(ctx) {
   //                         server children don't get orphaned (LSUIElement
   //                         apps never reach `window-all-closed` → quit
   //                         on their own with no pet window or tray yet).
+  //   nyxUi              — optional nyx-ui host { open(id), close(id),
+  //                         broadcast(domain, event, data) }. With it and
+  //                         ui-dist/host.html present the wizard is the
+  //                         "onboarding" surface instead of the vanilla window.
+  //   hasUiBundle()      — optional override of the bundle check (tests).
   const log = (msg) => { try { console.log(msg); } catch {} };
   // Lang resolver: ctx.getLang() returns the effective UI language (already
   // resolved from the "system" stored value by main.js). Fall back to "en"
@@ -102,6 +112,9 @@ module.exports = function initOnboarding(ctx) {
   // other internal call to close()). Lets the `closed` handler tell user-
   // cancel apart from completion so onCancel only fires on the former.
   let internalClose = false;
+  // True while the open wizard is the nyx-ui surface rather than the vanilla window.
+  let surfaceMode = false;
+  const watched = new WeakSet();
 
   // ── sentinel file (records "did the user already finish onboarding") ───
   function readSentinel() {
@@ -149,7 +162,56 @@ module.exports = function initOnboarding(ctx) {
   }
 
   // ── BrowserWindow lifecycle ────────────────────────────────────────────
+  function uiBundlePresent() {
+    if (!ctx || !ctx.nyxUi) return false;
+    try {
+      return typeof ctx.hasUiBundle === "function" ? !!ctx.hasUiBundle() : fs.existsSync(UI_BUNDLE);
+    } catch { return false; }
+  }
+
+  // User-initiated close (red traffic light, Cmd+W, Cmd+Q) reaches us
+  // through "closed" with `internalClose === false`. In that case the
+  // sidecar / llama-server children we may have spawned during the
+  // download / warmup phases would be orphaned (no pet window or tray
+  // yet, so window-all-closed has nothing to anchor onto). Bubble up
+  // a cancel so main.js can drive a clean app shutdown.
+  function watchClosed(w) {
+    if (watched.has(w)) return;
+    watched.add(w);
+    w.on("closed", () => {
+      const wasInternal = internalClose;
+      internalClose = false;
+      if (win === w) {
+        win = null;
+        surfaceMode = false;
+      }
+      if (!wasInternal && ctx && typeof ctx.onCancel === "function") {
+        try { ctx.onCancel(); } catch (err) {
+          log(`[onboarding] onCancel callback failed: ${err && err.message}`);
+        }
+      }
+    });
+  }
+
+  function createSurfaceWindow() {
+    const w = ctx.nyxUi.open(UI_SURFACE);
+    win = w;
+    surfaceMode = true;
+    watchClosed(w);
+    return w;
+  }
+
   function createWindow() {
+    if (uiBundlePresent()) {
+      try { return createSurfaceWindow(); } catch (err) {
+        log(`[onboarding] surface unavailable, using the classic wizard: ${err && err.message}`);
+      }
+    }
+    return createClassicWindow();
+  }
+
+  function createClassicWindow() {
+    surfaceMode = false;
     win = new BrowserWindow({
       width: 820,
       height: 560,
@@ -173,22 +235,7 @@ module.exports = function initOnboarding(ctx) {
       win.show();
       win.focus();
     });
-    // User-initiated close (red traffic light, Cmd+W, Cmd+Q) reaches us
-    // through "closed" with `internalClose === false`. In that case the
-    // sidecar / llama-server children we may have spawned during the
-    // download / warmup phases would be orphaned (no pet window or tray
-    // yet, so window-all-closed has nothing to anchor onto). Bubble up
-    // a cancel so main.js can drive a clean app shutdown.
-    win.on("closed", () => {
-      const wasInternal = internalClose;
-      internalClose = false;
-      win = null;
-      if (!wasInternal && ctx && typeof ctx.onCancel === "function") {
-        try { ctx.onCancel(); } catch (err) {
-          log(`[onboarding] onCancel callback failed: ${err && err.message}`);
-        }
-      }
-    });
+    watchClosed(win);
     return win;
   }
 
@@ -204,12 +251,21 @@ module.exports = function initOnboarding(ctx) {
   function close() {
     if (win && !win.isDestroyed()) {
       internalClose = true;
-      try { win.close(); } catch {}
+      try {
+        if (surfaceMode) ctx.nyxUi.close(UI_SURFACE);
+        else win.close();
+      } catch {}
     }
     win = null;
+    surfaceMode = false;
   }
 
   function progress(event, payload) {
+    if (surfaceMode && ctx && ctx.nyxUi) {
+      try { ctx.nyxUi.broadcast("onboarding", "progress", { event, ...payload }); }
+      catch {}
+      return;
+    }
     if (win && !win.isDestroyed()) {
       try { win.webContents.send("onboarding:progress", { event, ...payload }); }
       catch {}
@@ -441,11 +497,16 @@ module.exports = function initOnboarding(ctx) {
       }
     },
 
-    "onboarding:complete": async () => {
+    "onboarding:complete": async (_evt, payload) => {
       // device is intentionally pinned to "auto" since v0.8.1 — the
       // wizard no longer exposes accelerator selection. The Settings
       // tab can still override later via MINICPM_DEVICE.
-      writeSentinel({ device: "auto" });
+      // The v2 wizard adds fields (onboardingVersion, profile, personality)
+      // through payload.extra; the pinned fields are never overridden.
+      const extra = payload && payload.extra && typeof payload.extra === "object" && !Array.isArray(payload.extra)
+        ? Object.fromEntries(Object.entries(payload.extra).filter(([key]) => !PINNED_SENTINEL_FIELDS.includes(key)))
+        : {};
+      writeSentinel({ device: "auto", ...extra });
       try { ctx.onComplete && ctx.onComplete(); } catch (err) {
         log(`[onboarding] onComplete callback failed: ${err && err.message}`);
       }
@@ -486,8 +547,15 @@ module.exports = function initOnboarding(ctx) {
     ipcMain.handle(ch, fn);
   }
 
+  // Same handlers as the IPC channels, for the nyx-ui "onboarding" domain.
+  function invoke(channel, payload) {
+    const fn = Object.prototype.hasOwnProperty.call(handlers, channel) ? handlers[channel] : null;
+    if (!fn) return Promise.reject(new Error("unknown onboarding channel: " + String(channel)));
+    return Promise.resolve().then(() => fn(null, payload));
+  }
+
   function sendI18n() {
-    if (!win || win.isDestroyed()) return;
+    if (surfaceMode || !win || win.isDestroyed()) return;
     try {
       const lang = getLang();
       win.webContents.send("onboarding:lang-change", {
@@ -505,6 +573,7 @@ module.exports = function initOnboarding(ctx) {
     close,
     reset,
     sendI18n,
+    invoke,
     isOpen: () => !!(win && !win.isDestroyed()),
   };
 };

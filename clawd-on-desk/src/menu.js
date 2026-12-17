@@ -488,5 +488,7 @@ module.exports = function initMenu(ctx) {
     showPetContextMenu,
     resizeWindow,
     requestAppQuit,
+    buildMiniModeMenuItem,
+    buildDisplaySubmenu,
   };
 };

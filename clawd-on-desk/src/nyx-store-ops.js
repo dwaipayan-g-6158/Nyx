@@ -3,6 +3,7 @@
 // Pure operations on the v3 store document. Nothing here touches disk.
 
 const LIMIT = 200;
+const DAY = 86400000;
 const CATEGORIES = ["personal", "preferences", "projects", "general"];
 const SETTINGS = ["recall", "incognito", "historyDays"];
 
@@ -111,6 +112,8 @@ function applyOps(doc, ops, { now = Date.now, newId = () => require("node:crypto
       continue;
     }
     collection(op.collection);
+    // Incognito: conversation writes are dropped (checked against the running document).
+    if (op.collection === "conversations" && out.settings.incognito && (op.op === "add" || op.op === "set")) continue;
     const list = out[op.collection];
     if (op.op === "add") {
       check(list.length < LIMIT, `${op.collection} over the limit of ${LIMIT}`);
@@ -132,4 +135,26 @@ function applyOps(doc, ops, { now = Date.now, newId = () => require("node:crypto
   return out;
 }
 
-module.exports = { emptyDoc, applyOps, validateDoc, LIMIT };
+// The later of the conversation's updatedAt and its newest message: a conversation with
+// a message inside the window is never dropped, whatever updatedAt says.
+function lastActivity(conversation) {
+  let at = conversation.updatedAt;
+  for (const message of conversation.messages) if (message.at > at) at = message.at;
+  return at;
+}
+
+// Retention. Unpinned conversations whose last activity is strictly older than
+// settings.historyDays go; pinned ones and new empty ones stay. Messages inside a
+// surviving conversation are pruned by the store itself.
+function pruneDoc(doc, now) {
+  const cutoff = now - doc.settings.historyDays * DAY;
+  return { ...doc, conversations: doc.conversations.filter(c => c.pinned || lastActivity(c) >= cutoff) };
+}
+
+// True when an update would change the document through retention (a conversation or a message to drop).
+function needsPrune(doc, now) {
+  const cutoff = now - doc.settings.historyDays * DAY;
+  return doc.conversations.some(c => !c.pinned && (lastActivity(c) < cutoff || c.messages.some(m => m.at < cutoff)));
+}
+
+module.exports = { emptyDoc, applyOps, validateDoc, pruneDoc, needsPrune, LIMIT, CATEGORIES };

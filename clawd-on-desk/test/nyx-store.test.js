@@ -248,3 +248,17 @@ test("a mutator that returns undefined or a non-object throws and changes nothin
   }
   assert.deepEqual(open(dir).read(), saved, "a fresh store reads the same document");
 });
+
+test("update drops unpinned conversations older than historyDays and keeps pinned and empty ones", t => {
+  const dir = tempDir(t);
+  let at = 50 * DAY;
+  const store = open(dir, { now: () => at });
+  const conversation = (id, ageDays, extra = {}) => ({ id, title: id, pinned: false, createdAt: 50 * DAY - ageDays * DAY, updatedAt: 50 * DAY - ageDays * DAY, messages: [], ...extra });
+  store.update(d => ({ ...d, conversations: [conversation("old", 31), conversation("edge", 30), conversation("mid", 10), conversation("pin", 400, { pinned: true }), conversation("fresh", 0)] }));
+  assert.deepEqual(open(dir, { now: () => at }).read().conversations.map(c => c.id), ["edge", "mid", "pin", "fresh"]);
+  at += DAY;
+  const saved = store.update(d => d);
+  assert.deepEqual(saved.conversations.map(c => c.id), ["mid", "pin", "fresh"], "edge is now 31 days old");
+  const shorter = store.update(d => applyOps(d, [{ op: "setSetting", key: "historyDays", value: 7 }], {}));
+  assert.deepEqual(shorter.conversations.map(c => c.id), ["pin", "fresh"], "the new setting prunes in the same update");
+});

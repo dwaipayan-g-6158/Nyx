@@ -8,6 +8,8 @@ const vm = require("node:vm");
 
 const HIT_RENDERER = path.join(__dirname, "..", "src", "hit-renderer.js");
 const SOURCE = fs.readFileSync(HIT_RENDERER, "utf8").replace(/\r\n/g, "\n");
+const PET_INPUT_SOURCE = fs.readFileSync(path.join(__dirname, "..", "src", "nyx-pet-input.js"), "utf8");
+const HIT_HTML = fs.readFileSync(path.join(__dirname, "..", "src", "hit.html"), "utf8");
 
 class FakeArea {
   constructor() {
@@ -24,7 +26,7 @@ class FakeArea {
   setPointerCapture() {}
 }
 
-function createHarness({ isMac = false, sendState = {} } = {}) {
+function createHarness({ isMac = false, sendState = {}, reactions = null } = {}) {
   const apiCalls = [];
   const apiHandlers = {};
   const area = new FakeArea();
@@ -43,11 +45,13 @@ function createHarness({ isMac = false, sendState = {} } = {}) {
 
   const timers = [];
   let timerId = 0;
+  let clock = 0;
   const context = {
+    Date: { now: () => clock },
     document: fakeDocument,
     window: {
       hitPlatform: { isMac, platform: isMac ? "darwin" : "win32" },
-      hitThemeConfig: { reactions: {
+      hitThemeConfig: { reactions: reactions || {
         double: { file: "flail.svg", duration: 3500 },
         annoyed: { file: "annoyed.svg", duration: 3500 },
         clickLeft: { file: "left.svg", duration: 2500 },
@@ -73,11 +77,16 @@ function createHarness({ isMac = false, sendState = {} } = {}) {
         getPathForFile: (file) => (file && file.path) || "",
         dropPaths: (paths) => apiCalls.push(["dropPaths", paths]),
         onDropAccepted: (cb) => { apiHandlers.dropAccepted = cb; },
+        // Nyx pet actions (plan B Task 4, R2)
+        openChat: () => apiCalls.push(["openChat"]),
+        startVoice: () => apiCalls.push(["startVoice"]),
+        openRadial: (anchor) => apiCalls.push(["openRadial", anchor]),
+        dropFiles: (paths) => apiCalls.push(["dropFiles", paths]),
       },
       addEventListener: () => {},
     },
     setTimeout: (cb, ms) => {
-      const t = { id: ++timerId, cb, ms, cleared: false };
+      const t = { id: ++timerId, cb, ms, due: clock + (ms || 0), cleared: false };
       timers.push(t);
       return t;
     },
@@ -88,7 +97,9 @@ function createHarness({ isMac = false, sendState = {} } = {}) {
   };
   context.globalThis = context;
 
-  vm.runInNewContext(SOURCE, context);
+  vm.createContext(context);
+  vm.runInContext(PET_INPUT_SOURCE, context);
+  vm.runInContext(SOURCE, context);
 
   // Apply initial state if provided
   if (apiHandlers.stateSync && Object.keys(sendState).length) {
@@ -102,9 +113,35 @@ function createHarness({ isMac = false, sendState = {} } = {}) {
     fakeDocument._dispatch("pointerup", { button, ctrlKey, metaKey, clientX });
   }
 
-  function pointerdown({ button = 0, pointerId = 1, clientX = 100, clientY = 100 } = {}) {
+  function pointerdown({ button = 0, pointerId = 1, clientX = 100, clientY = 100, screenX = 900, screenY = 700 } = {}) {
     const cb = area.listeners.get("pointerdown");
-    if (cb) cb({ button, pointerId, clientX, clientY });
+    if (cb) cb({ button, pointerId, clientX, clientY, screenX, screenY });
+  }
+
+  // A full click: press and release at the same spot.
+  function click(opts = {}) {
+    if (!opts.ctrlKey && !opts.metaKey) pointerdown(opts);
+    pointerup(opts);
+  }
+
+  // Advance the fake clock, firing due timers in order.
+  function advance(ms) {
+    const target = clock + ms;
+    for (;;) {
+      const next = timers
+        .filter((x) => !x.cleared && x.due <= target)
+        .sort((a, b) => a.due - b.due || a.id - b.id)[0];
+      if (!next) break;
+      clock = next.due;
+      next.cleared = true;
+      next.cb();
+    }
+    clock = target;
+  }
+
+  function dispatchArea(event, payload = {}) {
+    const cb = area.listeners.get(event);
+    if (cb) cb(payload);
   }
 
   function pointermove({ clientX = 100, clientY = 100 } = {}) {
@@ -119,7 +156,9 @@ function createHarness({ isMac = false, sendState = {} } = {}) {
     return true;
   }
 
-  return { apiCalls, apiHandlers, pointerdown, pointermove, pointerup, fireTimer, timers, area, context };
+  function names() { return apiCalls.map((c) => c[0]); }
+
+  return { apiCalls, apiHandlers, pointerdown, pointermove, pointerup, click, advance, dispatchArea, names, fireTimer, timers, area, context };
 }
 
 describe("hit-renderer input layer", () => {
@@ -183,40 +222,43 @@ describe("hit-renderer input layer", () => {
     assert.ok(!names.includes("focusTerminal"));
   });
 
-  it("DND + double click does NOT play reaction (canPlayReactionNow fresh-read)", () => {
+  it("DND + rapid clicks do NOT play a reaction (canPlayReactionNow fresh-read)", () => {
     const h = createHarness();
     h.apiHandlers.stateSync({ dndEnabled: true });
-    h.pointerup({});
-    h.pointerup({});
-    // Fire the reaction timer
-    h.fireTimer((t) => t.ms === 400);
-    const names = h.apiCalls.map((c) => c[0]);
-    assert.ok(!names.includes("playClickReaction"), "DND must gate reaction playback");
+    h.click();
+    h.advance(100);
+    h.click();
+    h.advance(100);
+    h.click();
+    h.advance(1000);
+    assert.ok(!h.names().includes("playClickReaction"), "DND must gate reaction playback");
   });
 
   it("Ctrl+click resets click accumulator (no stale double-click)", () => {
     const h = createHarness({ isMac: false });
-    h.pointerup({});            // plain click 1 — accumulates
-    h.pointerup({ ctrlKey: true }); // Ctrl+click should reset
-    h.pointerup({});            // plain click 2 — must be a fresh first click
-    // Fire the reset timer (single-click path schedules 400ms reset)
-    h.fireTimer((t) => t.ms === 400);
-    const names = h.apiCalls.map((c) => c[0]);
-    // No double-click reaction should fire from "1 + reset + 1"
-    assert.ok(!names.includes("playClickReaction"),
-      "Ctrl+click between plain clicks should not produce a double-click reaction");
+    h.click();                    // plain click 1 — accumulates
+    h.advance(50);
+    h.click({ ctrlKey: true });   // Ctrl+click should reset
+    h.advance(50);
+    h.click();                    // plain click 2 — must be a fresh first click
+    h.advance(1000);
+    // "1 + reset + 1" is one single click: chat once, no voice
+    assert.strictEqual(h.names().filter((n) => n === "openChat").length, 1);
+    assert.ok(!h.names().includes("startVoice"),
+      "Ctrl+click between plain clicks should not produce a double click");
   });
 
-  it("cancel-reaction clears reactionTimer + accumulator", () => {
+  it("cancel-reaction drops a pending rapid-click reaction", () => {
     const h = createHarness();
-    h.pointerup({});
-    h.pointerup({});  // clickCount=2, sets reactionTimer
+    h.click();
+    h.advance(100);
+    h.click();
+    h.advance(100);
+    h.click();  // rapid burst pending
     h.apiHandlers.cancelReaction();
-    // Subsequent timer fire should be no-op (cleared)
-    const before = h.apiCalls.length;
-    h.fireTimer((t) => t.ms === 400);
-    assert.strictEqual(h.apiCalls.length, before,
-      "after cancelReaction, no new reaction should fire");
+    h.advance(1000);
+    assert.ok(!h.names().includes("playClickReaction"),
+      "after cancelReaction, no rapid reaction should fire");
   });
 
   it("updates the drag reaction when horizontal direction changes", () => {
@@ -281,23 +323,23 @@ describe("hit-renderer OS file drop (#459)", () => {
     // Array.from: the paths array is born in the vm realm — copy it into the
     // host realm so deepStrictEqual's prototype check passes.
     const dropCalls = h.apiCalls
-      .filter((c) => c[0] === "dropPaths")
+      .filter((c) => c[0] === "dropFiles")
       .map((c) => [c[0], Array.from(c[1])]);
-    assert.deepStrictEqual(dropCalls, [["dropPaths", ["/proj/dir", "/other"]]]);
+    assert.deepStrictEqual(dropCalls, [["dropFiles", ["/proj/dir", "/other"]]]);
   });
 
   it("drop sends nothing when every File lacks a filesystem path", () => {
     const h = createHarness();
     const evt = makeDragEvent({ files: [{ path: "" }] });
     h.area.listeners.get("drop")(evt);
-    assert.deepStrictEqual(h.apiCalls.filter((c) => c[0] === "dropPaths"), []);
+    assert.deepStrictEqual(h.apiCalls.filter((c) => c[0] === "dropFiles" || c[0] === "dropPaths"), []);
   });
 
   it("drop is inert in mini mode even if the event slips through", () => {
     const h = createHarness({ sendState: { currentState: "idle", miniMode: true, dndEnabled: false } });
     const evt = makeDragEvent({ files: [{ path: "/proj" }] });
     h.area.listeners.get("drop")(evt);
-    assert.deepStrictEqual(h.apiCalls.filter((c) => c[0] === "dropPaths"), []);
+    assert.deepStrictEqual(h.apiCalls.filter((c) => c[0] === "dropFiles" || c[0] === "dropPaths"), []);
   });
 
   it("accepted drop plays the double reaction through the local isReacting gate", () => {
@@ -335,5 +377,151 @@ describe("hit-renderer OS file drop (#459)", () => {
     const busy = createHarness({ sendState: { currentState: "working", miniMode: false, dndEnabled: false } });
     busy.apiHandlers.dropAccepted();
     assert.deepStrictEqual(busy.apiCalls.filter((c) => c[0] === "playClickReaction"), []);
+  });
+});
+
+describe("hit-renderer Nyx pet input (plan B Task 4)", () => {
+  const CODEX_REACTIONS = {
+    drag: { file: "codex-pet-running-loop.svg" },
+    clickLeft: { file: "codex-pet-jumping-once.svg", duration: 840 },
+    clickRight: { file: "codex-pet-jumping-once.svg", duration: 840 },
+    double: { files: ["codex-pet-waving-once.svg"], duration: 700 },
+  };
+
+  function plays(h) {
+    return h.apiCalls.filter((c) => c[0] === "playClickReaction").map((c) => [c[1], c[2]]);
+  }
+
+  it("hit.html loads nyx-pet-input.js before hit-renderer.js", () => {
+    const a = HIT_HTML.indexOf("nyx-pet-input.js");
+    const b = HIT_HTML.indexOf("hit-renderer.js");
+    assert.ok(a !== -1 && a < b);
+  });
+
+  it("a single click opens chat after 400 ms and still reveals the HUD", () => {
+    const h = createHarness();
+    h.click();
+    assert.ok(h.names().includes("revealSessionHud"));
+    h.advance(399);
+    assert.ok(!h.names().includes("openChat"));
+    h.advance(1);
+    assert.deepStrictEqual(h.names().filter((n) => n === "openChat"), ["openChat"]);
+  });
+
+  it("a double click starts voice once and never opens chat", () => {
+    const h = createHarness();
+    h.click();
+    h.advance(200);
+    h.click();
+    h.advance(2000);
+    assert.deepStrictEqual(h.names().filter((n) => n === "startVoice" || n === "openChat"), ["startVoice"]);
+    assert.deepStrictEqual(plays(h), []);
+  });
+
+  it("(d) Codex-style theme: annoyed plays the poke for the first-click side, flail plays double", () => {
+    const h = createHarness({ reactions: CODEX_REACTIONS });
+    h.click({ clientX: 20 });
+    h.advance(100);
+    h.click({ clientX: 180 });
+    h.advance(100);
+    h.click({ clientX: 180 });
+    h.advance(1000);
+    assert.deepStrictEqual(plays(h), [["codex-pet-jumping-once.svg", 840]]);
+    assert.ok(!h.names().includes("startVoice"));
+    assert.ok(!h.names().includes("openChat"));
+
+    const f = createHarness({ reactions: CODEX_REACTIONS });
+    for (let i = 0; i < 4; i++) { f.click(); f.advance(100); }
+    f.advance(1000);
+    assert.deepStrictEqual(plays(f), [["codex-pet-waving-once.svg", 700]]);
+  });
+
+  it("(d) four clicks on the default theme flail", () => {
+    const h = createHarness();
+    for (let i = 0; i < 4; i++) { h.click(); h.advance(100); }
+    h.advance(1000);
+    assert.deepStrictEqual(plays(h), [["flail.svg", 3500]]);
+  });
+
+  it("(g) contextmenu opens the radial at the cursor", () => {
+    const h = createHarness();
+    let prevented = false;
+    h.context.document._dispatch("contextmenu", { preventDefault() { prevented = true; }, screenX: 640, screenY: 480 });
+    assert.ok(prevented);
+    const calls = h.apiCalls.filter((c) => c[0] === "openRadial");
+    assert.strictEqual(calls.length, 1);
+    assert.deepStrictEqual({ ...calls[0][1] }, { x: 640, y: 480 });
+    assert.ok(!h.names().includes("showContextMenu"));
+  });
+
+  it("(g) a 700 ms hover reveals the session HUD; leaving earlier does not", () => {
+    const h = createHarness();
+    h.dispatchArea("pointerenter");
+    h.advance(699);
+    assert.ok(!h.names().includes("revealSessionHud"));
+    h.advance(1);
+    assert.deepStrictEqual(h.names(), ["revealSessionHud"]);
+
+    const early = createHarness();
+    early.dispatchArea("pointerenter");
+    early.advance(300);
+    early.dispatchArea("pointerleave");
+    early.advance(2000);
+    assert.ok(!early.names().includes("revealSessionHud"));
+  });
+
+  it("(e/g) a long press opens the radial, releases the drag lock, then ignores movement and the release", () => {
+    const h = createHarness();
+    h.pointerdown({ clientX: 100, clientY: 100, screenX: 900, screenY: 700 });
+    h.advance(500);
+    const radial = h.apiCalls.filter((c) => c[0] === "openRadial");
+    assert.strictEqual(radial.length, 1);
+    assert.deepStrictEqual({ ...radial[0][1] }, { x: 900, y: 700 });
+    assert.deepStrictEqual(h.apiCalls.filter((c) => c[0] === "dragLock").map((c) => c[1]), [true, false]);
+    h.pointermove({ clientX: 120, clientY: 100 });
+    h.advance(50);
+    h.pointerup({});
+    h.advance(2000);
+    const n = h.names();
+    assert.ok(!n.includes("dragMove"), "no drag after a long press");
+    assert.ok(!n.includes("startDragReaction"), "no drag reaction after a long press");
+    assert.ok(!n.includes("dragEnd"));
+    assert.ok(!n.includes("openChat"), "the release opens nothing");
+  });
+
+  it("dragging cancels the click: no chat after a drag", () => {
+    const h = createHarness();
+    h.pointerdown({ clientX: 100, clientY: 100 });
+    h.pointermove({ clientX: 130, clientY: 100 });
+    h.advance(20);
+    h.pointerup({ clientX: 130 });
+    h.advance(2000);
+    assert.ok(h.names().includes("dragEnd"));
+    assert.ok(!h.names().includes("openChat"));
+    assert.ok(!h.names().includes("openRadial"));
+  });
+
+  it("a cancelled press opens nothing later and does not arm a stray double click", () => {
+    const h = createHarness();
+    h.click();
+    h.advance(100);
+    h.pointerdown({ clientX: 100, clientY: 100 });
+    h.dispatchArea("pointercancel");
+    h.advance(5000);
+    assert.ok(!h.names().includes("openRadial"));
+    assert.ok(!h.names().includes("openChat"));
+    h.click();
+    h.advance(5000);
+    assert.ok(!h.names().includes("startVoice"));
+    assert.deepStrictEqual(h.names().filter((n) => n === "openChat"), ["openChat"]);
+  });
+
+  it("a click in mini mode exits mini and opens nothing", () => {
+    const h = createHarness({ sendState: { currentState: "idle", miniMode: true, dndEnabled: false } });
+    h.click();
+    h.advance(2000);
+    assert.ok(h.names().includes("exitMiniMode"));
+    assert.ok(!h.names().includes("openChat"));
+    assert.ok(!h.names().includes("openRadial"));
   });
 });

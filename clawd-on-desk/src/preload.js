@@ -11,6 +11,11 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onThemeConfig: (cb) => ipcRenderer.on("theme-config", (_, cfg) => cb(cfg)),
   onViewportOffset: (cb) => ipcRenderer.on("viewport-offset", (_, offsetY) => cb(offsetY)),
   onVoiceState: cb => ipcRenderer.on("nyx:voice-state", (_, state) => cb(state)),
+  // Nyx moods (plan B Task 3, contract C7)
+  onMoodChange: (cb) => ipcRenderer.on("mood:change", (_, payload) => cb(payload)),
+  onMoodLevel: (cb) => ipcRenderer.on("mood:level", (_, level) => cb(level)),
+  onMoodBehavior: (cb) => ipcRenderer.on("mood:behavior", (_, payload) => cb(payload)),
+  onMoodTilt: (cb) => ipcRenderer.on("mood:tilt", (_, payload) => cb(payload)),
   // State sync from main
   onStateChange: (callback) => ipcRenderer.on("state-change", (_, state, svg) => callback(state, svg)),
   onKimiPermissionPulse: (callback) => ipcRenderer.on("kimi-permission-pulse", () => callback()),

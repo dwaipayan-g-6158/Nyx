@@ -19,13 +19,25 @@ const {
 
 describe("shortcut-actions metadata", () => {
   it("exposes all known shortcut action ids", () => {
-    assert.deepStrictEqual(SHORTCUT_ACTION_IDS, ["togglePet", "permissionAllow", "permissionDeny", "toggleChat", "toggleThinking", "pushToTalk"]);
+    assert.deepStrictEqual(SHORTCUT_ACTION_IDS, ["togglePet", "permissionAllow", "permissionDeny", "toggleChat", "toggleThinking", "pushToTalk", "togglePalette"]);
     assert.strictEqual(SHORTCUT_ACTIONS.togglePet.persistent, true);
     assert.strictEqual(SHORTCUT_ACTIONS.permissionAllow.persistent, false);
     assert.strictEqual(SHORTCUT_ACTIONS.permissionDeny.persistent, false);
     assert.strictEqual(SHORTCUT_ACTIONS.toggleChat.persistent, true);
     assert.strictEqual(SHORTCUT_ACTIONS.toggleThinking.persistent, true);
     assert.strictEqual(SHORTCUT_ACTIONS.pushToTalk.persistent, true);
+    assert.strictEqual(SHORTCUT_ACTIONS.togglePalette.persistent, true);
+  });
+
+  it("the palette shortcut is a valid, unique accelerator that avoids well-known system and app keys", () => {
+    const acc = getDefaultShortcuts().togglePalette;
+    assert.strictEqual(parseAccelerator(acc).accelerator, acc);
+    assert.strictEqual(isDangerousAccelerator(acc), false);
+    assert.strictEqual(Object.values(getDefaultShortcuts()).filter((v) => v === acc).length, 1);
+    assert.strictEqual(SHORTCUT_ACTIONS.togglePalette.labelKey, "shortcutLabelTogglePalette");
+    for (const known of ["CommandOrControl+Alt+Space", "Alt+Space", "CommandOrControl+Space", "CommandOrControl+Shift+P"]) {
+      assert.notStrictEqual(acc, known);
+    }
   });
 
   it("builds fresh default shortcut maps", () => {
@@ -39,6 +51,7 @@ describe("shortcut-actions metadata", () => {
       toggleChat: "CommandOrControl+Shift+M",
       toggleThinking: "CommandOrControl+Shift+T",
       pushToTalk: "CommandOrControl+Shift+Space",
+      togglePalette: "CommandOrControl+Shift+Alt+Space",
     });
   });
 });
@@ -212,6 +225,7 @@ describe("normalizeShortcuts", () => {
         toggleChat: "CommandOrControl+Shift+M",
         toggleThinking: "CommandOrControl+Shift+T",
         pushToTalk: "CommandOrControl+Shift+Space",
+        togglePalette: "CommandOrControl+Shift+Alt+Space",
       }
     );
   });
@@ -230,6 +244,7 @@ describe("normalizeShortcuts", () => {
         toggleChat: "CommandOrControl+Shift+M",
         toggleThinking: "CommandOrControl+Shift+T",
         pushToTalk: "CommandOrControl+Shift+Space",
+        togglePalette: "CommandOrControl+Shift+Alt+Space",
       }
     );
   });
@@ -259,6 +274,7 @@ describe("normalizeShortcuts", () => {
         toggleChat: "CommandOrControl+Shift+M",
         toggleThinking: "CommandOrControl+Shift+T",
         pushToTalk: "CommandOrControl+Shift+Space",
+        togglePalette: "CommandOrControl+Shift+Alt+Space",
       }
     );
   });

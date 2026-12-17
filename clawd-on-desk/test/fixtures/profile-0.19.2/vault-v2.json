@@ -1,0 +1,43 @@
+{
+  "notes": [
+    "My name is Alex and I work on the platform team.",
+    "I prefer short answers with the key point first.",
+    "The staging server is reachable at staging.example.internal on port 8443.",
+    "Stand-up is at 10:15 every weekday; Friday is retro instead.",
+    "Allergic to peanuts; vegetarian lunches only.",
+    "The quarterly planning notes live in the shared drive under Finance and Planning, in a folder named after the quarter. Ask me to find the newest one before the Monday sync; the older ones are archived",
+    "Café ☕ 東京 — préfère le thé vert",
+    "The release checklist is in the wiki under Engineering > Releases.",
+    "Dentist appointment on the first Tuesday of next month at 3 pm.",
+    "My manager is Priya; her calendar is usually open after 4 pm.",
+    "Weekly backup of the project folder runs on Sunday night.",
+    "Reading list: Designing Data-Intensive Applications, then The Pragmatic Programmer."
+  ],
+  "recent": [
+    {
+      "role": "user",
+      "content": "What time is stand-up?"
+    },
+    {
+      "role": "assistant",
+      "content": "Stand-up is at 10:15 on weekdays, and Friday is the retro instead."
+    },
+    {
+      "role": "user",
+      "content": "Where is the release checklist?"
+    },
+    {
+      "role": "assistant",
+      "content": "It is in the wiki under Engineering > Releases."
+    },
+    {
+      "role": "user",
+      "content": "Remind me what I should not eat at lunch."
+    },
+    {
+      "role": "assistant",
+      "content": "You noted a peanut allergy and vegetarian lunches only."
+    }
+  ],
+  "recall": true
+}

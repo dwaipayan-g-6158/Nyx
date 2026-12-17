@@ -40,6 +40,11 @@
       defaultAccelerator: "CommandOrControl+Shift+Space",
       labelKey: "shortcutLabelPushToTalk",
     }),
+    togglePalette: Object.freeze({
+      persistent: true,
+      defaultAccelerator: "CommandOrControl+Shift+Alt+Space",
+      labelKey: "shortcutLabelTogglePalette",
+    }),
   });
 
   const SHORTCUT_ACTION_IDS = Object.freeze(Object.keys(SHORTCUT_ACTIONS));

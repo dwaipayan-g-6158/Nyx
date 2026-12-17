@@ -1,5 +1,7 @@
 "use strict";
 
+const { MOODS: NYX_MOODS } = require("./nyx-mood-map");
+
 // Defaults used when theme.json omits optional fields.
 
 const DEFAULT_SOUNDS = {
@@ -234,6 +236,20 @@ function validateTheme(cfg) {
     }
   }
 
+  if (cfg.moods !== undefined) {
+    if (!isPlainObject(cfg.moods)) {
+      errors.push("moods must be an object when present");
+    } else {
+      for (const [mood, file] of Object.entries(cfg.moods)) {
+        if (!NYX_MOODS.includes(mood)) {
+          errors.push(`moods.${mood} is not a Nyx mood (${NYX_MOODS.join(", ")})`);
+        } else if (typeof file !== "string" || !basenameOnly(file)) {
+          errors.push(`moods.${mood} must be a file name`);
+        }
+      }
+    }
+  }
+
   if (cfg.layout) {
     const cb = cfg.layout.contentBox;
     if (!cb || cb.x == null || cb.y == null || cb.width == null || cb.height == null) {
@@ -382,6 +398,11 @@ function collectRequiredAssetFiles(theme) {
       }
     }
   }
+  if (isPlainObject(theme && theme.moods)) {
+    for (const file of Object.values(theme.moods)) {
+      if (typeof file === "string") addThemeAssetFile(files, file);
+    }
+  }
   if (isPlainObject(theme && theme.displayHintMap)) {
     for (const file of Object.values(theme.displayHintMap)) {
       if (typeof file === "string") addThemeAssetFile(files, file);
@@ -391,6 +412,19 @@ function collectRequiredAssetFiles(theme) {
     addThemeAssetFile(files, theme.updateVisuals.checking);
   }
   return [...files];
+}
+
+// Keeps the known Nyx moods that name a file, basenamed against traversal.
+function normalizeMoodBindings(raw) {
+  const out = {};
+  if (!isPlainObject(raw)) return out;
+  for (const mood of NYX_MOODS) {
+    const file = raw[mood];
+    if (typeof file !== "string") continue;
+    const safe = basenameOnly(file);
+    if (safe) out[mood] = safe;
+  }
+  return out;
 }
 
 function deepMergeObject(base, patch) {
@@ -628,6 +662,9 @@ function mergeDefaults(raw, themeId, isBuiltin) {
   // reactions
   theme.reactions = raw.reactions || null;
 
+  // Nyx moods: known keys only, file names basenamed
+  theme.moods = normalizeMoodBindings(raw.moods);
+
   // workingTiers / jugglingTiers — auto sort descending by minSessions
   if (theme.workingTiers) {
     theme.workingTiers.sort((a, b) => b.minSessions - a.minSessions);
@@ -725,6 +762,7 @@ module.exports = {
   deriveSleepMode,
   buildCapabilities,
   collectRequiredAssetFiles,
+  normalizeMoodBindings,
   deepMergeObject,
   basenameOnly,
   normalizeViewBox,

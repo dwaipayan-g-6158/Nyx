@@ -6,7 +6,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createVault } = require("./nyx-vault");
-const { emptyDoc, validateDoc, LIMIT } = require("./nyx-store-ops");
+const { emptyDoc, validateDoc, pruneDoc, LIMIT } = require("./nyx-store-ops");
 
 const FILE = "nyx-store.dat";
 const PREFIX = "encrypted:v3:";
@@ -123,10 +123,10 @@ function createStore({ dir, safeStorage, windows = process.platform === "win32",
 
   function prune(doc) {
     const cutoff = now() - doc.settings.historyDays * DAY;
-    return {
+    return pruneDoc({
       ...doc,
       conversations: doc.conversations.map(c => c.pinned ? c : { ...c, messages: c.messages.filter(m => m.at >= cutoff) }),
-    };
+    }, now());
   }
 
   function update(mutator) {

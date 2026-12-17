@@ -6,7 +6,7 @@ const os = require("os");
 const path = require("path");
 const zlib = require("zlib");
 
-const ADAPTER_VERSION = 3;
+const ADAPTER_VERSION = 4;
 const MARKER_FILENAME = ".clawd-codex-pet.json";
 const THEME_ID_PREFIX = "codex-pet-";
 const PNG_ALPHA_VALIDATION_SCHEMA_VERSION = 1;
@@ -22,6 +22,25 @@ const ATLAS = {
   frameHeight: 208,
 };
 
+// 8x11 "v2" atlas. Rows 0-8 are the same nine animations as v1. Rows 9-10
+// hold sixteen static look directions, eight per row, clockwise from "up":
+// row 9 column 0 looks up, row 9 column 4 faces screen right, row 10 column 0
+// looks down and row 10 column 4 faces screen left. Checked on 2026-12-17
+// against the Petdex pets sakiko-pixel-pet, ovsyankin and inori-yuzuriha.
+// Nyx has no eye tracking for Codex pets, so it validates and ignores them.
+const ATLAS_V2 = {
+  ...ATLAS,
+  height: 2288,
+  rows: 11,
+};
+
+function detectAtlasLayout(size) {
+  if (!size || size.width !== ATLAS.width) return null;
+  if (size.height === ATLAS.height) return ATLAS;
+  if (size.height === ATLAS_V2.height) return ATLAS_V2;
+  return null;
+}
+
 // Mirrored from codex-pets-react/src/lib/atlas.ts at plan time on 2026-05-05.
 // Upstream timing changes require manual review before this table is bumped.
 const ATLAS_ROWS = [
@@ -35,6 +54,21 @@ const ATLAS_ROWS = [
   { key: "running", row: 7, durations: [120, 120, 120, 120, 120, 220] },
   { key: "review", row: 8, durations: [150, 150, 150, 150, 150, 280] },
 ];
+
+// Nyx moods on the nine atlas rows (plan B Task 2).
+const CODEX_PET_MOODS = Object.freeze({
+  idle: "codex-pet-idle-loop.svg",
+  reminder: "codex-pet-waving-loop.svg",
+  success: "codex-pet-jumping-loop.svg",
+  error: "codex-pet-failed-loop.svg",
+  confused: "codex-pet-failed-loop.svg",
+  listening: "codex-pet-waiting-loop.svg",
+  thinking: "codex-pet-running-loop.svg",
+  reading: "codex-pet-review-loop.svg",
+  sleeping: "codex-pet-idle-loop.svg",
+  remembering: "codex-pet-idle-loop.svg",
+  speaking: "codex-pet-idle-loop.svg",
+});
 
 const ROWS_BY_KEY = new Map(ATLAS_ROWS.map((row) => [row.key, row]));
 
@@ -145,8 +179,15 @@ function validateCodexPetPackage(packageDir, options = {}) {
     }
   }
 
-  if (imageInfo && (imageInfo.width !== ATLAS.width || imageInfo.height !== ATLAS.height)) {
-    errors.push(`spritesheet must be ${ATLAS.width}x${ATLAS.height}, got ${imageInfo.width}x${imageInfo.height}`);
+  const layout = imageInfo ? detectAtlasLayout(imageInfo) : null;
+  if (imageInfo && !layout) {
+    errors.push(
+      `spritesheet must be ${ATLAS.width}x${ATLAS.height} or ${ATLAS_V2.width}x${ATLAS_V2.height}, got ${imageInfo.width}x${imageInfo.height}`
+    );
+  }
+  const atlasVersion = layout === ATLAS_V2 ? 2 : 1;
+  if (layout === ATLAS && Number(manifest && manifest.spriteVersionNumber) === 2) {
+    warnings.push(`pet.json declares v2 (spriteVersionNumber 2) but the spritesheet is ${ATLAS.width}x${ATLAS.height}; using the v1 layout`);
   }
   if (imageInfo && imageInfo.hasAlpha !== true) {
     errors.push("spritesheet must include an alpha channel");
@@ -168,6 +209,7 @@ function validateCodexPetPackage(packageDir, options = {}) {
     spritesheetMtimeMs: spritesheetStat.mtimeMs,
     spritesheetSize: spritesheetStat.size,
     image: imageInfo,
+    atlasVersion,
     manifest,
   } : null;
 
@@ -222,6 +264,7 @@ function materializeCodexPetTheme(packageInfo, userThemesDir, options = {}) {
       rowKey: spec.rowKey,
       mode: spec.mode,
       spritesheetHref: packageInfo.spritesheetAssetName,
+      atlasHeight: packageInfo.image && packageInfo.image.height,
     });
     fs.writeFileSync(path.join(assetsDir, spec.filename), svg, "utf8");
   }
@@ -383,6 +426,7 @@ function buildThemeJson(packageInfo, themeId) {
     miniMode: {
       supported: false,
     },
+    moods: { ...CODEX_PET_MOODS },
   };
 }
 
@@ -407,7 +451,7 @@ function buildMarker(packageInfo, themeId, options = {}) {
   return marker;
 }
 
-function generateWrapperSvg({ rowKey, mode, spritesheetHref }) {
+function generateWrapperSvg({ rowKey, mode, spritesheetHref, atlasHeight = ATLAS.height }) {
   const row = ROWS_BY_KEY.get(rowKey);
   if (!row) throw new Error(`unknown Codex Pet atlas row: ${rowKey}`);
   if (mode !== "loop" && mode !== "once" && mode !== "static") {
@@ -459,7 +503,7 @@ function generateWrapperSvg({ rowKey, mode, spritesheetHref }) {
     indent(style, 4),
     "  </style>",
     "  <g clip-path=\"url(#codex-pet-frame)\">",
-    `    <image class="atlas" href="${escapedHref}" width="${ATLAS.width}" height="${ATLAS.height}" preserveAspectRatio="none"/>`,
+    `    <image class="atlas" href="${escapedHref}" width="${ATLAS.width}" height="${atlasHeight === ATLAS_V2.height ? ATLAS_V2.height : ATLAS.height}" preserveAspectRatio="none"/>`,
     "  </g>",
     "</svg>",
     "",
@@ -531,7 +575,7 @@ function inspectPngSpritesheet(filePath, options = {}) {
 
   const errors = [];
   const warnings = [];
-  if (info.width === ATLAS.width && info.height === ATLAS.height) {
+  if (detectAtlasLayout(info)) {
     if (info.bitDepth !== 8 || info.colorType !== 6 || info.interlace !== 0) {
       warnings.push("PNG transparency validation only supports non-interlaced 8-bit RGBA atlases");
     } else if (isUsablePngAlphaValidationCache(options.pngAlphaValidationCache)) {
@@ -557,8 +601,10 @@ function validatePngAtlasAlpha(idatChunks, info) {
   let current = Buffer.alloc(stride);
   const usedColumnsByRow = ATLAS_ROWS.map((row) => row.durations.length);
   const usedVisible = new Array(ATLAS.rows).fill(false);
+  // Only the nine animated rows are checked; v2 look-direction rows may use every cell.
+  const checkedHeight = Math.min(info.height, ATLAS.height);
 
-  for (let y = 0; y < info.height; y += 1) {
+  for (let y = 0; y < checkedHeight; y += 1) {
     const rowStart = y * (1 + stride);
     const filter = inflated[rowStart];
     const scanline = inflated.subarray(rowStart + 1, rowStart + 1 + stride);
@@ -972,7 +1018,10 @@ module.exports = {
   MAX_DISPLAY_NAME_LENGTH,
   MAX_DESCRIPTION_LENGTH,
   ATLAS,
+  ATLAS_V2,
   ATLAS_ROWS,
+  CODEX_PET_MOODS,
+  detectAtlasLayout,
   WRAPPER_SPECS,
   MARKER_FILENAME,
   getDefaultCodexPetsDir,

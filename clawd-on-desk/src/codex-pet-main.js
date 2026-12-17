@@ -585,6 +585,33 @@ function createCodexPetMain(options = {}) {
     }
   }
 
+  // Gallery install (plan B Task 9): the caller already got the owner's click,
+  // so there is no confirm dialog; a same-id replace still asks.
+  async function importFromUrl(url, importOptions = {}) {
+    try {
+      const imported = await codexPetImporter.importCodexPetFromUrl(url, {
+        confirmReplaceExistingPackage: confirmReplaceExistingPackage,
+        fetchBuffer: importOptions.fetchBuffer,
+      });
+      const activated = await materializeAndActivateImportedPet(imported);
+      return {
+        status: "ok",
+        themeId: activated.themeId,
+        summary: activated.summary,
+        imported: {
+          id: imported.packageInfo.id,
+          displayName: imported.packageInfo.displayName,
+        },
+      };
+    } catch (err) {
+      if (err && codexPetImporter.ERR_REPLACE_DECLINED && err.code === codexPetImporter.ERR_REPLACE_DECLINED) {
+        return { status: "cancel" };
+      }
+      console.warn("Clawd: Codex Pet URL import failed:", err && err.message);
+      return { status: "error", message: (err && err.message) || String(err) };
+    }
+  }
+
   async function removeCodexPet(themeId) {
     if (typeof themeId !== "string" || !themeId) return { status: "error", message: "themeId is required" };
     const target = resolveRemovalTarget(themeId);
@@ -646,6 +673,7 @@ function createCodexPetMain(options = {}) {
     flushPendingImportUrls,
     getLastSyncSummary: () => lastSyncSummary,
     importCodexPetZip,
+    importFromUrl,
     isManagedTheme: (themeId) => !!readManagedThemeMarker(themeId),
     mergeSyncSummaries: mergeCodexPetSyncSummaries,
     openCodexPetsDir,

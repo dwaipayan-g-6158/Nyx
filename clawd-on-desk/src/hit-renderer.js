@@ -48,9 +48,10 @@ const DRAG_THRESHOLD = 3;
 let isReacting = false;
 let isDragReacting = false;
 
-// Cancel signal from main (e.g. state change)
+// Cancel signal from main (e.g. state change). Drops a pending rapid-click
+// reaction; a pending single (chat) or double (voice) click still resolves.
 window.hitAPI.onCancelReaction(() => {
-  if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; clickCount = 0; firstClickDir = null; }
+  petGestures.cancelBurst();
   isReacting = false;
   isDragReacting = false;
   dragReactionDirection = null;
@@ -73,8 +74,10 @@ function clearQueuedDragMove() {
 
 // --- Pointer handlers ---
 area.addEventListener("pointerdown", (e) => {
+  cancelHoverDwell();
   if (e.button === 0) {
     if (miniMode) { didDrag = false; return; }
+    petGestures.pointerDown(e.clientX, e.clientY, { x: e.screenX, y: e.screenY });
     area.setPointerCapture(e.pointerId);
     isDragging = true;
     didDrag = false;
@@ -89,6 +92,7 @@ area.addEventListener("pointerdown", (e) => {
 
 document.addEventListener("pointermove", (e) => {
   if (isDragging) {
+    petGestures.pointerMove(e.clientX, e.clientY);
     if (!didDrag) {
       const totalDx = e.clientX - mouseDownX;
       const totalDy = e.clientY - mouseDownY;
@@ -121,7 +125,9 @@ document.addEventListener("pointerup", (e) => {
   if (e.button !== 0) return;
   const wasDrag = didDrag;
   stopDrag();
-  if (wasDrag) return;
+  if (wasDrag) { resetClickAccumulator(); return; }
+  // A long press already opened the radial; its release is not a click.
+  if (petGestures.isLongPressActive()) { resetClickAccumulator(); return; }
 
   // macOS Ctrl-click is the system right-click gesture. Let the OS / our
   // contextmenu handler deal with it; do NOT treat it as the Dashboard
@@ -143,84 +149,123 @@ document.addEventListener("pointerup", (e) => {
   handleClick(e.clientX);
 });
 
-area.addEventListener("pointercancel", () => stopDrag());
-area.addEventListener("lostpointercapture", () => { if (isDragging) stopDrag(); });
-window.addEventListener("blur", stopDrag);
+area.addEventListener("pointercancel", () => { stopDrag(); petGestures.abort(); });
+area.addEventListener("lostpointercapture", () => { if (isDragging) { stopDrag(); petGestures.abort(); } });
+window.addEventListener("blur", () => { stopDrag(); petGestures.abort(); });
 
-// --- Click reaction logic (2-click = poke, 4-click = flail) ---
-const CLICK_WINDOW_MS = 400;
+// --- Click logic (plan B Task 4, contract C13) ---
+// nyx-pet-input.js classifies presses: one click opens chat (400 ms after
+// release), a double click starts voice, three or more quick clicks keep the
+// annoyed / flail reaction, and a still 500 ms press opens the radial menu.
+const { createPetInput, createGestureClassifier, HOVER_DWELL_MS } = NyxPetInput;
 
-let clickCount = 0;
-let clickTimer = null;
 let firstClickDir = null;
+let hoverTimer = null;
+
+function callHitApi(name, ...args) {
+  const fn = window.hitAPI && window.hitAPI[name];
+  if (typeof fn === "function") fn(...args);
+}
 
 function _getReaction(name) {
   return _reactions[name] || null;
 }
 
-function resetClickAccumulator() {
-  if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
-  clickCount = 0;
-  firstClickDir = null;
-}
-
 // Fresh-read at reaction timer fire time, NOT closured at click time —
-// state / DND may change inside the 400 ms accumulator window.
+// state / DND may change inside the click window.
 function canPlayReactionNow() {
   return currentState === "idle" && !dndEnabled && !isReacting;
 }
 
+// Long press: give up the drag that pointerdown started, without a dragEnd,
+// so neither the hold nor the later movement moves the pet.
+function abandonDragForLongPress() {
+  if (!isDragging) return;
+  clearQueuedDragMove();
+  isDragging = false;
+  window.hitAPI.dragLock(false);
+  area.classList.remove("dragging");
+  endDragReaction();
+}
+
+// "annoyed" (3 clicks) and "flail" (4+): the theme's double for flail, else
+// today's annoyed-or-poke choice with the poke on the first click's side.
+function playReactionKind(kind) {
+  const dir = firstClickDir;
+  firstClickDir = null;
+  if (isDragReacting || !canPlayReactionNow()) return;
+  const doubleReact = _getReaction("double");
+  const annoyedReact = _getReaction("annoyed");
+  const leftReact = _getReaction("clickLeft");
+  const rightReact = _getReaction("clickRight");
+  if (kind === "flail" && doubleReact) {
+    const files = doubleReact.files || [doubleReact.file];
+    playReaction(files[Math.floor(Math.random() * files.length)], doubleReact.duration || 3500);
+  } else if (annoyedReact && Math.random() < 0.5) {
+    playReaction(annoyedReact.file, annoyedReact.duration || 3500);
+  } else if (leftReact && rightReact) {
+    const react = dir === "left" ? leftReact : rightReact;
+    playReaction(react.file, react.duration || 2500);
+  }
+}
+
+const petInput = createPetInput({
+  openChat: () => callHitApi("openChat"),
+  startVoice: () => callHitApi("startVoice"),
+  openRadial: (anchor) => {
+    abandonDragForLongPress();
+    if (window.hitAPI && typeof window.hitAPI.openRadial === "function") window.hitAPI.openRadial(anchor);
+    else callHitApi("showContextMenu");
+  },
+  playReaction: playReactionKind,
+  dropFiles: (paths) => {
+    if (window.hitAPI && typeof window.hitAPI.dropFiles === "function") window.hitAPI.dropFiles(paths);
+    else callHitApi("dropPaths", paths);
+  },
+});
+
+const petGestures = createGestureClassifier(petInput, {
+  now: () => Date.now(),
+  setTimeoutFn: (cb, ms) => setTimeout(cb, ms),
+  clearTimeoutFn: (t) => clearTimeout(t),
+});
+
+function resetClickAccumulator() {
+  petGestures.cancel();
+  firstClickDir = null;
+}
+
 function handleClick(clientX) {
   if (miniMode) {
+    resetClickAccumulator();
     window.hitAPI.exitMiniMode();
     return;
   }
-  if (isDragReacting) return;
+  if (isDragReacting) { resetClickAccumulator(); return; }
 
-  clickCount++;
-  if (clickCount === 1) {
+  const count = petGestures.pointerUp();
+  if (count === 1) {
     firstClickDir = clientX < area.offsetWidth / 2 ? "left" : "right";
     // First click reveals the session HUD. Lightweight side effect — NOT
     // gated by isReacting (HUD reveal is independent of pet animation).
     window.hitAPI.revealSessionHud();
   }
-
-  if (clickTimer) { clearTimeout(clickTimer); clickTimer = null; }
-
-  const doubleReact = _getReaction("double");
-  const annoyedReact = _getReaction("annoyed");
-  const leftReact = _getReaction("clickLeft");
-  const rightReact = _getReaction("clickRight");
-
-  if (clickCount >= 4 && doubleReact) {
-    clickCount = 0;
-    firstClickDir = null;
-    if (!canPlayReactionNow()) return;
-    const files = doubleReact.files || [doubleReact.file];
-    const file = files[Math.floor(Math.random() * files.length)];
-    playReaction(file, doubleReact.duration || 3500);
-  } else if (clickCount >= 2) {
-    clickTimer = setTimeout(() => {
-      clickTimer = null;
-      clickCount = 0;
-      const dir = firstClickDir;
-      firstClickDir = null;
-      if (!canPlayReactionNow()) return;
-      if (annoyedReact && Math.random() < 0.5) {
-        playReaction(annoyedReact.file, annoyedReact.duration || 3500);
-      } else if (leftReact && rightReact) {
-        const react = dir === "left" ? leftReact : rightReact;
-        playReaction(react.file, react.duration || 2500);
-      }
-    }, CLICK_WINDOW_MS);
-  } else {
-    clickTimer = setTimeout(() => {
-      clickTimer = null;
-      clickCount = 0;
-      firstClickDir = null;
-    }, CLICK_WINDOW_MS);
-  }
 }
+
+// Hovering still over the pet for 700 ms reveals the session HUD.
+function cancelHoverDwell() {
+  if (hoverTimer) { clearTimeout(hoverTimer); hoverTimer = null; }
+}
+
+area.addEventListener("pointerenter", () => {
+  cancelHoverDwell();
+  if (miniMode) return;
+  hoverTimer = setTimeout(() => {
+    hoverTimer = null;
+    if (!miniMode && !isDragging) window.hitAPI.revealSessionHud();
+  }, HOVER_DWELL_MS);
+});
+area.addEventListener("pointerleave", cancelHoverDwell);
 
 function playReaction(svg, duration) {
   if (!svg) return;
@@ -286,7 +331,9 @@ if (!isMac) {
       const p = window.hitAPI.getPathForFile(file);
       if (typeof p === "string" && p) paths.push(p);
     }
-    if (paths.length) window.hitAPI.dropPaths(paths);
+    // Main classifies the drop: a folder opens a terminal (#459), files go
+    // to the dropcard (plan B Task 5).
+    petInput.onDrop(paths);
   });
 
   // Main confirmed the drop opened a terminal → react. Routed back through the
@@ -309,8 +356,9 @@ if (!isMac) {
   });
 }
 
-// --- Right-click context menu ---
+// --- Right-click: the radial menu at the cursor (falls back to the context menu) ---
 document.addEventListener("contextmenu", (e) => {
   e.preventDefault();
-  window.hitAPI.showContextMenu();
+  resetClickAccumulator();
+  petInput.onLongPress({ x: e.screenX, y: e.screenY });
 });
