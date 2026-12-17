@@ -3,11 +3,12 @@ import type { Root } from "hast";
 import { Check, Copy } from "lucide-react";
 import { Fragment, useEffect, useState } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
-import { STRINGS } from "./strings";
+import { useChatStrings } from "./strings";
 
 // Plain text first; the highlighted tree replaces it once the grammar chunk has
 // loaded. The <pre> box is the same either way, so nothing jumps.
 export function CodeBlock({ lang, code }: { lang: string; code: string }) {
+  const S = useChatStrings();
   const [tree, setTree] = useState<Root | null>(null);
   const [copied, setCopied] = useState(false);
 
@@ -34,10 +35,10 @@ export function CodeBlock({ lang, code }: { lang: string; code: string }) {
   return (
     <div className="nyx-code group/code">
       <div className="nyx-code-bar">
-        <span>{lang || STRINGS.code}</span>
-        <button type="button" className="nyx-code-copy" onClick={copy} aria-label={STRINGS.copyCode} title={STRINGS.copyCode}>
+        <span>{lang || S.code}</span>
+        <button type="button" className="nyx-code-copy" onClick={copy} aria-label={S.copyCode} title={S.copyCode}>
           {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
-          <span>{copied ? STRINGS.copied : STRINGS.copy}</span>
+          <span>{copied ? S.copied : S.copy}</span>
         </button>
       </div>
       <pre>

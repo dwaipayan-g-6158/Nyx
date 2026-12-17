@@ -289,6 +289,44 @@ describe("createSession", () => {
     expect(s.getState().messages[0].content).toBe("Translate menu.bmp");
   });
 
+  it("a document or literal reply is marked non-regenerable, and regenerate refuses it instead of resending the label alone", async () => {
+    const { s, side } = setup();
+    const flagged = () => s.getState().messages.filter((m) => m.role === "assistant");
+    // A model reply to a typed question stays regenerable.
+    await s.send("hi");
+    expect(flagged()[0].canRegenerate).toBeUndefined();
+    // Literal replies: Remember, an answer quoted from an attached text, the plain text of a picture.
+    await s.send("Remember that I like tea");
+    s.attach("Build report\nDuration: 42 seconds", "file");
+    await s.send("What is the duration?");
+    await s.runDocument({ name: "invoice.png", text: "Invoice 42", action: "extract" });
+    // The read-and-attach note, and a streamed summary of a document.
+    await s.runDocument({ name: "policy.txt", text: "Lunch limit: $20.", action: "ask" });
+    await s.runDocument({ name: "notes.md", text: "short note", action: "summarize" });
+    const replies = flagged();
+    expect(replies.map((m) => m.canRegenerate)).toEqual([undefined, false, false, false, false, false]);
+
+    const before = side.requests.length;
+    const messages = s.getState().messages;
+    for (const m of replies.slice(1)) expect(await s.regenerate(m.id)).toBe(false);
+    expect(side.requests).toHaveLength(before);
+    expect(s.getState().messages).toEqual(messages);
+    expect(s.getState().phase).toBe("idle");
+    // The regenerable one still works and resends its own question.
+    expect(await s.regenerate(replies[0].id)).toBe(true);
+    expect(side.requests.at(-1)?.messages.at(-1)).toEqual({ role: "user", content: "hi" });
+  });
+
+  it("resetContext keeps the thread on screen but sends the model only what comes after it", async () => {
+    const { s, side } = setup();
+    await s.send("first question");
+    s.resetContext();
+    expect(s.getState().messages).toHaveLength(2);
+    await s.send("second question");
+    expect(side.requests[1].messages).toEqual([{ role: "user", content: "second question" }]);
+    expect(s.getState().messages).toHaveLength(4);
+  });
+
   it("opens a stored conversation and continues it", async () => {
     const { s, store, side } = setup({ init: (d) => {
       d.conversations.push({ id: "c9", title: "T", pinned: false, createdAt: 1, updatedAt: 1, messages: [{ role: "user", content: "earlier", at: 5 }, { role: "assistant", content: "yes", at: 6 }] });

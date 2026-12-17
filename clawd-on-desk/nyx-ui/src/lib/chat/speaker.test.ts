@@ -32,6 +32,17 @@ describe("createSpeaker", () => {
     await s.speak("Hello there.", true);
     expect(chat.speak).toHaveBeenCalledTimes(1);
   });
+  it("says nothing, even when forced, while the host reports a call is being recorded", async () => {
+    const chat = { speak: vi.fn(async () => true), stopSpeech: vi.fn(async () => {}), neural: vi.fn() };
+    let quiet = true;
+    const s = createSpeaker({ chat, prefs: prefsStore(), native: true, quiet: () => quiet });
+    await s.speak("Hello there.", true);
+    await s.speak("Hello there.");
+    expect(chat.speak).not.toHaveBeenCalled();
+    quiet = false;
+    await s.speak("Hello there.");
+    expect(chat.speak).toHaveBeenCalledTimes(1);
+  });
   it("stop() drops queued sentences", async () => {
     const gate = deferred();
     const spoken: string[] = [];

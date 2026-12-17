@@ -122,6 +122,22 @@ function createNyxUiHost(options = {}) {
   const records = new Map();
   // id -> opener for surfaces with external: true (no nyx-ui window)
   const openers = new Map();
+  // (id, "closed" | "crashed") listeners: the brief module stops a recording whose indicator went away.
+  const closedListeners = new Set();
+
+  function reportClosed(record, reason) {
+    if (record.reported) return;
+    record.reported = true;
+    for (const fn of [...closedListeners]) {
+      try { fn(record.id, reason); } catch (err) { log("Nyx UI: surface closed listener failed:", err && err.message); }
+    }
+  }
+
+  function onSurfaceClosed(fn) {
+    if (typeof fn !== "function") throw new TypeError("onSurfaceClosed needs a function");
+    closedListeners.add(fn);
+    return () => { closedListeners.delete(fn); };
+  }
 
   function isLive(record) {
     return !!record && !record.win.isDestroyed();
@@ -212,7 +228,17 @@ function createNyxUiHost(options = {}) {
     win.once("ready-to-show", () => {
       if (!win.isDestroyed()) win.show();
     });
-    win.on("closed", () => forget(record));
+    win.on("closed", () => {
+      forget(record);
+      reportClosed(record, "closed");
+    });
+    // A crashed page cannot answer any more: report it and close its window.
+    if (win.webContents && typeof win.webContents.on === "function") {
+      win.webContents.on("render-process-gone", () => {
+        reportClosed(record, "crashed");
+        if (records.get(id) === record) close(id);
+      });
+    }
     win.on("blur", () => startIdle(record));
     win.on("hide", () => startIdle(record));
     win.on("focus", () => { record.idle = false; clearIdle(record); });
@@ -327,7 +353,7 @@ function createNyxUiHost(options = {}) {
     for (const id of [...records.keys()]) close(id);
   }
 
-  return { open, close, isOpen, closeForSender, minimizeForSender, resizeForSender, ownsWebContents, getSurfaceForSender, send, broadcast, closeIdle, hold, registerOpener, dispose };
+  return { open, close, isOpen, onSurfaceClosed, closeForSender, minimizeForSender, resizeForSender, ownsWebContents, getSurfaceForSender, send, broadcast, closeIdle, hold, registerOpener, dispose };
 }
 
 module.exports = { createNyxUiHost, pickMaterial, placeNextToPet, computeBounds };

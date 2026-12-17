@@ -83,7 +83,7 @@ const SURFACES = Object.freeze({
     transparent: true,
     alwaysOnTop: true,
     anchor: "center",
-    idleCloseMs: 60000,
+    idleCloseMs: 1800000,
     material: "none",
     resizable: false,
   }),

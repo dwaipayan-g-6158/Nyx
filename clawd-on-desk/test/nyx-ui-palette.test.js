@@ -58,14 +58,14 @@ function setup(options = {}) {
   const ctl = createPaletteController({
     host,
     now: () => clock.t,
-    keepAlive: options.keepAlive,
+    keepAlive: options.keepAlive === undefined ? false : options.keepAlive,
     log: (...args) => logs.push(args.join(" ")),
   });
   return { host, clock, logs, ctl };
 }
 
-test("the shipped defaults: transient window, 300 ms budget", () => {
-  assert.equal(PALETTE_KEEP_ALIVE, false);
+test("the shipped defaults: kept-alive window (a cold open measured 410 ms), 300 ms budget", () => {
+  assert.equal(PALETTE_KEEP_ALIVE, true);
   assert.equal(PALETTE_BUDGET_MS, 300);
 });
 
@@ -238,7 +238,8 @@ test("the domain drives the controller over the late host", () => {
   mod.handlers.ready();
   assert.equal(mod.handlers.stats().opens.length, 1);
   mod.handlers.hide();
-  assert.equal(host.closes, 1);
+  assert.equal(host.closes, 0, "kept alive: hidden, not destroyed");
+  assert.equal(host.win.visible, false);
   assert.equal(mod.toggle(), "opened");
 });
 

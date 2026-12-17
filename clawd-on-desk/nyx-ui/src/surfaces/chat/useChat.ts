@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { NyxBridge } from "@/lib/bridge";
 import { initA11y } from "@/lib/a11y";
-import { createCommands, type I18nPayload } from "@/lib/chat/commands";
+import { createCommands, type Commands, type I18nPayload } from "@/lib/chat/commands";
 import { createConversations, type Conversations } from "@/lib/chat/conversations";
 import { createHealth, type Health, type HealthState } from "@/lib/chat/health";
 import { createMoodDriver, type MoodDriver } from "@/lib/chat/mood";
@@ -31,6 +31,8 @@ export type ChatRuntime = {
   loop: VoiceLoop;
   health: Health;
   tasks: TasksPanelPort;
+  /** Re-reads the command phrases for the display language (chat.getI18n) after a language change. */
+  refreshI18n(): Promise<void>;
   dispose(): void;
 };
 
@@ -50,15 +52,37 @@ export function createChatRuntime(bridge: NyxBridge, url: string, i18n: I18nPayl
   const conversations = createConversations({ store: ports.store });
   const prefs = createVoicePrefs(storage());
   const mood = createMoodDriver(ports.mood);
-  const voice = createVoice({ url, chat: ports.chat, prefs, mood, onNotice: hooks.onNotice });
-  const commands = createCommands({ url, payload: i18n, loadAdapter: (p) => ports.chat.loadAdapter(p) });
+  // While a call is being recorded the host pushes chat:quiet; a window opened mid-call reads the state once.
+  let quiet = false;
+  const voice = createVoice({ url, chat: ports.chat, prefs, mood, onNotice: hooks.onNotice, quiet: () => quiet });
+  const offQuiet = bridge.on("chat", "quiet", (data) => {
+    quiet = !!(data as { on?: unknown } | null)?.on;
+    if (quiet) voice.speaker.stop();
+  });
+  try {
+    Promise.resolve(bridge.invoke("brief", "callState")).then(
+      (s) => { if (!disposed && (s as { phase?: string } | null)?.phase === "recording") quiet = true; },
+      () => {},
+    );
+  } catch { /* no brief domain */ }
+  const loadAdapter = (p: string | null) => ports.chat.loadAdapter(p);
+  // The session keeps this holder; a language change swaps what is behind it.
+  let inner = createCommands({ url, payload: i18n, loadAdapter });
+  const commands: Commands = { tryHandle: (text, progress) => inner.tryHandle(text, progress) };
+  let disposed = false;
   const session = createSession({ ports, url, conversations, speaker: voice.speaker, mood, commands });
   const loop = voice.connect(session, { onTranscript: hooks.onTranscript, canSend: hooks.canSend });
   const health = createHealth({ url, ensure: () => ports.chat.ensureSidecar() });
   const tasks: TasksPanelPort = { ...ports.tasks, onChanged: (cb) => bridge.on("tasks", "changed", (l) => cb(l as Task[])) };
   return {
     url, ports, conversations, prefs, mood, speaker: voice.speaker, session, loop, health, tasks,
+    async refreshI18n() {
+      const payload = await ports.chat.getI18n().catch(() => null);
+      if (payload && !disposed) inner = createCommands({ url, payload, loadAdapter });
+    },
     dispose() {
+      disposed = true;
+      offQuiet();
       loop.dispose();
       health.dispose();
       voice.speaker.stop();
@@ -122,6 +146,12 @@ export function useChat(bridge: NyxBridge, hooks: ChatHooks) {
     const off = bridge.on("chat", "intent", apply);
     return () => { live = false; off(); };
   }, [rt, bridge, setMode]);
+
+  // A language change in Settings: the command phrases follow it (the host pushes chat:lang).
+  useEffect(() => {
+    if (!rt) return;
+    return bridge.on("chat", "lang", () => { void rt.refreshI18n(); });
+  }, [rt, bridge]);
 
   // The mic closes on suspend, lock and a hidden window.
   useEffect(() => {

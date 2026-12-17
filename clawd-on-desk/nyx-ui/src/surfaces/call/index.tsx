@@ -8,6 +8,10 @@ import RecordingPill from "./RecordingPill";
 import { startCapture, type Capture } from "./capture";
 import "./call.css";
 
+/** The window's size per view: the offer card opens at the surface's size (src/nyx-ui-surfaces.js). */
+export const CARD_SIZE = { width: 360, height: 320 } as const;
+export const PILL_SIZE = { width: 360, height: 88 } as const;
+
 function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
@@ -47,6 +51,15 @@ export default function CallSurface({ bridge }: { bridge: NyxBridge }) {
   const [stopping, setStopping] = useState(false);
   const [levels, setLevels] = useState<Record<TrackName, number>>({ you: 0, them: 0 });
   const capture = useRef<Capture | null>(null);
+  // The window opens at the card size; it becomes the pill while a call is recorded.
+  const shownAs = useRef<"card" | "pill">("card");
+  const wanted = state && (state.phase === "recording" || state.phase === "saving") ? "pill" : "card";
+
+  useEffect(() => {
+    if (!state || shownAs.current === wanted) return;
+    shownAs.current = wanted;
+    void bridge.app.setSize(wanted === "pill" ? PILL_SIZE : CARD_SIZE).catch(() => {});
+  }, [bridge, state, wanted]);
 
   const refresh = useCallback(async () => {
     try {

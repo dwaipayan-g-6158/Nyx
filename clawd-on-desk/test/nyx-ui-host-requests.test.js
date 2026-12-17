@@ -98,7 +98,7 @@ test("app.minimize minimizes the calling window", () => {
   assert.deepEqual(host.calls, [["minimize", sender]]);
 });
 
-test("app.setSize resizes the calling window, rounding and clamping to 200..1200", () => {
+test("app.setSize resizes the calling window, rounding and clamping the width to 200..1200 and the height to 64..1200", () => {
   const host = fakeHost();
   const sender = {};
   const h = appHandlers(host);
@@ -106,8 +106,11 @@ test("app.setSize resizes the calling window, rounding and clamping to 200..1200
   h.setSize({ width: 199, height: 1201 }, { sender });
   h.setSize({ width: -5, height: 99999 }, { sender });
   h.setSize({ width: 200, height: 1200 }, { sender });
+  h.setSize({ width: 360, height: 10 }, { sender });
+  assert.deepEqual(host.calls.slice(-1), [["resize", sender, 360, 64]], "the recording pill is short");
+  host.calls.pop();
   assert.deepEqual(host.calls, [
-    ["resize", sender, 360, 200],
+    ["resize", sender, 360, 96],
     ["resize", sender, 200, 1200],
     ["resize", sender, 200, 1200],
     ["resize", sender, 200, 1200],

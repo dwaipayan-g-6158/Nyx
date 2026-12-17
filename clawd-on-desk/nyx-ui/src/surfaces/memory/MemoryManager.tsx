@@ -11,7 +11,7 @@ import { createMemoryApi, type Category, type MemoryState, type Note, type Sugge
 import { cn } from "@/lib/utils";
 import { allTags, CATEGORIES, CATEGORY_LABEL, groupNotes, historyChoices, NOTE_MAX, parseTags, TAG_MAX, TAGS_MAX } from "./model";
 
-const DEFAULT_STATE: MemoryState = { incognito: false, recall: true, historyDays: 30, noteCount: 0 };
+const DEFAULT_STATE: MemoryState = { incognito: false, recall: false, historyDays: 30, noteCount: 0 };
 
 type Data = { notes: Note[]; suggestions: Suggestion[]; state: MemoryState };
 type Fields = { text: string; category: Category; tags: string[] };
@@ -231,10 +231,13 @@ export default function MemoryManager({ bridge }: { bridge: NyxBridge }) {
   const [adding, setAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Note | null>(null);
+  const [clearing, setClearing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const incognitoId = useId();
+  const recallId = useId();
+  const clearId = useId();
   const historyId = useId();
   const fileId = useId();
 
@@ -282,6 +285,27 @@ export default function MemoryManager({ bridge }: { bridge: NyxBridge }) {
   async function changeIncognito(on: boolean) {
     setData((d) => (d ? { ...d, state: { ...d.state, incognito: on } } : d));
     if (await act(() => api.setIncognito(on))) void load();
+  }
+
+  async function changeRecall(on: boolean) {
+    setData((d) => (d ? { ...d, state: { ...d.state, recall: on } } : d));
+    if (await act(() => bridge.invoke("memory", "setRecall", { on }))) void load();
+  }
+
+  async function clearAll() {
+    setClearing(false);
+    let done = false;
+    const failure = await act(async () => {
+      // Everything goes in one host call (notes and saved chats, pinned too; tasks and settings stay).
+      await bridge.invoke("memory", "clearAll", undefined);
+      done = true;
+    });
+    if (done) {
+      setNotice("All memory deleted");
+      setEditingId(null);
+      setAdding(false);
+    }
+    if (failure || done) void load();
   }
 
   async function changeHistory(days: number) {
@@ -460,6 +484,9 @@ export default function MemoryManager({ bridge }: { bridge: NyxBridge }) {
           <SettingRow title="Incognito" titleId={incognitoId} description="While on, Nyx keeps no chat history and suggests no new memories.">
             <Switch aria-labelledby={incognitoId} checked={state.incognito} onCheckedChange={(on) => void changeIncognito(on)} />
           </SettingRow>
+          <SettingRow title="Recall recent chats" titleId={recallId} description="A new chat starts knowing how your last one ended.">
+            <Switch aria-labelledby={recallId} checked={state.recall} onCheckedChange={(on) => void changeRecall(on)} />
+          </SettingRow>
           <SettingRow title="Keep chat history for" titleId={historyId} description="Older conversations are deleted from this computer.">
             <Select value={String(state.historyDays)} onValueChange={(value) => void changeHistory(Number(value))}>
               <SelectTrigger aria-label="Keep chat history for" className="w-32">
@@ -496,6 +523,18 @@ export default function MemoryManager({ bridge }: { bridge: NyxBridge }) {
               />
             </div>
           </SettingRow>
+          <SettingRow title="Delete all memory" titleId={clearId} description="Removes every memory and saved chat from this computer.">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label="Delete all memory"
+              onClick={() => setClearing(true)}
+              className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+            >
+              <Trash2 /> Delete all
+            </Button>
+          </SettingRow>
         </div>
       </div>
 
@@ -503,6 +542,25 @@ export default function MemoryManager({ bridge }: { bridge: NyxBridge }) {
         {state.incognito ? <EyeOff aria-hidden className="size-3.5" /> : <Lock aria-hidden className="size-3.5" />}
         Stored locally on this computer
       </p>
+
+      <Dialog open={clearing} onOpenChange={setClearing}>
+        <DialogContent className="sm:max-w-sm" showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>Delete all memory?</DialogTitle>
+            <DialogDescription>
+              This permanently deletes {notes.length === 1 ? "your 1 memory" : "your " + notes.length + " memories"} and every saved chat on this computer, pinned ones included. Tasks and settings are kept. This can't be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => setClearing(false)}>
+              Cancel
+            </Button>
+            <Button type="button" variant="destructive" onClick={() => void clearAll()}>
+              Delete all
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={deleting !== null} onOpenChange={(open) => { if (!open) setDeleting(null); }}>
         <DialogContent className="sm:max-w-sm" showCloseButton={false}>

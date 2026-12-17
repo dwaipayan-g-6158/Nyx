@@ -16,7 +16,7 @@ const { createTasksService } = require("./nyx-ui-tasks");
 const tools = require("./nyx-tools");
 
 const SURFACE = "palette";
-const PALETTE_KEEP_ALIVE = false;
+const PALETTE_KEEP_ALIVE = true;
 const PALETTE_BUDGET_MS = 300;
 const HISTORY = 50;
 

@@ -109,9 +109,10 @@ function createTaskScheduler({ store, notify, now = Date.now, log = () => {} }) 
   return { tick };
 }
 
-function defaultNotify(text) {
+// silent while a call is recorded: the loopback track would record the chime.
+function defaultNotify(text, opts) {
   const { Notification } = require("electron");
-  new Notification({ title: "Nyx reminder", body: text }).show();
+  new Notification({ title: "Nyx reminder", body: text, silent: !!(opts && opts.silent) }).show();
 }
 
 const idOf = payload => (payload && typeof payload === "object" ? payload.id : payload);
@@ -127,7 +128,7 @@ function create(deps) {
       if (send) send("tasks", event, payload);
     },
   });
-  const scheduler = createTaskScheduler({ store, notify: text => (deps.notify || defaultNotify)(text), log });
+  const scheduler = createTaskScheduler({ store, notify: text => (deps.notify || defaultNotify)(text, { silent: typeof deps.isQuiet === "function" && deps.isQuiet() === true }), log });
   return {
     // C11: toggle and remove take the task id (an { id } object is accepted too).
     handlers: {

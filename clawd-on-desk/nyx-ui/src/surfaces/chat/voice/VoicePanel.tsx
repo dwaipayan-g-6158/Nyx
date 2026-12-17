@@ -4,17 +4,18 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import type { VoiceLoop, VoiceState } from "@/lib/chat/voice-loop";
 import type { VoicePrefsStore } from "@/lib/chat/voice-prefs";
+import { useChatStrings, type ChatStrings } from "../strings";
 import { DeviceTests } from "./DeviceTests";
 import { MicPicker } from "./MicPicker";
 import { Waveform } from "./Waveform";
 
-const LABEL: Record<VoiceState, string> = {
-  idle: "Ready to listen",
-  listening: "Listening",
-  transcribing: "Transcribing…",
-  thinking: "Thinking…",
-  speaking: "Speaking",
-};
+const labelOf = (S: ChatStrings): Record<VoiceState, string> => ({
+  idle: S.voiceIdle,
+  listening: S.voiceListening,
+  transcribing: S.voiceTranscribing,
+  thinking: S.voiceThinking,
+  speaking: S.voiceSpeaking,
+});
 
 export function isTalkShortcut(e: KeyboardEvent) {
   return e.ctrlKey && e.shiftKey && !e.altKey && (e.code === "Space" || e.key === " ");
@@ -33,6 +34,7 @@ export function VoicePanel({
   media?: MediaDevices;
   onClose?: () => void;
 }) {
+  const S = useChatStrings();
   const state = useSyncExternalStore(loop.subscribe, loop.state);
   const [settings, setSettings] = useState(false);
   const [rate, setRate] = useState(prefs.get().rate || 0);
@@ -64,7 +66,7 @@ export function VoicePanel({
       <div className="flex items-center gap-2">
         <div role="status" data-recording={listening ? "true" : undefined} className="flex min-w-0 items-center gap-2 text-[13px] font-medium">
           <span aria-hidden className={"size-2 shrink-0 rounded-full " + (listening ? "nyx-rec bg-[var(--nyx-danger)]" : state === "speaking" ? "bg-[var(--nyx-ai)]" : state === "idle" ? "bg-[var(--nyx-muted)]" : "bg-[var(--nyx-primary)]")} />
-          <span className="truncate">{LABEL[state]}</span>
+          <span className="truncate">{labelOf(S)[state]}</span>
         </div>
         <div className="flex-1" />
         <button

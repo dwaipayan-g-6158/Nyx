@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { createBridge } from "@/lib/bridge";
-import CallSurface from "./index";
+import CallSurface, { PILL_SIZE } from "./index";
 import offer from "../../../tools/fixtures/call-offer.json";
 import recording from "../../../tools/fixtures/call-recording.json";
 
@@ -13,6 +13,17 @@ function bridgeWith(answers: Record<string, unknown>) {
 }
 
 describe("CallSurface", () => {
+  it("shrinks the window to the pill while recording and leaves the offer card at its opening size", async () => {
+    const rec = bridgeWith(recording);
+    render(<CallSurface bridge={rec.bridge} />);
+    expect(await screen.findByText("12:34")).toBeTruthy();
+    expect(rec.invoke).toHaveBeenCalledWith("app", "setSize", { width: PILL_SIZE.width, height: PILL_SIZE.height });
+    const off = bridgeWith(offer);
+    render(<CallSurface bridge={off.bridge} />);
+    await screen.findAllByRole("button", { name: /start recording/i });
+    expect(off.invoke.mock.calls.filter(([d, m]) => d === "app" && m === "setSize")).toEqual([]);
+  });
+
   it("never touches media on mount, even in the recording state", async () => {
     const getDisplayMedia = vi.fn();
     vi.stubGlobal("navigator", { ...navigator, mediaDevices: { getDisplayMedia, getUserMedia: getDisplayMedia } });

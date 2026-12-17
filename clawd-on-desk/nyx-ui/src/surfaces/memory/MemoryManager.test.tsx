@@ -34,6 +34,8 @@ function makeBridge(overrides: Handlers = {}, notes: Note[] = NOTES, suggestions
     dismissSuggestion: () => undefined,
     setIncognito: () => undefined,
     setHistoryDays: () => undefined,
+    setRecall: () => undefined,
+    clearAll: () => ({ notes: 2, conversations: 5 }),
     exportNotes: () => '{"version":3,"notes":[]}',
     importNotes: () => ({ added: 1, skipped: 3 }),
     ...overrides,
@@ -256,5 +258,65 @@ describe("MemoryManager", () => {
     expect(listeners["memory:changed"]).toBeDefined();
     view.unmount();
     expect(listeners["memory:changed"]).toBeUndefined();
+  });
+
+  it("has a Recall switch that follows the stored setting and writes it", async () => {
+    const user = userEvent.setup();
+    const { bridge, invoke } = makeBridge({ getState: () => ({ ...STATE, recall: false }) });
+    render(<MemoryManager bridge={bridge} />);
+    const recall = await screen.findByRole("switch", { name: "Recall recent chats" });
+    expect(recall).not.toBeChecked();
+    expect(screen.getByText("A new chat starts knowing how your last one ended.")).toBeInTheDocument();
+    await user.click(recall);
+    expect(invoke).toHaveBeenCalledWith("memory", "setRecall", { on: true });
+    expect(recall).toBeChecked();
+  });
+
+  it("puts the Recall switch back when the host refuses it", async () => {
+    const user = userEvent.setup();
+    const { bridge } = makeBridge({ getState: () => ({ ...STATE, recall: false }), setRecall: () => { throw new Error("Memory is unavailable"); } });
+    render(<MemoryManager bridge={bridge} />);
+    const recall = await screen.findByRole("switch", { name: "Recall recent chats" });
+    await user.click(recall);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Memory is unavailable");
+    await waitFor(() => expect(recall).not.toBeChecked());
+  });
+
+  it("Delete all memory asks first, says what goes and what stays, and Cancel changes nothing", async () => {
+    const user = userEvent.setup();
+    const { bridge, invoke } = makeBridge();
+    render(<MemoryManager bridge={bridge} />);
+    await user.click(await screen.findByRole("button", { name: "Delete all memory" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete all memory?" });
+    expect(dialog).toHaveTextContent("2 memories");
+    expect(dialog).toHaveTextContent("every saved chat");
+    expect(dialog).toHaveTextContent("pinned ones included");
+    expect(dialog).toHaveTextContent("Tasks and settings are kept");
+    expect(dialog).toHaveTextContent("can't be undone");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(calls(invoke, "clearAll")).toHaveLength(0);
+  });
+
+  it("Delete all removes everything in one call and says so", async () => {
+    const user = userEvent.setup();
+    const { bridge, invoke } = makeBridge();
+    render(<MemoryManager bridge={bridge} />);
+    await user.click(await screen.findByRole("button", { name: "Delete all memory" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete all" }));
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("memory", "clearAll", undefined));
+    expect(calls(invoke, "clearAll")).toHaveLength(1);
+    expect(await screen.findByRole("status")).toHaveTextContent("All memory deleted");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("shows why Delete all failed and keeps the notes on screen", async () => {
+    const user = userEvent.setup();
+    const { bridge } = makeBridge({ clearAll: () => { throw new Error("Memory is unavailable: locked"); } });
+    render(<MemoryManager bridge={bridge} />);
+    await user.click(await screen.findByRole("button", { name: "Delete all memory" }));
+    await user.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Delete all" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Memory is unavailable: locked");
+    expect(screen.getByText("Name: Alex")).toBeInTheDocument();
   });
 });

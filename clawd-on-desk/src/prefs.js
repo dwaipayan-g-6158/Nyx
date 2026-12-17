@@ -202,7 +202,7 @@ const SCHEMA = {
   nyxCursorFollow: { type: "boolean", default: false },
   nyxHistoryDays: { type: "number", default: 30, validate: (v) => Number.isInteger(v) && v >= 1 && v <= 365 },
   // Switches the whole chat to the nyx-ui surface (plan A1); off until parity.
-  nyxUiChat: { type: "boolean", default: false },
+  nyxUiChat: { type: "boolean", default: true },
   // Call briefs (plan C2): detection, default consent mode, first-run policy acknowledgement,
   // retention of transcripts and briefs, and whether a brief shows only actions or everything.
   nyxCallDetect: { type: "boolean", default: true },

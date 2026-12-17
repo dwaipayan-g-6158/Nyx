@@ -11,6 +11,11 @@ const { MODES } = require("./nyx-call-consent");
 const { createWavFileWriter, floatToPcm16 } = require("./nyx-call-wav");
 
 const TRACKS = ["you", "them"];
+// No PCM from either track for this long (a crashed or closed page, a stalled worklet) ends the call.
+const STALL_MS = 5000;
+// Both tracks under -55 dBFS this long ends the call normally; silence never starts one.
+const SILENCE_MS = 10 * 60 * 1000;
+const SILENCE_RMS = Math.pow(10, -55 / 20);
 
 function rms(data) {
   if (!data || data.length === 0) return 0;
@@ -23,6 +28,8 @@ function create(deps) {
   const minFreeBytes = deps.minFreeBytes != null ? deps.minFreeBytes : 500 * 1024 * 1024;
   const frameToSender = deps.frameToSender || ((frame) => frame);
   const log = deps.log || (() => {});
+  const stallMs = deps.stallMs || STALL_MS;
+  const silenceStopMs = deps.silenceStopMs || SILENCE_MS;
   let state = "idle"; // idle | arming | recording | saving
   let cap = null;
 
@@ -40,7 +47,12 @@ function create(deps) {
 
   function closeWriters() {
     return TRACKS.map((track) => {
-      const { samples } = cap.writers[track].close();
+      let samples = 0;
+      try {
+        samples = cap.writers[track].close().samples;
+      } catch {
+        log("call", cap.id, "could not close", track + ".wav");
+      }
       return { file: track + ".wav", samples };
     });
   }
@@ -78,6 +90,7 @@ function create(deps) {
       writers: Object.fromEntries(TRACKS.map((t) => [t, createWavFileWriter(deps.fs, path.join(dir, t + ".wav"))])),
       levels: { you: 0, them: 0 },
       lastPcmAt: null,
+      lastLoudAt: null,
       release: deps.hold(),
     };
     setState("arming");
@@ -103,9 +116,17 @@ function create(deps) {
     if (state !== "recording" || !cap || !batch || !TRACKS.includes(batch.track)) return;
     const data = batch.data instanceof Float32Array ? batch.data : Float32Array.from(batch.data || []);
     if (data.length === 0) return;
-    cap.writers[batch.track].append(floatToPcm16(data));
-    cap.levels[batch.track] = rms(data);
+    try {
+      cap.writers[batch.track].append(floatToPcm16(data));
+    } catch (err) {
+      // A full disk keeps what was written: close() patches the header to the samples on disk.
+      finish(err && err.code === "ENOSPC" ? "disk-full" : "stalled");
+      return;
+    }
+    const level = rms(data);
+    cap.levels[batch.track] = level;
     cap.lastPcmAt = deps.now();
+    if (level >= SILENCE_RMS) cap.lastLoudAt = cap.lastPcmAt;
   }
 
   function finish(reason) {
@@ -124,11 +145,21 @@ function create(deps) {
       confirmedAt: cap.confirmedAt, policyAckAt: cap.policyAckAt, indicator: true,
       echoCancellation: cap.echoCancellation, tracks, partial,
     });
-    const record = deps.store.update(cap.id, (r) => {
-      const next = { ...r, status: "queued", stoppedAt, durationMs: stoppedAt - cap.startedAt, consent };
-      if (partial) next.partial = partial;
-      return next;
-    });
+    let record;
+    try {
+      record = deps.store.update(cap.id, (r) => {
+        const next = { ...r, status: "queued", stoppedAt, durationMs: stoppedAt - cap.startedAt, consent };
+        if (partial) next.partial = partial;
+        return next;
+      });
+    } catch {
+      // The row stays "recording" with its WAVs; the next start() recovers it as interrupted.
+      log("call", cap.id, "could not be saved at stop");
+      release();
+      cap = null;
+      setState("idle");
+      return null;
+    }
     log("call", cap.id, "finished", reason || "stopped", tracks.map((t) => t.file + ":" + t.samples).join(" "));
     release();
     cap = null;
@@ -165,8 +196,16 @@ function create(deps) {
     },
     finish,
     abort,
-    // Stall and long-silence checks land with Task 9 of the C2 plan.
-    tick() {},
+    // Called every second while recording: a stall ends the call as partial, long silence ends it normally.
+    tick() {
+      if (state !== "recording" || !cap || cap.startedAt === null) return;
+      const at = deps.now();
+      if (at - (cap.lastPcmAt === null ? cap.startedAt : cap.lastPcmAt) > stallMs) {
+        finish("stalled");
+        return;
+      }
+      if (at - (cap.lastLoudAt === null ? cap.startedAt : cap.lastLoudAt) >= silenceStopMs) finish();
+    },
     async displayMediaHandler(request, callback) {
       if (!request || request.userGesture !== true || state !== "arming" || !deps.isCallSender(frameToSender(request.frame))) {
         callback(null);

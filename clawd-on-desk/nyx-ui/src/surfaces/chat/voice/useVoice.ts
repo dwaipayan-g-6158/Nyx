@@ -17,8 +17,8 @@ const seam = () => (globalThis as { __NYX_CHAT_TEST__?: ChatTestSeam }).__NYX_CH
 export const WINDOWS_SPEECH_LEVEL = 0.35;
 export const LEVEL_MS = 50;
 
-export function createVoice(o: { url: string; chat: ChatApi; prefs: VoicePrefsStore; mood: MoodDriver | null; onNotice: (t: string) => void }) {
-  const speaker = createSpeaker({ chat: o.chat, prefs: o.prefs, native: true, onNotice: o.onNotice });
+export function createVoice(o: { url: string; chat: ChatApi; prefs: VoicePrefsStore; mood: MoodDriver | null; onNotice: (t: string) => void; quiet?: () => boolean }) {
+  const speaker = createSpeaker({ chat: o.chat, prefs: o.prefs, native: true, onNotice: o.onNotice, quiet: o.quiet });
   let ready: Promise<void> | null = null;
   const sttReady = () => (ready ??= prepare(o.url).catch((err) => { ready = null; throw err; }));
 

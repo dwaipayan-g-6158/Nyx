@@ -528,6 +528,161 @@ test("with the flag off the pet helpers do nothing and toggle falls back to the 
   assert.equal(host.opened, 0);
 });
 
+// ---- language, persona and narration pushes ----
+
+function fakeController() {
+  const ctl = {
+    listeners: {},
+    subscribeKey(key, fn) {
+      (ctl.listeners[key] ||= []).push(fn);
+      return () => { ctl.listeners[key] = ctl.listeners[key].filter(f => f !== fn); };
+    },
+    // Like the real controller, subscribers get the new value and the new snapshot.
+    change(key, value) { for (const fn of [...(ctl.listeners[key] || [])]) fn(value, ctl.getSnapshot ? ctl.getSnapshot() : {}); },
+    count: () => Object.values(ctl.listeners).reduce((n, list) => n + list.length, 0),
+  };
+  return ctl;
+}
+
+test("a language change is pushed to the open chat as chat:lang, and dispose stops it", () => {
+  const settingsController = fakeController();
+  const { mod, host } = setup({ deps: { settingsController } });
+  mod.start();
+  mod.start();
+  assert.equal(settingsController.listeners.lang.length, 1, "started once");
+  settingsController.change("lang", "ko");
+  assert.deepEqual(host.broadcasts, [["chat", "lang", undefined]]);
+  mod.dispose();
+  assert.equal(settingsController.count(), 0);
+  settingsController.change("lang", "ja");
+  assert.equal(host.broadcasts.length, 1);
+});
+
+test("a personality change in Settings is pushed as chat:persona that clears the history", () => {
+  const settingsController = fakeController();
+  const { mod, host } = setup({ deps: { settingsController } });
+  mod.start();
+  settingsController.change("nyxPersonality", "professional");
+  settingsController.change("nyxPersonalityCustom", "Be brief");
+  assert.deepEqual(host.broadcasts, [
+    ["chat", "persona", { source: "personality", resetHistory: true }],
+    ["chat", "persona", { source: "personality", resetHistory: true }],
+  ]);
+});
+
+test("a custom personality text only counts while the personality is custom, and one save is one push", () => {
+  const settingsController = fakeController();
+  let snap = { nyxPersonality: "professional", nyxPersonalityCustom: "" };
+  settingsController.getSnapshot = () => snap;
+  const { mod, host } = setup({ deps: { settingsController } });
+  mod.start();
+  const change = (key, next) => { snap = { ...snap, ...next }; settingsController.change(key, snap[key]); };
+  change("nyxPersonalityCustom", { nyxPersonalityCustom: "Be brief" });
+  assert.deepEqual(host.broadcasts, [], "text edited while another personality is active");
+  // One Save in Settings writes both keys: a single push, not one per key.
+  snap = { ...snap, nyxPersonality: "custom" };
+  settingsController.change("nyxPersonality", "custom");
+  settingsController.change("nyxPersonalityCustom", "Be brief");
+  assert.equal(host.broadcasts.length, 1);
+  assert.deepEqual(host.broadcasts[0], ["chat", "persona", { source: "personality", resetHistory: true }]);
+  change("nyxPersonalityCustom", { nyxPersonalityCustom: "Be brief  " });
+  assert.equal(host.broadcasts.length, 1, "trailing spaces are not a new personality");
+  change("nyxPersonalityCustom", { nyxPersonalityCustom: "Be playful" });
+  assert.equal(host.broadcasts.length, 2);
+  change("nyxPersonality", { nyxPersonality: "companion" });
+  assert.equal(host.broadcasts.length, 3);
+});
+
+test("start works without a settings controller and without a power monitor", () => {
+  const { mod } = setup({ deps: { powerMonitor: null } });
+  assert.doesNotThrow(() => mod.start());
+  assert.doesNotThrow(() => mod.dispose());
+});
+
+test("personaChanged pushes the adapter swap, except while the chat is swapping the adapter itself", async () => {
+  const log = [];
+  const chatHost = makeChatHost(log);
+  const { mod, call, host } = setup({ deps: { chatHost } });
+  assert.equal(mod.personaChanged({ text: "Switched to LoRA \u00b7 neko. Chat history cleared.", resetHistory: true }), true);
+  assert.deepEqual(host.broadcasts.at(-1), ["chat", "persona", { source: "adapter", resetHistory: true, text: "Switched to LoRA \u00b7 neko. Chat history cleared." }]);
+  assert.equal(mod.personaChanged({ text: "Already using the base model.", resetHistory: false }), true);
+  assert.deepEqual(host.broadcasts.at(-1)[2], { source: "adapter", resetHistory: false, text: "Already using the base model." });
+
+  // The same Settings handler runs for the chat's own "switch to neko": no echo into the chat.
+  host.broadcasts.length = 0;
+  chatHost.loadAdapter = async (p) => {
+    mod.personaChanged({ text: "Switched", resetHistory: true });
+    return { ok: true, adapter: p };
+  };
+  await call("loadAdapter", { path: "a/neko.gguf" });
+  assert.deepEqual(host.broadcasts, []);
+  mod.personaChanged({ resetHistory: true });
+  assert.equal(host.broadcasts.length, 1, "pushes again once the chat's own swap is over");
+  chatHost.loadAdapter = async () => { throw new Error("engine down"); };
+  await assert.rejects(call("loadAdapter", { path: "x" }), /engine down/);
+  mod.personaChanged({ resetHistory: true });
+  assert.equal(host.broadcasts.length, 2, "a failed swap releases the guard too");
+});
+
+function narrationSetup(over = {}) {
+  const toasts = [];
+  const clock = { at: 1_000_000 };
+  const out = setup({ deps: { notify: (toast) => toasts.push(toast), now: () => clock.at, ...over } });
+  return { ...out, toasts, clock };
+}
+
+test("narration goes to the open chat window as chat:narration and shows no notification", () => {
+  const { mod, host, toasts } = narrationSetup();
+  mod.toggle();
+  assert.equal(mod.narrate({ text: "Claude finished the build" }), true);
+  assert.deepEqual(host.broadcasts.at(-1), ["chat", "narration", { text: "Claude finished the build" }]);
+  assert.deepEqual(toasts, []);
+});
+
+test("narration while the chat is closed is a quiet notification, never a window that takes focus", () => {
+  const { mod, host, toasts, log } = narrationSetup();
+  assert.equal(mod.isOpen(), false);
+  assert.equal(mod.narrate({ text: "  Claude  needs\nyour answer  " }), true);
+  assert.equal(host.opened, 0, "the chat window stays closed");
+  assert.equal(toasts.length, 1);
+  assert.equal(toasts[0].title, "Nyx");
+  assert.equal(toasts[0].body, "Claude needs your answer");
+  assert.deepEqual(host.broadcasts, []);
+  // Clicking the notification is the owner's own action, so only then does the chat open.
+  toasts[0].onClick();
+  assert.equal(host.opened, 1);
+  assert.equal(mod.isOpen(), true);
+  assert.deepEqual(log.filter(([n]) => n.startsWith("legacy")), []);
+});
+
+test("closed-chat narration is throttled, de-duplicated, bounded and ignored when empty or with the flag off", () => {
+  const { mod, toasts, clock } = narrationSetup();
+  assert.equal(mod.narrate({ text: "one" }), true);
+  clock.at += 1000;
+  assert.equal(mod.narrate({ text: "two" }), false, "inside the 5 s gap");
+  clock.at += 5000;
+  assert.equal(mod.narrate({ text: "one" }), false, "same text within a minute");
+  assert.equal(mod.narrate({ text: "three" }), true);
+  clock.at += 6000;
+  assert.equal(mod.narrate({ text: "x".repeat(500) }), true);
+  assert.equal(toasts.at(-1).body.length, 200);
+  for (const bad of [undefined, null, {}, { text: "" }, { text: "   " }, { text: 5 }]) {
+    clock.at += 10_000;
+    assert.equal(mod.narrate(bad), false);
+  }
+  assert.equal(toasts.length, 3);
+  const off = narrationSetup({ getPrefs: () => ({ nyxUiChat: false }) });
+  assert.equal(off.mod.narrate({ text: "nope" }), false);
+  assert.deepEqual(off.toasts, []);
+});
+
+test("a notification that cannot be shown does not throw into the narration queue", () => {
+  const logged = [];
+  const { mod } = narrationSetup({ notify: () => { throw new Error("no toast support"); }, log: (...args) => logged.push(args.join(" ")) });
+  assert.equal(mod.narrate({ text: "hello" }), false);
+  assert.match(logged.join("\n"), /no toast support/);
+});
+
 test("results are structured-cloneable", async () => {
   const { call } = setup();
   const results = [

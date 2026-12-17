@@ -1,5 +1,13 @@
-// English strings for the chat surface (zh/ko/ja fall back to English at 1.0).
-export const STRINGS = {
+// Strings of the chat surface. English is complete; a language table holds only what is translated
+// and every other key falls back to English, the same rule as createT in @/i18n (zh is English, ko
+// and ja fall back key by key until they are translated). Components read the table through
+// useChatStrings(), so a language change in Settings reaches an open chat (see useChatLang).
+import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
+import type { Lang } from "@/i18n";
+import { KOKORO_FALLBACK_NOTICE, SPEECH_UNAVAILABLE_NOTICE } from "@/lib/chat/speaker";
+import { MIC_ERROR_NOTICE, MIC_LOST_NOTICE, VOICE_ERROR_NOTICE } from "@/lib/chat/voice-loop";
+
+const EN = {
   title: "Nyx",
   copy: "Copy",
   copied: "Copied",
@@ -60,4 +68,62 @@ export const STRINGS = {
   dismiss: "Dismiss",
   sendHint: "Enter to send · Shift+Enter for a new line",
   narration: "Coding agent update",
+  // Push-to-talk: the panel's status line and the notices the voice code raises in English.
+  voiceIdle: "Ready to listen",
+  voiceListening: "Listening",
+  voiceTranscribing: "Transcribing…",
+  voiceThinking: "Thinking…",
+  voiceSpeaking: "Speaking",
+  kokoroFallback: KOKORO_FALLBACK_NOTICE,
+  speechUnavailable: SPEECH_UNAVAILABLE_NOTICE,
+  micLost: MIC_LOST_NOTICE,
+  micError: MIC_ERROR_NOTICE,
+  voiceError: VOICE_ERROR_NOTICE,
+  // Find in the open conversation.
+  find: "Find in chat",
+  findLabel: "Find in this chat",
+  findNext: "Next match",
+  findPrevious: "Previous match",
+  findClose: "Close find",
+  findNone: "No results",
+  findCount: (at: number, of: number) => `${at} of ${of}`,
+  // A persona, adapter or personality swap made outside the chat.
+  personaChanged: "Persona changed. Nyx started fresh.",
+  personalityChanged: "Personality changed. Nyx started fresh.",
 } as const;
+
+type Widen<T> = { -readonly [K in keyof T]: T[K] extends string ? string : T[K] extends readonly string[] ? readonly string[] : T[K] };
+export type ChatStrings = Widen<typeof EN>;
+export type ChatTables = Partial<Record<Lang, Partial<ChatStrings>>>;
+
+/** English: for code outside React and for tests. */
+export const STRINGS: ChatStrings = EN;
+
+// ko and ja are empty until they are translated; zh is not offered by the host and reads English.
+const TABLES: ChatTables = { en: {}, ko: {}, ja: {} };
+
+export function createChatStrings(lang: Lang, tables: ChatTables = TABLES): ChatStrings {
+  return { ...EN, ...(tables[lang] ?? {}) };
+}
+
+const StringsContext = createContext<ChatStrings>(EN);
+
+export function ChatStringsProvider({ lang, tables, children }: { lang: Lang; tables?: ChatTables; children?: ReactNode }) {
+  const value = useMemo(() => createChatStrings(lang, tables), [lang, tables]);
+  return createElement(StringsContext.Provider, { value }, children);
+}
+
+export function useChatStrings(): ChatStrings {
+  return useContext(StringsContext);
+}
+
+const NOTICE_KEYS = ["kokoroFallback", "speechUnavailable", "micLost", "micError", "voiceError"] as const;
+
+/** The voice code raises its notices in English; this puts them in the display language (a suffix such as the error name stays). */
+export function localizeNotice(text: string, strings: ChatStrings): string {
+  for (const key of NOTICE_KEYS) {
+    const english = EN[key];
+    if (text.startsWith(english)) return strings[key] + text.slice(english.length);
+  }
+  return text;
+}

@@ -105,7 +105,7 @@ function createRadialController(options = {}) {
 // The entries of the native pet menu that the ring has no button for. list() returns plain
 // data for the page; the click closures of the latest list stay here, keyed by id, and
 // run(id) calls the stored one, so a click does what its label said when it was listed.
-function createMoreEntries({ getMenu, getMenuCtx, screen }) {
+function createMoreEntries({ getMenu, getMenuCtx, screen, openBriefs }) {
   let clicks = new Map();
 
   function build() {
@@ -135,6 +135,8 @@ function createMoreEntries({ getMenu, getMenuCtx, screen }) {
     }
 
     entries.push(add("login", t("startOnLogin"), () => { ctx.openAtLogin = !ctx.openAtLogin; }, { checked: !!ctx.openAtLogin }));
+    // Plan C2 Task 8: the ring is full, so the call-brief viewer lives here (English until translated).
+    if (typeof openBriefs === "function") entries.push(add("calls", "Call briefs", () => openBriefs()));
     entries.push(add("dashboard", t("openDashboard"), () => { if (typeof ctx.openDashboard === "function") ctx.openDashboard(); }));
     entries.push(add("quit", t("quit"), () => menu.requestAppQuit()));
     return { stored, entries };
@@ -180,6 +182,7 @@ function create(deps) {
     getMenu: () => (typeof deps.getMenu === "function" ? deps.getMenu() : null),
     getMenuCtx: () => (typeof deps.getMenuCtx === "function" ? deps.getMenuCtx() : null),
     screen: lateScreen,
+    openBriefs: () => { lateHost.open("brief"); },
   });
   return {
     handlers: {

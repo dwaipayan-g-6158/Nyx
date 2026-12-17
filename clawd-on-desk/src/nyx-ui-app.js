@@ -5,13 +5,15 @@ const { sidecarUrl } = require("./nyx-sidecar-url");
 // Section ids as the surfaces name them (settings "ai-engine", "memory").
 const SECTION_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
 
-// app.setSize bounds (the call pill resizes itself between these).
+// app.setSize bounds (the call pill resizes itself between these). The recording pill is one
+// row of controls and one of meters, so the height may go well below the width's floor.
 const MIN_SURFACE_SIZE = 200;
+const MIN_SURFACE_HEIGHT = 64;
 const MAX_SURFACE_SIZE = 1200;
 
-function boundedSize(value, name) {
+function boundedSize(value, name, min = MIN_SURFACE_SIZE) {
   if (typeof value !== "number" || !Number.isFinite(value)) throw new Error(`app.setSize needs a finite number for ${name}`);
-  return Math.min(MAX_SURFACE_SIZE, Math.max(MIN_SURFACE_SIZE, Math.round(value)));
+  return Math.min(MAX_SURFACE_SIZE, Math.max(min, Math.round(value)));
 }
 
 // app.openExternal opens GitHub pages only (the repository, its releases and docs).
@@ -38,10 +40,10 @@ function register(registry, { host, app, shell, platform = process.platform, get
     minimize: (_payload, { sender }) => {
       host.minimizeForSender(sender);
     },
-    // { width, height } in DIP, rounded and clamped to 200..1200, for the calling window.
+    // { width, height } in DIP, rounded and clamped (width 200..1200, height 64..1200), for the calling window.
     setSize: (payload, { sender }) => {
       if (!payload || typeof payload !== "object") throw new Error("app.setSize needs { width, height }");
-      host.resizeForSender(sender, boundedSize(payload.width, "width"), boundedSize(payload.height, "height"));
+      host.resizeForSender(sender, boundedSize(payload.width, "width"), boundedSize(payload.height, "height", MIN_SURFACE_HEIGHT));
     },
     // { id, section? }. A window that is already open gets the section as the
     // push "app:section" ({ section }); a new one gets it as ?section=.
@@ -70,4 +72,4 @@ function register(registry, { host, app, shell, platform = process.platform, get
   });
 }
 
-module.exports = { register, externalUrl, MIN_SURFACE_SIZE, MAX_SURFACE_SIZE };
+module.exports = { register, externalUrl, MIN_SURFACE_SIZE, MIN_SURFACE_HEIGHT, MAX_SURFACE_SIZE };

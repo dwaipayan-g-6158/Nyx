@@ -1,6 +1,6 @@
 import { PawPrint } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { STRINGS } from "./strings";
+import { useChatStrings } from "./strings";
 import { prefersReducedMotion } from "./voice/motion";
 
 /**
@@ -8,8 +8,9 @@ import { prefersReducedMotion } from "./voice/motion";
  * (an element added together with its text is not announced); the toast is never focusable.
  */
 export function NarrationToast({ text }: { text: string | null }) {
+  const S = useChatStrings();
   return (
-    <div role="status" aria-live="polite" aria-label={STRINGS.narration} className="shrink-0 empty:hidden">
+    <div role="status" aria-live="polite" aria-label={S.narration} className="shrink-0 empty:hidden">
       {text ? (
         <div
           data-narration

@@ -292,3 +292,16 @@ test("without an injected notifier the Electron one is used lazily and a failure
   assert.equal(logs.length, 1, "Notification is not available under node:test");
   assert.match(logs[0], /notification failed/);
 });
+
+test("reminders fire silently while a call is recorded (deps.isQuiet)", t => {
+  let quiet = true;
+  const got = [];
+  const { real, mod } = moduleSetup(t, { deps: { notify: (text, opts) => got.push([text, opts]), isQuiet: () => quiet } });
+  const due = Date.now() - 1000;
+  real.update(doc => { doc.tasks.push({ id: "q1", text: "call Ana", due, done: false, source: "manual", createdAt: 1 }); return doc; });
+  mod.scheduler.tick();
+  quiet = false;
+  real.update(doc => { doc.tasks.push({ id: "q2", text: "call Bo", due, done: false, source: "manual", createdAt: 2 }); return doc; });
+  mod.scheduler.tick();
+  assert.deepEqual(got, [["call Ana", { silent: true }], ["call Bo", { silent: false }]]);
+});

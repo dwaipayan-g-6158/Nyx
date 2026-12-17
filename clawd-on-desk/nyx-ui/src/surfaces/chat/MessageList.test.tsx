@@ -35,6 +35,13 @@ describe("MessageList", () => {
     expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
   });
 
+  it("offers no Regenerate on a reply that cannot be regenerated, only Copy and Read aloud", () => {
+    list({ messages: [m("1", "user", "Summarize notes.md"), m("2", "assistant", "A summary.", { canRegenerate: false })] });
+    expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Read aloud" })).toBeInTheDocument();
+  });
+
   it("marks a stopped message", () => {
     list({ messages: [m("1", "user", "hi"), m("2", "assistant", "Hel", { stopped: true })] });
     expect(screen.getByText("Stopped")).toBeInTheDocument();

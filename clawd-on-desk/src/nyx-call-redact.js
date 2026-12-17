@@ -14,6 +14,26 @@ const KEEP_WORDS = new Set([
   // Sentence openers
   "The", "A", "An", "And", "But", "So", "Or", "Yes", "No", "Okay", "Ok", "OK", "Thanks", "Thank", "Hi", "Hello",
   "This", "That", "These", "Those", "If", "When", "Then", "Also", "Please", "Let's", "Sure", "Great", "Next", "Send",
+  // Common words that open a line or sentence (the gateway's email template, headings, the
+  // action verbs its rules recognise). Words people are named for (Will, Mark, Grant, Chase, Hope,
+  // Bill, Frank) are left out on purpose: they are hashed wherever they stand.
+  "Subject", "Re", "Fw", "Fwd", "From", "To", "Dear", "Here", "There", "Regards", "Best", "Cheers", "Recap", "Agreed",
+  "Follow", "Up", "Action", "Actions", "Item", "Items", "Step", "Steps", "Note", "Notes", "Summary", "Agenda", "Meeting",
+  "Reminder", "Update", "Quick", "Just", "Kind", "Looking", "Happy", "Glad", "Sorry", "Good", "Morning", "Afternoon",
+  "Evening", "Today", "Tomorrow", "Tonight", "Yesterday", "What", "Why", "How", "Where", "Who", "Which", "Any", "All",
+  "Everyone", "As", "Per", "For", "With", "About", "After", "Before", "On", "In", "At", "Of", "By", "Over", "Once",
+  "Until", "Some", "Each", "Both", "Not", "Now", "Do", "Does", "Did", "Can", "Could", "Would", "Should", "Is", "Are",
+  "Was", "Were", "Have", "Has", "Had", "Be", "Let", "Want", "Need", "Going", "Sounds", "Right", "Yeah", "Yep", "Well",
+  "Actually", "Maybe", "Perhaps", "Absolutely", "Definitely", "Certainly", "Share", "Email", "Forward", "Get", "Set",
+  "Schedule", "Book", "Check", "Confirm", "Put", "Draft", "Prepare", "Review", "Loop", "Introduce", "Call", "Arrange",
+  "Organise", "Organize", "Run", "Fix", "Look", "Circle", "Come", "Provide", "Sort", "Extend", "Sign", "Talk", "Speak",
+  "Raise", "Invite", "Pull", "Write", "Create", "Deliver", "Test", "Reach", "Ask", "Escalate", "Approve", "Finalise",
+  "Finalize", "Turn", "Walk", "Demo", "Connect", "Cover", "Find", "Dig", "Document", "Build", "Configure", "Install",
+  "Enable", "Add", "Include", "Move", "Push", "Submit", "Bring", "Give", "Hand", "Verify", "Investigate", "Clarify",
+  "Summarise", "Summarize", "Record", "Compile", "Gather", "Collect", "Return", "Respond", "Reply", "Validate", "Sync",
+  "Meet", "Present", "Propose", "Make", "Mail", "Post", "Upload", "Attach", "Contact", "Notify", "Tell", "Inform",
+  "Coordinate", "Work", "Start", "Kick", "Ship", "Ping", "Keep", "File", "Log", "Revert", "Quote", "Invoice", "Release",
+  "Patch", "Migrate", "Train", "Onboard", "Map", "Pilot", "Ring", "Assemble", "Double", "E",
   // Days and months
   "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday",
   "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",

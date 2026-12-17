@@ -189,3 +189,33 @@
 .nyx-datetime::-webkit-calendar-picker-indicator { opacity: 0.6; cursor: pointer; }
 .nyx-datetime[data-empty]:not(:focus)::-webkit-datetime-edit { color: transparent; }
 .nyx-range { accent-color: var(--nyx-primary); height: 18px; }
+
+/* Find in chat: the CSS Custom Highlight API paints the matches without touching the markup.
+   The current match is solid and the others are tinted, so the eye finds where Enter went.
+   Under forced colors the system Mark and Highlight pairs take over. */
+[data-nyx-surface="chat"] {
+  --find-bg: rgb(252 211 77 / 0.4);
+  --find-fg: #F8FAFC;
+  --find-now-bg: #FCD34D;
+  --find-now-fg: #111827;
+}
+[data-theme="light"] [data-nyx-surface="chat"] {
+  --find-bg: rgb(250 204 21 / 0.45);
+  --find-fg: #0F172A;
+  --find-now-bg: #F59E0B;
+  --find-now-fg: #111827;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) [data-nyx-surface="chat"] {
+    --find-bg: rgb(250 204 21 / 0.45);
+    --find-fg: #0F172A;
+    --find-now-bg: #F59E0B;
+    --find-now-fg: #111827;
+  }
+}
+::highlight(nyx-find) { background-color: var(--find-bg); color: var(--find-fg); }
+::highlight(nyx-find-current) { background-color: var(--find-now-bg); color: var(--find-now-fg); }
+@media (forced-colors: active) {
+  ::highlight(nyx-find) { background-color: Mark; color: MarkText; }
+  ::highlight(nyx-find-current) { background-color: Highlight; color: HighlightText; }
+}

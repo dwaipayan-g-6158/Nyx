@@ -668,6 +668,11 @@ const nyxUiDeps = {
   isPetHidden: () => petWindowRuntime.isPetHidden(),
   isDnd: () => doNotDisturb,
   getPrefs: () => _settingsController.getSnapshot(),
+  // True while a call is recorded (plan C2 request 9): reminders and voice replies stay silent.
+  isQuiet: () => {
+    const brief = nyxUi.modules.brief;
+    return !!(brief && typeof brief.isQuiet === "function" && brief.isQuiet());
+  },
 };
 const nyxUi = registerNyxUiDomains(nyxUiIpc, nyxUiDeps);
 
@@ -1503,11 +1508,14 @@ floatingWindowRuntime = createFloatingWindowRuntime({
 
 function repositionFloatingBubbles() {
   const result = floatingWindowRuntime.repositionFloatingBubbles();
+  // The new chat follows the pet whenever it is open, also when the nyxUiChat flag is off
+  // (a dev or palette open); the old bubble follows it while the flag is off.
   try {
-    const chat = nyxChat();
-    if (chat) {
-      if (chat.isOpen()) chat.reposition();
-    } else if (_minicpmChat && typeof _minicpmChat.isOpen === "function" && _minicpmChat.isOpen()) {
+    const chat = nyxUi.modules.chat;
+    if (chat && typeof chat.isOpen === "function" && chat.isOpen() && typeof chat.reposition === "function") chat.reposition();
+  } catch {}
+  try {
+    if (!nyxChat() && _minicpmChat && typeof _minicpmChat.isOpen === "function" && _minicpmChat.isOpen()) {
       _minicpmChat.reposition();
     }
   } catch {}
@@ -1827,7 +1835,16 @@ _minicpmChat = require("./minicpm-chat")({
       return chat ? chat.toggle() : undefined;
     },
     // Coding-agent narration as a one-line toast in the new chat.
-    narrate: ({ text }) => nyxUiDeps.broadcast("chat", "narration", { text }),
+    // chat.narrate shows the toast in an open chat and a quiet notification when it is closed.
+    narrate: ({ text }) => {
+      const chat = nyxChat();
+      return chat ? chat.narrate({ text }) : false;
+    },
+    // A persona swap reaches the open chat: a notice, and a fresh model context.
+    personaChanged: (info) => {
+      const chat = nyxChat();
+      return chat ? chat.personaChanged(info) : false;
+    },
   },
 });
 

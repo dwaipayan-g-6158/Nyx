@@ -11,8 +11,18 @@
 //
 // Pushes to the renderer (nyx.on("chat", <event>)): "intent" (an Intent for a
 // window that already loaded), "pause" (suspend and lock-screen), and
-// "toggleThinking", "narration" (broadcast by main.js). With the nyxUiChat flag
-// off, open, startVoice and toggle hand over to the old chat.
+// "toggleThinking", "narration" (see narrate below), "lang" (the display language
+// changed in Settings; the surface re-reads it and the command phrases) and "persona"
+// (a persona or adapter swap in Settings: `{ source: "personality"|"adapter", resetHistory,
+// text? }`). With the nyxUiChat flag off, open, startVoice and toggle hand over to the
+// old chat.
+//
+// Narration (a coding agent's progress, called by main.js through narrate): an open chat
+// window gets the push "narration" and shows a one-line toast in Compact mode. A closed
+// chat gets a quiet system notification instead. host.open() always activates the window it
+// shows, and "never steal focus" matters more than the old bubble opening itself, so the
+// notification is the whole path: nothing opens until the owner clicks it. Bursts are
+// throttled (one notification per 5 s, the same line at most once a minute).
 //
 // Reads nothing from deps in create(); the chat host comes from
 // deps.chatHost or, late, deps.minicpmChat.getNyxUiChatDeps().
@@ -27,11 +37,19 @@ const DOC_ACTIONS = Object.freeze(["summarize", "extract", "ask", "risks", "rewr
 const MAX_ASK_CHARS = 8000;
 const MAX_DOCUMENT_FILES = 8;
 const DEFAULT_CTX_TOKENS = 4096;
+const NARRATION_GAP_MS = 5000;
+const NARRATION_REPEAT_MS = 60000;
+const NARRATION_MAX_CHARS = 200;
+const KEEP_TOASTS = 10;
 
 function create(deps) {
   let controller = null;
   let cachedHost = null;
   let monitorListener = null;
+  let unsubscribers = [];
+  let selfSwaps = 0;
+  let lastToast = { text: "", at: -Infinity };
+  const toasts = new Set();
 
   // -- late values ------------------------------------------------------------
 
@@ -235,12 +253,20 @@ function create(deps) {
     return { ...chatHost().getChatParams(), ctxWindowTokens: Number(env.MINICPM_CTX) || DEFAULT_CTX_TOKENS };
   }
 
+  // The chat's own "switch to neko" runs through the same Settings handler as a swap made
+  // in Settings; the chat prints its own reply, so personaChanged stays quiet meanwhile.
   async function loadAdapter(payload) {
     const adapter = payload ? payload.path : null;
     if (adapter !== null && adapter !== undefined && typeof adapter !== "string") {
       throw new Error("chat.loadAdapter: path must be a string or null");
     }
-    const result = await chatHost().loadAdapter(adapter || null);
+    selfSwaps += 1;
+    let result;
+    try {
+      result = await chatHost().loadAdapter(adapter || null);
+    } finally {
+      selfSwaps -= 1;
+    }
     // The Settings handler answers null when the engine does not reply.
     return result && typeof result === "object" ? result : { ok: false, error: "The engine did not answer" };
   }
@@ -286,9 +312,82 @@ function create(deps) {
     if (controller) controller.pause();
   }
 
+  // A persona or adapter swap made outside the chat (Settings): minicpm-chat.js calls this
+  // with the notice text it used to print in the old bubble.
+  function personaChanged(info) {
+    if (selfSwaps > 0) return false;
+    const data = { source: "adapter", resetHistory: !(info && info.resetHistory === false) };
+    if (info && typeof info.text === "string" && info.text) data.text = info.text.slice(0, NARRATION_MAX_CHARS);
+    deps.host.broadcast("chat", "persona", data);
+    return true;
+  }
+
+  function defaultNotify({ title, body, onClick }) {
+    const { Notification } = require("electron");
+    if (!Notification || (typeof Notification.isSupported === "function" && !Notification.isSupported())) return;
+    const note = new Notification({ title, body, silent: true });
+    // Electron drops a notification that nothing references before its click arrives.
+    toasts.add(note);
+    if (toasts.size > KEEP_TOASTS) toasts.delete(toasts.values().next().value);
+    const done = () => toasts.delete(note);
+    note.on("click", () => { done(); onClick(); });
+    note.on("close", done);
+    note.on("failed", done);
+    note.show();
+  }
+
+  // Returns true when the line was delivered to the open chat or shown as a notification.
+  function narrate(payload) {
+    const text = payload && typeof payload.text === "string" ? payload.text.replace(/\s+/g, " ").trim().slice(0, NARRATION_MAX_CHARS) : "";
+    if (!text || !enabled()) return false;
+    if (controller && controller.isOpen()) {
+      deps.host.broadcast("chat", "narration", { text });
+      return true;
+    }
+    const at = typeof deps.now === "function" ? deps.now() : Date.now();
+    if (at - lastToast.at < NARRATION_GAP_MS || (text === lastToast.text && at - lastToast.at < NARRATION_REPEAT_MS)) return false;
+    try {
+      (typeof deps.notify === "function" ? deps.notify : defaultNotify)({
+        title: "Nyx",
+        body: text,
+        onClick: () => { try { open({ mode: "compact" }); } catch { /* the window could not open */ } },
+      });
+    } catch (err) {
+      if (typeof deps.log === "function") deps.log("Nyx chat: narration notification failed:", err && err.message);
+      return false;
+    }
+    lastToast = { text, at };
+    return true;
+  }
+
+  function subscribeSettings() {
+    const settings = deps.settingsController;
+    if (unsubscribers.length || !settings || typeof settings.subscribeKey !== "function") return;
+    // What the model is actually told: the custom text only counts while the personality is "custom",
+    // and Settings may write both keys in one save. A change that leaves this the same is not a swap.
+    const effective = (snap) => {
+      if (!snap || typeof snap !== "object" || typeof snap.nyxPersonality !== "string") return null;
+      return snap.nyxPersonality === "custom" ? "custom:" + String(snap.nyxPersonalityCustom || "").trim() : snap.nyxPersonality;
+    };
+    let last = null;
+    try { last = typeof settings.getSnapshot === "function" ? effective(settings.getSnapshot()) : null; } catch { /* unknown until the first change */ }
+    const personality = (_value, snap) => {
+      const now = effective(snap);
+      if (now !== null && now === last) return;
+      last = now;
+      deps.host.broadcast("chat", "persona", { source: "personality", resetHistory: true });
+    };
+    unsubscribers = [
+      settings.subscribeKey("lang", () => deps.host.broadcast("chat", "lang")),
+      settings.subscribeKey("nyxPersonality", personality),
+      settings.subscribeKey("nyxPersonalityCustom", personality),
+    ];
+  }
+
   return {
     handlers,
     start() {
+      subscribeSettings();
       const monitor = deps.powerMonitor;
       if (!monitor || monitorListener) return;
       monitorListener = pause;
@@ -296,6 +395,8 @@ function create(deps) {
       monitor.on("lock-screen", monitorListener);
     },
     dispose() {
+      for (const off of unsubscribers) { try { off(); } catch { /* already gone */ } }
+      unsubscribers = [];
       const monitor = deps.powerMonitor;
       if (monitor && monitorListener) {
         monitor.off("suspend", monitorListener);
@@ -319,6 +420,8 @@ function create(deps) {
     toggleThinking() {
       if (controller && controller.isOpen()) deps.host.broadcast("chat", "toggleThinking");
     },
+    narrate,
+    personaChanged,
   };
 }
 

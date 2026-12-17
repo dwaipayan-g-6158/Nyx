@@ -187,13 +187,13 @@ export function createSession(o: {
   }
 
   /** Streams into one assistant message created on the first delta. */
-  function streamTarget() {
+  function streamTarget(regenerable = true) {
     let mid: string | null = null;
     return {
       get id() { return mid; },
       delta(t: string) {
         if (!mid) {
-          const m = msg("assistant", "");
+          const m = regenerable ? msg("assistant", "") : { ...msg("assistant", ""), canRegenerate: false };
           mid = m.id;
           push(m);
           phase = "streaming";
@@ -224,7 +224,7 @@ export function createSession(o: {
 
   async function finishLiteral(id: number, text: string, ok = true, speak = true): Promise<boolean> {
     if (id !== turnId) return false;
-    push(msg("assistant", text));
+    push({ ...msg("assistant", text), canRegenerate: false });
     pendingUser = false;
     phase = "idle";
     progress = "";
@@ -345,7 +345,7 @@ export function createSession(o: {
   async function regenerate(assistantId: string): Promise<boolean> {
     if (phase !== "idle") await stop();
     const at = messages.findIndex((m) => m.id === assistantId && m.role === "assistant");
-    if (at < 0) return false;
+    if (at < 0 || messages[at].canRegenerate === false) return false;
     let u = at - 1;
     while (u >= 0 && messages[u].role !== "user") u--;
     if (u < 0) return false;
@@ -376,7 +376,7 @@ export function createSession(o: {
     const plan = planDocumentTurns(d.action, d.text, image ? "image" : sheet ? "sheet" : "text");
     if (plan.mode === "attach") {
       const count = attach(d.text, image ? "snip" : "file");
-      push(msg("assistant", `I read ${d.name} (${count} passages${plan.truncated ? ", first 50,000 characters" : ""}). Ask me about it and I'll quote the matching lines.`));
+      push({ ...msg("assistant", `I read ${d.name} (${count} passages${plan.truncated ? ", first 50,000 characters" : ""}). Ask me about it and I'll quote the matching lines.`), canRegenerate: false });
       emit();
       mood("idle");
       return true;
@@ -393,7 +393,7 @@ export function createSession(o: {
     const ctrl = new AbortController();
     current = ctrl;
     think = "";
-    const target = streamTarget();
+    const target = streamTarget(false);
     try {
       const c = await prepare(d.name, false);
       if (id !== turnId) return false;
@@ -473,6 +473,8 @@ export function createSession(o: {
       emit();
       return true;
     },
+    /** A persona or personality swap: the thread stays on screen, the model starts from what comes next. */
+    resetContext() { contextStart = messages.length; seed = []; emit(); },
     setThinking(v: boolean | null) { thinking = v; emit(); },
   };
 }

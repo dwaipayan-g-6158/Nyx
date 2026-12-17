@@ -1,23 +1,23 @@
-import { EyeOff, LayoutPanelLeft, MessageCircle, MessagesSquare, PanelLeft, PanelRight, SquarePen, X } from "lucide-react";
+import { EyeOff, LayoutPanelLeft, MessageCircle, MessagesSquare, PanelLeft, PanelRight, Search, SquarePen, X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { HealthState } from "@/lib/chat/health";
 import type { ChatMode } from "@/lib/chat/ports";
 import { NyxMark } from "./NyxMark";
-import { STRINGS } from "./strings";
+import { useChatStrings, type ChatStrings } from "./strings";
 
-const MODES: { id: ChatMode; label: string; icon: ReactNode }[] = [
-  { id: "compact", label: STRINGS.compact, icon: <MessageCircle aria-hidden /> },
-  { id: "conversation", label: STRINGS.conversation, icon: <MessagesSquare aria-hidden /> },
-  { id: "workspace", label: STRINGS.workspace, icon: <PanelRight aria-hidden /> },
+const modes = (S: ChatStrings): { id: ChatMode; label: string; icon: ReactNode }[] => [
+  { id: "compact", label: S.compact, icon: <MessageCircle aria-hidden /> },
+  { id: "conversation", label: S.conversation, icon: <MessagesSquare aria-hidden /> },
+  { id: "workspace", label: S.workspace, icon: <PanelRight aria-hidden /> },
 ];
 
-const STATUS: Record<HealthState["kind"], { label: string; tone: string }> = {
-  online: { label: STRINGS.statusReady, tone: "bg-[var(--nyx-ok)]" },
-  checking: { label: STRINGS.statusChecking, tone: "bg-[var(--nyx-muted)]" },
-  loading: { label: STRINGS.statusLoading, tone: "bg-amber-400" },
-  offline: { label: STRINGS.statusOffline, tone: "bg-[var(--nyx-danger)]" },
-  error: { label: STRINGS.statusError, tone: "bg-[var(--nyx-danger)]" },
-};
+const statusOf = (S: ChatStrings): Record<HealthState["kind"], { label: string; tone: string }> => ({
+  online: { label: S.statusReady, tone: "bg-[var(--nyx-ok)]" },
+  checking: { label: S.statusChecking, tone: "bg-[var(--nyx-muted)]" },
+  loading: { label: S.statusLoading, tone: "bg-amber-400" },
+  offline: { label: S.statusOffline, tone: "bg-[var(--nyx-danger)]" },
+  error: { label: S.statusError, tone: "bg-[var(--nyx-danger)]" },
+});
 
 const iconBtn =
   "nyx-no-drag inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_svg]:size-4";
@@ -32,6 +32,9 @@ export function Header({
   onNew,
   onClose,
   engineSlot,
+  canFind = false,
+  findOpen = false,
+  onFind,
 }: {
   mode: ChatMode;
   onMode: (m: ChatMode) => void;
@@ -42,35 +45,40 @@ export function Header({
   onNew: () => void;
   onClose: () => void;
   engineSlot?: ReactNode;
+  /** Find in the open conversation: offered when the window is big enough and there is a thread to search. */
+  canFind?: boolean;
+  findOpen?: boolean;
+  onFind?: () => void;
 }) {
-  const status = STATUS[health.kind];
+  const S = useChatStrings();
+  const status = statusOf(S)[health.kind];
   return (
     <header className="nyx-drag flex h-11 shrink-0 items-center gap-1 border-b border-border bg-card pr-1 pl-2 select-none">
       {mode !== "compact" ? (
-        <button type="button" className={iconBtn} onClick={onToggleHistory} aria-label={historyOpen ? STRINGS.hideHistory : STRINGS.showHistory} aria-pressed={historyOpen} title={historyOpen ? STRINGS.hideHistory : STRINGS.showHistory}>
+        <button type="button" className={iconBtn} onClick={onToggleHistory} aria-label={historyOpen ? S.hideHistory : S.showHistory} aria-pressed={historyOpen} title={historyOpen ? S.hideHistory : S.showHistory}>
           {historyOpen ? <LayoutPanelLeft aria-hidden /> : <PanelLeft aria-hidden />}
         </button>
       ) : null}
       <div className="flex min-w-0 items-center gap-2 pl-1">
         <NyxMark size={22} />
         <div className="flex min-w-0 items-baseline gap-2">
-          <span className="text-[13px] font-semibold">{STRINGS.title}</span>
+          <span className="text-[13px] font-semibold">{S.title}</span>
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={status.label}>
             <span aria-hidden className={"size-1.5 shrink-0 rounded-full " + status.tone} />
             <span className="truncate [@media(max-width:400px)]:sr-only">{status.label}</span>
           </span>
         </div>
         {incognito ? (
-          <span className="nyx-no-drag inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground" title={STRINGS.incognitoHint}>
+          <span className="nyx-no-drag inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground" title={S.incognitoHint}>
             <EyeOff aria-hidden className="size-3" />
-            {STRINGS.incognito}
+            {S.incognito}
           </span>
         ) : null}
       </div>
       <div className="min-w-2 flex-1" />
       {engineSlot ? <div className="nyx-no-drag">{engineSlot}</div> : null}
-      <div role="radiogroup" aria-label={STRINGS.modes} className="nyx-no-drag flex items-center rounded-lg bg-secondary p-0.5">
-        {MODES.map((m) => (
+      <div role="radiogroup" aria-label={S.modes} className="nyx-no-drag flex items-center rounded-lg bg-secondary p-0.5">
+        {modes(S).map((m) => (
           <button
             key={m.id}
             type="button"
@@ -85,10 +93,15 @@ export function Header({
           </button>
         ))}
       </div>
-      <button type="button" className={iconBtn} onClick={onNew} aria-label={STRINGS.newChat} title={STRINGS.newChat}>
+      {canFind ? (
+        <button type="button" className={iconBtn + " aria-pressed:bg-accent aria-pressed:text-foreground"} onClick={onFind} aria-label={S.find} aria-pressed={findOpen} title={S.find + " (Ctrl+F)"}>
+          <Search aria-hidden />
+        </button>
+      ) : null}
+      <button type="button" className={iconBtn} onClick={onNew} aria-label={S.newChat} title={S.newChat}>
         <SquarePen aria-hidden />
       </button>
-      <button type="button" className={iconBtn + " nyx-close"} onClick={onClose} aria-label={STRINGS.close} title={STRINGS.close}>
+      <button type="button" className={iconBtn + " nyx-close"} onClick={onClose} aria-label={S.close} title={S.close}>
         <X aria-hidden />
       </button>
     </header>

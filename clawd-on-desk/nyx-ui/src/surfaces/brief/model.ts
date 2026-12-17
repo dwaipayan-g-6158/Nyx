@@ -22,6 +22,8 @@ export const PARTIAL_TEXT: Record<PartialReason, string> = {
 
 const STAGE_TEXT: Record<string, string> = {
   queued: "Waiting for Nyx's engine to start",
+  // The host's push while the gateway cannot be reached; it retries on its own.
+  waiting_for_engine: "Waiting for Nyx's engine to start",
   transcribing: "Transcribing the audio",
   waiting_for_chat: "Waiting for your chat to finish",
   extracting: "Finding commitments",

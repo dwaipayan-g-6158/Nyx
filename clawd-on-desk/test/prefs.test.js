@@ -1592,7 +1592,7 @@ describe("prefs Nyx 1.0 keys", () => {
     assert.strictEqual(d.nyxSitOnTaskbar, false);
     assert.strictEqual(d.nyxCursorFollow, false);
     assert.strictEqual(d.nyxHistoryDays, 30);
-    assert.strictEqual(d.nyxUiChat, false);
+    assert.strictEqual(d.nyxUiChat, true);
     assert.strictEqual(d.nyxCallDetect, true);
     assert.strictEqual(d.nyxCallConsentDefault, "local-only");
     assert.strictEqual(d.nyxCallPolicyAck, false);
@@ -1640,7 +1640,7 @@ describe("prefs Nyx 1.0 keys", () => {
     assert.strictEqual(bad.nyxTheme, "system");
     assert.strictEqual(bad.nyxHighContrast, false);
     assert.strictEqual(bad.nyxHistoryDays, 30);
-    assert.strictEqual(bad.nyxUiChat, false);
+    assert.strictEqual(bad.nyxUiChat, true);
     for (const days of [0, 366, NaN]) {
       assert.strictEqual(prefs.validate({ version: prefs.CURRENT_VERSION, nyxHistoryDays: days }).nyxHistoryDays, 30);
     }

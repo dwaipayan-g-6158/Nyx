@@ -1,6 +1,6 @@
 import { ArrowUp, FileText, Mic, Paperclip, Square, X } from "lucide-react";
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
-import { STRINGS } from "./strings";
+import { useChatStrings } from "./strings";
 
 const MAX_HEIGHT = 168;
 
@@ -49,6 +49,7 @@ export function Composer({
   hint?: boolean;
   draft?: string;
 }) {
+  const S = useChatStrings();
   const ref = useRef<HTMLTextAreaElement>(null);
 
   // Grow with the text up to MAX_HEIGHT, then scroll.
@@ -74,11 +75,11 @@ export function Composer({
           <div className="flex px-2.5 pt-2.5">
             <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-secondary py-1 pr-1 pl-2 text-xs text-foreground">
               <FileText aria-hidden className="size-3.5 shrink-0 text-[var(--nyx-primary-soft)]" />
-              <span className="truncate">{STRINGS.sourceLabel(attached)}</span>
+              <span className="truncate">{S.sourceLabel(attached)}</span>
               <button
                 type="button"
-                aria-label={STRINGS.sourceChip(attached)}
-                title={STRINGS.sourceChip(attached)}
+                aria-label={S.sourceChip(attached)}
+                title={S.sourceChip(attached)}
                 onClick={onDetach}
                 className="inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
               >
@@ -91,8 +92,8 @@ export function Composer({
         <textarea
           ref={ref}
           rows={1}
-          aria-label={STRINGS.askNyx}
-          placeholder={disabled ? STRINGS.placeholderOffline : STRINGS.placeholder}
+          aria-label={S.askNyx}
+          placeholder={disabled ? S.placeholderOffline : S.placeholder}
           value={value}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
@@ -100,18 +101,18 @@ export function Composer({
           className="block max-h-[168px] min-h-[44px] w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-[14px] leading-6 text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
         />
         <div className="flex items-center gap-0.5 px-2 pb-2">
-          <IconButton label={STRINGS.attach} onClick={onAttach} disabled={disabled || busy}>
+          <IconButton label={S.attach} onClick={onAttach} disabled={disabled || busy}>
             <Paperclip aria-hidden />
           </IconButton>
-          <IconButton label={STRINGS.voice} onClick={onMic} pressed={micActive} disabled={disabled}>
+          <IconButton label={S.voice} onClick={onMic} pressed={micActive} disabled={disabled}>
             <Mic aria-hidden />
           </IconButton>
-          <span className="min-w-0 flex-1 truncate px-2 text-[11px] text-muted-foreground">{hint ? STRINGS.sendHint : ""}</span>
+          <span className="min-w-0 flex-1 truncate px-2 text-[11px] text-muted-foreground">{hint ? S.sendHint : ""}</span>
           {busy ? (
             <button
               type="button"
-              aria-label={STRINGS.stop}
-              title={STRINGS.stop}
+              aria-label={S.stop}
+              title={S.stop}
               onClick={onStop}
               className="inline-flex size-8 items-center justify-center rounded-full border border-border bg-secondary text-foreground transition-colors hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
             >
@@ -120,8 +121,8 @@ export function Composer({
           ) : (
             <button
               type="button"
-              aria-label={STRINGS.send}
-              title={STRINGS.send}
+              aria-label={S.send}
+              title={S.send}
               onClick={send}
               disabled={!canSend}
               className="nyx-send inline-flex size-8 items-center justify-center rounded-full text-white shadow-sm transition-[background-color,opacity,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-95 disabled:cursor-not-allowed"

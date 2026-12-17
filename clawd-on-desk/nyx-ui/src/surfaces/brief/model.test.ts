@@ -68,6 +68,7 @@ describe("progressOf and stageLabel", () => {
     expect(progressOf(undefined, undefined).fraction).toBeNull();
     expect(stageLabel("transcribing")).toBe("Transcribing the audio");
     expect(stageLabel("whatever")).toBe("Making the brief");
+    expect(stageLabel("waiting_for_engine")).toBe("Waiting for Nyx's engine to start");
   });
 });
 

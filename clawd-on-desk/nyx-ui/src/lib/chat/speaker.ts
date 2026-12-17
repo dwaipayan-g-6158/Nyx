@@ -32,6 +32,8 @@ export function createSpeaker(o: {
   onNotice?: (text: string) => void;
   audio?: () => AudioContext;
   synth?: SpeechSynthesis;
+  /** True while a call is being recorded: nothing is spoken, so Nyx never lands in the recording. */
+  quiet?: () => boolean;
 }): Speaker {
   let speaking = false;
   let generation = 0;
@@ -126,7 +128,7 @@ export function createSpeaker(o: {
     const id = generation;
     last = "";
     const feed = sentenceStream((text) => {
-      if (generation !== id || (!force && !o.prefs.get().aloud)) return;
+      if (generation !== id || o.quiet?.() || (!force && !o.prefs.get().aloud)) return;
       queue = queue.then(() => play(text, id));
     });
     return (delta: string, final = false) => {

@@ -328,6 +328,21 @@ jobs:
         timeout-minutes: 2
         run: node node_modules/electron/cli.js test/nyx-upgrade-smoke.cjs
 
+      - name: Check continuous voice chat in the classic chat window
+        working-directory: clawd-on-desk
+        timeout-minutes: 2
+        run: node node_modules/electron/cli.js test/nyx-voice-smoke-legacy.cjs
+
+      - name: Open every Nyx UI surface in a real window
+        working-directory: clawd-on-desk
+        timeout-minutes: 2
+        run: node node_modules/electron/cli.js test/nyx-ui-smoke.cjs
+
+      - name: Show an error page when the Nyx UI bundle is missing
+        working-directory: clawd-on-desk
+        timeout-minutes: 2
+        run: node node_modules/electron/cli.js test/nyx-ui-smoke.cjs missing-bundle
+
       - name: Fetch LoRA adapters
         working-directory: clawd-on-desk
         run: node scripts/fetch-adapters.js

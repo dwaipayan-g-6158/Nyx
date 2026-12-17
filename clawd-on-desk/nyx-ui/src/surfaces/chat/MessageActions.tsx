@@ -1,7 +1,7 @@
 import { Check, Copy, RefreshCw, Square, Volume2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { ChatMessage } from "@/lib/chat/types";
-import { STRINGS } from "./strings";
+import { useChatStrings } from "./strings";
 
 type Phase = "idle" | "thinking" | "streaming";
 
@@ -35,6 +35,7 @@ export function MessageActions({
   onRegenerate: (id: string) => void;
   onSpeak: (m: ChatMessage) => void;
 }) {
+  const S = useChatStrings();
   const [feedback, setFeedback] = useState<string | null>(null);
 
   useEffect(() => {
@@ -47,9 +48,9 @@ export function MessageActions({
     try {
       if (!navigator.clipboard) throw new Error("no clipboard");
       await navigator.clipboard.writeText(message.content);
-      setFeedback(STRINGS.copied);
+      setFeedback(S.copied);
     } catch {
-      setFeedback(STRINGS.copyFailed);
+      setFeedback(S.copyFailed);
     }
   };
 
@@ -57,18 +58,18 @@ export function MessageActions({
   return (
     <div className="flex h-7 items-center gap-0.5" data-nyx-actions>
       {message.stopped ? (
-        <span className="mr-1.5 rounded-full border border-border px-2 py-px text-[11px] font-medium text-muted-foreground">{STRINGS.stopped}</span>
+        <span className="mr-1.5 rounded-full border border-border px-2 py-px text-[11px] font-medium text-muted-foreground">{S.stopped}</span>
       ) : null}
       {busy ? null : (
         <>
-          <ActionButton label={STRINGS.copy} onClick={() => void copy()}>
-            {feedback === STRINGS.copied ? <Check aria-hidden /> : <Copy aria-hidden />}
+          <ActionButton label={S.copy} onClick={() => void copy()}>
+            {feedback === S.copied ? <Check aria-hidden /> : <Copy aria-hidden />}
           </ActionButton>
-          <ActionButton label={speaking ? STRINGS.stopReading : STRINGS.readAloud} pressed={speaking} onClick={() => onSpeak(message)}>
+          <ActionButton label={speaking ? S.stopReading : S.readAloud} pressed={speaking} onClick={() => onSpeak(message)}>
             {speaking ? <Square aria-hidden /> : <Volume2 aria-hidden />}
           </ActionButton>
-          {isLast ? (
-            <ActionButton label={STRINGS.regenerate} onClick={() => onRegenerate(message.id)}>
+          {isLast && message.canRegenerate !== false ? (
+            <ActionButton label={S.regenerate} onClick={() => onRegenerate(message.id)}>
               <RefreshCw aria-hidden />
             </ActionButton>
           ) : null}

@@ -349,6 +349,7 @@ function Invoke-Smoke {
   try {
     $steps = @(
       @('voice loop', @('node_modules/electron/cli.js', 'test/nyx-voice-smoke.cjs')),
+      @('voice loop (classic chat)', @('node_modules/electron/cli.js', 'test/nyx-voice-smoke-legacy.cjs')),
       @('vault migrate', @('node_modules/electron/cli.js', 'test/nyx-windows-smoke.cjs', 'migrate')),
       @('vault restart', @('node_modules/electron/cli.js', 'test/nyx-windows-smoke.cjs', 'restart')),
       @('vault cleared', @('node_modules/electron/cli.js', 'test/nyx-windows-smoke.cjs', 'cleared')),
@@ -356,12 +357,11 @@ function Invoke-Smoke {
       @('nyx ui surfaces', @('node_modules/electron/cli.js', 'test/nyx-ui-smoke.cjs')),
       @('nyx ui missing bundle', @('node_modules/electron/cli.js', 'test/nyx-ui-smoke.cjs', 'missing-bundle'))
     )
-    # The surface smoke loads the packaged bundle; build it once when it is not there.
-    if (-not (Test-Path -LiteralPath (Join-Path $App 'ui-dist\host.html'))) {
-      Say 'smoke: ui-dist is missing, building it (npm run build:ui)'
-      $code = Invoke-Native $App 'npm.cmd' @('run', 'build:ui')
-      if ($code -ne 0) { Write-Host "SMOKE FAILED: build:ui (exit $code)" -ForegroundColor Red; return 1 }
-    }
+    # The voice loop and the surface smokes load the packaged bundle, so build it fresh every run: a
+    # stale ui-dist would pass or fail on yesterday's code.
+    Say 'smoke: building ui-dist (npm run build:ui)'
+    $code = Invoke-Native $App 'npm.cmd' @('run', 'build:ui')
+    if ($code -ne 0) { Write-Host "SMOKE FAILED: build:ui (exit $code)" -ForegroundColor Red; return 1 }
     foreach ($s in $steps) {
       Say "smoke: $($s[0])"
       $code = Invoke-Native $App 'node' $s[1]

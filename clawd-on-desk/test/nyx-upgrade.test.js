@@ -159,7 +159,7 @@ test("an upgrader with no stored theme keeps the cybercat pet", (t) => {
 
 test("every Nyx 1.0 pref key exists in the schema at its master-plan default", (t) => {
   const { dir } = profile(t);
-  const defaults = { nyxUiChat: false, nyxProfile: "balanced", nyxLowResource: false, nyxPersonality: "companion", nyxHistoryDays: 30 };
+  const defaults = { nyxUiChat: true, nyxProfile: "balanced", nyxLowResource: false, nyxPersonality: "companion", nyxHistoryDays: 30 };
   const loaded = prefs.load(path.join(dir, "clawd-prefs.json")).snapshot;
   for (const [key, value] of Object.entries(defaults)) {
     assert.ok(prefs.SCHEMA[key], key + " is in the schema");

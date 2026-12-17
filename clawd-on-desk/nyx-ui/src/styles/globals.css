@@ -72,3 +72,12 @@
     font-family: var(--nyx-font);
   }
 }
+
+/* Windows high contrast: a visible focus ring in the system's own colour. Unlayered on purpose, so
+   it wins over the layered Tailwind utilities that set outline colours. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+}

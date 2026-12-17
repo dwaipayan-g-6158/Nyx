@@ -273,6 +273,11 @@ test("create reads nothing from deps and wires the radial domain", () => {
     getMenuCtx: () => menuSetup().ctx,
   });
   assert.equal(live.open({ x: 950, y: 550 }), "opened");
-  assert.deepEqual(live.handlers.getMore().map((e) => e.id), ["mini", "dnd", "hide", "login", "dashboard", "quit"]);
+  assert.deepEqual(live.handlers.getMore().map((e) => e.id), ["mini", "dnd", "hide", "login", "calls", "dashboard", "quit"]);
+  assert.equal(live.handlers.getMore().find((e) => e.id === "calls").label, "Call briefs");
   assert.throws(() => live.handlers.run({}), /unknown/i);
+  const opened = [];
+  host.open = (id) => { opened.push(id); return { on() {}, setBounds() {}, setSkipTaskbar() {}, isDestroyed: () => false }; };
+  live.handlers.run({ id: "calls" });
+  assert.deepEqual(opened, ["brief"], "Call briefs opens the brief viewer");
 });

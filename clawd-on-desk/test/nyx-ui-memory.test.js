@@ -207,6 +207,100 @@ test("handlers call the service and changes are broadcast as memory:changed", as
   await assert.rejects(async () => mod.handlers.add({ text: "" }, {}), /Invalid note/);
 });
 
+// ---- recall switch and delete all memory ----
+
+test("setRecall flips the stored flag, emits changed and rejects non-booleans", t => {
+  const { svc, store, events } = setup(t);
+  assert.equal(svc.getState().recall, false);
+  svc.setRecall({ on: true });
+  assert.equal(store.read().settings.recall, true);
+  assert.equal(svc.getState().recall, true);
+  assert.deepEqual(events, [["changed", undefined]]);
+  svc.setRecall({ on: false });
+  assert.equal(store.read().settings.recall, false);
+  for (const bad of [{}, { on: "yes" }, { on: 1 }, null, undefined]) assert.throws(() => svc.setRecall(bad), /on must be a boolean/);
+});
+
+test("clearAll removes every note and saved chat, pinned ones too, and keeps tasks and settings", t => {
+  const { svc, store, events } = setup(t);
+  svc.add({ text: "Name: Giri", category: "personal" });
+  svc.update({ id: "n1", pinned: true });
+  svc.add({ text: "Prefers tea" });
+  svc.setRecall({ on: true });
+  store.update(d => {
+    d.conversations.push(conversation("c1", NOW), conversation("c2", NOW, { pinned: true }));
+    d.tasks.push({ id: "t1", text: "Call Sam", due: null, done: false, source: "manual", createdAt: NOW });
+    d.settings.historyDays = 90;
+    d.meta.suggestions = [{ id: "s1", text: "Likes jazz", category: "preferences" }];
+    d.meta.dismissed = ["likes rock"];
+    d.meta.keep = { me: true };
+    return d;
+  });
+  events.length = 0;
+
+  assert.deepEqual(svc.clearAll(), { notes: 2, conversations: 2 });
+
+  const doc = store.read();
+  assert.deepEqual(doc.notes, []);
+  assert.deepEqual(doc.conversations, []);
+  assert.deepEqual(doc.tasks.map(task => task.id), ["t1"]);
+  assert.deepEqual(doc.settings, { recall: true, incognito: false, historyDays: 90 });
+  assert.deepEqual(doc.meta, { keep: { me: true } });
+  assert.deepEqual(events, [["changed", undefined], ["cleared", undefined]]);
+  assert.deepEqual(svc.getState(), { incognito: false, recall: true, historyDays: 90, noteCount: 0 });
+});
+
+test("clearAll still works while incognito, and an empty memory is not rewritten", t => {
+  const { svc, store, events } = setup(t);
+  svc.add({ text: "Prefers tea" });
+  store.update(d => { d.conversations.push(conversation("c1", NOW)); return d; });
+  svc.setIncognito({ on: true });
+  events.length = 0;
+  assert.deepEqual(svc.clearAll(), { notes: 1, conversations: 1 });
+  assert.equal(store.read().settings.incognito, true);
+  const counted = counting(store);
+  const again = createMemoryService({ store: counted, now: () => NOW, emit: (event, payload) => events.push([event, payload]) });
+  events.length = 0;
+  assert.deepEqual(again.clearAll(), { notes: 0, conversations: 0 });
+  assert.equal(counted.calls.update, 0);
+  assert.deepEqual(events, []);
+});
+
+test("clearAll on an unreadable store rejects and leaves the file alone", t => {
+  const { svc, dir } = setup(t);
+  const file = path.join(dir, "nyx-store.dat");
+  fs.writeFileSync(file, "encrypted:v3:garbage");
+  assert.throws(() => svc.clearAll(), /Memory is unavailable/);
+  assert.equal(fs.readFileSync(file, "utf8"), "encrypted:v3:garbage");
+});
+
+test("clearAll never touches the old nyx-memory.dat", t => {
+  const dir = tempDir(t);
+  const legacy = path.join(dir, "nyx-memory.dat");
+  fs.writeFileSync(legacy, "legacy bytes");
+  const before = fs.statSync(legacy);
+  const store = createStore({ dir, safeStorage: fake, windows: false, now: () => NOW });
+  const svc = createMemoryService({ store, now: () => NOW });
+  svc.add({ text: "Prefers tea" });
+  svc.clearAll();
+  assert.equal(fs.readFileSync(legacy, "utf8"), "legacy bytes");
+  assert.equal(fs.statSync(legacy).mtimeMs, before.mtimeMs);
+});
+
+test("setRecall and clearAll are handlers, and clearAll broadcasts memory:cleared", async t => {
+  const dir = tempDir(t);
+  const store = createStore({ dir, safeStorage: fake, windows: false, now: () => NOW });
+  const sent = [];
+  const mod = create({ store, broadcast: (...args) => sent.push(args) });
+  await mod.handlers.add({ text: "Prefers tea" }, {});
+  sent.length = 0;
+  await mod.handlers.setRecall({ on: true }, {});
+  assert.deepEqual(await mod.handlers.getState(undefined, {}), { incognito: false, recall: true, historyDays: 30, noteCount: 1 });
+  assert.deepEqual(await mod.handlers.clearAll(undefined, {}), { notes: 1, conversations: 0 });
+  assert.deepEqual(sent, [["memory", "changed", undefined], ["memory", "changed", undefined], ["memory", "cleared", undefined]]);
+  assert.doesNotThrow(() => structuredClone([sent]));
+});
+
 // ---- Task 2: incognito and retention ----
 
 function fakeController(days = 30) {

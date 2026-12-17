@@ -1,20 +1,24 @@
 import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { NyxBridge } from "@/lib/bridge";
+import { LangProvider } from "@/i18n";
 import { ATTACH_CHARS } from "@/lib/chat/documents";
 import type { Intent } from "@/lib/chat/ports";
 import type { ChatMessage } from "@/lib/chat/types";
 import { WorkspaceSidebar } from "@/surfaces/tools-panel/WorkspaceSidebar";
 import { Composer } from "./Composer";
+import { FindBar } from "./FindBar";
 import { Header } from "./Header";
 import { HistorySidebar } from "./HistorySidebar";
 import { MessageList } from "./MessageList";
 import { NyxMark } from "./NyxMark";
 import { NarrationToast } from "./NarrationToast";
 import { OfflineBanner } from "./OfflineBanner";
-import { STRINGS } from "./strings";
+import { ChatStringsProvider, localizeNotice, useChatStrings } from "./strings";
 import { useChat, type ChatRuntime } from "./useChat";
+import { useChatLang } from "./useChatLang";
 import { useNarration } from "./useNarration";
+import { useThreadFind } from "./useThreadFind";
 import { isTalkShortcut, VoicePanel } from "./voice/VoicePanel";
 import { useVoiceLevel } from "./voice/useVoice";
 import "./chat.css";
@@ -27,13 +31,14 @@ function inLayer(target: EventTarget | null) {
 }
 
 function EmptyState({ compact, onPick }: { compact: boolean; onPick: (t: string) => void }) {
-  const picks = compact ? STRINGS.suggestions.slice(0, 2) : STRINGS.suggestions;
+  const S = useChatStrings();
+  const picks = compact ? S.suggestions.slice(0, 2) : S.suggestions;
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-hidden px-6 pb-6 text-center [@media(max-height:330px)]:gap-1 [@media(max-height:330px)]:pb-2">
       <NyxMark size={compact ? 40 : 48} className="nyx-mark-hero [@media(max-height:330px)]:hidden" />
       <div>
-        <h1 className="text-[17px] font-semibold tracking-tight">{STRINGS.emptyTitle}</h1>
-        <p className="mt-1 text-[13px] text-muted-foreground">{STRINGS.emptyBody}</p>
+        <h1 className="text-[17px] font-semibold tracking-tight">{S.emptyTitle}</h1>
+        <p className="mt-1 text-[13px] text-muted-foreground">{S.emptyBody}</p>
       </div>
       <div className="flex max-w-[420px] flex-wrap justify-center gap-2 [@media(max-height:430px)]:hidden">
         {picks.map((s) => (
@@ -51,7 +56,23 @@ function EmptyState({ compact, onPick }: { compact: boolean; onPick: (t: string)
   );
 }
 
+// The display language comes from Settings and follows a change while the window is open: the chat's
+// strings, the shared i18n context (the engine popover in the header) and the command phrases.
 export default function ChatSurface({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: ReactNode }) {
+  const lang = useChatLang(bridge);
+  return (
+    <LangProvider lang={lang}>
+      <ChatStringsProvider lang={lang}>
+        <ChatWindow bridge={bridge} engineSlot={engineSlot} />
+      </ChatStringsProvider>
+    </LangProvider>
+  );
+}
+
+function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: ReactNode }) {
+  const S = useChatStrings();
+  const stringsRef = useRef(S);
+  stringsRef.current = S;
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState("");
   const [voiceOpen, setVoiceOpen] = useState(false);
@@ -73,12 +94,28 @@ export default function ChatSurface({ bridge, engineSlot }: { bridge: NyxBridge;
   }, []);
 
   const { rt, mode, setMode, sessionState: s, healthState: health, voiceState, speaking } = useChat(bridge, {
-    onNotice: setNotice,
+    onNotice: (t) => setNotice(localizeNotice(t, stringsRef.current)),
     onTranscript: (t) => setDraft((d) => (d.trim() ? d.trimEnd() + " " + t : t)),
     canSend: () => !draftRef.current.trim() && attachedRef.current === 0,
     onIntent,
   });
   attachedRef.current = s.attached;
+  const compact = mode === "compact";
+  const mainRef = useRef<HTMLElement>(null);
+  const [findOpen, setFindOpen] = useState(false);
+  const [findFocus, setFindFocus] = useState(0);
+  const canFind = !compact && s.messages.length > 0;
+  const find = useThreadFind(mainRef, findOpen && canFind, s.messages);
+  const findRef = useRef({ open: false, can: false });
+  findRef.current = { open: findOpen && canFind, can: canFind };
+  const closeFind = useCallback(() => {
+    setFindOpen(false);
+    find.reset();
+  }, [find.reset]); // eslint-disable-line react-hooks/exhaustive-deps
+  const closeFindRef = useRef(closeFind);
+  closeFindRef.current = closeFind;
+  // Back in Compact the bar goes away with the Conversation view it belongs to.
+  useEffect(() => { if (compact) closeFindRef.current(); }, [compact]);
   // Coding-agent narration: Compact only, and never over a reply, the mic or speech.
   const narration = useNarration(bridge, !!rt && mode === "compact" && s.phase === "idle" && voiceState === "idle" && !speaking);
   useVoiceLevel(rt?.loop ?? null, rt?.speaker ?? null, rt?.mood ?? null, voiceState);
@@ -106,10 +143,17 @@ export default function ChatSurface({ bridge, engineSlot }: { bridge: NyxBridge;
       if (e.key === "Escape") {
         if (e.defaultPrevented || inLayer(e.target)) return;
         e.preventDefault();
+        if (findRef.current.open) { closeFindRef.current(); return; }
         if (rt.loop.state() !== "idle") { rt.loop.end(); return; }
         if (rt.session.getState().phase !== "idle") { void rt.session.stop(); return; }
         if (rt.speaker.speaking) { rt.speaker.stop(); return; }
         close();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "f" && findRef.current.can) {
+        e.preventDefault();
+        setFindOpen(true);
+        setFindFocus((n) => n + 1);
         return;
       }
       // With the voice panel closed, the talk shortcut opens it and starts listening.
@@ -128,10 +172,33 @@ export default function ChatSurface({ bridge, engineSlot }: { bridge: NyxBridge;
     if (!rt) return;
     return bridge.on("chat", "toggleThinking", () => {
       const persona = rt.health.state().persona;
-      if (persona && persona !== "default") { setNotice(STRINGS.thinkingNeedsDefault); return; }
+      const words = stringsRef.current;
+      if (persona && persona !== "default") { setNotice(words.thinkingNeedsDefault); return; }
       const next = !(rt.session.getState().thinking ?? false);
       rt.session.setThinking(next);
-      setNotice(next ? STRINGS.thinkingOn : STRINGS.thinkingOff);
+      setNotice(next ? words.thinkingOn : words.thinkingOff);
+    });
+  }, [rt, bridge]);
+
+  // A persona, adapter or personality swap made in Settings: tell the owner, start the model fresh
+  // (the thread stays on screen) and refresh the persona the thinking toggle checks.
+  useEffect(() => {
+    if (!rt) return;
+    return bridge.on("chat", "persona", (data) => {
+      const info = (data && typeof data === "object" ? data : {}) as { source?: string; text?: string; resetHistory?: boolean };
+      if (info.resetHistory !== false) rt.session.resetContext();
+      setNotice(info.text || (info.source === "personality" ? stringsRef.current.personalityChanged : stringsRef.current.personaChanged));
+      void rt.health.check();
+    });
+  }, [rt, bridge]);
+
+  // "Delete all memory": the open thread was deleted with the rest, so start a new conversation
+  // instead of saving it again with the next reply.
+  useEffect(() => {
+    if (!rt) return;
+    return bridge.on("memory", "cleared", () => {
+      rt.session.newConversation();
+      setRefreshKey((k) => k + 1);
     });
   }, [rt, bridge]);
 
@@ -168,7 +235,6 @@ export default function ChatSurface({ bridge, engineSlot }: { bridge: NyxBridge;
     rt.ports.store.patch([{ op: "setSetting", key: "incognito", value: v }]).catch(() => setIncognito(!v));
   };
 
-  const compact = mode === "compact";
   let shown = s.messages;
   if (compact) {
     let lastUser = s.messages.length - 1;
@@ -190,7 +256,29 @@ export default function ChatSurface({ bridge, engineSlot }: { bridge: NyxBridge;
         onNew={() => rt.session.newConversation()}
         onClose={close}
         engineSlot={engineSlot}
+        canFind={canFind}
+        findOpen={findOpen}
+        onFind={() => {
+          if (findOpen) { closeFind(); return; }
+          setFindOpen(true);
+          setFindFocus((n) => n + 1);
+        }}
       />
+      {findOpen && canFind ? (
+        <FindBar
+          query={find.query}
+          onQuery={find.setQuery}
+          index={find.index}
+          count={find.count}
+          onNext={find.next}
+          onPrev={find.prev}
+          onClose={() => {
+            closeFind();
+            mainRef.current?.querySelector("textarea")?.focus();
+          }}
+          focusKey={findFocus}
+        />
+      ) : null}
       <div className="relative flex min-h-0 flex-1 @container">
         {historyOpen && !compact ? (
           <div aria-hidden onClick={() => setHistoryOpen(false)} className="absolute inset-0 z-10 bg-black/35 @min-[1100px]:hidden" />
@@ -207,7 +295,7 @@ export default function ChatSurface({ bridge, engineSlot }: { bridge: NyxBridge;
             className="nyx-history absolute inset-y-0 left-0 z-20 w-64 border-r border-border shadow-xl @min-[1100px]:static @min-[1100px]:w-60 @min-[1100px]:shrink-0 @min-[1100px]:shadow-none"
           />
         ) : null}
-        <main className="flex min-w-0 flex-1 flex-col">
+        <main ref={mainRef} className="flex min-w-0 flex-1 flex-col">
           <OfflineBanner health={health} onRetry={() => void rt.health.retry()} />
           <NarrationToast text={narration} />
           {empty ? (
@@ -227,7 +315,7 @@ export default function ChatSurface({ bridge, engineSlot }: { bridge: NyxBridge;
             <div role={s.error ? "alert" : "status"} className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground shadow-sm">
               <span className="min-w-0 flex-1">{banner}</span>
               {notice ? (
-                <button type="button" aria-label={STRINGS.dismiss} onClick={() => setNotice("")} className="inline-flex size-5 items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+                <button type="button" aria-label={S.dismiss} onClick={() => setNotice("")} className="inline-flex size-5 items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
                   <X aria-hidden className="size-3" />
                 </button>
               ) : null}

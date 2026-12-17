@@ -3,8 +3,12 @@
 export type Role = "user" | "assistant" | "system";
 export type Msg = { role: Role; content: string };
 
-/** A message in the session. `id` is `${at}-${index}`; `stopped` is session-only. */
-export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; at: number; stopped?: boolean };
+/**
+ * A message in the session. `id` is `${at}-${index}`; `stopped` and `canRegenerate` are session-only.
+ * `canRegenerate: false` marks a reply that was not the model's answer to the user message before it
+ * (a literal or quoted reply, a command reply, a document run), so resending that message would not recreate it.
+ */
+export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; at: number; stopped?: boolean; canRegenerate?: boolean };
 /** A message as the store keeps it. */
 export type StoredMessage = { role: "user" | "assistant"; content: string; at: number };
 

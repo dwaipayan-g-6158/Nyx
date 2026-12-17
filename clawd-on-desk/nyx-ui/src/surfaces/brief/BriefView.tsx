@@ -200,6 +200,9 @@ function StatusPanel({ call, live, api }: { call: CallDetail; live?: Live; api: 
   } else if (call.status === "queued") {
     title = stageLabel("queued");
     body = "The brief is made on this PC, in the background, as soon as the engine is ready.";
+  } else if (call.status === "processing" && status === "waiting_for_engine") {
+    title = stageLabel(status);
+    body = "Nyx sends the call again as soon as its engine is running. You can close this window.";
   } else if (call.status === "processing") {
     title = stageLabel(status);
     body = "Nyx works at low priority and steps aside while you chat. You can close this window.";
@@ -230,7 +233,7 @@ function StatusPanel({ call, live, api }: { call: CallDetail; live?: Live; api: 
       <div className="mb-4 grid size-12 place-items-center rounded-full bg-muted text-muted-foreground">{icon}</div>
       <h2 className="text-base font-semibold">{title}</h2>
       <p className="mt-1 max-w-sm text-sm text-muted-foreground">{body}</p>
-      {call.status === "processing" && fraction !== null ? (
+      {call.status === "processing" && status !== "waiting_for_engine" && fraction !== null ? (
         <div className="mt-5 w-full max-w-xs">
           <Progress value={Math.round(fraction * 100)} aria-label="Brief progress" />
           <p className="mt-1.5 text-xs text-muted-foreground tabular-nums">{Math.round(fraction * 100)}%</p>

@@ -97,6 +97,14 @@ describe("BriefView", () => {
     expect(b.invoke).toHaveBeenCalledWith("brief", "cancel", { id: call.id });
   });
 
+  it("while the engine cannot be reached, says so and shows no progress bar", () => {
+    const waiting: CallDetail = { ...call, status: "processing", brief: undefined, progress: { status: "waiting_for_engine", progress: 0 } };
+    render(<BriefView call={waiting} bridge={bridge()} />);
+    expect(screen.getByRole("heading", { name: "Waiting for Nyx's engine to start" })).toBeTruthy();
+    expect(screen.queryByRole("progressbar", { name: "Brief progress" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeTruthy();
+  });
+
   it("prefers the live progress push over the stored one", () => {
     const running: CallDetail = { ...call, status: "processing", brief: undefined, progress: 0.1 };
     render(<BriefView call={running} bridge={bridge()} live={{ status: "writing", progress: 0.9 }} />);

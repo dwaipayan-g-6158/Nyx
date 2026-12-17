@@ -64,6 +64,18 @@ describeSurfaceA11y("chat", {
       ready: () => screen.findByText("const total = 2 + 8;"),
     },
     {
+      name: "find in chat with a match",
+      fixtures: { "store.read": richStore },
+      run: async (user) => {
+        await openHistory(user);
+        await user.click(await screen.findByText("Plan for Friday's demo"));
+        await screen.findByText("Walk through the demo");
+        await user.keyboard("{Control>}f{/Control}");
+        await user.keyboard("hook");
+      },
+      ready: () => screen.findByText("1 of 2"),
+    },
+    {
       name: "sources tab",
       run: async (user) => {
         await user.click(await screen.findByRole("tab", { name: "Sources" }));

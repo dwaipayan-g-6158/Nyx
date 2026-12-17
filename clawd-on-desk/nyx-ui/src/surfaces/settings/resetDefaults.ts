@@ -16,7 +16,7 @@ export const RESET_PREFS: readonly (readonly [key: string, value: unknown])[] = 
   ["soundMuted", false],
   ["soundVolume", 1],
   ["notificationBubbleAutoCloseSeconds", 6],
-  ["nyxUiChat", false],
+  ["nyxUiChat", true],
   ["nyxPersonality", "companion"],
   ["nyxPersonalityCustom", ""],
 ];

@@ -2397,6 +2397,8 @@ module.exports = function initMinicpmChat(ctx) {
             if (!bubble.isVisible()) bubble.showInactive();
             bubbleShown = true;
             bubble.webContents.send("minicpm:cmd-reply", { text, ok: true });
+          } else if (typeof ctx.nyxUiChat.personaChanged === "function") {
+            ctx.nyxUiChat.personaChanged({ text, resetHistory: false });
           }
         } catch (err) {
           log(`[minicpm] adapter no-op notify failed: ${err && err.message}`);
@@ -2442,6 +2444,8 @@ module.exports = function initMinicpmChat(ctx) {
             if (!bubble.isVisible()) bubble.showInactive();
             bubbleShown = true;
             bubble.webContents.send("minicpm:cmd-reply", { text, ok: true, resetHistory: true });
+          } else if (typeof ctx.nyxUiChat.personaChanged === "function") {
+            ctx.nyxUiChat.personaChanged({ text, resetHistory: true });
           }
         } catch (err) {
           log(`[minicpm] adapter swap notify failed: ${err && err.message}`);

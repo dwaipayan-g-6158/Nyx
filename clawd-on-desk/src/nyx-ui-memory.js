@@ -190,6 +190,15 @@ function createMemoryService({ store, settingsController, now = Date.now, newId 
     return { added: fresh.length, skipped };
   }
 
+  function setRecall(input) {
+    if (!input || typeof input.on !== "boolean") throw new Error("on must be a boolean");
+    store.update(doc => {
+      doc.settings.recall = input.on;
+      return doc;
+    });
+    emit("changed");
+  }
+
   function setIncognito(input) {
     if (!input || typeof input.on !== "boolean") throw new Error("on must be a boolean");
     store.update(doc => {
@@ -197,6 +206,27 @@ function createMemoryService({ store, settingsController, now = Date.now, newId 
       return doc;
     });
     emit("changed");
+  }
+
+  // "Delete all memory": every note and every saved chat, pinned ones included, and the
+  // pending and dismissed suggestions. Tasks and the settings stay. Incognito does not stop it
+  // (only writes of chats are dropped there). Only the v3 store is touched; the old
+  // nyx-memory.dat is never opened for writing. Emits "cleared" after "changed" so an open
+  // chat can start a fresh conversation instead of saving its thread again.
+  function clearAll() {
+    const doc = readDoc();
+    const counts = { notes: doc.notes.length, conversations: doc.conversations.length };
+    if (!counts.notes && !counts.conversations && !pendingOf(doc).length && !dismissedOf(doc).length) return counts;
+    store.update(d => {
+      d.notes = [];
+      d.conversations = [];
+      delete d.meta.suggestions;
+      delete d.meta.dismissed;
+      return d;
+    });
+    emit("changed");
+    emit("cleared");
+    return counts;
   }
 
   // The preference is the source of truth: it goes through the settings controller, and
@@ -284,10 +314,10 @@ function createMemoryService({ store, settingsController, now = Date.now, newId 
     };
   }
 
-  return { list, add, update, remove, recallCandidates, exportNotes, importNotes, getState, setIncognito, setHistoryDays, observe, suggestions, acceptSuggestion, dismissSuggestion };
+  return { list, add, update, remove, recallCandidates, exportNotes, importNotes, getState, setIncognito, setRecall, setHistoryDays, clearAll, observe, suggestions, acceptSuggestion, dismissSuggestion };
 }
 
-const METHODS = ["list", "add", "update", "remove", "recallCandidates", "exportNotes", "importNotes", "getState", "setIncognito", "setHistoryDays", "observe", "suggestions", "acceptSuggestion", "dismissSuggestion"];
+const METHODS = ["list", "add", "update", "remove", "recallCandidates", "exportNotes", "importNotes", "getState", "setIncognito", "setRecall", "setHistoryDays", "clearAll", "observe", "suggestions", "acceptSuggestion", "dismissSuggestion"];
 
 function create(deps) {
   // Late reads: main.js builds the store wrapper and settings controller around registration.

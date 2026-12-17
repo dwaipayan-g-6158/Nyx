@@ -456,3 +456,35 @@ test("the real call and brief surfaces open with their window options", () => {
   assert.equal(brief.options.minHeight, 520);
   assert.equal(brief.options.backgroundMaterial, "mica");
 });
+
+test("onSurfaceClosed tells listeners when a window closes or its page crashes, once per window", () => {
+  const { host, logs } = makeHost();
+  const seen = [];
+  const off = host.onSurfaceClosed((id, reason) => seen.push([id, reason]));
+  host.onSurfaceClosed(() => { throw new Error("a bad listener"); });
+  const win = host.open("call");
+  win.emit("closed");
+  assert.deepEqual(seen, [["call", "closed"]]);
+  assert.ok(logs.some((l) => l.includes("closed listener")), "a throwing listener is logged, not fatal");
+  const second = host.open("call");
+  second.destroy();
+  assert.deepEqual(seen.at(-1), ["call", "closed"]);
+  off();
+  host.open("hello").destroy();
+  assert.equal(seen.length, 2, "unsubscribed");
+});
+
+test("a crashed surface page is reported as crashed and its window is closed", () => {
+  FakeBrowserWindow.instances = [];
+  const crashOn = {};
+  class CrashWindow extends FakeBrowserWindow {
+    constructor(o) { super(o); this.webContents.on = (name, fn) => { crashOn[name] = fn; }; }
+  }
+  const { host } = makeHost({ BrowserWindow: CrashWindow });
+  const seen = [];
+  host.onSurfaceClosed((id, reason) => seen.push([id, reason]));
+  host.open("call");
+  crashOn["render-process-gone"]({}, { reason: "crashed" });
+  assert.deepEqual(seen, [["call", "crashed"]]);
+  assert.equal(host.isOpen("call"), false);
+});
