@@ -600,3 +600,77 @@ describe("About", () => {
     await act(async () => {});
   });
 });
+
+// ---- Claude in AI Engine and Privacy -----------------------------------------------
+
+const CLOUD_PROFILE = {
+  profile: "balanced",
+  runtime: { threads: 0, ctx: 4096, device: "cpu", animationFps: 30, neuralVoice: true },
+  hardware: { ramGb: 16, cores: 8, hasVulkan: true },
+  recommended: "balanced",
+};
+const CLOUD_MODELS = [
+  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
+];
+
+describe("Privacy and Claude", () => {
+  const ROW = "Claude is on";
+
+  it("adds a row about replies leaving the PC only while Claude is on", async () => {
+    const on = await show("privacy", "Privacy", {}, { nyxCloudEnabled: true });
+    expect(screen.getByText(ROW)).toBeInTheDocument();
+    expect(screen.getByText(/sent to Anthropic over the internet/)).toBeInTheDocument();
+    expect(screen.getByText(/Call briefs, pet narration and the classic chat window stay on this PC/)).toBeInTheDocument();
+    on.view.unmount();
+    await show("privacy", "Privacy", {}, { nyxCloudEnabled: false });
+    expect(screen.queryByText(ROW)).toBeNull();
+  });
+
+  it("no longer says the language model always runs here", async () => {
+    await show("privacy", "Privacy");
+    expect(screen.queryByText(/Nyx runs its language model here/)).toBeNull();
+    expect(screen.getByText(/Nyx's built-in model runs here and needs no account/)).toBeInTheDocument();
+  });
+
+  it("follows the Claude switch made in AI Engine without reopening Settings", async () => {
+    const host = { enabled: false };
+    const ref: { bridge?: { snapshot: Record<string, unknown> } } = {};
+    const state = () => ({ enabled: host.enabled, configured: true, keyHint: "ab12", model: "claude-sonnet-5-5", models: CLOUD_MODELS, gateway: null });
+    const { user, bridge } = await show("ai-engine", "AI Engine", {
+      "engine.getProfile": CLOUD_PROFILE,
+      "cloud.getState": () => state(),
+      "cloud.refresh": () => state(),
+      "cloud.setEnabled": (p: unknown) => {
+        host.enabled = (p as { enabled: boolean }).enabled;
+        if (ref.bridge) ref.bridge.snapshot.nyxCloudEnabled = host.enabled;
+        return { ok: true };
+      },
+    });
+    ref.bridge = bridge;
+    await user.click(await screen.findByRole("switch", { name: "Ask Claude first" }));
+    await waitFor(() => expect(screen.getByRole("switch", { name: "Ask Claude first" })).toBeChecked());
+    await user.click(screen.getByRole("tab", { name: "Privacy" }));
+    expect(await screen.findByText(ROW)).toBeInTheDocument();
+  });
+});
+
+describe("AI Engine and Claude", () => {
+  it("says the local model can be asked second and Claude first", async () => {
+    await show("ai-engine", "AI Engine", { "engine.getProfile": CLOUD_PROFILE });
+    expect(
+      screen.getByText(
+        "Nyx thinks on this PC with one small local model, and can ask Claude first when you add a key below. A profile changes how the local model runs, not what it is.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/with one small local model\. A profile/)).toBeNull();
+  });
+
+  it("shows the Claude group under the profile controls", async () => {
+    await show("ai-engine", "AI Engine", { "engine.getProfile": CLOUD_PROFILE, "cloud.getState": { enabled: false, configured: false, keyHint: null, model: "claude-sonnet-5-5", models: CLOUD_MODELS, gateway: null } });
+    const apply = await screen.findByRole("button", { name: "Apply" });
+    const claude = await screen.findByRole("heading", { level: 2, name: "Claude" });
+    expect(apply.compareDocumentPosition(claude) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByRole("radio")).toHaveLength(3);
+  });
+});

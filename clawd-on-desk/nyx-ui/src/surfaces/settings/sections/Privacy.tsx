@@ -1,4 +1,4 @@
-import { ShieldCheckIcon } from "lucide-react";
+import { CloudIcon, ShieldCheckIcon } from "lucide-react";
 import type { SectionProps } from "../sections";
 import { Group, Row, SectionHeader, SwitchRow } from "../ui";
 
@@ -13,6 +13,9 @@ export default function Privacy({ settings, t }: SectionProps) {
           description={t("settings.privacy.localDesc")}
           icon={<ShieldCheckIcon className="text-[color:var(--nyx-ok)]" aria-hidden="true" />}
         />
+        {s.nyxCloudEnabled === true ? (
+          <Row label={t("settings.privacy.cloudOn")} description={t("settings.privacy.cloudOnDesc")} icon={<CloudIcon aria-hidden="true" />} />
+        ) : null}
       </Group>
       <Group title={t("settings.privacy.network")}>
         <SwitchRow
