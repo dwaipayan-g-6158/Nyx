@@ -15,14 +15,16 @@ import platform
 import re
 import time
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
-from typing import AsyncGenerator, List, Optional
+from typing import Any, AsyncGenerator, List, Optional
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
+from . import cloud as cloud_module
 from .brief_jobs import register_brief
 from .chat_gate import GATED_PATHS, ChatGate, ChatGateMiddleware
 from .clawd_state import ClawdBridge
@@ -36,6 +38,8 @@ from .whisper_client import MAX_CLIP_BYTES, WhisperServer
 
 
 IDENTITY = "Nyx - your personal Desktop pet powered by local LLM."
+# The same answer while Claude is the route: `{label}` is the model's display name.
+IDENTITY_CLOUD = "Nyx - your personal Desktop pet, powered by {label} while online and a local LLM otherwise."
 IDENTITY_QUESTION = re.compile(
     r"(?:(?:hey|hi|hello)[, ]+)?(?:nyx[, ]+)?"
     r"(?:who are you|what are you|what(?: is|['’]s) your name|what should i call you|"
@@ -834,19 +838,28 @@ def build_app(
         return [{"id": idx, "scale": 1.0}]
 
     @app.post("/api/chat")
-    async def chat(req: ChatRequest):
+    async def chat(req: ChatRequest, request: Request):
         if not req.messages:
             return JSONResponse({"error": "messages is empty"}, status_code=400)
+        # Claude answers only a non-silent request that carries the gateway token, and only while it is healthy.
+        # The route, the model the chat header will name and the config generation are read together, with no
+        # await between them, so they describe one config even if the owner saves new settings a moment later.
+        claude: Optional[_ClaudeRoute] = None
+        if not req.silent and engine.ready() and token_ok(request.headers.get("x-nyx-token"), gateway_token):
+            claude = _ClaudeRoute(model=engine.status()["model"], label=engine.label(), generation=engine.generation)
         last = req.messages[-1]
         if not req.silent and last.role == "user" and IDENTITY_QUESTION.fullmatch(last.content.strip()):
+            answer = IDENTITY if claude is None else IDENTITY_CLOUD.format(label=claude.label)
+            meta = {"engine": "local"} if claude is None else claude.meta()
             if req.stream:
                 return StreamingResponse(iter([
-                    _sse({"event": "start"}),
-                    _sse({"event": "delta", "content": IDENTITY}),
+                    _sse({"event": "start", **meta}),
+                    _sse({"event": "delta", "content": answer}),
                     _sse({"event": "end"}),
                 ]), media_type="text/event-stream")
-            return JSONResponse({"content": IDENTITY, "thinking": None})
-        if not server.alive:
+            return JSONResponse({"content": answer, "thinking": None, **meta})
+        # With Claude as the route the local model may be down: Claude is still tried first.
+        if claude is None and not server.alive:
             return JSONResponse(
                 {"error": "llama-server not running — open Onboarding to download the model"},
                 status_code=503,
@@ -854,10 +867,15 @@ def build_app(
         lora_arr = _lora_arr_for(req)
         if req.stream:
             return StreamingResponse(
-                _stream_chat(server, bridge, req, lora=lora_arr),
+                _stream_chat(server, bridge, engine, req, claude=claude, lora=lora_arr),
                 media_type="text/event-stream",
             )
-        return JSONResponse(await _blocking_chat(server, bridge, req, lora=lora_arr))
+        try:
+            return JSONResponse(await _blocking_chat(server, bridge, engine, req, claude=claude, lora=lora_arr))
+        except _ChatUnavailable as exc:
+            return JSONResponse({"error": exc.args[0]}, status_code=503)
+        except CloudUnavailable as exc:  # Claude cut the reply short: a blocking caller gets no partial text
+            return JSONResponse({"error": exc.args[0]}, status_code=502)
 
     # ─── Push-to-talk (experimental) ───────────────────────────────────
 
@@ -916,40 +934,129 @@ def build_app(
 # ── Chat plumbing ───────────────────────────────────────────────────────────
 
 
+# Shown when Claude fails and there is no local model to fall back to. Fixed text, like every cloud message.
+CLAUDE_AND_LOCAL_DOWN = "Claude is unavailable and the local model is not running"
+
+
+class _ChatUnavailable(Exception):
+    """Neither engine can answer. `args[0]` is a fixed sentence, safe to show."""
+
+
+@dataclass(frozen=True)
+class _ClaudeRoute:
+    """Claude as the route for one request, and what the reply must keep if the settings change meanwhile."""
+
+    model: str
+    label: str
+    generation: int
+
+    def meta(self) -> dict:
+        return {"engine": "claude", "model": self.model}
+
+
+async def _await_start(stream: AsyncGenerator, claude: _ClaudeRoute) -> Optional[CloudUnavailable]:
+    """Wait for Claude's start marker, the API accepting the request. None once it came, else why not.
+
+    Only the marker has a deadline. Once the response has started a model may think as long as it likes
+    before its first text, and that is not a failure. A failure made here is stamped with the config
+    generation the request started under, so a stale one cannot start a cooldown after a reconfigure.
+    """
+    try:
+        await asyncio.wait_for(stream.__anext__(), cloud_module.FIRST_EVENT_TIMEOUT_S)
+    except StopAsyncIteration:  # ended without saying anything
+        failure = CloudUnavailable("request")
+    except asyncio.TimeoutError:
+        failure = CloudUnavailable("timeout")
+    except CloudUnavailable as exc:  # already stamped by the engine
+        return exc
+    else:
+        return None
+    failure.generation = claude.generation
+    return failure
+
+
+async def _route_chat(
+    server: LlamaServer,
+    engine: CloudEngine,
+    req: ChatRequest,
+    *,
+    claude: Optional[_ClaudeRoute],
+    lora: Optional[List[dict]],
+) -> AsyncGenerator[tuple[str, Any], None]:
+    """Answer from Claude when `claude` is set, else (or when it fails early) from llama-server.
+
+    Yields `("engine", {...})` first, then `("content" | "reasoning", text)` pieces. The announcement is
+    `{"engine": "claude", "model": ...}` or `{"engine": "local"}`, which carries `"fallback": <reason>` after Claude
+    failed. If Claude fails after announcing itself but before any piece, a second announcement follows for the
+    local model. Raises CloudUnavailable when Claude fails after a piece went out (the reply is cut, nothing
+    falls back, no cooldown starts) and _ChatUnavailable when Claude fails and llama-server is not running.
+    """
+    fallback: Optional[str] = None
+    if claude is not None:
+        stream = engine.stream_chat(
+            system=_system_prompt(req, IDENTITY_CLOUD.format(label=claude.label)),
+            messages=[{"role": m.role, "content": m.content} for m in req.messages],
+            thinking=bool(req.thinking),
+        )
+        delivered = False
+        try:
+            failure = await _await_start(stream, claude)
+            if failure is None:
+                yield "engine", claude.meta()
+                try:
+                    async for item in stream:
+                        delivered = True
+                        yield item
+                except CloudUnavailable as exc:
+                    failure = exc
+                else:
+                    if delivered:
+                        return
+                    # Thinking used up the token budget, or the stream was cut: nothing to show.
+                    failure = CloudUnavailable("request")
+                    failure.generation = claude.generation
+                if delivered:
+                    raise failure
+        finally:
+            await stream.aclose()
+        engine.note_failure(failure)  # only the very object caught here carries the generation stamp
+        fallback = failure.reason
+        get_logger().info("claude failed before replying (%s); answering from the local model", fallback)
+        if not server.alive:
+            raise _ChatUnavailable(CLAUDE_AND_LOCAL_DOWN)
+
+    meta: dict = {"engine": "local"}
+    if fallback:
+        meta["fallback"] = fallback
+    yield "engine", meta
+    async for item in server.stream_chat(
+        messages=_build_messages(req),
+        max_tokens=_effective_max_new_tokens(req),
+        temperature=max(0.0, float(req.temperature)),
+        top_p=float(req.top_p),
+        top_k=int(req.top_k),
+        repetition_penalty=float(req.repetition_penalty),
+        enable_thinking=bool(req.thinking),
+        lora=lora,
+    ):
+        yield item
+
+
 async def _stream_chat(
     server: LlamaServer,
     bridge: ClawdBridge,
+    engine: CloudEngine,
     req: ChatRequest,
     *,
+    claude: Optional[_ClaudeRoute] = None,
     lora: Optional[List[dict]] = None,
 ) -> AsyncGenerator[bytes, None]:
     if not req.silent:
         bridge.new_session()
         bridge.post("thinking")
 
-    messages = _build_messages(req)
-
-    try:
-        agen = server.stream_chat(
-            messages=messages,
-            max_tokens=_effective_max_new_tokens(req),
-            temperature=max(0.0, float(req.temperature)),
-            top_p=float(req.top_p),
-            top_k=int(req.top_k),
-            repetition_penalty=float(req.repetition_penalty),
-            enable_thinking=bool(req.thinking),
-            lora=lora,
-        )
-    except Exception as exc:
-        if not req.silent:
-            bridge.post("error")
-        yield _sse({"event": "error", "message": str(exc)})
-        return
-
-    yield _sse({"event": "start"})
-    if not req.silent:
-        bridge.post("working")
-
+    routed = _route_chat(server, engine, req, claude=claude, lora=lora)
+    started = False
     last_pet_ping = time.time()
     # ThinkBlockFilter is the safety net: when llama-server *doesn't*
     # pre-split reasoning into reasoning_content (e.g. running against
@@ -959,8 +1066,15 @@ async def _stream_chat(
     think_filter = ThinkBlockFilter(expose=req.thinking, start_inside=False)
 
     try:
-        async for kind, piece in agen:
-            if kind == "reasoning":
+        async for kind, piece in routed:
+            if kind == "engine":
+                # The first announcement is the reply's `start`. A later one means Claude failed
+                # before saying anything and the local model took over.
+                yield _sse({"event": "engine" if started else "start", **piece})
+                if not started and not req.silent:
+                    bridge.post("working")
+                started = True
+            elif kind == "reasoning":
                 # llama.cpp already split <think>...</think> for us.
                 # Surface it as "think" when the caller asked for it,
                 # otherwise drop silently.
@@ -978,6 +1092,13 @@ async def _stream_chat(
         if not req.silent:
             bridge.post("attention")
         raise
+    except (CloudUnavailable, _ChatUnavailable) as exc:
+        # Fixed sentences. The engine logged the reason already, and the exception text must not be logged
+        # with a traceback: it has passed through the Anthropic SDK.
+        if not req.silent:
+            bridge.post("error")
+        yield _sse({"event": "error", "message": exc.args[0]})
+        return
     except Exception as exc:
         get_logger().exception("chat stream error: %s", exc)
         if not req.silent:
@@ -985,6 +1106,7 @@ async def _stream_chat(
         yield _sse({"event": "error", "message": str(exc)})
         return
     finally:
+        await routed.aclose()  # also ends Claude's stream when the client went away mid-reply
         for ev in think_filter.flush():
             yield _sse(ev)
 
@@ -996,31 +1118,27 @@ async def _stream_chat(
 async def _blocking_chat(
     server: LlamaServer,
     bridge: ClawdBridge,
+    engine: CloudEngine,
     req: ChatRequest,
     *,
+    claude: Optional[_ClaudeRoute] = None,
     lora: Optional[List[dict]] = None,
 ) -> dict:
     if not req.silent:
         bridge.new_session()
         bridge.post("thinking")
-    messages = _build_messages(req)
     think_filter = ThinkBlockFilter(expose=req.thinking, start_inside=False)
     content_parts: list[str] = []
     think_parts: list[str] = []
+    meta: dict = {}
     if not req.silent:
         bridge.post("working")
+    routed = _route_chat(server, engine, req, claude=claude, lora=lora)
     try:
-        async for kind, piece in server.stream_chat(
-            messages=messages,
-            max_tokens=_effective_max_new_tokens(req),
-            temperature=max(0.0, float(req.temperature)),
-            top_p=float(req.top_p),
-            top_k=int(req.top_k),
-            repetition_penalty=float(req.repetition_penalty),
-            enable_thinking=bool(req.thinking),
-            lora=lora,
-        ):
-            if kind == "reasoning":
+        async for kind, piece in routed:
+            if kind == "engine":
+                meta = piece  # the last announcement names the engine that answered
+            elif kind == "reasoning":
                 think_parts.append(piece)
             else:
                 for ev in think_filter.feed(piece):
@@ -1028,19 +1146,26 @@ async def _blocking_chat(
         for ev in think_filter.flush():
             (think_parts if ev["event"] == "think" else content_parts).append(ev["content"])
     finally:
+        await routed.aclose()
         if not req.silent:
             bridge.post("attention")
     return {
         "content": "".join(content_parts),
         "thinking": "".join(think_parts) if req.thinking else None,
+        **meta,
     }
 
 
-def _build_messages(req: ChatRequest) -> list[dict]:
-    out: list[dict] = []
+def _system_prompt(req: ChatRequest, identity: str) -> str:
     system = req.system or ""
     if not req.silent:
-        system = (f"Your name is Nyx. When asked about your identity, answer exactly: {IDENTITY}\n" + system).strip()
+        system = (f"Your name is Nyx. When asked about your identity, answer exactly: {identity}\n" + system).strip()
+    return system
+
+
+def _build_messages(req: ChatRequest, identity: str = IDENTITY) -> list[dict]:
+    out: list[dict] = []
+    system = _system_prompt(req, identity)
     if system:
         out.append({"role": "system", "content": system})
     for m in req.messages:

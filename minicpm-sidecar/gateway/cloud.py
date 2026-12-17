@@ -222,6 +222,11 @@ class CloudEngine:
             "retry_in_s": retry_in_s,
         }
 
+    @property
+    def generation(self) -> int:
+        """The current config generation: what `configure` has bumped it to. Stamp it on a failure of your own."""
+        return self._generation
+
     def ready(self) -> bool:
         return self._state()[0] == "ready"
 
@@ -252,6 +257,8 @@ class CloudEngine:
         generation = self._generation
         failure: CloudUnavailable | None = None
         try:
+            if not self._api_key:  # the SDK would otherwise fall back to ANTHROPIC_* credentials in the environment
+                raise CloudUnavailable("auth")
             model = self._model
             if self._client is None:
                 self._client = self._client_factory(self._api_key, self._proxy)

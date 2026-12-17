@@ -13,7 +13,22 @@ from types import SimpleNamespace
 import anthropic
 import httpx2
 import pytest
-from _cloud_fakes import DUMMY_KEY, SDK_DETAIL, sdk_connection_error, sdk_error, sdk_stream_error
+from _cloud_fakes import (
+    DUMMY_KEY,
+    REAL_STREAM,
+    SDK_DETAIL,
+    SIGNATURE,
+    START,
+    Clock,
+    Factory,
+    FakeClient,
+    derived_text,
+    sdk_connection_error,
+    sdk_error,
+    sdk_stream_error,
+    text,
+    thought,
+)
 
 from gateway import cloud
 from gateway.cloud import (
@@ -31,116 +46,6 @@ SONNET = "claude-sonnet-5-5"
 HAIKU = "claude-haiku-5-5"
 OPUS = "claude-opus-5-5"
 USER_TURNS = [{"role": "user", "content": "hi"}]
-
-# --- scripted events: what the SDK yields from `async for event in stream` ---
-
-
-def _event(kind: str, **fields) -> SimpleNamespace:
-    return SimpleNamespace(type=kind, **fields)
-
-
-def _delta(delta_type: str, **fields) -> SimpleNamespace:
-    return _event("content_block_delta", index=0, delta=SimpleNamespace(type=delta_type, **fields))
-
-
-START = _event("message_start", message=SimpleNamespace())
-SIGNATURE = _delta("signature_delta", signature="sig")
-
-
-def text(piece: str) -> SimpleNamespace:
-    return _delta("text_delta", text=piece)
-
-
-def thought(piece: str) -> SimpleNamespace:
-    return _delta("thinking_delta", thinking=piece)
-
-
-def derived_text(piece: str) -> SimpleNamespace:
-    # The SDK also yields its own accumulated "text" event after every text_delta.
-    return _event("text", text=piece, snapshot=piece)
-
-
-class FakeStream:
-    """The object `client.messages.stream(...)` returns: an async context manager over scripted events."""
-
-    def __init__(self, script, stop_reason, enter_error):
-        self.script, self.stop_reason, self.enter_error = script, stop_reason, enter_error
-        self.closed = False
-
-    async def __aenter__(self):
-        if self.enter_error is not None:
-            raise self.enter_error
-        return self
-
-    async def __aexit__(self, *exc_info):
-        self.closed = True
-        return False
-
-    def __aiter__(self):
-        return self._events()
-
-    async def _events(self):
-        for item in self.script:
-            if isinstance(item, BaseException):
-                raise item
-            yield item
-
-    async def get_final_message(self):
-        return SimpleNamespace(stop_reason=self.stop_reason)
-
-
-class FakeModels:
-    def __init__(self, models, error):
-        self.models, self.error = models, error
-        self.requests = []
-
-    def list(self, **kwargs):
-        self.requests.append(kwargs)
-        return self._items()
-
-    async def _items(self):
-        if self.error is not None:
-            raise self.error
-        for model in self.models:
-            yield model
-
-
-class FakeClient:
-    def __init__(self, script=(), *, stop_reason="end_turn", enter_error=None, models=(), models_error=None):
-        self.script, self.stop_reason, self.enter_error = list(script), stop_reason, enter_error
-        self.requests: list[dict] = []
-        self.streams: list[FakeStream] = []
-        self.messages = SimpleNamespace(stream=self._stream)
-        self.models = FakeModels(models, models_error)
-        self.closed = False
-
-    def _stream(self, **kwargs):
-        self.requests.append(kwargs)
-        stream = FakeStream(self.script, self.stop_reason, self.enter_error)
-        self.streams.append(stream)
-        return stream
-
-    async def close(self):
-        self.closed = True
-
-
-class Clock:
-    def __init__(self):
-        self.now = 1000.0
-
-    def __call__(self):
-        return self.now
-
-
-class Factory:
-    """A client_factory that hands out the given clients in order and records what it was asked for."""
-
-    def __init__(self, *clients):
-        self.clients, self.calls = list(clients), []
-
-    def __call__(self, api_key, proxy):
-        self.calls.append((api_key, proxy))
-        return self.clients.pop(0)
 
 
 def make_engine(client, *, model=SONNET, enabled=True, api_key=KEY, proxy=None, clock=None):
@@ -474,6 +379,31 @@ async def test_failure_from_the_current_config_applies():
     assert (engine.status()["state"], engine.status()["reason"]) == ("invalid_key", "auth")
 
 
+@pytest.mark.parametrize("api_key", [None, ""], ids=["none", "empty"])
+@pytest.mark.asyncio
+async def test_no_key_is_an_auth_failure_and_builds_no_client(api_key):
+    # Without a key the SDK would fall back to ambient ANTHROPIC_* credentials of the gateway's environment.
+    factory = Factory(FakeClient([START, text("never")]))
+    engine = CloudEngine(clock=Clock(), client_factory=factory)
+    engine.configure(enabled=True, api_key=api_key, model=SONNET, proxy=None)
+    items, failure = await drain(chat(engine))
+    assert items == []
+    assert (failure.reason, failure.sticky) == ("auth", True)
+    assert failure.generation == engine.generation
+    assert factory.calls == []
+
+
+def test_generation_counts_configures_and_is_read_only():
+    engine = CloudEngine(clock=Clock())
+    first = engine.generation
+    engine.configure(enabled=True, api_key=KEY, model=SONNET, proxy=None)
+    assert engine.generation == first + 1
+    engine.configure(enabled=False, api_key=None, model=SONNET, proxy=None)
+    assert engine.generation == first + 2
+    with pytest.raises(AttributeError):
+        engine.generation = 0
+
+
 @pytest.mark.asyncio
 async def test_list_models_failure_carries_the_generation():
     engine = CloudEngine(clock=Clock(), client_factory=Factory(FakeClient(models_error=sdk_error(401))))
@@ -598,39 +528,6 @@ async def test_key_not_logged():
 
 
 # --- the real SDK ---------------------------------------------------------
-
-
-def _sse(name: str, data: dict) -> str:
-    return f"event: {name}\ndata: {json.dumps({'type': name, **data})}\n\n"
-
-
-REAL_STREAM = (
-    _sse(
-        "message_start",
-        {
-            "message": {
-                "id": "msg_1",
-                "type": "message",
-                "role": "assistant",
-                "model": SONNET,
-                "content": [],
-                "stop_reason": None,
-                "stop_sequence": None,
-                "usage": {"input_tokens": 1, "output_tokens": 1},
-            }
-        },
-    )
-    + _sse("content_block_start", {"index": 0, "content_block": {"type": "thinking", "thinking": "", "signature": ""}})
-    + _sse("content_block_delta", {"index": 0, "delta": {"type": "thinking_delta", "thinking": "hmm"}})
-    + _sse("content_block_delta", {"index": 0, "delta": {"type": "signature_delta", "signature": "sig"}})
-    + _sse("content_block_stop", {"index": 0})
-    + _sse("content_block_start", {"index": 1, "content_block": {"type": "text", "text": ""}})
-    + _sse("content_block_delta", {"index": 1, "delta": {"type": "text_delta", "text": "Hel"}})
-    + _sse("content_block_delta", {"index": 1, "delta": {"type": "text_delta", "text": "lo"}})
-    + _sse("content_block_stop", {"index": 1})
-    + _sse("message_delta", {"delta": {"stop_reason": "end_turn", "stop_sequence": None}, "usage": {"output_tokens": 5}})
-    + _sse("message_stop", {})
-)
 
 
 @pytest.mark.asyncio

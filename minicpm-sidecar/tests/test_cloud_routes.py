@@ -6,7 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from _cloud_fakes import DUMMY_KEY, SDK_DETAIL, sdk_connection_error, sdk_error
+from _cloud_fakes import DUMMY_KEY, SDK_DETAIL, Factory, FakeClient, sdk_connection_error, sdk_error
 from fastapi.testclient import TestClient
 
 from gateway import server as server_mod
@@ -28,37 +28,6 @@ class RecordingEngine(CloudEngine):
     def configure(self, **config):
         self.configured.append(config)
         super().configure(**config)
-
-
-class FakeModels:
-    def __init__(self, models, error):
-        self.models, self.error = models, error
-
-    def list(self, **kwargs):
-        return self._items()
-
-    async def _items(self):
-        if self.error is not None:
-            raise self.error
-        for model in self.models:
-            yield model
-
-
-class FakeClient:
-    def __init__(self, models=(), error=None):
-        self.models = FakeModels(models, error)
-
-    async def close(self):
-        pass
-
-
-class Factory:
-    def __init__(self, client):
-        self.client, self.calls = client, []
-
-    def __call__(self, api_key, proxy):
-        self.calls.append((api_key, proxy))
-        return self.client
 
 
 @pytest.fixture
@@ -346,7 +315,7 @@ def test_the_test_route_returns_the_filtered_models(make_client):
     ids=["auth", "billing", "network"],
 )
 def test_the_test_route_reports_a_failure_with_a_fixed_sentence(make_client, error, code, message):
-    engine = RecordingEngine(client_factory=Factory(FakeClient(error=error)))
+    engine = RecordingEngine(client_factory=Factory(FakeClient(models_error=error)))
     client = make_client(cloud=engine, gateway_token=TOKEN)
     configure(client)
     before = client.get("/api/cloud/status").json()

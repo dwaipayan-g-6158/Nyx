@@ -214,7 +214,8 @@ def test_classify_without_sdk(monkeypatch):
 
 
 def test_cloud_module_imports_without_the_sdk():
-    # A fresh interpreter in which `import anthropic` fails: the module must still load.
-    code = "import sys; sys.modules['anthropic'] = None; import gateway.cloud"
+    # A fresh interpreter in which `import anthropic` fails: the engine and the gateway must still load,
+    # so a build that lacks the SDK keeps answering from the local model.
+    code = "import sys; sys.modules['anthropic'] = None; import gateway.cloud, gateway.server"
     done = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
