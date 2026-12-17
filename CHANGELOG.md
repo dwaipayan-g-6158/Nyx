@@ -28,6 +28,7 @@ Nyx 2.0 is a new front end, a new pet behaviour layer and a call-notes feature o
 - Runtime profiles (Lightweight, Balanced, Performance) for the one model, with a hardware-based recommendation.
 - Personality profiles: Companion, Professional, Architect, Creative, Minimalist and Custom.
 - High contrast and Reduce motion options, and a System, Light or Dark theme.
+- A **Pet** row in Settings > Appearance that lists every installed pet, applies the one you pick at once, and opens the pet gallery with **Browse pets**.
 - Diagnostics (version, Electron, Windows, local engine address, logs folder, copy) and Reset settings in Settings > Advanced.
 
 **Command palette, radial menu and drop card**
@@ -79,6 +80,6 @@ Nyx 2.0 is a new front end, a new pet behaviour layer and a call-notes feature o
 - Document and literal replies cannot be regenerated, and after a conversation is reopened from history the last reply of such a turn may offer Regenerate again.
 - The new windows and the new chat's prompts and notices are English only; Korean and Japanese fall back to English for screens that are not translated yet.
 - The original Nyx pet is not included (its art is not finished), so Cyber Cat is the default pet.
-- The idle stretch, sit-on-taskbar and cursor-follow behaviours, and the low-resource mode set by the Lightweight profile, have no switches in Settings. The pet gallery opens only from the command palette.
+- The idle stretch, sit-on-taskbar and cursor-follow behaviours, and the low-resource mode set by the Lightweight profile, have no switches in Settings.
 - Only Windows x64 is supported. macOS builds are produced by CI and are not tested.
 - The Performance profile is experimental.

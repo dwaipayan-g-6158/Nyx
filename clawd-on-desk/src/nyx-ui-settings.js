@@ -5,8 +5,9 @@ const { getDefaults } = require("./prefs");
 
 // What settings.resetToDefaults writes back to its default, in order (A2).
 // Left alone on purpose: nyxProfile and nyxLowResource (the profile writes
-// them; changing it restarts the engine), lang, the pet theme and the pet
-// behaviour prefs (no Settings control yet), the onboarding state, memory
+// them; changing it restarts the engine), lang, the pet theme (chosen in
+// Appearance, but a reset keeps your pet) and the pet behaviour prefs (no
+// Settings control yet), the onboarding state, memory
 // (nyxHistoryDays) and the agent integrations. nyx-ui/src/surfaces/settings/resetDefaults.ts mirrors this
 // list and host-contract.test.ts holds the two together.
 const RESET_PREF_KEYS = Object.freeze([

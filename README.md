@@ -49,7 +49,7 @@ Press and hold the pet for half a second, or right-click it. Six actions sit on 
 
 ### Pets and the Petdex gallery
 
-The default pet is Cyber Cat. Four more starter pets are bundled (Red Panda, Codex Frog, Prompt Penguin, Byte Bunny), and Calico, Cloudling and Hamster remain. Choose one in the classic settings' **Theme** tab. The command palette's **Browse pets** opens a gallery of community pets from [petdex.dev](https://petdex.dev); Nyx contacts that site only after you click **Load gallery**, and an installed pet is applied at once. Dragging a file onto the pet opens an action card (summarise, key points, ask about it, identify risks, rewrite, translate, depending on the file type).
+The default pet is Cyber Cat. Four more starter pets are bundled (Red Panda, Codex Frog, Prompt Penguin, Byte Bunny), and Calico, Cloudling and Hamster remain. Choose one in **Settings > Appearance > Pet**. **Browse pets** there, or in the command palette, opens a gallery of community pets from [petdex.dev](https://petdex.dev); Nyx contacts that site only after you click **Load gallery**, and an installed pet is applied at once. Dragging a file onto the pet opens an action card (summarise, key points, ask about it, identify risks, rewrite, translate, depending on the file type).
 
 ### Moods
 

@@ -652,6 +652,8 @@ const nyxUiDeps = {
   screen,
   powerMonitor,
   getPetBounds: () => getPetWindowBounds(),
+  // Every pet theme on this PC (Settings > Appearance lists them).
+  listPets: () => themeLoader.listThemesWithMetadata(),
   // (rect) -> work area of the display nearest the rect's centre (A1 R4).
   getWorkAreaFor: (rect) => getNearestWorkArea(rect.x + rect.width / 2, rect.y + rect.height / 2),
   get minicpmChat() { return _minicpmChat; },

@@ -11,7 +11,7 @@ function trapDeps() {
 
 test("create(deps) touches nothing and returns the pets handlers", () => {
   const instance = domain.create(trapDeps());
-  for (const name of ["getDrop", "galleryList", "galleryPreview", "galleryInstall"]) {
+  for (const name of ["getDrop", "listInstalled", "galleryList", "galleryPreview", "galleryInstall"]) {
     assert.strictEqual(typeof instance.handlers[name], "function", name);
   }
   assert.strictEqual(typeof instance.dropStore.put, "function");
@@ -56,4 +56,22 @@ test("importFromUrl reads deps.codexPetMain late, as an object or a getter", asy
   const viaGetter = domain.create({ codexPetMain: () => cpm });
   await viaGetter.importFromUrl("u2", { fetchBuffer: "fb" });
   assert.deepStrictEqual(seen, ["u1", "u2", { fetchBuffer: "fb" }]);
+});
+
+test("listInstalled maps the theme list for Settings and reads deps late", () => {
+  const themes = [
+    { id: "cyber-cat", name: "Cyber Cat", builtin: true, previewFileUrl: "file:///x.png" },
+    { id: "codex-pet-yuki", name: { en: "Yuki", ja: "yuki-ja" }, builtin: false },
+    { id: "no-name", builtin: false },
+    { id: "", name: "blank id" },
+    null,
+  ];
+  const instance = domain.create({ listPets: () => themes });
+  assert.deepStrictEqual(instance.handlers.listInstalled(), [
+    { id: "cyber-cat", name: "Cyber Cat", builtin: true },
+    { id: "codex-pet-yuki", name: "Yuki", builtin: false },
+    { id: "no-name", name: "no-name", builtin: false },
+  ]);
+  assert.deepStrictEqual(domain.create({}).handlers.listInstalled(), []);
+  assert.deepStrictEqual(domain.create({ listPets: () => "nope" }).handlers.listInstalled(), []);
 });

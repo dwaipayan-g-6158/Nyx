@@ -25,6 +25,9 @@ export type GalleryPet = {
   atlasVersion: 1 | 2;
 };
 
+/** One pet on this PC, as the host lists it. `id` is what setThemeSelection takes. */
+export type InstalledPet = { id: string; name: string; builtin: boolean };
+
 export type GalleryQuery = { query?: string; offset?: number; limit?: number; refresh?: boolean };
 
 export type GalleryPage = {
@@ -41,6 +44,12 @@ export type InstallResult = { status: "ok" | "cancel" | "error"; themeId?: strin
 export async function getDrop(bridge: Invoker): Promise<DropFile[]> {
   const files = await bridge.invoke("pets", "getDrop");
   return Array.isArray(files) ? (files as DropFile[]) : [];
+}
+
+/** Every pet installed on this PC (the bundled ones and the ones from the gallery). */
+export async function listInstalledPets(bridge: Invoker): Promise<InstalledPet[]> {
+  const list = await bridge.invoke("pets", "listInstalled");
+  return Array.isArray(list) ? (list as InstalledPet[]) : [];
 }
 
 export function galleryList(bridge: Invoker, query: GalleryQuery = {}): Promise<GalleryPage> {

@@ -21,7 +21,8 @@
       "toggleThinking": null,
       "pushToTalk": "CommandOrControl+Shift+Space",
       "togglePalette": "CommandOrControl+Shift+Alt+Space"
-    }
+    },
+    "theme": "red-panda"
   },
   "tasks.list": [
     {
@@ -235,5 +236,47 @@
     "repoUrl": "https://github.com/dwaipayan-g-6158/Nyx",
     "license": "AGPL-3.0-only",
     "copyright": "© 2026 OpenBMB"
-  }
+  },
+  "pets.listInstalled": [
+    {
+      "id": "cybercat",
+      "name": "Cyber Cat",
+      "builtin": true
+    },
+    {
+      "id": "red-panda",
+      "name": "Red Panda",
+      "builtin": true
+    },
+    {
+      "id": "codex-frog",
+      "name": "Codex Frog",
+      "builtin": true
+    },
+    {
+      "id": "prompt-penguin",
+      "name": "Prompt Penguin",
+      "builtin": true
+    },
+    {
+      "id": "byte-bunny",
+      "name": "Byte Bunny",
+      "builtin": true
+    },
+    {
+      "id": "calico",
+      "name": "Calico",
+      "builtin": true
+    },
+    {
+      "id": "cloudling",
+      "name": "Cloudling",
+      "builtin": true
+    },
+    {
+      "id": "hamster",
+      "name": "Hamster",
+      "builtin": true
+    }
+  ]
 }

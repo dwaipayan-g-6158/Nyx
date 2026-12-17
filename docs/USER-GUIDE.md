@@ -66,8 +66,8 @@ Voice input and spoken replies are optional.
 
 ## Pets and moods
 
-- **Pick a pet.** Cyber Cat is the default. Red Panda, Codex Frog, Prompt Penguin, Byte Bunny, Calico, Cloudling and Hamster are included. Choose one in the classic settings' **Theme** tab (**Settings > Advanced > Open classic settings**).
-- **Browse more pets.** Open the command palette and run **Browse pets**. The gallery lists community pets from petdex.dev. Nyx contacts that site only after you click **Load gallery**. **Install** applies the pet at once. The gallery is only reachable from the palette.
+- **Pick a pet.** Cyber Cat is the default. Red Panda, Codex Frog, Prompt Penguin, Byte Bunny, Calico, Cloudling and Hamster are included. Choose one in **Settings > Appearance**, in the **Pet** row. The classic settings' **Theme** tab (**Settings > Advanced > Open classic settings**) lists the same pets.
+- **Browse more pets.** Click **Browse pets** next to the **Pet** row in **Settings > Appearance**, or open the command palette and run **Browse pets**. The gallery lists community pets from petdex.dev. Nyx contacts that site only after you click **Load gallery**. **Install** applies the pet at once.
 - **Size, theme and motion.** **Settings > Appearance** has the pet size, the System, Light or Dark theme, **High contrast** and **Reduce motion**.
 - **Gestures.** One click opens the chat. A double-click starts voice input. Three quick clicks make the pet annoyed and four or more make it flail. Pressing and holding for half a second, or right-clicking, opens the radial menu.
 - **Moods.** The pet shows what Nyx is doing: idle, listening, thinking, speaking, reading, remembering, success, confused, error, sleeping and reminder. A mood is drawn as a small overlay, so it works on every pet. Coding-agent states that need your attention take priority over a mood.

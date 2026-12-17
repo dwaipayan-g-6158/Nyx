@@ -64,6 +64,38 @@ describe("Appearance", () => {
   });
 });
 
+const INSTALLED_PETS = [
+  { id: "cyber-cat", name: "Cyber Cat", builtin: true },
+  { id: "red-panda", name: "Red Panda", builtin: true },
+  { id: "codex-pet-yuki", name: "Yuki", builtin: false },
+];
+
+describe("Appearance pet picker", () => {
+  it("lists the installed pets, shows the active one and switches with setThemeSelection", async () => {
+    const { user, bridge } = await show("appearance", "Appearance", { "pets.listInstalled": INSTALLED_PETS }, { theme: "cyber-cat" });
+    const picker = await screen.findByRole("combobox", { name: /^pet$/i });
+    await waitFor(() => expect(picker).toHaveTextContent("Cyber Cat"));
+    await user.click(picker);
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["Cyber Cat", "Red Panda", "Yuki"]);
+    await user.click(screen.getByRole("option", { name: "Red Panda" }));
+    await waitFor(() =>
+      expect(bridge.payloads("settings", "command")).toEqual([{ action: "setThemeSelection", payload: { themeId: "red-panda" } }]),
+    );
+  });
+
+  it("opens the gallery from Browse pets", async () => {
+    const { user, bridge } = await show("appearance", "Appearance", { "pets.listInstalled": INSTALLED_PETS }, { theme: "cyber-cat" });
+    await user.click(screen.getByRole("button", { name: /browse pets/i }));
+    await waitFor(() => expect(bridge.payloads("app", "openSurface")).toEqual([{ id: "gallery" }]));
+  });
+
+  it("still shows an active pet the host did not list, and Browse pets when the list is empty", async () => {
+    await show("appearance", "Appearance", { "pets.listInstalled": [] }, { theme: "old-pet" });
+    expect(await screen.findByRole("combobox", { name: /^pet$/i })).toHaveTextContent("old-pet");
+    expect(screen.getByRole("button", { name: /browse pets/i })).toBeInTheDocument();
+  });
+});
+
 describe("General", () => {
   it("writes openAtLogin", async () => {
     const { user, bridge } = await show("general", "General");

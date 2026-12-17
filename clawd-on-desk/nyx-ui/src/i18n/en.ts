@@ -43,6 +43,9 @@ export const en = {
   "settings.appearance.motion": "Reduce motion",
   "settings.appearance.motionDesc": "Turn off animations and transitions in Nyx windows.",
   "settings.appearance.pet": "Desktop pet",
+  "settings.appearance.petChoice": "Pet",
+  "settings.appearance.petChoiceDesc": "Pick one you have installed, or find more in the gallery.",
+  "settings.appearance.petBrowse": "Browse pets",
   "settings.appearance.petSize": "Pet size",
   "settings.appearance.petSizeDesc": "How large Nyx appears on your desktop.",
 

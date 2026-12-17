@@ -5,6 +5,7 @@
 //   galleryList({ query, offset, limit, refresh })
 //   galleryPreview({ slug })        -> { dataUrl }
 //   galleryInstall({ slug })        -> { status, themeId?, message? }
+//   listInstalled()                 -> [{ id, name, builtin }] every pet on this PC, for Settings > Appearance
 //
 // main.js routes a drop through nyx-drop-router.classifyDrop() and, for a
 // dropcard result, calls nyxUi.modules.pets.dropStore.put(files) before it
@@ -39,6 +40,23 @@ function create(deps, options = {}) {
     return gallery;
   }
 
+  // The name of a theme.json may be a string or a { lang: text } object.
+  function nameOf(name, id) {
+    if (typeof name === "string" && name) return name;
+    if (name && typeof name === "object") {
+      const text = name.en || Object.values(name).find((v) => typeof v === "string" && v);
+      if (text) return text;
+    }
+    return id;
+  }
+
+  function listInstalled() {
+    const list = deps && typeof deps.listPets === "function" ? deps.listPets() : [];
+    return (Array.isArray(list) ? list : [])
+      .filter((pet) => pet && typeof pet.id === "string" && pet.id)
+      .map((pet) => ({ id: pet.id, name: nameOf(pet.name, pet.id), builtin: pet.builtin === true }));
+  }
+
   function slugOf(payload) {
     const slug = typeof payload === "string" ? payload : payload && payload.slug;
     if (typeof slug !== "string" || !slug) throw new Error("a pet slug is required");
@@ -48,6 +66,7 @@ function create(deps, options = {}) {
   return {
     handlers: {
       getDrop: () => dropStore.take(),
+      listInstalled,
       galleryList: (payload) => getGallery().list(payload || {}),
       galleryPreview: (payload) => getGallery().preview(slugOf(payload)),
       galleryInstall: (payload) => getGallery().install(slugOf(payload)),
