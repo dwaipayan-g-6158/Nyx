@@ -666,6 +666,40 @@ describe("AI Engine and Claude", () => {
     expect(screen.queryByText(/with one small local model\. A profile/)).toBeNull();
   });
 
+  const CONNECTED_CLOUD = { enabled: true, configured: true, keyHint: "ab12", model: "claude-sonnet-5-5", models: CLOUD_MODELS, gateway: { state: "ready", reason: null, retryInS: 0 } };
+
+  it("keeps the Claude group, with its switch and Remove key, while the profile is still loading, and does not remount it when the profile arrives", async () => {
+    let finish: (profile: unknown) => void = () => {};
+    const { bridge } = await show("ai-engine", "AI Engine", {
+      "engine.getProfile": () => new Promise((resolve) => { finish = resolve; }),
+      "cloud.getState": CONNECTED_CLOUD,
+      "cloud.refresh": CONNECTED_CLOUD,
+    });
+    const sw = await screen.findByRole("switch", { name: "Ask Claude first" });
+    expect(screen.getByRole("button", { name: "Remove key" })).toBeEnabled();
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    await waitFor(() => expect(bridge.payloads("cloud", "refresh")).toHaveLength(1));
+    await act(async () => { finish(CLOUD_PROFILE); });
+    expect(await screen.findAllByRole("radio")).toHaveLength(3);
+    expect(screen.getByRole("switch", { name: "Ask Claude first" })).toBe(sw);
+    expect(bridge.payloads("cloud", "getState")).toHaveLength(1);
+    expect(bridge.payloads("cloud", "refresh")).toHaveLength(1);
+  });
+
+  it("keeps the Claude group when the profile cannot be read, and Remove key still works", async () => {
+    const { user, bridge } = await show("ai-engine", "AI Engine", {
+      "engine.getProfile": () => { throw new Error("no such domain"); },
+      "cloud.getState": CONNECTED_CLOUD,
+      "cloud.refresh": CONNECTED_CLOUD,
+      "cloud.disconnect": { ok: true },
+    });
+    expect(await screen.findByText("no such domain")).toBeInTheDocument();
+    expect(screen.queryAllByRole("radio")).toHaveLength(0);
+    expect(await screen.findByRole("switch", { name: "Ask Claude first" })).toBeChecked();
+    await user.click(screen.getByRole("button", { name: "Remove key" }));
+    await waitFor(() => expect(bridge.payloads("cloud", "disconnect")).toHaveLength(1));
+  });
+
   it("shows the Claude group under the profile controls", async () => {
     await show("ai-engine", "AI Engine", { "engine.getProfile": CLOUD_PROFILE, "cloud.getState": { enabled: false, configured: false, keyHint: null, model: "claude-sonnet-5-5", models: CLOUD_MODELS, gateway: null } });
     const apply = await screen.findByRole("button", { name: "Apply" });

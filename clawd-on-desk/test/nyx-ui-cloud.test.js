@@ -406,7 +406,7 @@ test("a preference write the controller refuses is reported and nothing is pushe
 
 // -- refresh --------------------------------------------------------------------
 
-test("refresh re-pushes the config, re-tests the stored key for its models and returns the state", async () => {
+test("refresh gets the config to a gateway that lacks it, re-tests the stored key for its models and returns the state", async () => {
   const t = setup({
     key: KEY,
     prefs: { nyxCloudEnabled: true },
@@ -418,7 +418,7 @@ test("refresh re-pushes the config, re-tests the stored key for its models and r
   const test = t.calls.find(c => c.route === "/api/cloud/test");
   assert.deepEqual(test.body, { api_key: KEY, proxy: null });
   assert.equal(header(test.headers, "x-nyx-token"), TOKEN);
-  assert.ok(t.calls.indexOf(t.config()[0]) < t.calls.indexOf(test), "the push comes first so a sticky failure is cleared");
+  assert.ok(t.calls.indexOf(t.config()[0]) < t.calls.indexOf(test), "the gateway has the config before the key is tested");
   assert.deepEqual(state.models.map(m => m.id), ["claude-sonnet-5-5", "claude-opus-5-5"]);
   assert.equal(state.configured, true);
   assert.equal(JSON.stringify(state).includes("sk-ant-"), false);
@@ -519,12 +519,149 @@ test("an unknown pid always posts, because the gateway may be a different one", 
   assert.equal(t.config().length, 2);
 });
 
-test("refresh always posts, so the owner's check-again clears a sticky failure", async () => {
-  const t = setup({ key: KEY, pid: 4242 });
+// -- refresh and the gateway's failure state --------------------------------------------------
+// CloudEngine.configure clears a sticky failure (invalid_key, billing, bad_model, unavailable) and the
+// cooldown, so refresh only pushes what the gateway does not have, and clears one failure kind on purpose.
+
+const gatewayStatus = (state, reason = null, retryInS = 0) => ({
+  status: 200,
+  json: { enabled: true, configured: true, model: "claude-sonnet-5-5", state, reason, retry_in_s: retryInS },
+});
+const keyTestFails = (code) => ({ status: 200, json: { ok: false, code, message: "Fixed sentence for " + code + "." } });
+const calledRoutes = (t) => t.calls.filter(c => c.route).map(c => c.method + " " + c.route);
+const ON = { nyxCloudEnabled: true };
+
+test("refresh with an unchanged config for the same sidecar makes no POST to the config route", async () => {
+  const t = setup({ key: KEY, prefs: ON, pid: 4242 });
   await t.mod.push();
+  assert.equal(t.config().length, 1);
+  const state = await t.call("refresh");
   await t.call("refresh");
-  await t.call("refresh");
-  assert.equal(t.config().length, 3);
+  assert.equal(t.config().length, 1);
+  assert.ok(t.calls.some(c => c.route === "/api/cloud/test"), "the key is still tested");
+  assert.equal(state.gateway.state, "ready");
+});
+
+test("refresh still pushes to a gateway that may not have the config: unknown pid, new pid, failed earlier push", async () => {
+  const unknown = setup({ key: KEY, prefs: ON, pid: null });
+  await unknown.mod.push();
+  await unknown.call("refresh");
+  assert.equal(unknown.config().length, 2);
+
+  const moved = setup({ key: KEY, prefs: ON, pid: 4242 });
+  await moved.mod.push();
+  moved.sidecar.pid = 5151;
+  await moved.call("refresh");
+  assert.equal(moved.config().length, 2);
+
+  let down = true;
+  const failed = setup({ key: KEY, prefs: ON, pid: 4242, routes: { "POST /api/cloud/config": () => (down ? new Error("ECONNREFUSED") : { status: 200, json: { ok: true } }) } });
+  assert.equal(await failed.mod.push(), false);
+  down = false;
+  await failed.call("refresh");
+  assert.equal(failed.config().length, 2);
+});
+
+test("refresh reports a cooldown as the gateway has it and does not reset it", async () => {
+  const t = setup({ key: KEY, prefs: ON, pid: 4242, routes: { "GET /api/cloud/status": gatewayStatus("cooldown", "network", 22) } });
+  await t.mod.push();
+  const state = await t.call("refresh");
+  assert.deepEqual(state.gateway, { state: "cooldown", reason: "network", retryInS: 22 });
+  assert.equal(t.config().length, 1);
+});
+
+for (const [sticky, reason] of [["invalid_key", "auth"], ["billing", "billing"]]) {
+  test(`refresh clears a ${sticky} failure that a passing key test disproves: one forced push, then the status is read again`, async () => {
+    let cleared = false;
+    const t = setup({
+      key: KEY,
+      prefs: ON,
+      pid: 4242,
+      routes: {
+        "POST /api/cloud/config": () => { cleared = true; return { status: 200, json: { ok: true } }; },
+        "GET /api/cloud/status": () => (cleared ? gatewayStatus("ready") : gatewayStatus(sticky, reason)),
+      },
+    });
+    await t.mod.push();
+    cleared = false; // the gateway has the config; it met the failure when it used the key
+    const before = calledRoutes(t).length;
+    const state = await t.call("refresh");
+    assert.deepEqual(calledRoutes(t).slice(before), ["POST /api/cloud/test", "GET /api/cloud/status", "POST /api/cloud/config", "GET /api/cloud/status"]);
+    assert.equal(t.config().length, 2);
+    assert.equal(t.config()[1].body.api_key, KEY);
+    assert.deepEqual(state.gateway, { state: "ready", reason: null, retryInS: 0 });
+  });
+}
+
+test("refresh does not clear invalid_key or billing when the key test did not pass", async () => {
+  for (const sticky of ["invalid_key", "billing"]) {
+    for (const failing of [keyTestFails("network"), keyTestFails("timeout"), new Error("ECONNREFUSED"), { status: 403, json: { error: "token required" } }]) {
+      const t = setup({ key: KEY, prefs: ON, pid: 4242, routes: { "GET /api/cloud/status": gatewayStatus(sticky, "x"), "POST /api/cloud/test": failing } });
+      await t.mod.push();
+      const state = await t.call("refresh");
+      assert.equal(t.config().length, 1, sticky);
+      assert.equal(state.gateway.state, sticky);
+    }
+  }
+});
+
+test("refresh never clears or overrides a cooldown, bad_model or unavailable, whatever the key test says", async () => {
+  for (const sticky of ["cooldown", "bad_model", "unavailable"]) {
+    for (const test of [undefined, keyTestFails("auth"), keyTestFails("billing"), keyTestFails("network")]) {
+      const routes = { "GET /api/cloud/status": gatewayStatus(sticky, "x", sticky === "cooldown" ? 9 : 0) };
+      if (test) routes["POST /api/cloud/test"] = test;
+      const t = setup({ key: KEY, prefs: ON, pid: 4242, routes });
+      await t.mod.push();
+      const state = await t.call("refresh");
+      assert.equal(t.config().length, 1, sticky);
+      assert.deepEqual(state.gateway, { state: sticky, reason: "x", retryInS: sticky === "cooldown" ? 9 : 0 });
+    }
+  }
+});
+
+test("a saved key whose test fails with auth or billing is reported as invalid_key or billing although the gateway said ready", async () => {
+  for (const [code, state, reason] of [["auth", "invalid_key", "auth"], ["billing", "billing", "billing"]]) {
+    const t = setup({ key: KEY, prefs: ON, pid: 4242, routes: { "POST /api/cloud/test": keyTestFails(code) } });
+    await t.mod.push();
+    const out = await t.call("refresh");
+    assert.deepEqual(out.gateway, { state, reason, retryInS: 0 });
+    assert.equal(t.config().length, 1, "nothing is pushed for a key that was just rejected");
+    assert.deepEqual(out.models, CURATED, "the model list is kept");
+    assert.equal(out.keyHint, "wxyz");
+    assert.equal(out.configured, true);
+    assert.equal(JSON.stringify(out).includes("sk-ant-"), false);
+  }
+});
+
+test("the invalid_key override also covers an off gateway, an unconfigured one and one that cannot be read", async () => {
+  for (const status of [gatewayStatus("off"), gatewayStatus("unconfigured"), { status: 500, json: null }]) {
+    const t = setup({ key: KEY, pid: 4242, routes: { "GET /api/cloud/status": status, "POST /api/cloud/test": keyTestFails("auth") } });
+    await t.mod.push();
+    assert.deepEqual((await t.call("refresh")).gateway, { state: "invalid_key", reason: "auth", retryInS: 0 });
+  }
+});
+
+test("a key test that fails for any other reason changes nothing about the gateway state", async () => {
+  for (const code of ["network", "timeout", "rate_limit", "overloaded", "server", "model", "sdk", "request", "refused", "gateway"]) {
+    for (const [status, expected] of [[gatewayStatus("ready"), "ready"], [gatewayStatus("cooldown", "network", 5), "cooldown"], [gatewayStatus("off"), "off"]]) {
+      const t = setup({ key: KEY, prefs: ON, pid: 4242, routes: { "GET /api/cloud/status": status, "POST /api/cloud/test": keyTestFails(code) } });
+      await t.mod.push();
+      const out = await t.call("refresh");
+      assert.equal(out.gateway.state, expected, code);
+      assert.equal(t.config().length, 1, code);
+    }
+  }
+  const down = setup({ key: KEY, prefs: ON, pid: 4242, routes: { "POST /api/cloud/test": new Error("ECONNREFUSED") } });
+  await down.mod.push();
+  assert.equal((await down.call("refresh")).gateway.state, "ready");
+});
+
+test("refresh without a stored key tests nothing and overrides nothing", async () => {
+  const t = setup({ pid: 4242, routes: { "GET /api/cloud/status": gatewayStatus("unconfigured") } });
+  await t.mod.push();
+  const out = await t.call("refresh");
+  assert.equal(t.calls.some(c => c.route === "/api/cloud/test"), false);
+  assert.equal(out.gateway.state, "unconfigured");
 });
 
 test("connect, disconnect, setModel and setEnabled post even when nothing changed", async () => {

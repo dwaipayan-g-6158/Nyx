@@ -64,6 +64,10 @@ export default function AiEngine({ bridge, settings, t }: SectionProps) {
   }
 
   const header = <SectionHeader title={t("settings.engine.title")} description={t("settings.engine.subtitle")} />;
+  // The Claude group does not depend on the local engine's details, and holds the off switch and Remove key,
+  // so it shows in every branch below. Its key keeps React from remounting it (a second getState and
+  // refresh) when the profile arrives and the siblings around it change.
+  const cloud = <CloudGroup key="cloud" bridge={bridge} t={t} onSettingsChanged={settings.reload} />;
 
   if (loadError) {
     return (
@@ -72,6 +76,7 @@ export default function AiEngine({ bridge, settings, t }: SectionProps) {
         <Alert variant="destructive">
           <AlertDescription>{loadError}</AlertDescription>
         </Alert>
+        {cloud}
       </>
     );
   }
@@ -83,6 +88,7 @@ export default function AiEngine({ bridge, settings, t }: SectionProps) {
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-52 w-full" />
         </div>
+        {cloud}
       </>
     );
   }
@@ -120,7 +126,7 @@ export default function AiEngine({ bridge, settings, t }: SectionProps) {
           {t("settings.engine.apply")}
         </Button>
       </div>
-      <CloudGroup bridge={bridge} t={t} onSettingsChanged={settings.reload} />
+      {cloud}
     </>
   );
 }

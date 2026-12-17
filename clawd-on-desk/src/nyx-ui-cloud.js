@@ -16,7 +16,8 @@
 // gateway has forgotten the config. That signal also fires for a gateway that is already up (every
 // chat-window open), and CloudEngine.configure wipes the sticky failure and the cooldown even for an
 // unchanged config, so such a push is skipped when this host's sidecar (same pid) already has
-// exactly this config. Anything the owner does, and refresh, is pushed regardless.
+// exactly this config. Anything the owner does is pushed regardless. refresh pushes only what the
+// gateway lacks, so opening Settings never wipes a failure or a cooldown the gateway has recorded.
 
 const { createHash } = require("node:crypto");
 const { sidecarUrl } = require("./nyx-sidecar-url");
@@ -32,6 +33,8 @@ const CURATED_MODELS = Object.freeze([
   { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
   { id: "claude-fable-5-2", label: "Claude Fable 5.2" },
 ]);
+// Gateway states refresh leaves exactly as the gateway reports them.
+const KEPT_AS_IS = new Set(["cooldown", "bad_model", "unavailable"]);
 const PUSH_TIMEOUT_MS = 4000;
 const STATUS_TIMEOUT_MS = 2000;
 // The gateway's own call to Anthropic may take up to a minute; the owner is watching a spinner.
@@ -278,15 +281,34 @@ function create(deps) {
     return { ok: true };
   }
 
-  // The push clears a sticky failure in the gateway; the key test refreshes the model list.
+  // The owner opened Settings or asked to check again. The push is never forced: CloudEngine.configure
+  // wipes a sticky failure and the cooldown even for an unchanged config, so a gateway that has the
+  // config is left alone. The saved key is tested for the model list, and its verdict corrects the
+  // gateway block of the returned state in the two cases where the gateway is wrong or stale:
+  //  - the test passes but the gateway still shows invalid_key or billing: that failure is disproved,
+  //    so one forced push clears it and the status is read again;
+  //  - the test fails with auth or billing: the gateway only learns of a bad key when a reply uses
+  //    it, so the state says invalid_key or billing now.
+  // cooldown, bad_model and unavailable are neither cleared nor overridden; any other test failure
+  // (network, timeout, rate_limit, ...) changes nothing.
   async function refresh() {
-    await push({ force: true });
+    await push();
     const key = keys().get();
-    if (key) {
-      const tested = await testKey(key);
-      if (tested.ok) testedModels = tested.models;
+    const tested = key ? await testKey(key) : null;
+    if (tested && tested.ok) testedModels = tested.models;
+    let state = await getState();
+    const gateway = state.gateway;
+    if (tested && tested.ok) {
+      if (gateway && (gateway.state === "invalid_key" || gateway.state === "billing")) {
+        await push({ force: true });
+        state = await getState();
+      }
+    } else if (tested && (tested.code === "auth" || tested.code === "billing")) {
+      if (!gateway || !KEPT_AS_IS.has(gateway.state)) {
+        state = { ...state, gateway: { ...gateway, state: tested.code === "auth" ? "invalid_key" : "billing", reason: tested.code, retryInS: 0 } };
+      }
     }
-    return getState();
+    return state;
   }
 
   return {

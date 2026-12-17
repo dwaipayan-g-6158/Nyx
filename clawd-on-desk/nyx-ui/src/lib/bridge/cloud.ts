@@ -37,7 +37,11 @@ export function createCloudApi(b: NyxBridge) {
     disconnect: () => b.invoke("cloud", "disconnect") as Promise<CloudResult>,
     setModel: (model: string) => b.invoke("cloud", "setModel", { model }) as Promise<CloudResult>,
     setEnabled: (enabled: boolean) => b.invoke("cloud", "setEnabled", { enabled }) as Promise<CloudResult>,
-    /** Pushes the config to the gateway again, tests the stored key and answers the state. Can take up to 30 seconds. */
+    /**
+     * Gives the gateway the config only if it lacks it (a failure or cooldown it has recorded is left alone), tests the
+     * stored key and answers the state. A key the test rejects shows as invalid_key or billing; an invalid_key or billing
+     * state the test disproves is cleared. Can take up to 30 seconds.
+     */
     refresh: () => b.invoke("cloud", "refresh") as Promise<CloudState>,
   };
 }
