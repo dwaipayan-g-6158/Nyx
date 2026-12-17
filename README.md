@@ -4,7 +4,7 @@
 
 # Nyx
 
-Nyx is a local-first desktop pet for Windows. It lives on your desktop, chats, remembers things, reminds you, listens when you ask it to, and can take notes on your Teams and Zoho Meeting calls. The chat, the memory, the voice and the search run on your own PC with one small language model, MiniCPM5-1B. There is no account and no cloud inference.
+Nyx is a local-first desktop pet for Windows. It lives on your desktop, chats, remembers things, reminds you, listens when you ask it to, and can take notes on your Teams and Zoho Meeting calls. The chat, the memory, the voice and the search run on your own PC with one small language model, MiniCPM5-1B. There is no account and no cloud inference, unless you add an Anthropic API key so that Claude can answer your chat first.
 
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg" alt="License"></a>
@@ -107,7 +107,7 @@ In the chat, `Enter` sends and `Shift+Enter` adds a line. `Esc` ends voice input
 
 ## Privacy and network use
 
-Chats, notes and memories are stored in an encrypted file on this PC (Windows data protection). Nyx runs its model on this PC. The only things that leave it are the requests below, and each happens only in the situation named.
+Chats, notes and memories are stored in an encrypted file on this PC (Windows data protection). Nyx runs its model on this PC, unless you add an Anthropic API key (last row). The only things that leave it are the requests below, and each happens only in the situation named.
 
 | Host | When |
 | --- | --- |
@@ -118,6 +118,7 @@ Chats, notes and memories are stored in an encrypted file on this PC (Windows da
 | api.github.com | Nyx checks for an update. This happens only when **Check for updates automatically** (Settings > Privacy) is on, which it is not by default, or when you choose Check for Updates. |
 | petdex.dev and assets.petdex.dev | You click **Load gallery** in the pet gallery, or install a pet from it. |
 | api.telegram.org | Only if you turned on Telegram permission approval in the classic settings. |
+| api.anthropic.com | Only if you added an Anthropic API key: Nyx checks the key when you choose **Connect** and when you open **Settings > AI Engine**, and while Claude is switched on it sends your chat messages and the text you ask it to work on. What is sent is listed in [Use Claude as the first engine](docs/USER-GUIDE.md#use-claude-as-the-first-engine). |
 
 Everything else Nyx does talks to `127.0.0.1` on this PC. Recording starts only when you click Start, never in the background, and there is no wake word. Call audio is deleted after transcription.
 
@@ -126,7 +127,7 @@ Everything else Nyx does talks to `127.0.0.1` on this PC. Recording starts only 
 - The new windows are English only. Settings offers Korean and Japanese, but screens that are not translated yet stay in English, and the new chat's prompts and notices are English.
 - The Chats sidebar search matches titles and previews only; to search the messages of one conversation, use Find inside it.
 - Call briefs are English only, were validated on synthetic audio only, and assume one other side: everyone else on the call is "Them".
-- Nyx uses one small model. Answers are plainer than a large model's, and it can be wrong; call briefs quote the transcript so you can check them.
+- Unless you add an Anthropic API key so that Claude answers chat first, Nyx uses one small model (call briefs always use it). Its answers are plainer than a large model's, and it can be wrong; call briefs quote the transcript so you can check them.
 - The original Nyx pet is not in this release (its art is not finished), so Cyber Cat is still the default.
 
 ## Build from source

@@ -273,10 +273,11 @@ jobs:
             if ($brief.status -ne 'done' -or @($brief.result.items).Count -lt 2) { throw 'Packaged call brief failed' }
             Write-Host 'NYX-BRIEF' (@($brief.result.items).Count) 'commitments'
             Invoke-RestMethod "$api/brief/$($job.job_id)" -Method Delete | Out-Null
-            # Claude: the packaged gateway must import the Anthropic SDK. A fake key is answered with "auth" by Anthropic,
-            # or "network" when the runner cannot reach it; an SDK that is missing or fails to import comes back as "sdk".
+            # Claude: the packaged gateway must import the Anthropic SDK. A fake key is answered with "auth" by Anthropic, or with
+            # "network", "timeout", "rate_limit", "overloaded" or "server" when the runner gets no clean answer (a network blip must not
+            # block the installer build). An SDK that is missing or fails to import comes back as "sdk", which fails, like a missing code.
             $cloud = Invoke-RestMethod "$api/cloud/test" -Method Post -ContentType 'application/json' -Headers @{ 'X-Nyx-Token' = $env:NYX_GATEWAY_TOKEN } -Body (@{ api_key = 'sk-ant-ci-not-a-real-key-000000' } | ConvertTo-Json)
-            if ($cloud.ok -ne $false -or $cloud.code -notin @('auth', 'network')) { throw "Packaged Claude check failed: ok=$($cloud.ok) code=$($cloud.code)" }
+            if ($cloud.ok -ne $false -or $cloud.code -notin @('auth', 'network', 'timeout', 'rate_limit', 'overloaded', 'server')) { throw "Packaged Claude check failed: ok=$($cloud.ok) code=$($cloud.code)" }
             Write-Host 'NYX-CLOUD' $cloud.code
           } finally {
             if (!$server.HasExited) { taskkill.exe /PID $server.Id /T /F | Out-Null }

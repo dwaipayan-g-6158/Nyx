@@ -1,6 +1,6 @@
 # minicpm-sidecar
 
-FastAPI gateway (`gateway/`) in front of llama.cpp's `llama-server`. The Electron host runs it as `python -m gateway` from source in dev, or as the frozen `minicpm-sidecar.exe` when packaged. Nyx modules: `whisper_client.py` (whisper-server for voice input), `neural_voice.py` (Kokoro, ONNX Runtime in a separate worker), `semantic.py` (MiniLM recall), `documents.py` (bounded file previews).
+FastAPI gateway (`gateway/`) in front of llama.cpp's `llama-server`. The Electron host runs it as `python -m gateway` from source in dev, or as the frozen `minicpm-sidecar.exe` when packaged. Nyx modules: `whisper_client.py` (whisper-server for voice input), `neural_voice.py` (Kokoro, ONNX Runtime in a separate worker), `semantic.py` (MiniLM recall), `documents.py` (bounded file previews), `cloud.py` (Claude as the first chat engine: config, health, cooldown and fallback; `/api/chat` routing lives in `server.py`).
 
 ## Commands (run here)
 
@@ -13,10 +13,11 @@ FastAPI gateway (`gateway/`) in front of llama.cpp's `llama-server`. The Electro
 
 Host side: `MINICPM_SIDECAR_DIR` (gateway source folder), `MINICPM_PYTHON` (interpreter to spawn), `MINICPM_SIDECAR_BIN` (frozen exe override), `MINICPM_FORCE_ONBOARDING`, `MINICPM_BACKEND` (skips onboarding), `MINICPM_MODEL_DIR` (models folder; the gateway reads it too).
 
-Gateway side: `MINICPM_HOST`, `MINICPM_PORT`, `MINICPM_MODEL_DIR` / `MINICPM_MODEL`, `MINICPM_CTX`, `MINICPM_THREADS`, `MINICPM_GPU_LAYERS`, `MINICPM_DEVICE` (auto, cpu or vulkan), `MINICPM_LLAMA_SERVER`, `MINICPM_WHISPER_SERVER`, `MINICPM_WHISPER_MODEL` / `MINICPM_WHISPER_MODEL_FILE`, `MINICPM_ADAPTER_DIR`, `MINICPM_ACTIVE_ADAPTER`, `MINICPM_LOG_DIR`, `MINICPM_PARENT_PID` (the gateway exits when that process dies), `MINICPM_UPDATE_SOURCE`.
+Gateway side: `MINICPM_HOST`, `MINICPM_PORT`, `MINICPM_MODEL_DIR` / `MINICPM_MODEL`, `MINICPM_CTX`, `MINICPM_THREADS`, `MINICPM_GPU_LAYERS`, `MINICPM_DEVICE` (auto, cpu or vulkan), `MINICPM_LLAMA_SERVER`, `MINICPM_WHISPER_SERVER`, `MINICPM_WHISPER_MODEL` / `MINICPM_WHISPER_MODEL_FILE`, `MINICPM_ADAPTER_DIR`, `MINICPM_ACTIVE_ADAPTER`, `MINICPM_LOG_DIR`, `MINICPM_PARENT_PID` (the gateway exits when that process dies), `MINICPM_UPDATE_SOURCE`, `NYX_GATEWAY_TOKEN` (the per-run token the host sends as `X-Nyx-Token`; without it the gateway never uses Claude and `/api/cloud/config` and `/api/cloud/test` answer 403).
 
 ## Rules
 
 - No torch, transformers or peft. All model compute runs inside `llama-server` or ONNX Runtime; `build/gateway.spec` excludes the heavy ML stacks.
-- PyInstaller follows static imports. A module imported lazily or dynamically, and every data file or dynamic library a new dependency needs, must be listed in `build/gateway.spec` (`hidden`, `datas`, `binaries`). Unit tests cannot see a missing entry: only CI's packaged smokes (`preview-mac.yml` Windows job: document reader, Kokoro, semantic recall, CPU benchmark) fail, and they take 5–7 minutes.
+- PyInstaller follows static imports. A module imported lazily or dynamically, and every data file or dynamic library a new dependency needs, must be listed in `build/gateway.spec` (`hidden`, `datas`, `binaries`). Unit tests cannot see a missing entry: only CI's packaged smokes (`preview-mac.yml` Windows job: document reader, Kokoro, semantic recall, CPU benchmark, call brief, Claude SDK import: `/api/cloud/test` with a fake key must answer `ok` false with `auth`, `network`, `timeout`, `rate_limit`, `overloaded` or `server`, never `sdk`) fail, and they take 5–7 minutes.
+- `anthropic` is imported lazily, inside functions in `gateway/cloud.py`, never at module level: the gateway must still start and answer from the local model when the SDK is missing from a build. PyInstaller still finds an `import anthropic` inside a function, so it has no `gateway.spec` entry; the CI check above is what proves it.
 - Keep a frozen `bin/win-x64/minicpm-sidecar.exe` out of dev checkouts; the host prefers it over this source.
