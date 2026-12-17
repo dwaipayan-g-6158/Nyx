@@ -56,6 +56,7 @@ const {
   NYX_THEMES,
   NYX_CALL_CONSENT_IDS,
   NYX_CALL_BRIEF_SCOPES,
+  SCHEMA,
 } = require("./prefs");
 const {
   TEXT_SCALE_MIN,
@@ -243,6 +244,12 @@ const updateRegistry = {
   nyxCallPolicyAck: requireBoolean("nyxCallPolicyAck"),
   nyxCallRetentionDays: requireIntegerInRange("nyxCallRetentionDays", 1, 365),
   nyxCallBriefScope: requireEnum("nyxCallBriefScope", NYX_CALL_BRIEF_SCOPES),
+  // The Claude engine. The model id follows the rule prefs.js applies when it loads the file.
+  nyxCloudEnabled: requireBoolean("nyxCloudEnabled"),
+  nyxCloudModel(value) {
+    if (typeof value === "string" && SCHEMA.nyxCloudModel.validate(value)) return { status: "ok" };
+    return { status: "error", message: "nyxCloudModel must be a Claude model id such as claude-sonnet-5-5" };
+  },
   soundVolume: requireNumberInRange("soundVolume", 0, 1),
   textScale: requireNumberInRange("textScale", TEXT_SCALE_MIN, TEXT_SCALE_MAX),
   // Committed by the setTextScaleForDisplay command (the controller requires

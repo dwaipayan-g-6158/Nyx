@@ -1,0 +1,292 @@
+"use strict";
+
+// Domain "cloud" (plan: Claude cloud engine, Task 6): the owner's Anthropic API key and Claude
+// settings, and the push of that config to the gateway.
+//
+// The key lives only in <userData>/nyx-cloud.dat (src/nyx-cloud-key.js) and, after a push, in the
+// gateway's memory. It is never logged and never returned: getState carries the last four
+// characters, and every failure answers with fixed text or the gateway's own fixed sentence,
+// never with an error that could echo the key or the gateway token. Settings are written only
+// through deps.settingsController. Gateway calls to /api/cloud/config and /api/cloud/test carry
+// the per-run token (header X-Nyx-Token) that minicpm-chat.js generated for this host process.
+//
+// create() reads nothing from deps: this domain registers before main.js has built the chat
+// (deps.minicpmChat), so the sidecar URL, the token and the key vault are looked up on first use.
+// start() asks the chat to call push() each time the gateway comes up, because a (re)started
+// gateway has forgotten the config.
+
+const { sidecarUrl } = require("./nyx-sidecar-url");
+const { createCloudKey } = require("./nyx-cloud-key");
+const { SCHEMA } = require("./prefs");
+
+const ANTHROPIC_URL = "https://api.anthropic.com";
+const DEFAULT_MODEL = "claude-sonnet-5-5";
+// The same four ids and names as MODEL_LABELS in minicpm-sidecar/gateway/cloud.py.
+const CURATED_MODELS = Object.freeze([
+  { id: "claude-haiku-5-5", label: "Claude Haiku 5.5" },
+  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5" },
+  { id: "claude-opus-5-5", label: "Claude Opus 5.5" },
+  { id: "claude-fable-5-2", label: "Claude Fable 5.2" },
+]);
+const PUSH_TIMEOUT_MS = 4000;
+const STATUS_TIMEOUT_MS = 2000;
+// The gateway's own call to Anthropic may take up to a minute; the owner is watching a spinner.
+const TEST_TIMEOUT_MS = 30000;
+
+const isModelId = (value) => typeof value === "string" && SCHEMA.nyxCloudModel.validate(value);
+
+async function defaultFetchJson(method, url, body, { headers, timeoutMs = PUSH_TIMEOUT_MS } = {}) {
+  const res = await fetch(url, {
+    method,
+    headers: { ...(body === undefined ? {} : { "content-type": "application/json" }), ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
+  });
+  let json = null;
+  try { json = await res.json(); } catch { json = null; }
+  return { status: res.status, json };
+}
+
+function defaultResolveProxy(url) {
+  return require("electron").session.defaultSession.resolveProxy(url);
+}
+
+// What Electron resolved for api.anthropic.com ("PROXY a:8080; DIRECT", "DIRECT", ...) as the
+// http(s) proxy URL the gateway accepts, or null for no proxy. Only the first entry counts, and
+// SOCKS, credentials, paths and anything odd mean null: the gateway rejects the whole config over
+// a proxy string it does not like.
+function proxyFromElectron(resolved) {
+  if (typeof resolved !== "string") return null;
+  const match = /^(PROXY|HTTPS)\s+(\S+)$/i.exec(resolved.split(";")[0].trim());
+  if (!match || !/^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\]):\d{1,5}$/i.test(match[2])) return null;
+  return (match[1].toUpperCase() === "HTTPS" ? "https://" : "http://") + match[2];
+}
+
+const failure = (code, message) => ({ ok: false, code, message });
+const gatewayFailure = () => failure("gateway", "Nyx's engine could not check the key just now. Wait a moment, or restart Nyx, and try again.");
+const settingNotSaved = () => failure("storage", "The setting could not be saved.");
+const reasonOf = (err) => (err && (err.code || err.name) ? String(err.code || err.name).slice(0, 40) : "error");
+
+function create(deps) {
+  let keyStore = null;
+  // [{ id, label }] from the last successful key test; null until there is one.
+  let testedModels = null;
+  let pushes = Promise.resolve();
+  let unsubscribe = null;
+
+  const log = (...args) => { if (typeof deps.log === "function") deps.log(...args); };
+  const chat = () => deps.minicpmChat || null;
+  const fetchJson = (...args) => (deps.fetchJson || defaultFetchJson)(...args);
+  const prefs = () => deps.settingsController.getSnapshot() || {};
+
+  function keys() {
+    if (!keyStore) {
+      keyStore = deps.cloudKey || createCloudKey({
+        dir: deps.app.getPath("userData"),
+        safeStorage: require("electron").safeStorage,
+      });
+    }
+    return keyStore;
+  }
+
+  function gatewayUrl() {
+    const host = chat();
+    return (host && typeof host.getSidecarUrl === "function" && host.getSidecarUrl()) || sidecarUrl();
+  }
+
+  function tokenHeaders() {
+    const host = chat();
+    const token = host && typeof host.getGatewayToken === "function" ? host.getGatewayToken() : null;
+    return token ? { "X-Nyx-Token": token } : {};
+  }
+
+  async function proxy() {
+    try {
+      return proxyFromElectron(await (deps.resolveProxy || defaultResolveProxy)(ANTHROPIC_URL));
+    } catch {
+      return null;
+    }
+  }
+
+  const savedModel = (p) => (isModelId(p.nyxCloudModel) ? p.nyxCloudModel : DEFAULT_MODEL);
+
+  async function writePref(key, value) {
+    const result = await deps.settingsController.applyUpdate(key, value);
+    return !!result && result.status === "ok";
+  }
+
+  // -- the gateway ------------------------------------------------------------
+
+  async function pushNow() {
+    try {
+      const p = prefs();
+      const body = {
+        enabled: p.nyxCloudEnabled === true,
+        api_key: keys().get() || null,
+        model: savedModel(p),
+        proxy: await proxy(),
+      };
+      const res = await fetchJson("POST", gatewayUrl() + "/api/cloud/config", body, { headers: tokenHeaders(), timeoutMs: PUSH_TIMEOUT_MS });
+      if (res.status === 200 && res.json && res.json.ok === true) return true;
+      log("Nyx cloud: the gateway did not take the Claude config (HTTP " + res.status + ")");
+      return false;
+    } catch (err) {
+      log("Nyx cloud: the Claude config did not reach the gateway (" + reasonOf(err) + ")");
+      return false;
+    }
+  }
+
+  // One at a time, each reading the settings when its turn comes, so the gateway ends with the latest.
+  function push() {
+    pushes = pushes.then(pushNow);
+    return pushes;
+  }
+
+  // The gateway's verdict on a key that is not saved yet: { ok: true, models } or { ok: false, code, message }.
+  async function testKey(apiKey) {
+    let res;
+    try {
+      res = await fetchJson("POST", gatewayUrl() + "/api/cloud/test", { api_key: apiKey, proxy: await proxy() }, { headers: tokenHeaders(), timeoutMs: TEST_TIMEOUT_MS });
+    } catch (err) {
+      log("Nyx cloud: the key test did not reach the gateway (" + reasonOf(err) + ")");
+      return err && err.name === "TimeoutError" ? failure("timeout", "Anthropic did not answer in time.") : gatewayFailure();
+    }
+    const answer = res.status === 200 ? res.json : null;
+    if (!answer || typeof answer !== "object") {
+      log("Nyx cloud: the gateway did not run the key test (HTTP " + res.status + ")");
+      return gatewayFailure();
+    }
+    if (answer.ok === true && Array.isArray(answer.models)) {
+      const models = answer.models
+        .filter((m) => m && isModelId(m.id))
+        .map((m) => ({ id: m.id, label: typeof m.display_name === "string" && m.display_name.trim() ? m.display_name.trim().slice(0, 80) : m.id }));
+      return { ok: true, models };
+    }
+    if (answer.ok === false && typeof answer.code === "string" && typeof answer.message === "string") {
+      return failure(answer.code.slice(0, 40), answer.message.slice(0, 200));
+    }
+    return gatewayFailure();
+  }
+
+  async function gatewayStatus() {
+    try {
+      const res = await fetchJson("GET", gatewayUrl() + "/api/cloud/status", undefined, { timeoutMs: STATUS_TIMEOUT_MS });
+      const status = res.status === 200 ? res.json : null;
+      if (!status || typeof status !== "object" || typeof status.state !== "string") return null;
+      return {
+        state: status.state,
+        reason: typeof status.reason === "string" ? status.reason : null,
+        retryInS: Number.isFinite(status.retry_in_s) ? status.retry_in_s : 0,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  // -- handlers ---------------------------------------------------------------
+
+  function modelList() {
+    const saved = savedModel(prefs());
+    const models = (testedModels && testedModels.length ? testedModels : CURATED_MODELS).map((m) => ({ id: m.id, label: m.label }));
+    if (!models.some((m) => m.id === saved)) {
+      const known = CURATED_MODELS.find((m) => m.id === saved);
+      models.unshift({ id: saved, label: known ? known.label : saved });
+    }
+    return models;
+  }
+
+  async function getState() {
+    const p = prefs();
+    const key = keys().get();
+    return {
+      enabled: p.nyxCloudEnabled === true,
+      configured: !!key,
+      keyHint: key ? key.slice(-4) : null,
+      model: savedModel(p),
+      models: modelList(),
+      gateway: await gatewayStatus(),
+    };
+  }
+
+  // Claude switches on with the first key; replacing a key keeps the owner's on/off choice.
+  async function connect(payload) {
+    const apiKey = payload && typeof payload.apiKey === "string" ? payload.apiKey.trim() : "";
+    if (!apiKey) return failure("invalid", "Enter your Anthropic API key.");
+    const tested = await testKey(apiKey);
+    if (!tested.ok) return tested;
+    const hadKey = !!keys().get();
+    try {
+      keys().set(apiKey);
+    } catch (err) {
+      log("Nyx cloud: the key was not saved (" + reasonOf(err) + ")");
+      return /Secure storage unavailable/.test(String(err && err.message))
+        ? failure("storage", "Secure storage is not available on this PC, so the key cannot be saved.")
+        : failure("storage", "The key could not be saved on this PC.");
+    }
+    testedModels = tested.models;
+    const switchedOn = hadKey || (await writePref("nyxCloudEnabled", true));
+    await push();
+    return switchedOn
+      ? { ok: true, models: modelList() }
+      : failure("storage", "The key was saved, but Claude could not be switched on. Use the switch in Settings.");
+  }
+
+  async function disconnect() {
+    try {
+      keys().clear();
+    } catch (err) {
+      log("Nyx cloud: the key was not removed (" + reasonOf(err) + ")");
+      return failure("storage", "The key could not be removed from this PC. Try again in a moment.");
+    }
+    testedModels = null;
+    const switchedOff = await writePref("nyxCloudEnabled", false);
+    await push();
+    return switchedOff ? { ok: true } : failure("storage", "The key was removed, but the setting could not be saved.");
+  }
+
+  async function setModel(payload) {
+    const model = payload && payload.model;
+    if (!isModelId(model)) return failure("model", "That is not a Claude model id.");
+    if (!(await writePref("nyxCloudModel", model))) return settingNotSaved();
+    await push();
+    return { ok: true };
+  }
+
+  async function setEnabled(payload) {
+    const enabled = payload && payload.enabled;
+    if (typeof enabled !== "boolean") return failure("invalid", "enabled must be true or false.");
+    if (enabled && !keys().get()) return failure("nokey", "Add your Anthropic API key first.");
+    if (!(await writePref("nyxCloudEnabled", enabled))) return settingNotSaved();
+    await push();
+    return { ok: true };
+  }
+
+  // The push clears a sticky failure in the gateway; the key test refreshes the model list.
+  async function refresh() {
+    await push();
+    const key = keys().get();
+    if (key) {
+      const tested = await testKey(key);
+      if (tested.ok) testedModels = tested.models;
+    }
+    return getState();
+  }
+
+  return {
+    handlers: { getState, connect, disconnect, setModel, setEnabled, refresh },
+    // For main.js (nyxUi.modules.cloud) and the chat's ready signal; never throws.
+    push,
+    start() {
+      const host = chat();
+      if (unsubscribe || !host || typeof host.onSidecarReady !== "function") return;
+      unsubscribe = host.onSidecarReady(() => push());
+    },
+    dispose() {
+      if (!unsubscribe) return;
+      try { unsubscribe(); } catch { /* already gone */ }
+      unsubscribe = null;
+    },
+  };
+}
+
+module.exports = { create, proxyFromElectron };

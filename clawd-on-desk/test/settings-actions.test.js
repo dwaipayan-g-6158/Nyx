@@ -2319,3 +2319,28 @@ describe("updateRegistry Nyx 1.0 keys", () => {
     err("nyxCallRetentionDays", 0); err("nyxCallRetentionDays", 366); err("nyxCallRetentionDays", 1.5); err("nyxCallRetentionDays", "30");
   });
 });
+
+describe("Claude preference validators", () => {
+  const deps = { snapshot: prefs.getDefaults() };
+
+  it("nyxCloudEnabled accepts only booleans", () => {
+    assert.strictEqual(updateRegistry.nyxCloudEnabled(true, deps).status, "ok");
+    assert.strictEqual(updateRegistry.nyxCloudEnabled(false, deps).status, "ok");
+    assert.strictEqual(updateRegistry.nyxCloudEnabled("true", deps).status, "error");
+    assert.strictEqual(updateRegistry.nyxCloudEnabled(1, deps).status, "error");
+  });
+
+  it("nyxCloudModel accepts Claude model ids and nothing else", () => {
+    for (const ok of ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5", "claude-fable-5-2", "claude-x"]) {
+      assert.strictEqual(updateRegistry.nyxCloudModel(ok, deps).status, "ok", ok);
+    }
+    for (const bad of ["", "claude-", "gpt-4", "Claude-Sonnet", "claude-UPPER", "claude-a b", "claude-" + "a".repeat(61), 5, null, undefined, {}]) {
+      assert.strictEqual(updateRegistry.nyxCloudModel(bad, deps).status, "error", String(bad));
+    }
+  });
+
+  it("both keys have a registry entry, which the controller requires for every settable key", () => {
+    assert.strictEqual(typeof updateRegistry.nyxCloudEnabled, "function");
+    assert.strictEqual(typeof updateRegistry.nyxCloudModel, "function");
+  });
+});
