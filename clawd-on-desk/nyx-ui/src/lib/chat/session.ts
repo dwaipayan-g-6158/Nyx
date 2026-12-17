@@ -8,6 +8,7 @@ import { buildSystem, DEFAULT_CTX_WINDOW_TOKENS, fitTurns } from "./context";
 import type { Conversations } from "./conversations";
 import { MAX_MESSAGE_CHARS } from "./conversations";
 import { ATTACH_CHARS, LITERAL_CHARS, planDocumentTurns } from "./documents";
+import type { EngineInfo } from "./engine";
 import type { MoodDriver } from "./mood";
 import { createRecallRank, notesPrompt, selectNotes, type RankFn } from "./notes";
 import { buildPassages, type PassageKind } from "./passages";
@@ -37,6 +38,8 @@ export type SessionState = {
   think: string;
   /** Progress text of a persona command or document run. */
   progress: string;
+  /** The engine the gateway named for the latest reply; null before one, for an old gateway and after a new conversation. */
+  engine: EngineInfo | null;
 };
 
 export const INCOGNITO_REMEMBER = "Incognito is on, so I won't save that.";
@@ -67,6 +70,8 @@ export function createSession(o: {
   fetchImpl?: FetchLike;
   rank?: RankFn;
   now?: () => number;
+  /** The gateway token for X-Nyx-Token, asked once per reply. A failure or an empty token sends no header. */
+  getToken?: () => Promise<string>;
 }) {
   const now = o.now ?? (() => Date.now());
   const fetchImpl = o.fetchImpl ?? ((u: string, i?: RequestInit) => fetch(u, i));
@@ -84,6 +89,8 @@ export function createSession(o: {
   let thinking: boolean | null = null;
   let think = "";
   let progress = "";
+  let engine: EngineInfo | null = null;
+  let tokenPromise: Promise<string> | null = null;
   let index: ReturnType<typeof buildPassages> | null = null;
   let contextStart = 0;
   let seed: Msg[] = [];
@@ -97,7 +104,7 @@ export function createSession(o: {
   let snapshot = build();
 
   function build(): SessionState {
-    return { messages, phase, conversationId, incognito, error, attached: index?.count ?? 0, thinking, think, progress };
+    return { messages, phase, conversationId, incognito, error, attached: index?.count ?? 0, thinking, think, progress, engine };
   }
   function emit() {
     snapshot = build();
@@ -174,10 +181,23 @@ export function createSession(o: {
     };
   }
 
+  /** The token for the reply under way; "" when there is none. Never rejects. */
+  function askToken(): Promise<string> {
+    try {
+      return Promise.resolve(o.getToken?.()).then((t) => (typeof t === "string" ? t : ""), () => "");
+    } catch {
+      return Promise.resolve("");
+    }
+  }
+
   async function generate(id: number, ctrl: AbortController, turns: Msg[], system: string, params: ChatParams, withThinking: boolean, onDelta: (t: string) => void): Promise<string> {
     let text = "";
-    for await (const ev of streamReply({ url: o.url, messages: turns, system, params, thinking: withThinking, signal: ctrl.signal, fetchImpl })) {
+    tokenPromise ??= askToken();
+    const token = await tokenPromise;
+    if (id !== turnId) throw new Voided();
+    for await (const ev of streamReply({ url: o.url, messages: turns, system, params, thinking: withThinking, signal: ctrl.signal, token, fetchImpl })) {
       if (id !== turnId) throw new Voided();
+      if (ev.kind === "engine") { const { kind: _kind, ...info } = ev; engine = info; emit(); continue; }
       if (ev.kind === "think") { think += ev.text; emit(); continue; }
       text += ev.text;
       onDelta(ev.text);
@@ -240,6 +260,7 @@ export function createSession(o: {
     const ctrl = new AbortController();
     current = ctrl;
     think = "";
+    tokenPromise = null;
     mood("thinking");
     const target = streamTarget();
     try {
@@ -393,6 +414,7 @@ export function createSession(o: {
     const ctrl = new AbortController();
     current = ctrl;
     think = "";
+    tokenPromise = null;
     const target = streamTarget(false);
     try {
       const c = await prepare(d.name, false);
@@ -444,6 +466,7 @@ export function createSession(o: {
     index = null;
     error = null;
     think = "";
+    engine = null;
   }
 
   return {

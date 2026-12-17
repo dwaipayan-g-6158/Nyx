@@ -70,7 +70,7 @@ export function createChatRuntime(bridge: NyxBridge, url: string, i18n: I18nPayl
   let inner = createCommands({ url, payload: i18n, loadAdapter });
   const commands: Commands = { tryHandle: (text, progress) => inner.tryHandle(text, progress) };
   let disposed = false;
-  const session = createSession({ ports, url, conversations, speaker: voice.speaker, mood, commands });
+  const session = createSession({ ports, url, conversations, speaker: voice.speaker, mood, commands, getToken: () => ports.chat.gatewayToken() });
   const loop = voice.connect(session, { onTranscript: hooks.onTranscript, canSend: hooks.canSend });
   const health = createHealth({ url, ensure: () => ports.chat.ensureSidecar() });
   const tasks: TasksPanelPort = { ...ports.tasks, onChanged: (cb) => bridge.on("tasks", "changed", (l) => cb(l as Task[])) };
@@ -91,7 +91,7 @@ export function createChatRuntime(bridge: NyxBridge, url: string, i18n: I18nPayl
   };
 }
 
-const EMPTY_SESSION: SessionState = { messages: [], phase: "idle", conversationId: "", incognito: false, error: null, attached: 0, thinking: null, think: "", progress: "" };
+const EMPTY_SESSION: SessionState = { messages: [], phase: "idle", conversationId: "", incognito: false, error: null, attached: 0, thinking: null, think: "", progress: "", engine: null };
 const CHECKING: HealthState = { kind: "checking" };
 const noSub = () => () => {};
 

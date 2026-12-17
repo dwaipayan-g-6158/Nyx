@@ -16,12 +16,15 @@ const ev = (o: object) => enc.encode("data: " + JSON.stringify(o) + "\n\n");
 /** A sidecar whose replies the test drives chunk by chunk. */
 function sidecar() {
   const requests: { messages: { role: string; content: string }[]; system: string }[] = [];
+  const tokens: (string | null)[] = [];
+  let lead: object[] = [];
   const replies: { push(t: string): void; end(): void; fail(m: string): void }[] = [];
   let auto: string[] | null = ["Hello", " there."];
   const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith("/api/recall")) return new Response(JSON.stringify({ indices: [] }));
     const body = JSON.parse(String(init?.body));
     requests.push(body);
+    tokens.push(new Headers(init?.headers).get("X-Nyx-Token"));
     let ctrl!: ReadableStreamDefaultController<Uint8Array>;
     const stream = new ReadableStream<Uint8Array>({ start(c) { ctrl = c; } });
     const r = {
@@ -30,13 +33,14 @@ function sidecar() {
       fail: (m: string) => { try { ctrl.enqueue(ev({ event: "error", message: m })); } catch { /* cancelled */ } },
     };
     replies.push(r);
+    for (const e of lead) ctrl.enqueue(ev(e));
     if (auto) { for (const t of auto) r.push(t); r.end(); }
     return new Response(stream);
   });
-  return { fetchImpl, requests, replies, manual() { auto = null; }, reply: (parts: string[]) => { auto = parts; } };
+  return { fetchImpl, requests, tokens, replies, manual() { auto = null; }, reply: (parts: string[]) => { auto = parts; }, lead: (events: object[]) => { lead = events; } };
 }
 
-function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: Partial<ChatPorts["memory"]>; params?: ChatParams; instructions?: string } = {}) {
+function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: Partial<ChatPorts["memory"]>; params?: ChatParams; instructions?: string; getToken?: () => Promise<string> } = {}) {
   const store = createFakeStore((d) => { d.settings.incognito = !!o.incognito; o.init?.(d); });
   const side = sidecar();
   const moods: Mood[] = [];
@@ -58,7 +62,7 @@ function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: 
   const conv = createConversations({ store, now: store.now, newId: () => "local-" + ++id });
   const speaker = { stream: vi.fn(() => () => {}), speak: vi.fn(async () => true), stop: vi.fn() };
   const mood = { set: (m: Mood) => moods.push(m), level: () => {}, done: (ok: boolean) => moods.push(ok ? "success" : "error") };
-  const s = createSession({ ports, url: "http://x", conversations: conv, speaker, mood, commands: null, fetchImpl: side.fetchImpl, now: store.now });
+  const s = createSession({ ports, url: "http://x", conversations: conv, speaker, mood, commands: null, fetchImpl: side.fetchImpl, now: store.now, getToken: o.getToken });
   const last = () => s.getState().messages.at(-1)!;
   const lastAssistantId = () => [...s.getState().messages].reverse().find((m) => m.role === "assistant")!.id;
   return { store, side, moods, memory, ports, conv, speaker, s, last, lastAssistantId };
@@ -349,6 +353,115 @@ describe("createSession", () => {
     expect(s.getState().error).toBe("Reply interrupted: boom");
     expect(s.getState().phase).toBe("idle");
     expect(moods.at(-1)).toBe("error");
+  });
+
+  it("an error after partial text keeps the text, the engine and the error message", async () => {
+    const { s, side, last } = setup();
+    side.lead([{ event: "start", engine: "claude", model: "claude-sonnet-5-5" }]);
+    side.manual();
+    const sending = s.send("hi");
+    await vi.waitFor(() => expect(side.replies).toHaveLength(1));
+    side.replies[0].push("Half an ans");
+    await vi.waitFor(() => expect(last().content).toBe("Half an ans"));
+    side.replies[0].fail("Claude stopped answering");
+    await sending;
+    expect(last()).toMatchObject({ role: "assistant", content: "Half an ans", stopped: true });
+    expect(s.getState().error).toBe("Reply interrupted: Claude stopped answering");
+    expect(s.getState().engine).toEqual({ engine: "claude", model: "claude-sonnet-5-5" });
+  });
+});
+
+describe("the engine that answered", () => {
+  it("is null before any reply and stays null for a gateway that names no engine", async () => {
+    const { s } = setup();
+    expect(s.getState().engine).toBeNull();
+    await s.send("hi");
+    expect(s.getState().engine).toBeNull();
+  });
+
+  it("follows the engine events of a reply, one state per event", async () => {
+    const { s, side } = setup();
+    side.lead([{ event: "start", engine: "claude", model: "claude-sonnet-5-5" }, { event: "engine", engine: "local", fallback: "timeout" }]);
+    const seen: unknown[] = [];
+    s.subscribe((st) => { if (st.engine && seen.at(-1) !== st.engine) seen.push(st.engine); });
+    await s.send("hi");
+    expect(seen).toEqual([{ engine: "claude", model: "claude-sonnet-5-5" }, { engine: "local", fallback: "timeout" }]);
+    expect(s.getState().engine).toEqual({ engine: "local", fallback: "timeout" });
+  });
+
+  it("a later reply replaces it", async () => {
+    const { s, side } = setup();
+    side.lead([{ event: "start", engine: "claude", model: "claude-opus-5-5" }]);
+    await s.send("one");
+    side.lead([{ event: "start", engine: "local" }]);
+    await s.send("two");
+    expect(s.getState().engine).toEqual({ engine: "local" });
+  });
+
+  it("a new conversation and an opened one start with none", async () => {
+    const { s, side } = setup({ init: (d) => {
+      d.conversations.push({ id: "c9", title: "T", pinned: false, createdAt: 1, updatedAt: 1, messages: [{ role: "user", content: "earlier", at: 5 }, { role: "assistant", content: "yes", at: 6 }] });
+    } });
+    side.lead([{ event: "start", engine: "claude", model: "claude-haiku-5-5" }]);
+    await s.send("hi");
+    expect(s.getState().engine).not.toBeNull();
+    s.newConversation();
+    expect(s.getState().engine).toBeNull();
+    await s.send("again");
+    expect(s.getState().engine).not.toBeNull();
+    expect(await s.openConversation("c9")).toBe(true);
+    expect(s.getState().engine).toBeNull();
+  });
+});
+
+describe("the gateway token", () => {
+  const TOKEN = "0123456789abcdef0123456789abcdef";
+
+  it("is asked for once per reply and sent as X-Nyx-Token", async () => {
+    const getToken = vi.fn(async () => TOKEN);
+    const { s, side } = setup({ getToken });
+    await s.send("one");
+    expect(getToken).toHaveBeenCalledTimes(1);
+    await s.send("two");
+    expect(getToken).toHaveBeenCalledTimes(2);
+    expect(side.tokens).toEqual([TOKEN, TOKEN]);
+  });
+
+  it("is asked for once for a document run that makes several requests", async () => {
+    const getToken = vi.fn(async () => TOKEN);
+    const { s, side } = setup({ getToken });
+    side.reply(["Part summary."]);
+    await s.runDocument({ name: "notes.md", text: "word ".repeat(2400), action: "summarize" });
+    expect(side.requests).toHaveLength(4);
+    expect(side.tokens).toEqual([TOKEN, TOKEN, TOKEN, TOKEN]);
+    expect(getToken).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not sent without getToken, with an empty token, or when getToken fails; the reply still streams", async () => {
+    const cases: (() => Promise<string>)[] = [
+      async () => "",
+      async () => { throw new Error("The chat engine is not ready yet"); },
+      () => { throw new Error("sync"); },
+    ];
+    for (const getToken of [undefined, ...cases]) {
+      const { s, side, last } = setup({ getToken });
+      await s.send("hi");
+      expect(side.tokens).toEqual([null]);
+      expect(last().content).toBe("Hello there.");
+      expect(s.getState().error).toBeNull();
+    }
+  });
+
+  it("a Stop while the token is pending ends the turn without a request", async () => {
+    let release!: (t: string) => void;
+    const { s, side } = setup({ getToken: () => new Promise<string>((r) => { release = r; }) });
+    const sending = s.send("hi");
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+    await s.stop();
+    release(TOKEN);
+    expect(await sending).toBe(false);
+    expect(side.requests).toHaveLength(0);
+    expect(s.getState().phase).toBe("idle");
   });
 });
 

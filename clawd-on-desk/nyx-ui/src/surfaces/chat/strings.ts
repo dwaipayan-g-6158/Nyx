@@ -87,6 +87,12 @@ const EN = {
   findClose: "Close find",
   findNone: "No results",
   findCount: (at: number, of: number) => `${at} of ${of}`,
+  // Which engine answered the latest reply (the header chip and its accessible name).
+  engineClaude: "Claude",
+  engineLocal: "Local",
+  engineClaudeUnavailable: "Claude unavailable",
+  engineClaudeAnswered: (model?: string) => (model ? `Answered by Claude, ${model}` : "Answered by Claude"),
+  engineLocalFallbackAnswered: "Answered by the local model because Claude was unavailable",
   // A persona, adapter or personality swap made outside the chat.
   personaChanged: "Persona changed. Nyx started fresh.",
   personalityChanged: "Personality changed. Nyx started fresh.",

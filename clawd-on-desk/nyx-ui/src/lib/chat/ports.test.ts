@@ -39,6 +39,17 @@ describe("ports", () => {
       ["chat", "ask", { text: "Explain this" }],
     ]);
   });
+  it("gatewayToken asks the chat domain for the token and hands back the string", async () => {
+    const invoke = vi.fn(async () => "0123456789abcdef0123456789abcdef");
+    expect(await createChatApi(fakeBridge(invoke)).gatewayToken()).toBe("0123456789abcdef0123456789abcdef");
+    expect(invoke.mock.calls[0].slice(0, 2)).toEqual(["chat", "getGatewayToken"]);
+  });
+  it("gatewayToken never rejects: a failing host or a non-string answer is an empty token", async () => {
+    await expect(createChatApi(fakeBridge(async () => { throw new Error("The chat engine is not ready yet"); })).gatewayToken()).resolves.toBe("");
+    for (const answer of [undefined, null, "", 42, { token: "x" }]) {
+      await expect(createChatApi(fakeBridge(async () => answer)).gatewayToken()).resolves.toBe("");
+    }
+  });
   it("createChatPorts routes memory, personality and tasks", async () => {
     const invoke = vi.fn(async (d: string, m: string) => (d === "memory" && m === "recallCandidates" ? ["a"] : d === "personality" ? "Be kind" : []));
     const ports = createChatPorts(fakeBridge(invoke));

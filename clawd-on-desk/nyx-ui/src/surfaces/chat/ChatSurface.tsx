@@ -256,6 +256,7 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
         onNew={() => rt.session.newConversation()}
         onClose={close}
         engineSlot={engineSlot}
+        engine={s.engine}
         canFind={canFind}
         findOpen={findOpen}
         onFind={() => {

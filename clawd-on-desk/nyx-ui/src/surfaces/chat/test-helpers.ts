@@ -13,6 +13,9 @@ export function fakeSidecar(o: { up?: boolean; persona?: string } = {}) {
   let persona = o.persona ?? "default";
   let auto: string[] | null = ["Hello", " there."];
   const chats: { messages: { role: string; content: string }[] }[] = [];
+  /** The X-Nyx-Token header of each streamed chat request, null when it had none. */
+  const chatTokens: (string | null)[] = [];
+  let lead: object[] = [];
   const streams: { push(t: string): void; end(): void }[] = [];
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (!up) throw new TypeError("Failed to fetch");
@@ -22,6 +25,7 @@ export function fakeSidecar(o: { up?: boolean; persona?: string } = {}) {
       const body = JSON.parse(String(init?.body));
       if (!body.stream) return new Response(JSON.stringify({ content: "NONE" }));
       chats.push(body);
+      chatTokens.push(new Headers(init?.headers).get("X-Nyx-Token"));
       let ctrl!: ReadableStreamDefaultController<Uint8Array>;
       const stream = new ReadableStream<Uint8Array>({ start(c) { ctrl = c; } });
       const s = {
@@ -29,6 +33,7 @@ export function fakeSidecar(o: { up?: boolean; persona?: string } = {}) {
         end: () => { try { ctrl.close(); } catch { /* cancelled */ } },
       };
       streams.push(s);
+      for (const e of lead) ctrl.enqueue(ev(e));
       if (auto) { for (const t of auto) s.push(t); s.end(); }
       return new Response(stream);
     }
@@ -37,7 +42,10 @@ export function fakeSidecar(o: { up?: boolean; persona?: string } = {}) {
   return {
     fetch: fetchMock,
     chats,
+    chatTokens,
     streams,
+    /** Events the next streamed replies open with (the gateway's start and engine events). */
+    lead(events: object[]) { lead = events; },
     up() { up = true; },
     down() { up = false; },
     setPersona(p: string) { persona = p; },

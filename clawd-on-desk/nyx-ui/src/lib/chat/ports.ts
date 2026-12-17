@@ -25,6 +25,8 @@ export type ChatApi = {
   hold(busy: boolean): Promise<unknown>;
   ensureSidecar(): Promise<Result | void>;
   getParams(): Promise<ChatParams>;
+  /** The per-run gateway token; "" when the host cannot give one. Never rejects. */
+  gatewayToken(): Promise<string>;
   getI18n(): Promise<I18nPayload>;
   voices(): Promise<string[]>;
   speak(o: { text: string; voice?: string; rate?: number }): Promise<boolean | unknown>;
@@ -47,6 +49,14 @@ export function createChatApi(bridge: Pick<NyxBridge, "invoke">): ChatApi {
     hold: (busy) => call("hold", { busy }),
     ensureSidecar: () => call("ensureSidecar"),
     getParams: () => call("getParams"),
+    gatewayToken: async () => {
+      try {
+        const token = await call<unknown>("getGatewayToken");
+        return typeof token === "string" ? token : "";
+      } catch {
+        return "";
+      }
+    },
     getI18n: () => call("getI18n"),
     voices: () => call("voices"),
     speak: (o) => call("speak", o),
