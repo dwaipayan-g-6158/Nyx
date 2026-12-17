@@ -82,3 +82,9 @@
     outline-offset: 2px;
   }
 }
+
+/* The About credit's heart: two quick beats and a rest. Off under reduced motion, like the logo. */
+@keyframes nyx-heartbeat { 0%, 70%, 100% { transform: scale(1); } 14% { transform: scale(1.24); } 28% { transform: scale(1); } 42% { transform: scale(1.16); } }
+.nyx-heartbeat { animation: nyx-heartbeat 1.5s ease-in-out infinite; transform-origin: center; }
+@media (prefers-reduced-motion: reduce) { .nyx-heartbeat { animation: none; } }
+[data-motion="reduce"] .nyx-heartbeat { animation: none; }

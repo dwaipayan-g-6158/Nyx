@@ -4,31 +4,31 @@
   // === Constants ===
 
   var STATE_CONFIG = {
-    error:        { icon: "error",        color: "#ef4444", priority: 0, label: "错误" },
-    attention:    { icon: "attention",    color: "#373ED8", priority: 1, label: "需要关注" },
-    working:      { icon: "working",      color: "#22c55e", priority: 2, label: "工作中" },
-    juggling:     { icon: "juggling",     color: "#22c55e", priority: 2, label: "多任务" },
-    thinking:     { icon: "thinking",     color: "#3b82f6", priority: 3, label: "思考中" },
-    notification: { icon: "notification", color: "#373ED8", priority: 4, label: "通知" },
-    sweeping:     { icon: "sweeping",     color: "#71717a", priority: 5, label: "清理中" },
-    carrying:     { icon: "carrying",     color: "#71717a", priority: 5, label: "搬运中" },
-    idle:         { icon: "idle",         color: "#71717a", priority: 6, label: "空闲" },
-    sleeping:     { icon: "sleeping",     color: "#a1a1aa", priority: 7, label: "休眠" },
+    error:        { icon: "error",        color: "#ef4444", priority: 0, label: "Error" },
+    attention:    { icon: "attention",    color: "#373ED8", priority: 1, label: "Needs attention" },
+    working:      { icon: "working",      color: "#22c55e", priority: 2, label: "Working" },
+    juggling:     { icon: "juggling",     color: "#22c55e", priority: 2, label: "Multitasking" },
+    thinking:     { icon: "thinking",     color: "#3b82f6", priority: 3, label: "Thinking" },
+    notification: { icon: "notification", color: "#373ED8", priority: 4, label: "Notification" },
+    sweeping:     { icon: "sweeping",     color: "#71717a", priority: 5, label: "Sweeping" },
+    carrying:     { icon: "carrying",     color: "#71717a", priority: 5, label: "Carrying" },
+    idle:         { icon: "idle",         color: "#71717a", priority: 6, label: "Idle" },
+    sleeping:     { icon: "sleeping",     color: "#a1a1aa", priority: 7, label: "Sleeping" },
   };
 
   var CONNECTION_STATES = {
-    connected:    { dot: "connected", text: "已连接", color: "#22c55e" },
-    connecting:   { dot: "connecting", text: "连接中...", color: "#373ED8" },
-    reconnecting: { dot: "reconnecting", text: "重连中...", color: "#ef4444" },
+    connected:    { dot: "connected", text: "Connected", color: "#22c55e" },
+    connecting:   { dot: "connecting", text: "Connecting...", color: "#373ED8" },
+    reconnecting: { dot: "reconnecting", text: "Reconnecting...", color: "#ef4444" },
     disconnected: { dot: "", text: "", color: "#52525b" },
-    auth_failed:  { dot: "", text: "认证失败", color: "#ef4444" },
+    auth_failed:  { dot: "", text: "Authentication failed", color: "#ef4444" },
   };
 
   var EVENT_LABELS_CN = {
-    UserPromptSubmit: "用户输入", PreToolUse: "工具启动", PostToolUse: "工具完成",
-    PostToolUseFailure: "工具失败", Stop: "已完成", SessionStart: "会话开始",
-    SessionEnd: "会话结束", PermissionRequest: "需要权限", Notification: "通知",
-    SubagentStart: "子代理启动", SubagentStop: "子代理停止",
+    UserPromptSubmit: "User input", PreToolUse: "Tool started", PostToolUse: "Tool finished",
+    PostToolUseFailure: "Tool failed", Stop: "Finished", SessionStart: "Session started",
+    SessionEnd: "Session ended", PermissionRequest: "Needs permission", Notification: "Notification",
+    SubagentStart: "Subagent started", SubagentStop: "Subagent stopped",
   };
 
 
@@ -57,10 +57,10 @@
   function formatAgo(ts) {
     if (!ts) return "";
     var sec = Math.floor((Date.now() - ts) / 1000);
-    if (sec < 5) return "刚刚";
-    if (sec < 60) return sec + "秒前";
-    if (sec < 3600) return Math.floor(sec / 60) + "分钟前";
-    return Math.floor(sec / 3600) + "小时前";
+    if (sec < 5) return "just now";
+    if (sec < 60) return sec + "s ago";
+    if (sec < 3600) return Math.floor(sec / 60) + "m ago";
+    return Math.floor(sec / 3600) + "h ago";
   }
 
   function eventLabel(eventName) {
@@ -145,7 +145,7 @@
       if (s === "error" || s === "attention") {
         this._notify(config.label, label + " - " + config.label, s);
       } else if ((prev === "working" || prev === "thinking") && s === "idle") {
-        this._notify("任务完成", label + " 已完成任务", "idle");
+        this._notify("Task finished", label + " finished a task", "idle");
       }
     }
 
@@ -203,7 +203,7 @@
       socket.onopen = function() {
         if (socket !== self.ws) return; // stale socket — ignore
         connected = true; self.retryCount = 0; self.reconnectDelay = 1000;
-        self._setState("connected"); log("Connected"); showToast("已连接到桌面端", "success");
+        self._setState("connected"); log("Connected"); showToast("Connected to the desktop", "success");
         // Dismiss any persistent toasts (e.g. retry hint)
         var persisted = document.querySelectorAll(".toast-persist");
         for (var i = 0; i < persisted.length; i++) { persisted[i].remove(); }
@@ -217,7 +217,7 @@
       };
       socket.onclose = function(event) {
         if (socket !== self.ws) return; // stale socket — ignore
-        if (event.code === 1008) { self._setState("auth_failed"); log("Auth failed"); showToast("Token 已过期，请重新连接", "error"); return; }
+        if (event.code === 1008) { self._setState("auth_failed"); log("Auth failed"); showToast("Token expired. Please reconnect.", "error"); return; }
         if (connected) log("Disconnected (code: " + event.code + ")");
         if (self.onDisconnected) self.onDisconnected();
         self._scheduleReconnect();
@@ -233,7 +233,7 @@
       this._setState("reconnecting");
       // After several retries, give actionable feedback (don't stop — just inform)
       if (this.retryCount === 5) {
-        showToast("仍在重连…请检查地址、端口或桌面端是否已开启", "info", true);
+        showToast("Still reconnecting... check the address, the port, and that Nyx is running on the desktop", "info", true);
       }
       var self = this;
       this.reconnectTimer = setTimeout(function() { self.reconnectDelay = Math.min(self.reconnectDelay * 2, self.maxReconnectDelay); self._doConnect(); }, this.reconnectDelay);
@@ -321,12 +321,12 @@
 
       if (entries.length === 0) {
         this.container.innerHTML = '<div class="empty-state"><div class="empty-icon">' + icon("paw") + '</div>' +
-          '<div class="empty-text">连接桌面端开始监控</div>' +
-          '<div class="empty-hint">前往设置页配置连接</div></div>';
+          '<div class="empty-text">Connect to the desktop to start monitoring</div>' +
+          '<div class="empty-hint">Open Settings to set up the connection</div></div>';
         return;
       }
 
-      var html = '<div class="section-label">活跃会话 &middot; ' + entries.length + '</div>';
+      var html = '<div class="section-label">Active sessions &middot; ' + entries.length + '</div>';
       for (var i = 0; i < entries.length; i++) html += this._renderCard(entries[i][0], entries[i][1]);
       this.container.innerHTML = html;
       this.container.querySelectorAll(".card-footer").forEach(function(el) {
@@ -365,7 +365,7 @@
       if (s.updatedAt) { html += '<span class="meta-sep">&middot;</span><span class="meta-item meta-time" data-ts="' + s.updatedAt + '">' + formatAgo(s.updatedAt) + '</span>'; }
       html += '</div>';
       html += '<div class="card-divider"></div>';
-      html += '<div class="card-footer" data-sid="' + sid + '"><div class="footer-events">' + icon("activity") + '<span>最近事件</span>';
+      html += '<div class="card-footer" data-sid="' + sid + '"><div class="footer-events">' + icon("activity") + '<span>Recent events</span>';
       if (events.length) html += '<span class="event-count">' + events.length + '</span>';
       html += '</div><span class="footer-chevron">' + (isExpanded ? icon("collapse") : icon("expand")) + '</span></div>';
       if (events.length) html += this._renderEvents(events, isExpanded, this._animatingSid === sid);
@@ -421,7 +421,7 @@
 
       // Connection status
       html += '<div class="settings-section">';
-      html += '<div class="settings-section-title">连接</div>';
+      html += '<div class="settings-section-title">Connection</div>';
       var st = connection.state;
       var stCfg = CONNECTION_STATES[st] || CONNECTION_STATES.disconnected;
       html += '<div class="conn-status">';
@@ -433,7 +433,7 @@
 
       // Log section (collapsed by default)
       html += '<div class="log-section">';
-      html += '<button class="log-toggle" id="btn-toggle-log">日志 (' + _logBuffer.length + ')</button>';
+      html += '<button class="log-toggle" id="btn-toggle-log">Log (' + _logBuffer.length + ')</button>';
       html += '<div class="log-body" id="settings-log-content"></div>';
       html += '</div>';
 
@@ -539,7 +539,7 @@
             self.connection._updateHistoryToken(self.connection.config.host, self.connection.config.port, newToken);
             self.connection.send({ type: "token_rotate_ack" });
             log("Token rotated");
-            showToast("令牌已更新", "success");
+            showToast("Token updated", "success");
           }
         }
       };

@@ -282,7 +282,7 @@ export const en = {
   "settings.about.version": "Version {version}",
   "settings.about.license": "License",
   "settings.about.copyright": "Copyright",
-  "settings.about.source": "Source code",
+  "settings.about.credit": "Created with love {heart} by Zoho and Dwai",
   "settings.about.unavailable": "About information is not available right now.",
 
   "engine.title": "Local engine",

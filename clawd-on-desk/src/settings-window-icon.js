@@ -2,7 +2,15 @@
 
 const path = require("path");
 
+// The installed app: the installer's Start menu and desktop shortcuts carry this id.
 const WINDOWS_APP_USER_MODEL_ID = "app.nyx.desktop";
+// A run from source uses its own id. When two shortcuts claim one id, Windows picks either of them for the
+// taskbar button, so a dev run's Electron.lnk made the installed app's Settings window show the Electron logo.
+const WINDOWS_DEV_APP_USER_MODEL_ID = "app.nyx.desktop.dev";
+
+function getWindowsAppUserModelId(isPackaged) {
+  return isPackaged === false ? WINDOWS_DEV_APP_USER_MODEL_ID : WINDOWS_APP_USER_MODEL_ID;
+}
 const SETTINGS_WINDOW_TITLE = "Settings";
 const SETTINGS_WINDOW_LAUNCH_ARG = "--open-settings-window";
 
@@ -97,7 +105,7 @@ function getSettingsWindowTaskbarDetails({
     .join(" ");
 
   return {
-    appId: WINDOWS_APP_USER_MODEL_ID,
+    appId: getWindowsAppUserModelId(isPackaged),
     appIconPath,
     appIconIndex: 0,
     relaunchCommand,
@@ -108,11 +116,13 @@ function getSettingsWindowTaskbarDetails({
 function applyWindowsAppUserModelId(app, platform = process.platform) {
   if (platform !== "win32") return;
   if (!app || typeof app.setAppUserModelId !== "function") return;
-  app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
+  app.setAppUserModelId(getWindowsAppUserModelId(app.isPackaged));
 }
 
 module.exports = {
   WINDOWS_APP_USER_MODEL_ID,
+  WINDOWS_DEV_APP_USER_MODEL_ID,
+  getWindowsAppUserModelId,
   SETTINGS_WINDOW_TITLE,
   SETTINGS_WINDOW_LAUNCH_ARG,
   getSettingsWindowIconPath,

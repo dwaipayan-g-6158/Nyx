@@ -168,6 +168,54 @@ test("blocks private DNS answers in guarded lookup", async () => {
   assert.strictEqual(importer.isBlockedIp("2001:4860:4860::8888"), false);
 });
 
+test("downloadHttpsBuffer hands https.request a lookup in both shapes Node asks for", async () => {
+  const mock = makeHttpsRequestMock([{ statusCode: 200, chunks: ["ok"] }]);
+  await importer.downloadHttpsBuffer("https://pets.example/pet.json", {
+    lookup: publicLookup,
+    request: mock.request,
+    maxBytes: 16,
+  });
+  const { lookup } = mock.calls[0];
+
+  // Node 20+ connects with autoSelectFamily and asks for { all: true }: it wants an array of { address, family }.
+  const all = await new Promise((resolve, reject) => {
+    lookup("pets.example", { all: true }, (err, ...rest) => (err ? reject(err) : resolve(rest)));
+  });
+  assert.strictEqual(all.length, 1, "all:true answers with one array argument");
+  assert.ok(Array.isArray(all[0]) && all[0].length > 0);
+  for (const record of all[0]) {
+    assert.ok(require("node:net").isIP(record.address), "each record has an IP address");
+    assert.ok(record.family === 4 || record.family === 6);
+  }
+
+  // Older callers ask for one address: (err, address, family).
+  const single = await new Promise((resolve, reject) => {
+    lookup("pets.example", {}, (err, address, family) => (err ? reject(err) : resolve({ address, family })));
+  });
+  assert.ok(require("node:net").isIP(single.address));
+  assert.strictEqual(single.family, all[0][0].family);
+});
+
+test("the lookup the importer gives https.request is accepted by Node's own connect path", async () => {
+  const net = require("node:net");
+  const mock = makeHttpsRequestMock([{ statusCode: 200, chunks: ["ok"] }]);
+  await importer.downloadHttpsBuffer("https://pets.example/pet.json", {
+    lookup: publicLookup,
+    request: mock.request,
+    maxBytes: 16,
+  });
+  // Node validates the lookup answer before it opens a socket. A malformed answer fails at once with
+  // ERR_INVALID_IP_ADDRESS ("Invalid IP address: undefined", the Petdex gallery error); a good one goes on to connect.
+  const socket = net.connect({ host: "pets.example", port: 9, lookup: mock.calls[0].lookup, autoSelectFamily: true });
+  socket.on("error", () => {});
+  const code = await new Promise((resolve) => {
+    socket.once("error", (err) => resolve(err.code));
+    setTimeout(() => resolve(null), 300);
+  });
+  socket.destroy();
+  assert.notStrictEqual(code, "ERR_INVALID_IP_ADDRESS");
+});
+
 test("downloadHttpsBuffer re-checks redirects and enforces byte caps", async () => {
   const happy = makeHttpsRequestMock([
     { statusCode: 302, headers: { location: "https://cdn.example/pet.json" } },

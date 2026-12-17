@@ -6,6 +6,7 @@ const path = require("path");
 
 const {
   WINDOWS_APP_USER_MODEL_ID,
+  WINDOWS_DEV_APP_USER_MODEL_ID,
   SETTINGS_WINDOW_LAUNCH_ARG,
   SETTINGS_WINDOW_TITLE,
   getSettingsWindowIconPath,
@@ -62,9 +63,22 @@ describe("windows app user model id", () => {
   it("applies the project app id on Windows", () => {
     let appId = null;
     applyWindowsAppUserModelId({
+      isPackaged: true,
       setAppUserModelId(value) { appId = value; },
     }, "win32");
     assert.strictEqual(appId, WINDOWS_APP_USER_MODEL_ID);
+  });
+
+  it("gives a run from source its own app id so it cannot claim the installed app's taskbar icon", () => {
+    // Two Start menu shortcuts carrying one app id make Windows pick either of them for the taskbar button:
+    // a dev run left an Electron.lnk next to Nyx.lnk and the installed Settings window showed the Electron logo.
+    let appId = null;
+    applyWindowsAppUserModelId({
+      isPackaged: false,
+      setAppUserModelId(value) { appId = value; },
+    }, "win32");
+    assert.strictEqual(appId, WINDOWS_DEV_APP_USER_MODEL_ID);
+    assert.notStrictEqual(WINDOWS_DEV_APP_USER_MODEL_ID, WINDOWS_APP_USER_MODEL_ID);
   });
 
   it("does nothing on non-Windows platforms", () => {
@@ -115,7 +129,7 @@ describe("settings window taskbar details", () => {
       existsSync: (candidate) => candidate === iconPath,
     });
     assert.deepStrictEqual(actual, {
-      appId: WINDOWS_APP_USER_MODEL_ID,
+      appId: WINDOWS_DEV_APP_USER_MODEL_ID,
       appIconPath: iconPath,
       appIconIndex: 0,
       relaunchCommand: `"${execPath}" "${appPath}" "${SETTINGS_WINDOW_LAUNCH_ARG}"`,

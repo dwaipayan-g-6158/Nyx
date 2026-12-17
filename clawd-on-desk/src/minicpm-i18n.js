@@ -105,8 +105,6 @@
 
   // ── EN ──
   // (filled below)
-  // ── ZH ──
-  // ── ZH-TW ──
   // ── KO ──
   // ── JA ──
 
@@ -621,7 +619,7 @@
     api._attach(api.COMMAND_PATTERNS, "en", EN_PATTERNS);
     api._attach(api.CLASSIFIER_PROMPTS, "en", { prompt: EN_CLASSIFIER });
     api._attach(api.NARRATION, "en", EN_NARRATION);
-    // ── ZH ──
+    // ── KO ──
     api._attach(api.STRINGS, "ko", KO_STRINGS);
     api._attach(api.COMMAND_PATTERNS, "ko", KO_PATTERNS);
     api._attach(api.CLASSIFIER_PROMPTS, "ko", { prompt: KO_CLASSIFIER });

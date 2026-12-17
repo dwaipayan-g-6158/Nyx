@@ -224,6 +224,9 @@ function createNyxUiHost(options = {}) {
     if (material !== undefined) windowOptions.backgroundMaterial = material;
 
     const win = new BrowserWindow(windowOptions);
+    // Electron's default File, Edit, View, Window and Help bar has nothing for Nyx. Windows and Linux windows
+    // carry their own menu; macOS has one app menu and no removeMenu.
+    if (typeof win.removeMenu === "function") win.removeMenu();
     const record = { id, def, win, webContents: win.webContents, timer: null, idle: false, holds: new Set() };
     records.set(id, record);
 

@@ -161,7 +161,12 @@ async function downloadHttpsBuffer(rawUrl, options = {}) {
       method: "GET",
       path: `${url.pathname}${url.search}`,
       headers: { "User-Agent": "Clawd-Codex-Pet-Importer" },
-      lookup: (_hostname, _opts, cb) => cb(null, resolved.address, resolved.family),
+      // Pin the connection to the address vetted above. Node 20+ connects with autoSelectFamily and calls
+      // lookup with { all: true }, which needs an array of { address, family }; older callers take (err, address, family).
+      lookup: (_hostname, lookupOptions, cb) => {
+        if (lookupOptions && lookupOptions.all) cb(null, [{ address: resolved.address, family: resolved.family }]);
+        else cb(null, resolved.address, resolved.family);
+      },
       timeout: options.timeoutMs || 30000,
     }, (res) => {
       const status = res.statusCode || 0;

@@ -1,4 +1,4 @@
-const CACHE_NAME = "clawd-mobile-v6";
+const CACHE_NAME = "clawd-mobile-v7";
 const STATIC_ASSETS = [
   "/mobile/",
   "/mobile/index.html",
@@ -27,7 +27,7 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  // WS 请求不拦截
+  // Do not intercept WebSocket requests
   if (event.request.url.includes("/ws")) return;
 
   event.respondWith(
@@ -48,7 +48,7 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
-// 通知点击：聚焦到已有窗口
+// Notification click: focus an existing window
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil(

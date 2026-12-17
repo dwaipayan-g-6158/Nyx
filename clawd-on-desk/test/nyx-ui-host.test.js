@@ -23,6 +23,7 @@ class FakeBrowserWindow {
   loadFile(file, opts) { this.loads.push({ file, opts }); return FakeBrowserWindow.loadResult(this); }
   loadURL(url) { this.loads.push({ url }); return FakeBrowserWindow.loadResult(this); }
   focus() { this.focusCount += 1; }
+  removeMenu() { this.menuRemoved = true; }
   show() { this.shown = true; }
   isVisible() { return this.shown; }
   isDestroyed() { return this.destroyed; }
@@ -99,6 +100,21 @@ test("open creates one isolated window and loads host.html with the surface quer
   assert.equal(win.shown, false);
   win.emit("ready-to-show");
   assert.equal(win.shown, true);
+  assert.equal(host.isOpen("hello"), true);
+});
+
+test("a window loses Electron's default File, Edit, View, Window and Help menu bar", () => {
+  const { host } = makeHost();
+  const win = host.open("hello");
+  assert.equal(win.menuRemoved, true);
+});
+
+test("a window class without removeMenu (macOS keeps one menu bar for the app) still opens", () => {
+  class MacWindow extends FakeBrowserWindow {}
+  MacWindow.prototype.removeMenu = undefined;
+  const { host } = makeHost({ BrowserWindow: MacWindow });
+  const win = host.open("hello");
+  assert.equal(win.menuRemoved, undefined);
   assert.equal(host.isOpen("hello"), true);
 });
 

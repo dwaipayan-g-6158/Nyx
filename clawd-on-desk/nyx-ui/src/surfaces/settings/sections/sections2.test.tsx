@@ -573,7 +573,25 @@ describe("About", () => {
     expect(await screen.findByText("Version 0.19.4")).toBeInTheDocument();
     expect(screen.getByText("AGPL-3.0")).toBeInTheDocument();
     expect(screen.getByText("Copyright 2026 the Nyx authors")).toBeInTheDocument();
-    expect(screen.getByText("https://github.com/example/nyx")).toBeInTheDocument();
+  });
+
+  it("shows no source code link, even when the host sends a repository URL", async () => {
+    await show("about", "About", {
+      "advanced.getAbout": { version: "0.19.4", appName: "Nyx", repoUrl: "https://github.com/example/nyx", license: "AGPL-3.0", copyright: "" },
+    });
+    expect(await screen.findByText("Version 0.19.4")).toBeInTheDocument();
+    expect(screen.queryByText("https://github.com/example/nyx")).not.toBeInTheDocument();
+    expect(screen.queryByText("Source code")).not.toBeInTheDocument();
+  });
+
+  it("credits Zoho and Dwai with a beating heart", async () => {
+    await show("about", "About", {
+      "advanced.getAbout": { version: "0.19.4", appName: "Nyx", repoUrl: "", license: "AGPL-3.0", copyright: "" },
+    });
+    const credit = await screen.findByLabelText("Created with love by Zoho and Dwai");
+    expect(credit).toHaveTextContent("Created with love");
+    expect(credit).toHaveTextContent("by Zoho and Dwai");
+    expect(credit.querySelector(".nyx-heartbeat")).not.toBeNull();
   });
 
   it("says so when the host does not answer", async () => {

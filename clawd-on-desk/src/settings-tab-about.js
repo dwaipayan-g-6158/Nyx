@@ -9,6 +9,34 @@
     return helpers.t(key);
   }
 
+  // "Created with love {heart} by Zoho and Dwai": the heart is a slot so each language can place it, and it beats.
+  // The accessible name is the sentence without the slot; the heart itself is decoration.
+  const HEART_SVG = '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true">'
+    + '<path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>';
+
+  function createCredit() {
+    const text = t("aboutCredit");
+    const parts = text.split("{heart}");
+    const wrap = document.createElement("div");
+    wrap.className = "about-credit";
+    wrap.setAttribute("role", "img");
+    wrap.setAttribute("aria-label", text.replace("{heart}", "").replace(/\s{2,}/g, " ").trim());
+    const before = document.createElement("span");
+    before.setAttribute("aria-hidden", "true");
+    before.textContent = (parts[0] || "").trimEnd();
+    const heart = document.createElement("span");
+    heart.className = "about-heart";
+    heart.setAttribute("aria-hidden", "true");
+    heart.innerHTML = HEART_SVG;
+    const after = document.createElement("span");
+    after.setAttribute("aria-hidden", "true");
+    after.textContent = (parts[1] || "").trimStart();
+    wrap.appendChild(before);
+    wrap.appendChild(heart);
+    wrap.appendChild(after);
+    return wrap;
+  }
+
   const STATIC_ABOUT_KEYS = ["repoUrl", "modelRepoUrl", "license", "copyright", "upstreamRepoUrl", "upstreamLabel", "heroSvgContent"];
   function fetchAboutInfo() {
     if (!window.settingsAPI || typeof window.settingsAPI.getAboutInfo !== "function") {
@@ -198,6 +226,7 @@
     parent.appendChild(infoSection);
 
     parent.appendChild(createCleanupFooterAction());
+    parent.appendChild(createCredit());
 
     fetchAboutInfo().then((info) => {
       const safe = info || {};
@@ -227,14 +256,6 @@
       versionRow.appendChild(vl);
       versionRow.appendChild(vvWrap);
       infoSection.appendChild(versionRow);
-
-      if (safe.repoUrl) {
-        infoSection.appendChild(buildAboutLinkRow(
-          t("aboutRepositoryLabel"),
-          safe.repoUrl,
-          "Nyx · GitHub"
-        ));
-      }
 
       if (safe.modelRepoUrl) {
         infoSection.appendChild(buildAboutLinkRow(

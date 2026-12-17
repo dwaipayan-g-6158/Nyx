@@ -2997,6 +2997,31 @@ html, body {
   min-height: 16px;
   text-align: center;
 }
+.about-credit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 0 18px;
+  color: var(--text-tertiary);
+  font-size: 12px;
+}
+.about-heart {
+  display: inline-flex;
+  color: #f43f5e;
+  animation: about-heartbeat 1.5s ease-in-out infinite;
+  transform-origin: center;
+}
+@keyframes about-heartbeat {
+  0%, 70%, 100% { transform: scale(1); }
+  14% { transform: scale(1.24); }
+  28% { transform: scale(1); }
+  42% { transform: scale(1.16); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .about-heart { animation: none; }
+}
+[data-motion="reduce"] .about-heart { animation: none; }
 
 /* ── Remote SSH tab ── */
 .remote-ssh-section-header {

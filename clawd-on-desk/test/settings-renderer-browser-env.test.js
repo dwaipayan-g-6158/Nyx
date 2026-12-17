@@ -1301,6 +1301,23 @@ describe("settings renderer browser environment", () => {
     }
   });
 
+  it("shows no source code link in About and credits Zoho and Dwai with a beating heart", () => {
+    const aboutSource = fs.readFileSync(path.join(SRC_DIR, "settings-tab-about.js"), "utf8");
+    const css = fs.readFileSync(SETTINGS_CSS, "utf8");
+    const strings = loadSettingsI18nForTest();
+
+    assert.ok(!aboutSource.includes("aboutRepositoryLabel"), "the Repository row is gone");
+    assert.ok(!aboutSource.includes("safe.repoUrl"), "the repository URL is not rendered");
+    assert.ok(aboutSource.includes("aboutCredit"));
+    assert.match(css, /@keyframes about-heartbeat/);
+    assert.match(css, /@media \(prefers-reduced-motion: reduce\)[^}]*\{[^}]*\.about-heart[^}]*animation: none/s);
+    for (const lang of ["en", "ko", "ja"]) {
+      assert.ok(!("aboutRepositoryLabel" in strings[lang]), `${lang} keeps no Repository label`);
+      assert.match(strings[lang].aboutCredit, /\{heart\}/, `${lang} has a heart slot`);
+    }
+    assert.strictEqual(strings.en.aboutCredit, "Created with love {heart} by Zoho and Dwai");
+  });
+
   it("keeps Telegram approval drafts local across toggles and rerenders", async () => {
     const commandCalls = [];
     const harness = loadTelegramApprovalTabForTest({
