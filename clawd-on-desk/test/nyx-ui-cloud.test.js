@@ -71,13 +71,15 @@ function setup(over = {}) {
       calls.push({ resolveProxy: url });
       return over.proxy === undefined ? "DIRECT" : over.proxy;
     },
-    minicpmChat: { getSidecarUrl: () => BASE, getGatewayToken: () => TOKEN },
+    // pid: what getSidecarPid answers; null while this host did not spawn the gateway.
+    minicpmChat: { getSidecarUrl: () => BASE, getGatewayToken: () => TOKEN, getSidecarPid: () => sidecar.pid },
     log: (...args) => logs.push(args.map(String).join(" ")),
   };
+  const sidecar = { pid: over.pid === undefined ? null : over.pid };
   const mod = create(deps);
   const call = (method, payload) => mod.handlers[method](payload, { sender: SENDER });
   const config = () => calls.filter(c => c.route === "/api/cloud/config");
-  return { mod, call, deps, calls, logs, writes, store, prefs, config };
+  return { mod, call, deps, calls, logs, writes, store, prefs, config, sidecar };
 }
 
 // -- shape --------------------------------------------------------------------
@@ -477,6 +479,100 @@ test("pushes never overlap, so the gateway ends with the latest settings", async
   assert.deepEqual(await Promise.all([first, second]), [true, true]);
   assert.equal(maxInFlight, 1);
   assert.deepEqual(seen, ["claude-sonnet-5-5", "claude-opus-5-5"]);
+});
+
+// -- repeat pushes: CloudEngine.configure wipes the sticky failure and the cooldown ------------
+
+// What minicpm-chat.js does after every ensureRunning: call the listener start() registered.
+function readySignal(t) {
+  const listeners = new Set();
+  t.deps.minicpmChat.onSidecarReady = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+  t.mod.start();
+  return async () => { for (const fn of listeners) await fn(); };
+}
+
+test("two ready signals in a row, same sidecar and same config, make one POST", async () => {
+  const t = setup({ key: KEY, prefs: { nyxCloudEnabled: true }, pid: 4242 });
+  const ready = readySignal(t);
+  await ready();
+  await ready();
+  assert.equal(t.config().length, 1);
+  assert.equal(await t.mod.push(), true, "a skipped push reports that the config is in place");
+  assert.equal(t.config().length, 1);
+});
+
+test("a new sidecar pid posts again", async () => {
+  const t = setup({ key: KEY, pid: 4242 });
+  const ready = readySignal(t);
+  await ready();
+  t.sidecar.pid = 5151;
+  await ready();
+  await ready();
+  assert.equal(t.config().length, 2);
+});
+
+test("an unknown pid always posts, because the gateway may be a different one", async () => {
+  const t = setup({ key: KEY, pid: null });
+  const ready = readySignal(t);
+  await ready();
+  await ready();
+  assert.equal(t.config().length, 2);
+});
+
+test("refresh always posts, so the owner's check-again clears a sticky failure", async () => {
+  const t = setup({ key: KEY, pid: 4242 });
+  await t.mod.push();
+  await t.call("refresh");
+  await t.call("refresh");
+  assert.equal(t.config().length, 3);
+});
+
+test("connect, disconnect, setModel and setEnabled post even when nothing changed", async () => {
+  const t = setup({ key: KEY, pid: 4242, prefs: { nyxCloudEnabled: true } });
+  await t.mod.push();
+  assert.equal(t.config().length, 1);
+  assert.deepEqual(await t.call("setModel", { model: "claude-sonnet-5-5" }), { ok: true });
+  assert.equal(t.config().length, 2);
+  assert.deepEqual(await t.call("setEnabled", { enabled: true }), { ok: true });
+  assert.equal(t.config().length, 3);
+  assert.equal((await t.call("connect", { apiKey: KEY })).ok, true);
+  assert.equal(t.config().length, 4);
+  assert.deepEqual(await t.call("disconnect"), { ok: true });
+  assert.equal(t.config().length, 5);
+  assert.deepEqual(t.config().map(c => c.body.enabled), [true, true, true, true, false]);
+});
+
+test("a changed model, enabled flag, key or proxy posts even with the same sidecar", async () => {
+  const t = setup({ key: KEY, pid: 4242 });
+  const ready = readySignal(t);
+  await ready();
+  t.prefs.nyxCloudModel = "claude-opus-5-5";
+  await ready();
+  assert.equal(t.config().length, 2);
+  assert.equal(t.config()[1].body.model, "claude-opus-5-5");
+  t.prefs.nyxCloudEnabled = true;
+  await ready();
+  assert.equal(t.config().length, 3);
+  t.store.key = NEW_KEY;
+  await ready();
+  assert.equal(t.config().length, 4);
+  assert.equal(t.config()[3].body.api_key, NEW_KEY);
+  t.deps.resolveProxy = async () => "PROXY proxy.corp:8080";
+  await ready();
+  assert.equal(t.config().length, 5);
+  assert.equal(t.config()[4].body.proxy, "http://proxy.corp:8080");
+  await ready();
+  assert.equal(t.config().length, 5, "and then it is unchanged again");
+});
+
+test("a push the gateway did not take is not remembered, so the next one tries again", async () => {
+  let answers = [{ status: 500, json: null }, { status: 200, json: { ok: true } }];
+  const t = setup({ key: KEY, pid: 4242, routes: { "POST /api/cloud/config": () => answers.shift() || { status: 200, json: { ok: true } } } });
+  const ready = readySignal(t);
+  await ready();
+  await ready();
+  await ready();
+  assert.equal(t.config().length, 2, "the failure was retried, the success then held");
 });
 
 test("a push with no gateway token still never throws", async () => {

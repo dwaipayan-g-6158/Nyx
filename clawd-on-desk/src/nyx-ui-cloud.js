@@ -13,8 +13,12 @@
 // create() reads nothing from deps: this domain registers before main.js has built the chat
 // (deps.minicpmChat), so the sidecar URL, the token and the key vault are looked up on first use.
 // start() asks the chat to call push() each time the gateway comes up, because a (re)started
-// gateway has forgotten the config.
+// gateway has forgotten the config. That signal also fires for a gateway that is already up (every
+// chat-window open), and CloudEngine.configure wipes the sticky failure and the cooldown even for an
+// unchanged config, so such a push is skipped when this host's sidecar (same pid) already has
+// exactly this config. Anything the owner does, and refresh, is pushed regardless.
 
+const { createHash } = require("node:crypto");
 const { sidecarUrl } = require("./nyx-sidecar-url");
 const { createCloudKey } = require("./nyx-cloud-key");
 const { SCHEMA } = require("./prefs");
@@ -72,6 +76,9 @@ function create(deps) {
   // [{ id, label }] from the last successful key test; null until there is one.
   let testedModels = null;
   let pushes = Promise.resolve();
+  // Which sidecar process the gateway last accepted a config on, and a hash of that config (the
+  // key is not kept here twice). Null when the last push failed or none was made.
+  let lastPush = null;
   let unsubscribe = null;
 
   const log = (...args) => { if (typeof deps.log === "function") deps.log(...args); };
@@ -117,7 +124,7 @@ function create(deps) {
 
   // -- the gateway ------------------------------------------------------------
 
-  async function pushNow() {
+  async function pushNow(force) {
     try {
       const p = prefs();
       const body = {
@@ -126,8 +133,17 @@ function create(deps) {
         model: savedModel(p),
         proxy: await proxy(),
       };
+      const host = chat();
+      // getSidecarPid is null while this host did not spawn the gateway: then nothing is skipped.
+      const pid = (host && typeof host.getSidecarPid === "function" && host.getSidecarPid()) || null;
+      const digest = createHash("sha256").update(JSON.stringify(body)).digest("hex");
+      if (!force && pid !== null && lastPush && lastPush.pid === pid && lastPush.digest === digest) return true;
+      lastPush = null;
       const res = await fetchJson("POST", gatewayUrl() + "/api/cloud/config", body, { headers: tokenHeaders(), timeoutMs: PUSH_TIMEOUT_MS });
-      if (res.status === 200 && res.json && res.json.ok === true) return true;
+      if (res.status === 200 && res.json && res.json.ok === true) {
+        lastPush = { pid, digest };
+        return true;
+      }
       log("Nyx cloud: the gateway did not take the Claude config (HTTP " + res.status + ")");
       return false;
     } catch (err) {
@@ -137,8 +153,9 @@ function create(deps) {
   }
 
   // One at a time, each reading the settings when its turn comes, so the gateway ends with the latest.
-  function push() {
-    pushes = pushes.then(pushNow);
+  // Without { force: true } an unchanged config for the same sidecar is not sent again (it resolves true).
+  function push({ force = false } = {}) {
+    pushes = pushes.then(() => pushNow(force));
     return pushes;
   }
 
@@ -225,7 +242,7 @@ function create(deps) {
     }
     testedModels = tested.models;
     const switchedOn = hadKey || (await writePref("nyxCloudEnabled", true));
-    await push();
+    await push({ force: true });
     return switchedOn
       ? { ok: true, models: modelList() }
       : failure("storage", "The key was saved, but Claude could not be switched on. Use the switch in Settings.");
@@ -240,7 +257,7 @@ function create(deps) {
     }
     testedModels = null;
     const switchedOff = await writePref("nyxCloudEnabled", false);
-    await push();
+    await push({ force: true });
     return switchedOff ? { ok: true } : failure("storage", "The key was removed, but the setting could not be saved.");
   }
 
@@ -248,7 +265,7 @@ function create(deps) {
     const model = payload && payload.model;
     if (!isModelId(model)) return failure("model", "That is not a Claude model id.");
     if (!(await writePref("nyxCloudModel", model))) return settingNotSaved();
-    await push();
+    await push({ force: true });
     return { ok: true };
   }
 
@@ -257,13 +274,13 @@ function create(deps) {
     if (typeof enabled !== "boolean") return failure("invalid", "enabled must be true or false.");
     if (enabled && !keys().get()) return failure("nokey", "Add your Anthropic API key first.");
     if (!(await writePref("nyxCloudEnabled", enabled))) return settingNotSaved();
-    await push();
+    await push({ force: true });
     return { ok: true };
   }
 
   // The push clears a sticky failure in the gateway; the key test refreshes the model list.
   async function refresh() {
-    await push();
+    await push({ force: true });
     const key = keys().get();
     if (key) {
       const tested = await testKey(key);
