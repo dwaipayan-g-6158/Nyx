@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
+import type { Commands } from "./commands";
 import { createConversations } from "./conversations";
 import type { ChatPorts } from "./ports";
 import { createMoodDriver } from "./mood";
@@ -40,7 +41,7 @@ function sidecar() {
   return { fetchImpl, requests, tokens, replies, manual() { auto = null; }, reply: (parts: string[]) => { auto = parts; }, lead: (events: object[]) => { lead = events; } };
 }
 
-function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: Partial<ChatPorts["memory"]>; params?: ChatParams; instructions?: string; getToken?: () => Promise<string> } = {}) {
+function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: Partial<ChatPorts["memory"]>; params?: ChatParams; instructions?: string; getToken?: () => Promise<string>; commands?: Commands } = {}) {
   const store = createFakeStore((d) => { d.settings.incognito = !!o.incognito; o.init?.(d); });
   const side = sidecar();
   const moods: Mood[] = [];
@@ -62,7 +63,7 @@ function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: 
   const conv = createConversations({ store, now: store.now, newId: () => "local-" + ++id });
   const speaker = { stream: vi.fn(() => () => {}), speak: vi.fn(async () => true), stop: vi.fn() };
   const mood = { set: (m: Mood) => moods.push(m), level: () => {}, done: (ok: boolean) => moods.push(ok ? "success" : "error") };
-  const s = createSession({ ports, url: "http://x", conversations: conv, speaker, mood, commands: null, fetchImpl: side.fetchImpl, now: store.now, getToken: o.getToken });
+  const s = createSession({ ports, url: "http://x", conversations: conv, speaker, mood, commands: o.commands ?? null, fetchImpl: side.fetchImpl, now: store.now, getToken: o.getToken });
   const last = () => s.getState().messages.at(-1)!;
   const lastAssistantId = () => [...s.getState().messages].reverse().find((m) => m.role === "assistant")!.id;
   return { store, side, moods, memory, ports, conv, speaker, s, last, lastAssistantId };
@@ -398,6 +399,64 @@ describe("the engine that answered", () => {
     expect(s.getState().engine).toEqual({ engine: "local" });
   });
 
+  const SONNET = { engine: "claude", model: "claude-sonnet-5-5" };
+
+  it("a reply that did not come from the model clears it: remember, a command, an attached source, a dropped file", async () => {
+    const commands = { tryHandle: async (t: string) => (t === "use the base model" ? { ok: true, text: "Back to the base model." } : null) } as unknown as Commands;
+    const { s, side } = setup({ commands });
+    side.lead([{ event: "start", ...SONNET }]);
+    const answered = async (text: string) => { await s.send(text); expect(s.getState().engine).toEqual(SONNET); };
+    await answered("hi");
+    await s.send("Remember that I like tea");
+    expect(s.getState().engine).toBeNull();
+    await answered("hi again");
+    await s.send("use the base model");
+    expect(s.getState().engine).toBeNull();
+    await answered("and again");
+    s.attach("Lunch limit: $20.", "file");
+    await s.send("What is the lunch limit?");
+    expect(s.getState().engine).toBeNull();
+    await answered("once more");
+    await s.runDocument({ name: "invoice.png", text: "Invoice 42", action: "extract" });
+    expect(s.getState().engine).toBeNull();
+    await answered("one more");
+    await s.runDocument({ name: "policy.txt", text: "Lunch limit: $20.", action: "ask" });
+    expect(s.getState().engine).toBeNull();
+  });
+
+  it("a turn that fails before its start event clears it, and so does a reply from a gateway that names no engine", async () => {
+    const { s, side } = setup();
+    side.lead([{ event: "start", ...SONNET }]);
+    await s.send("one");
+    expect(s.getState().engine).toEqual(SONNET);
+    side.lead([]);
+    side.manual();
+    const sending = s.send("two");
+    await vi.waitFor(() => expect(side.replies).toHaveLength(2));
+    side.replies[1].fail("Claude is not answering");
+    await sending;
+    expect(s.getState().error).toBe("Reply interrupted: Claude is not answering");
+    expect(s.getState().engine).toBeNull();
+    side.lead([{ event: "start", ...SONNET }]);
+    side.reply(["Hello"]);
+    await s.send("three");
+    expect(s.getState().engine).toEqual(SONNET);
+    side.lead([]);
+    await s.runDocument({ name: "notes.md", text: "A short note.", action: "summarize" });
+    expect(s.getState().engine).toBeNull();
+  });
+
+  it("regenerate clears it and then sets the engine of the new reply", async () => {
+    const { s, side, lastAssistantId } = setup();
+    side.lead([{ event: "start", engine: "claude", model: "claude-opus-5-5" }]);
+    await s.send("hi");
+    side.lead([{ event: "start", engine: "claude", model: "claude-haiku-5-5" }]);
+    const seen: (string | null)[] = [];
+    s.subscribe((state) => { const model = state.engine?.model ?? null; if (seen.at(-1) !== model) seen.push(model); });
+    await s.regenerate(lastAssistantId());
+    expect(seen).toEqual([null, "claude-haiku-5-5"]);
+  });
+
   it("a new conversation and an opened one start with none", async () => {
     const { s, side } = setup({ init: (d) => {
       d.conversations.push({ id: "c9", title: "T", pinned: false, createdAt: 1, updatedAt: 1, messages: [{ role: "user", content: "earlier", at: 5 }, { role: "assistant", content: "yes", at: 6 }] });
@@ -450,6 +509,43 @@ describe("the gateway token", () => {
       expect(last().content).toBe("Hello there.");
       expect(s.getState().error).toBeNull();
     }
+  });
+
+  it("an incognito conversation neither asks for nor sends the token, so the chip stays empty", async () => {
+    const getToken = vi.fn(async () => TOKEN);
+    const { s, side, lastAssistantId } = setup({ incognito: true, getToken });
+    await s.send("hi");
+    await s.regenerate(lastAssistantId());
+    await s.runDocument({ name: "notes.md", text: "A short note.", action: "summarize" });
+    expect(side.requests).toHaveLength(3);
+    expect(side.tokens).toEqual([null, null, null]);
+    expect(getToken).not.toHaveBeenCalled();
+    expect(s.getState().engine).toBeNull();
+  });
+
+  it("a normal conversation sends it for a chat, a regenerate and a document run alike", async () => {
+    const getToken = vi.fn(async () => TOKEN);
+    const { s, side, lastAssistantId } = setup({ getToken });
+    await s.send("hi");
+    await s.regenerate(lastAssistantId());
+    await s.runDocument({ name: "notes.md", text: "A short note.", action: "summarize" });
+    expect(side.tokens).toEqual([TOKEN, TOKEN, TOKEN]);
+    expect(getToken).toHaveBeenCalledTimes(3);
+  });
+
+  it("incognito is decided per reply: turning it on mid-conversation stops the token, a new conversation gets it back", async () => {
+    const getToken = vi.fn(async () => TOKEN);
+    const { s, side, store } = setup({ getToken });
+    await s.send("normal");
+    store.doc.settings.incognito = true;
+    await s.send("secret");
+    store.doc.settings.incognito = false;
+    // A conversation that went incognito stays unsaved, and so stays on the local model.
+    await s.send("after");
+    s.newConversation();
+    await s.send("fresh");
+    expect(side.tokens).toEqual([TOKEN, null, null, TOKEN]);
+    expect(getToken).toHaveBeenCalledTimes(2);
   });
 
   it("a Stop while the token is pending ends the turn without a request", async () => {

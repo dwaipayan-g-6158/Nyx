@@ -46,6 +46,18 @@ describe("Header engine chip", () => {
     expect(formatFindings(blocking)).toBe("");
   });
 
+  // jsdom applies no media query, so this pins the classes that the screenshots at 360, 440 and 560 px checked:
+  // under 400px the chip stays visible as an icon (only its text is sr-only), and the text is cut to its first word under 520px.
+  it("keeps the chip itself visible at every width: only its text is hidden under 400px", () => {
+    renderHeader({ engine: "local", fallback: "timeout" });
+    const pill = chip()!;
+    expect(pill.className).not.toContain("sr-only");
+    expect(pill.querySelector("svg")).not.toBeNull();
+    const text = pill.querySelector("span.truncate")!;
+    expect(text.className).toContain("[@media(max-width:400px)]:sr-only");
+    expect(text.querySelector("span")!.className).toContain("[@media(max-width:520px)]:hidden");
+  });
+
   it("shows nothing for a local reply without a fallback, before any reply, or with no engine info", () => {
     const { unmount } = renderHeader({ engine: "local" });
     expect(chip()).toBeNull();

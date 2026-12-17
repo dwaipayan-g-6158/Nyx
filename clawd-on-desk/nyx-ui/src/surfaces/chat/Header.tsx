@@ -90,10 +90,10 @@ export function Header({
           </span>
         ) : null}
         {chip ? (
-          <span role="status" aria-label={chip.name} title={chip.name} className="nyx-no-drag inline-flex min-w-7 shrink items-center gap-1 rounded-full [@media(max-width:400px)]:sr-only border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+          <span role="status" aria-label={chip.name} title={chip.name} className="nyx-no-drag inline-flex min-w-7 shrink items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
             <chip.Icon aria-hidden className="size-3 shrink-0" />
-            {/* Room is short: under 520px only the first word shows, and under 400px the chip is left to screen readers. */}
-            <span className="truncate">
+            {/* Room is short: under 520px only the first word shows, and under 400px only the icon (the name stays for screen readers). */}
+            <span className="truncate [@media(max-width:400px)]:sr-only">
               {chip.head}
               {chip.detail ? <span className="[@media(max-width:520px)]:hidden">{" · " + chip.detail}</span> : null}
             </span>

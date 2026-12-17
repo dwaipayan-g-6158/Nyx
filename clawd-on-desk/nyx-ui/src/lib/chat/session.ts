@@ -260,7 +260,8 @@ export function createSession(o: {
     const ctrl = new AbortController();
     current = ctrl;
     think = "";
-    tokenPromise = null;
+    // An incognito conversation stays on the local model: no token is asked for or sent. Decided per reply.
+    tokenPromise = quiet ? Promise.resolve("") : null;
     mood("thinking");
     const target = streamTarget();
     try {
@@ -319,6 +320,8 @@ export function createSession(o: {
     if (phase !== "idle") await stop();
     const id = ++turnId;
     error = null;
+    // The chip describes the reply in front of the owner: clear it before any routing.
+    engine = null;
     push(msg("user", text));
     pendingUser = true;
     phase = "thinking";
@@ -374,6 +377,7 @@ export function createSession(o: {
     messages = messages.slice(0, at);
     const id = ++turnId;
     error = null;
+    engine = null;
     pendingUser = false;
     phase = "thinking";
     emit();
@@ -390,6 +394,7 @@ export function createSession(o: {
 
   async function runDocument(d: { name: string; text: string; action: DocAction }): Promise<boolean> {
     if (phase !== "idle") await stop();
+    engine = null;
     mood("reading");
     // A dropped picture arrives as the text Windows OCR read from it.
     const image = d.name.split(", ").every((n) => /\.(png|jpe?g|bmp)$/i.test(n));
@@ -408,13 +413,13 @@ export function createSession(o: {
     pendingUser = true;
     phase = "thinking";
     emit();
-    await beginTurn();
+    const quiet = await beginTurn();
     if (id !== turnId) return false;
     if (plan.mode === "literal") return finishLiteral(id, fenced(d.text.slice(0, LITERAL_CHARS)) + (plan.truncated ? `\n\n(Showing the first ${LITERAL_CHARS.toLocaleString("en-US")} characters.)` : ""), true, false);
     const ctrl = new AbortController();
     current = ctrl;
     think = "";
-    tokenPromise = null;
+    tokenPromise = quiet ? Promise.resolve("") : null;
     const target = streamTarget(false);
     try {
       const c = await prepare(d.name, false);

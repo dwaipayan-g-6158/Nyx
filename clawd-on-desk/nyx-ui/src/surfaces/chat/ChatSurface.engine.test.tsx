@@ -100,6 +100,19 @@ describe("ChatSurface Claude token and engine chip", () => {
     expect(chip(/^Answered by/)).toHaveTextContent("Local · Claude unavailable");
   });
 
+  it("an incognito chat never asks the host for the token, sends no header and shows no chip", async () => {
+    // Without the token the gateway answers locally (the fake sidecar does not check it, so it says so here).
+    sidecar.lead([{ event: "start", engine: "local" }]);
+    const { bridge } = chatBridge({ answers: { "chat.getGatewayToken": "0123456789abcdef0123456789abcdef" }, init: (d) => { d.settings.incognito = true; } });
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    await type("hi");
+    expect(await screen.findByText("Hello there.")).toBeInTheDocument();
+    expect(bridge.payloads("chat", "getGatewayToken")).toEqual([]);
+    expect(sidecar.chatTokens).toEqual([null]);
+    expect(chip(/^Answered by/)).toBeNull();
+  });
+
   it("a host that cannot give a token, and a gateway that names no engine, chat locally with no header and no chip", async () => {
     const { bridge } = chatBridge({ answers: { "chat.getGatewayToken": missing("chat.getGatewayToken") } });
     render(<ChatSurface bridge={bridge} />);
