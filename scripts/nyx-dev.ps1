@@ -15,15 +15,18 @@
               -Reset             wipe and re-seed the dev profile first
               -DebugPort <n>     add --remote-debugging-port=<n> so scripts\nyx-capture can screenshot every window
               -AppArgs <args>    extra arguments for Nyx, e.g. '--nyx-open=chat,settings' (opens surfaces; start sets NYX_DEV=1)
-  test      npm test (clawd-on-desk) then uv run pytest -q (minicpm-sidecar)
+  test      the unit-test gates CI runs: nyx-ui typecheck, tests and build, npm test (clawd-on-desk), the capture-tool
+            tests, and uv run pytest -q (minicpm-sidecar, in the background); prints a PASS/FAIL line with seconds per gate
   smoke     Electron smokes: voice loop, DPAPI vault migrate/restart/cleared, every nyx-ui surface through the host
             (and a missing ui-dist bundle), upgrade fixture (temp profile; builds ui-dist first when it is absent)
+  ci        push this branch, wait for the CI and Preview build runs of that commit, and report: the failing step and
+            log tail on red; the run ids and the install and publish commands on green (never pushes main)
   install   download a CI build, back up %APPDATA%\nyx, run its installer, check the version
               -Run <id>          Actions run id of a green preview-mac.yml run (required)
 #>
 param(
   [Parameter(Position = 0)]
-  [ValidateSet('setup', 'start', 'test', 'smoke', 'install', 'help')]
+  [ValidateSet('setup', 'start', 'test', 'smoke', 'ci', 'install', 'help')]
   [string]$Command = 'help',
   [string]$Installer,
   [string]$Run,
@@ -331,13 +334,64 @@ function Invoke-Start {
 
 # ---- test and smoke ------------------------------------------------------------------------
 
+# One timed gate: runs a native command with output on the console.
+function Invoke-Gate([string]$Name, [string]$Dir, [string]$Exe, [string[]]$ArgList) {
+  Say $Name
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  $code = Invoke-Native $Dir $Exe $ArgList
+  return [pscustomobject]@{ Name = $Name; Code = $code; Seconds = [int]$sw.Elapsed.TotalSeconds }
+}
+
+# The same unit-test gates ci.yml runs, so green here means the CI job will be green: UI typecheck, UI tests, UI
+# build, host tests, capture-tool tests and the Python suite. pytest is the slowest, so it runs beside the rest.
 function Invoke-Test {
-  $js = Invoke-Native $App 'npm.cmd' @('test')
-  $py = Invoke-Native $Sidecar 'uv' @('run', 'pytest', '-q')
+  $logDir = Join-Path $Dev 'logs'
+  New-Item -ItemType Directory -Force $logDir | Out-Null
+  $pyOut = Join-Path $logDir 'pytest.out.txt'
+  $pyErr = Join-Path $logDir 'pytest.err.txt'
+  $py = $null
+  try {
+    $py = Start-Process -FilePath 'uv' -ArgumentList @('run', 'pytest', '-q') -WorkingDirectory $Sidecar -NoNewWindow -PassThru -RedirectStandardOutput $pyOut -RedirectStandardError $pyErr
+    $null = $py.Handle
+    Say 'pytest started in the background (minicpm-sidecar)'
+  } catch {
+    Warn "Could not start pytest: $($_.Exception.Message)"
+  }
+
+  $gates = @()
+  $gates += Invoke-Gate 'ui typecheck' $App 'npm.cmd' @('run', 'typecheck:ui')
+  $gates += Invoke-Gate 'ui tests' $App 'npm.cmd' @('run', 'test:ui')
+  $gates += Invoke-Gate 'ui build' $App 'npm.cmd' @('run', 'build:ui')
+  $gates += Invoke-Gate 'host tests (npm test)' $App 'npm.cmd' @('test')
+  $capDir = Join-Path $Root 'scripts\nyx-capture'
+  if (Test-Path (Join-Path $capDir 'node_modules')) {
+    $capTests = @(Get-ChildItem -LiteralPath $capDir -Filter '*.test.cjs' | ForEach-Object { $_.Name })
+    $gates += Invoke-Gate 'capture tools' $capDir 'node' (@('--test') + $capTests)
+  } else {
+    Warn 'Skipping the capture-tool tests (CI runs them): npm --prefix scripts/nyx-capture ci'
+  }
+
+  Say 'waiting for pytest'
+  $pyCode = 1
+  if ($py) {
+    $py.WaitForExit()
+    $pyCode = $py.ExitCode
+    $outText = @(Get-Content -LiteralPath $pyOut -ErrorAction SilentlyContinue)
+    $tail = if ($pyCode -eq 0) { 3 } else { 60 }
+    $outText | Select-Object -Last $tail | Out-Host
+    if ($pyCode -ne 0) { @(Get-Content -LiteralPath $pyErr -ErrorAction SilentlyContinue) | Select-Object -Last 20 | Out-Host }
+  }
+  $pySeconds = if ($py) { [int]($py.ExitTime - $py.StartTime).TotalSeconds } else { 0 }
+  $gates += [pscustomobject]@{ Name = 'python (uv run pytest)'; Code = $pyCode; Seconds = $pySeconds }
+
   Write-Host ''
-  Write-Host ("JS  (npm test)     : " + $(if ($js -eq 0) { 'PASS' } else { "FAIL (exit $js)" }))
-  Write-Host ("PY  (uv run pytest): " + $(if ($py -eq 0) { 'PASS' } else { "FAIL (exit $py)" }))
-  if ($js -ne 0 -or $py -ne 0) { return 1 }
+  $failed = 0
+  foreach ($g in $gates) {
+    $verdict = if ($g.Code -eq 0) { 'PASS' } else { "FAIL (exit $($g.Code))" }
+    if ($g.Code -ne 0) { $failed++ }
+    Write-Host ('{0,-26}: {1}  ({2}s)' -f $g.Name, $verdict, $g.Seconds)
+  }
+  if ($failed -gt 0) { return 1 }
   return 0
 }
 
@@ -465,6 +519,98 @@ function Invoke-Install {
   return 0
 }
 
+# ---- ci -------------------------------------------------------------------------------------
+
+function Get-CiRuns([string]$Slug, [string]$Sha) {
+  $json = & gh run list -R $Slug --commit $Sha --limit 20 --json databaseId,workflowName,status,conclusion,url
+  if ($LASTEXITCODE -ne 0) { throw "gh run list failed with exit code $LASTEXITCODE" }
+  $text = ($json -join [Environment]::NewLine).Trim()
+  if (-not $text) { return @() }
+  return @($text | ConvertFrom-Json)
+}
+
+# Pushes this branch, waits for the CI and Preview build runs of that commit, and reports. Exit 0 only when both are green.
+function Invoke-Ci {
+  $branch = (& git -C $Root branch --show-current).Trim()
+  if (-not $branch) { throw 'HEAD is detached. Switch to a feat/, fix/ or chore/ branch first.' }
+  if ($branch -eq 'main') { throw "Not pushing main from here: main only moves by fast-forward from a green branch, with the owner's OK." }
+  $dirty = @(& git -C $Root status --short)
+  if ($dirty.Count -gt 0) {
+    Warn 'Uncommitted changes are NOT in this push; the runs test the last commit:'
+    $dirty | Select-Object -First 15 | ForEach-Object { Write-Host "    $_" }
+  }
+  Say "Pushing $branch"
+  Invoke-NativeOrThrow $Root 'git' @('push', '-u', 'origin', 'HEAD')
+  $sha = (& git -C $Root rev-parse HEAD).Trim()
+  $slug = Get-RepoSlug
+  $short = $sha.Substring(0, 7)
+
+  Say "Waiting for the runs of $short"
+  $runs = @()
+  $deadline = (Get-Date).AddSeconds(120)
+  while ((Get-Date) -lt $deadline) {
+    $runs = @(Get-CiRuns $slug $sha)
+    $haveCi = @($runs | Where-Object { $_.workflowName -eq 'CI' }).Count -gt 0
+    $haveBuild = @($runs | Where-Object { $_.workflowName -like 'Preview build*' }).Count -gt 0
+    if ($haveCi -and $haveBuild) { break }
+    Start-Sleep -Seconds 5
+  }
+  if ($runs.Count -eq 0) { throw "No workflow run started for $short within 2 minutes. Check the Actions tab." }
+
+  $last = ''
+  $errors = 0
+  $limit = (Get-Date).AddMinutes(25)
+  while ($true) {
+    try {
+      $runs = @(Get-CiRuns $slug $sha)
+      $errors = 0
+    } catch {
+      $errors++
+      if ($errors -ge 6) { throw }
+    }
+    $line = (@($runs | ForEach-Object {
+      $state = if ($_.status -eq 'completed') { $_.conclusion } else { $_.status }
+      ($_.workflowName -split ' ')[0] + ': ' + $state
+    }) -join '    ')
+    if ($line -ne $last) { Say $line; $last = $line }
+    if (@($runs | Where-Object { $_.status -ne 'completed' }).Count -eq 0) { break }
+    if ((Get-Date) -gt $limit) { throw 'Runs are still going after 25 minutes; stopped watching (they keep running on GitHub).' }
+    Start-Sleep -Seconds 15
+  }
+
+  $bad = @($runs | Where-Object { $_.conclusion -ne 'success' })
+  foreach ($r in $bad) {
+    Write-Host ''
+    Warn "$($r.workflowName) ended $($r.conclusion): $($r.url)"
+    $detail = (& gh run view "$($r.databaseId)" -R $slug --json jobs) -join [Environment]::NewLine | ConvertFrom-Json
+    foreach ($j in $detail.jobs) {
+      foreach ($s in $j.steps) {
+        if ($s.conclusion -eq 'failure') { Write-Host "    failed: job '$($j.name)', step '$($s.name)'" }
+      }
+    }
+    @(& gh run view "$($r.databaseId)" -R $slug --log-failed) | Select-Object -Last 60 | Out-Host
+  }
+  if ($bad.Count -gt 0) {
+    Write-Host ''
+    Write-Host 'Local repro: nyx-dev test (CI job) or nyx-dev smoke (a smoke step in the build).'
+    return 1
+  }
+
+  $build = @($runs | Where-Object { $_.workflowName -like 'Preview build*' })[0]
+  $ci = @($runs | Where-Object { $_.workflowName -eq 'CI' })[0]
+  Write-Host ''
+  Say "Green for $short on $branch."
+  Write-Host "  CI run:        $($ci.databaseId)   $($ci.url)"
+  if ($build) {
+    Write-Host "  Build run:     $($build.databaseId)   $($build.url)"
+    Write-Host ''
+    Write-Host 'Next, when you want it:'
+    Write-Host "  Install here (quit Nyx from the tray first): nyx-dev install -Run $($build.databaseId)"
+    Write-Host '  Publish: /nyx-release <version>'
+  }
+  return 0
+}
+
 # ---- dispatch ------------------------------------------------------------------------------
 
 try {
@@ -474,6 +620,7 @@ try {
     'start'   { $exitCode = Invoke-Start }
     'test'    { $exitCode = Invoke-Test }
     'smoke'   { $exitCode = Invoke-Smoke }
+    'ci'      { $exitCode = Invoke-Ci }
     'install' { $exitCode = Invoke-Install }
     default   { Get-Help $PSCommandPath -Detailed | Out-Host }
   }

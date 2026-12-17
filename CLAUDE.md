@@ -25,16 +25,16 @@ Below, `nyx-dev` means `powershell -NoProfile -ExecutionPolicy Bypass -File scri
 
 | Tier | Command | Time | Proves |
 |---|---|---|---|
-| 1. Unit tests | `nyx-dev test` (`npm test` + `uv run pytest -q`) | ~2.5 min (JS ~20 s) | Host and gateway logic |
+| 1. Unit tests | `nyx-dev test` (the gates `ci.yml` runs: nyx-ui typecheck, tests and build, `npm test`, capture-tool tests, and `uv run pytest -q` in the background) | ~2 min | Host, UI and gateway logic; green here means CI's unit job is green |
 | 2. Run from source | `nyx-dev start` | seconds | Real UI, chat and sidecar on an isolated profile |
 | 3. Electron smokes | `nyx-dev smoke` | under 1 min | Voice loop; vault migrate, restart, clear |
-| 4. CI build | push, then `/nyx-ci` | 5–7 min | Packaged sidecar, Kokoro, whisper, MiniLM, NSIS installer |
-| 5. Install here | `/nyx-ci`, then `nyx-dev install -Run <id>` | ~2 min | Real install over the owner's profile, backup first |
+| 4. CI build | `nyx-dev ci` (or `/nyx-ci`): push, watch both runs, report | 5–7 min | Packaged sidecar, Kokoro, whisper, MiniLM, NSIS installer |
+| 5. Install here | `nyx-dev ci`, then `nyx-dev install -Run <id>` | ~2 min | Real install over the owner's profile, backup first |
 | 6. Publish | `/nyx-release <version>` | ~2 min | Tagged pre-release with SHA256SUMS |
 
 First run in a clone: `nyx-dev setup`. It needs a Nyx installer under `.nyx-dev/artifacts/` to take the runtime binaries from: `gh release download nyx-preview-<version> -p 'Nyx-Setup-*-x64.exe' -D .nyx-dev/artifacts/release`. Options: `start -Onboarding`, `start -Reset`, `setup -Installer <exe>`.
 
-Day to day: branch off `main` → tiers 1–3 → push (CI runs tiers 1 and 4) → fast-forward `main` when green → tiers 5–6 when the owner wants it installed or shared.
+Day to day: branch off `main` → tiers 1–3 → commit → `nyx-dev ci` (pushes; CI runs tiers 1 and 4) → fast-forward `main` when green → tiers 5–6 when the owner wants it installed or shared.
 
 ## Safety rules
 
@@ -46,6 +46,7 @@ Day to day: branch off `main` → tiers 1–3 → push (CI runs tiers 1 and 4) �
 
 ## Windows gotchas
 
+- `clawd-on-desk/.gitignore` ignores `scripts/*` and re-allows scripts one by one. A new script stays out of `git status` until you add a `!scripts/<name>` line.
 - Python comes from uv (`uv sync` fetches 3.11). The system Python 3.15 is outside `requires-python <3.13`.
 - This PC has no compiler (cmake, MSVC) and no Vulkan SDK, so `whisper-server` and the llama.cpp binaries come from a Nyx installer or CI, never from a local build. `setup` unpacks them with the `7za.exe` that `npm ci` installs.
 - A frozen `minicpm-sidecar.exe` in `minicpm-sidecar/bin/win-x64/` shadows source edits (`locateSidecarBinary` prefers it). `setup` never extracts it and `start` refuses to run when it exists.
