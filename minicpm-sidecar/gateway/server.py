@@ -21,11 +21,12 @@ from typing import AsyncGenerator, List, Optional
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from .brief_jobs import register_brief
 from .chat_gate import GATED_PATHS, ChatGate, ChatGateMiddleware
 from .clawd_state import ClawdBridge
+from .cloud import DEFAULT_MODEL, CloudEngine, CloudUnavailable, token_ok
 from .llama_client import LlamaServer, detect_backend
 from .log_setup import get_logger
 from .think_filter import ThinkBlockFilter
@@ -70,6 +71,68 @@ class ChatRequest(BaseModel):
     # persona's stylistic bias. No-op when no adapter is currently
     # active.
     disable_adapter: bool = False
+
+
+def _check_proxy(value: Optional[str]) -> Optional[str]:
+    # The message is fixed text: a proxy URL can carry credentials, so it is never echoed.
+    if value is not None and not value.startswith(("http://", "https://")):
+        raise ValueError("proxy must start with http:// or https://")
+    return value
+
+
+class CloudConfigRequest(BaseModel):
+    """The Claude settings the host pushes. Every push replaces the whole config."""
+
+    enabled: bool
+    api_key: Optional[str] = None
+    model: str = Field(default=DEFAULT_MODEL, pattern=r"^claude-[a-z0-9-]{1,60}$")
+    proxy: Optional[str] = None
+
+    @field_validator("api_key")
+    @classmethod
+    def _strip_api_key(cls, value: Optional[str]) -> Optional[str]:
+        return (value.strip() or None) if value is not None else None
+
+    _proxy_scheme = field_validator("proxy")(_check_proxy)
+
+
+class CloudTestRequest(BaseModel):
+    """A candidate key to try against Anthropic, not yet saved."""
+
+    api_key: str
+    proxy: Optional[str] = None
+
+    @field_validator("api_key")
+    @classmethod
+    def _strip_api_key(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("api_key must not be empty")
+        return value
+
+    _proxy_scheme = field_validator("proxy")(_check_proxy)
+
+
+async def _cloud_body(request: Request, token: Optional[str], model: type[BaseModel]):
+    """The validated body of a token-guarded cloud route, or the response to send back instead.
+
+    The token is checked before the body is read. A validation error is built by hand, from the
+    error types, locations and fixed messages only: pydantic's own error body echoes the submitted
+    value, which here may be the API key or a proxy URL with credentials.
+    """
+    if not token_ok(request.headers.get("x-nyx-token"), token):
+        return JSONResponse({"error": "token required"}, status_code=403)
+    try:
+        payload = await request.json()
+    except ValueError:  # not JSON, or not UTF-8
+        return JSONResponse(
+            {"detail": [{"type": "json_invalid", "loc": ["body"], "msg": "JSON decode error"}]}, status_code=422
+        )
+    try:
+        return model.model_validate(payload)
+    except ValidationError as exc:
+        errors = exc.errors(include_url=False, include_context=False, include_input=False)
+        return JSONResponse({"detail": errors}, status_code=422)
 
 
 # When thinking=true the model emits a <think> block before the
@@ -281,9 +344,14 @@ def build_app(
     ctx_size: int = 4096,
     n_gpu_layers: int = -1,
     threads: Optional[int] = None,
+    cloud: Optional[CloudEngine] = None,
+    gateway_token: Optional[str] = None,
 ) -> FastAPI:
     log = get_logger()
     bridge = ClawdBridge(enabled=True, debug=False)
+    engine = cloud if cloud is not None else CloudEngine()
+    if gateway_token is None:
+        gateway_token = os.environ.get("NYX_GATEWAY_TOKEN")
 
     # Resolve the adapter root so /api/adapters can scan it; we still
     # show the full list to the UI even when none are loaded yet, so
@@ -421,7 +489,37 @@ def build_app(
             "llama_server": sub_health,
             "port": server.port,
             "startup_error": startup_error,
+            "cloud": engine.status(),
         }
+
+    # ─── Claude (cloud engine) ─────────────────────────────────────────
+    # The host pushes the owner's settings here and proves itself with the per-run
+    # X-Nyx-Token. The request's origin is never consulted: any web page can reach this port.
+
+    @app.post("/api/cloud/config")
+    async def cloud_config(request: Request):
+        body = await _cloud_body(request, gateway_token, CloudConfigRequest)
+        if isinstance(body, JSONResponse):
+            return body
+        engine.configure(enabled=body.enabled, api_key=body.api_key, model=body.model, proxy=body.proxy)
+        return {"ok": True, "status": engine.status()}
+
+    @app.get("/api/cloud/status")
+    async def cloud_status():
+        return engine.status()
+
+    @app.post("/api/cloud/test")
+    async def cloud_test(request: Request):
+        body = await _cloud_body(request, gateway_token, CloudTestRequest)
+        if isinstance(body, JSONResponse):
+            return body
+        try:
+            models = await engine.list_models(api_key=body.api_key, proxy=body.proxy)
+        except CloudUnavailable as exc:
+            # Only the fixed sentence and reason leave here. The failure is not passed to
+            # note_failure: a candidate key must not change the saved config's state.
+            return {"ok": False, "code": exc.reason, "message": exc.args[0]}
+        return {"ok": True, "models": models}
 
     @app.get("/api/devices")
     def list_devices():
