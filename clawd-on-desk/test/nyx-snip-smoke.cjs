@@ -130,6 +130,32 @@ app.whenReady().then(async () => {
   await waitClosed(live);
   console.log('snip smoke: drag gives a ' + want.width + 'x' + want.height + ' crop at scale ' + d.scaleFactor);
 
+  // 3. A drag that runs past the far corner of the last display is accepted. The overlay clamps to the size it
+  // was sent, because a window can come out a point larger than its display (seen at 150%) and the main side
+  // refuses a rect that leaves the display.
+  overlays = [];
+  running = snip.run();
+  live = await waitForOverlays(displays.length);
+  const last = displays[displays.length - 1];
+  const wcLast = live[live.length - 1].webContents;
+  const cx = last.bounds.width - 50;
+  const cy = last.bounds.height - 50;
+  wcLast.sendInputEvent({ type: 'mouseMove', x: cx, y: cy });
+  wcLast.sendInputEvent({ type: 'mouseDown', x: cx, y: cy, button: 'left', clickCount: 1 });
+  wcLast.sendInputEvent({ type: 'mouseMove', x: cx + 30, y: cy + 30, button: 'left', modifiers: ['leftButtonDown'] });
+  wcLast.sendInputEvent({ type: 'mouseUp', x: cx + 80, y: cy + 80, button: 'left', clickCount: 1 });
+  const corner = await Promise.race([running, sleep(5000).then(() => null)]);
+  if (!corner) {
+    wcLast.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    await running;
+  }
+  assert.ok(corner && corner.ok, 'a drag past the far corner of the last display is accepted');
+  const lastSize = { width: Math.round(last.bounds.width * last.scaleFactor), height: Math.round(last.bounds.height * last.scaleFactor) };
+  const wantCorner = cropRect({ x: cx, y: cy, width: 50, height: 50 }, last.scaleFactor, lastSize);
+  assert.deepEqual([corner.image.width, corner.image.height], [wantCorner.width, wantCorner.height]);
+  await waitClosed(live);
+  console.log('snip smoke: a drag past the corner of the last display (' + last.bounds.width + 'x' + last.bounds.height + ' at scale ' + last.scaleFactor + ') gives a ' + wantCorner.width + 'x' + wantCorner.height + ' crop');
+
   probe.destroy();
   clearTimeout(guard);
   cleanup();

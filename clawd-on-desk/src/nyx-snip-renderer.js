@@ -13,9 +13,14 @@
   const crossY = document.getElementById("cross-y");
   let start = null;
   let done = false;
+  // The display's size in points, sent with the frame. The window can come out a
+  // point larger than its display on a scaled screen, and the host refuses a
+  // rectangle that leaves the display, so the drag is clamped to this as well.
+  let limit = null;
 
   window.snipAPI.onFrame((payload) => {
     if (payload && typeof payload.dataUrl === "string" && payload.dataUrl.startsWith("data:image/")) frame.src = payload.dataUrl;
+    if (payload && payload.width > 0 && payload.height > 0) limit = { width: payload.width, height: payload.height };
   });
 
   function rectFrom(a, b) {
@@ -28,9 +33,11 @@
   }
 
   function point(e) {
+    const maxX = limit ? Math.min(limit.width, window.innerWidth) : window.innerWidth;
+    const maxY = limit ? Math.min(limit.height, window.innerHeight) : window.innerHeight;
     return {
-      x: Math.max(0, Math.min(window.innerWidth, e.clientX)),
-      y: Math.max(0, Math.min(window.innerHeight, e.clientY)),
+      x: Math.max(0, Math.min(maxX, e.clientX)),
+      y: Math.max(0, Math.min(maxY, e.clientY)),
     };
   }
 
