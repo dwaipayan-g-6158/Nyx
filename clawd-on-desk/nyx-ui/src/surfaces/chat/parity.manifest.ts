@@ -156,7 +156,7 @@ export const PARITY: ParityRow[] = [
     feature: "The greeting on an empty chat",
     old: ["#intro"],
     status: "changed",
-    now: "EmptyState in ChatSurface.tsx: a greeting and three suggestions that fill the composer",
+    now: "EmptyState in ChatSurface.tsx: a greeting and prompt starters that fill the composer",
     tests: [
       "nyx-ui/src/surfaces/chat/ChatSurface.parity.test.tsx::an empty chat greets and offers suggestions that fill the composer without sending",
     ],

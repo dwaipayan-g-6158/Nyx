@@ -74,7 +74,14 @@ const EN = {
   workspace: "Workspace",
   emptyTitle: "Hi, I'm Nyx",
   emptyBody: "Ask me anything. Everything stays on this PC.",
-  suggestions: ["Summarize a document", "Plan my afternoon", "Explain a code snippet"],
+  // Prompt starters that fill the composer (never send) and end where the owner types or pastes. Compact shows the first two.
+  suggestions: [
+    "Rewrite this to sound more professional: ",
+    "Summarize this in 3 bullet points: ",
+    "Explain this error and how to fix it: ",
+    "Draft a polite reply to this message: ",
+    "Turn these notes into action items: ",
+  ],
   thinkingNeedsDefault: "Thinking mode needs the default persona. Switch back with \"use the base model\".",
   thinkingOn: "Thinking mode on",
   thinkingOff: "Thinking mode off",

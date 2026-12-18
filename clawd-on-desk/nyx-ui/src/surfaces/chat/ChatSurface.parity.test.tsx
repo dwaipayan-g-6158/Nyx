@@ -26,8 +26,20 @@ describe("ChatSurface parity with the old chat", () => {
     render(<ChatSurface bridge={bridge} />);
     await tick(20);
     expect(screen.getByRole("heading", { name: "Hi, I'm Nyx" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Summarize a document" }));
-    expect(textbox()).toHaveValue("Summarize a document");
+    // Starters a small local model does well, each ending where the owner types or pastes.
+    // Compact shows the first two; the larger layouts show all five.
+    expect(screen.getByRole("button", { name: "Rewrite this to sound more professional:" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Summarize this in 3 bullet points:" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Explain this error and how to fix it:" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: "Conversation" }));
+    await tick(20);
+    for (const name of ["Rewrite this to sound more professional:", "Summarize this in 3 bullet points:", "Explain this error and how to fix it:", "Draft a polite reply to this message:", "Turn these notes into action items:"]) {
+      expect(screen.getByRole("button", { name })).toBeInTheDocument();
+    }
+    expect(screen.queryByRole("button", { name: "Plan my afternoon" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Summarize a document" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Summarize this in 3 bullet points:" }));
+    expect(textbox()).toHaveValue("Summarize this in 3 bullet points: ");
     await tick(20);
     expect(sidecar.chats).toHaveLength(0);
   });
