@@ -32,6 +32,8 @@ export type SessionState = {
   error: string | null;
   /** Passages in the attached text, 0 when nothing is attached. */
   attached: number;
+  /** True while the attachment stays for the whole chat (a file); a screen snip is used up by one question. */
+  attachedKept: boolean;
   /** Session override of the thinking mode; null follows chat.getParams().thinking. */
   thinking: boolean | null;
   /** The model's reasoning for the current turn (thinking mode). */
@@ -107,7 +109,7 @@ export function createSession(o: {
   let snapshot = build();
 
   function build(): SessionState {
-    return { messages, phase, conversationId, incognito, error, attached: index?.count ?? 0, thinking, think, progress, engine };
+    return { messages, phase, conversationId, incognito, error, attached: index?.count ?? 0, attachedKept: !!index && source?.kind === "file", thinking, think, progress, engine };
   }
   function emit() {
     snapshot = build();
@@ -578,4 +580,12 @@ export function sessionSubmit(session: Pick<Session, "send" | "stop" | "getState
       signal.removeEventListener("abort", onAbort);
     }
   };
+}
+
+/**
+ * Whether a transcript may be sent on its own: not while a draft waits in the composer, and not while a single-use
+ * source (a screen snip) is attached, which a misheard question would use up. A file stays attached, so it never blocks.
+ */
+export function voiceMaySend(draft: string, state: Pick<SessionState, "attached" | "attachedKept">): boolean {
+  return !draft.trim() && (state.attached === 0 || state.attachedKept);
 }

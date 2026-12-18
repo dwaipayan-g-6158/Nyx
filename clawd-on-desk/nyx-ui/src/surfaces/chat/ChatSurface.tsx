@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { LangProvider } from "@/i18n";
 import { ATTACH_CHARS } from "@/lib/chat/documents";
 import type { Intent } from "@/lib/chat/ports";
+import { voiceMaySend, type SessionState } from "@/lib/chat/session";
 import type { ChatMessage } from "@/lib/chat/types";
 import { WorkspaceSidebar } from "@/surfaces/tools-panel/WorkspaceSidebar";
 import { Composer } from "./Composer";
@@ -87,7 +88,7 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
   const [deleting, setDeleting] = useState(false);
   const draftRef = useRef(draft);
   draftRef.current = draft;
-  const attachedRef = useRef(0);
+  const attachedRef = useRef<Pick<SessionState, "attached" | "attachedKept">>({ attached: 0, attachedKept: false });
 
   const onIntent = useCallback((i: Intent, rt: ChatRuntime) => {
     if (i.document) void rt.session.runDocument(i.document);
@@ -101,10 +102,10 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
   const { rt, mode, setMode, sessionState: s, healthState: health, voiceState, speaking } = useChat(bridge, {
     onNotice: (t) => setNotice(localizeNotice(t, stringsRef.current)),
     onTranscript: (t) => setDraft((d) => (d.trim() ? d.trimEnd() + " " + t : t)),
-    canSend: () => !draftRef.current.trim() && attachedRef.current === 0,
+    canSend: () => voiceMaySend(draftRef.current, attachedRef.current),
     onIntent,
   });
-  attachedRef.current = s.attached;
+  attachedRef.current = { attached: s.attached, attachedKept: s.attachedKept };
   const compact = mode === "compact";
   const mainRef = useRef<HTMLElement>(null);
   const [findOpen, setFindOpen] = useState(false);

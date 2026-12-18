@@ -5,7 +5,7 @@ import { createConversations } from "./conversations";
 import type { ChatPorts } from "./ports";
 import { createMoodDriver } from "./mood";
 import { estimateTokens } from "./context";
-import { createSession, INCOGNITO_REMEMBER, REMEMBER_FAILED, sessionSubmit } from "./session";
+import { createSession, INCOGNITO_REMEMBER, REMEMBER_FAILED, sessionSubmit, voiceMaySend } from "./session";
 import { createSpeaker } from "./speaker";
 import { createVoiceLoop } from "./voice-loop";
 import { createFakeStore } from "./store-fake";
@@ -891,5 +891,27 @@ describe("attached file: loose ends", () => {
     await sending;
     expect(store.doc.conversations).toHaveLength(0);
     expect(s.getState().messages).toEqual([]);
+  });
+});
+
+describe("what stays attached, for the voice loop", () => {
+  it("a file is kept for the chat, a screen snip is used up by one question", async () => {
+    const { s } = setup();
+    expect(s.getState()).toMatchObject({ attached: 0, attachedKept: false });
+    s.attach(NOTES, "file");
+    expect(s.getState().attachedKept).toBe(true);
+    s.detach();
+    expect(s.getState()).toMatchObject({ attached: 0, attachedKept: false });
+    s.attach(NOTES, "snip");
+    expect(s.getState().attachedKept).toBe(false);
+  });
+
+  it("a spoken question is sent unless a draft waits or a single-use source would be spent on it", () => {
+    const none = { attached: 0, attachedKept: false };
+    expect(voiceMaySend("", none)).toBe(true);
+    expect(voiceMaySend("  half a sentence ", none)).toBe(false);
+    expect(voiceMaySend("", { attached: 4, attachedKept: true })).toBe(true);
+    expect(voiceMaySend("draft", { attached: 4, attachedKept: true })).toBe(false);
+    expect(voiceMaySend("", { attached: 2, attachedKept: false })).toBe(false);
   });
 });

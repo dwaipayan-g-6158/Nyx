@@ -185,8 +185,11 @@ test("a bound update lists open dated tasks soonest first, cancels by id and kee
 test("a bound update enforces the 40 reminder limit", t => {
   const { file, base } = bound(t);
   const adapter = reminders(file, () => {});
-  for (let i = 1; i <= 40; i += 1) adapter.update({ text: "r" + i, when: base + i * 1000 });
-  assert.throws(() => adapter.update({ text: "one too many", when: base + 99000 }), /Invalid reminder/);
+  // An hour ahead: the limit counts reminders still to come on the real clock, so on a slow runner
+  // reminders due a few seconds out would drop out of the count before the 41st is tried.
+  const ahead = base + 3_600_000;
+  for (let i = 1; i <= 40; i += 1) adapter.update({ text: "r" + i, when: ahead + i * 1000 });
+  assert.throws(() => adapter.update({ text: "one too many", when: ahead + 99000 }), /Invalid reminder/);
   assert.equal(adapter.update().length, 40);
 });
 

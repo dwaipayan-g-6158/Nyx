@@ -91,7 +91,7 @@ export function createChatRuntime(bridge: NyxBridge, url: string, i18n: I18nPayl
   };
 }
 
-const EMPTY_SESSION: SessionState = { messages: [], phase: "idle", conversationId: "", incognito: false, error: null, attached: 0, thinking: null, think: "", progress: "", engine: null };
+const EMPTY_SESSION: SessionState = { messages: [], phase: "idle", conversationId: "", incognito: false, error: null, attached: 0, attachedKept: false, thinking: null, think: "", progress: "", engine: null };
 const CHECKING: HealthState = { kind: "checking" };
 const noSub = () => () => {};
 
