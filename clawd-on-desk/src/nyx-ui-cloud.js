@@ -92,6 +92,7 @@ const unconfirmed = {
   setEnabled: () => failure("gateway", "Claude was switched, but the chat engine did not confirm it yet. Restart Nyx if it keeps answering the other way."),
   setModel: () => failure("gateway", "The model was saved, but the chat engine did not confirm it yet. Replies may keep using the old model until it does; restart Nyx if they do."),
 };
+const SETTINGS_SURFACE = "settings";
 const reasonOf = (err) => (err && (err.code || err.name) ? String(err.code || err.name).slice(0, 40) : "error");
 
 function create(deps) {
@@ -271,6 +272,16 @@ function create(deps) {
 
   // -- handlers ---------------------------------------------------------------
 
+  // Every handler answers the Settings window only: the key, the switch and the model are not for the
+  // chat window (it renders model output) or any other window. deps.host is read at call time.
+  function fromSettings(fn) {
+    return (payload, context) => {
+      const sender = context && context.sender;
+      if (!sender || !deps.host || deps.host.getSurfaceForSender(sender) !== SETTINGS_SURFACE) throw new Error("Settings window required");
+      return fn(payload, context);
+    };
+  }
+
   function modelList() {
     const saved = savedModel(prefs());
     const models = (testedModels && testedModels.length ? testedModels : CURATED_MODELS).map((m) => ({ id: m.id, label: m.label }));
@@ -379,7 +390,14 @@ function create(deps) {
   }
 
   return {
-    handlers: { getState, connect, disconnect, setModel, setEnabled, refresh },
+    handlers: {
+      getState: fromSettings(getState),
+      connect: fromSettings(connect),
+      disconnect: fromSettings(disconnect),
+      setModel: fromSettings(setModel),
+      setEnabled: fromSettings(setEnabled),
+      refresh: fromSettings(refresh),
+    },
     // For main.js (nyxUi.modules.cloud) and the chat's ready signal; never throws.
     push,
     start() {

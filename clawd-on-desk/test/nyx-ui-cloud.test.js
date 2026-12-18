@@ -44,6 +44,7 @@ const header = (headers, name) => {
 // routes: "METHOD /path" -> value or (body, opts) => value; a value that is an Error is thrown.
 // GET /api/cloud/proof is answered with the right proof unless over.proof says otherwise ("wrong", "none",
 // "echo", "replay", "otherToken", an Error, or (nonce) => answer); over.allOk answers { ok: true } on every route.
+// over.surface is the surface id the fake host reports for the caller (default "settings").
 // Proof requests are recorded in `proofs`, not in `calls`; `order` lists both, in the order they were made.
 function setup(over = {}) {
   const calls = [];
@@ -103,6 +104,8 @@ function setup(over = {}) {
     },
     // pid: what getSidecarPid answers (4242 unless a test says otherwise); null while this host did not spawn the gateway.
     minicpmChat: { getSidecarUrl: () => BASE, getGatewayToken: () => TOKEN, getSidecarPid: () => sidecar.pid },
+    // surface: what the host says the sender is ("settings" unless a test says otherwise; null for a window the host does not own).
+    host: { getSurfaceForSender: () => (over.surface === undefined ? "settings" : over.surface) },
     log: (...args) => logs.push(args.map(String).join(" ")),
   };
   const sidecar = { pid: over.pid === undefined ? 4242 : over.pid };
@@ -1124,6 +1127,82 @@ test("start without a chat that can signal readiness does nothing and does not t
   const t = setup();
   t.deps.minicpmChat = null;
   assert.doesNotThrow(() => { t.mod.start(); t.mod.dispose(); });
+});
+
+// -- only the Settings window may use the cloud domain -----------------------------
+
+const SETTINGS_ONLY = [
+  ["getState", undefined],
+  ["connect", { apiKey: NEW_KEY }],
+  ["disconnect", undefined],
+  ["setModel", { model: "claude-opus-5-5" }],
+  ["setEnabled", { enabled: false }],
+  ["refresh", undefined],
+];
+
+// What a refused call must leave alone: the saved key, the prefs, and everything sent anywhere.
+function untouched(t) {
+  assert.equal(t.store.key, KEY, "the key file is untouched");
+  assert.deepEqual(t.writes, [], "no pref was written");
+  assert.deepEqual(t.calls, [], "nothing was fetched, no proxy was resolved");
+  assert.deepEqual(t.proofs, [], "no proof was asked");
+  assert.deepEqual(t.logs, [], "nothing was logged");
+}
+
+for (const surface of ["chat", "onboarding", "palette", "classic-settings", null]) {
+  test("a caller in the " + (surface === null ? "unowned" : surface) + " window is refused by every cloud handler and nothing changes", async () => {
+    const t = setup({ key: KEY, prefs: { nyxCloudEnabled: true }, surface });
+    for (const [method, payload] of SETTINGS_ONLY) {
+      await assert.rejects(async () => t.call(method, payload), /Settings window required/, method);
+    }
+    untouched(t);
+  });
+}
+
+test("a call with no sender, a null sender or no context is refused by every cloud handler and nothing changes", async () => {
+  const t = setup({ key: KEY, prefs: { nyxCloudEnabled: true } });
+  for (const [method, payload] of SETTINGS_ONLY) {
+    for (const context of [undefined, null, {}, { sender: null }, { sender: undefined }]) {
+      await assert.rejects(async () => t.mod.handlers[method](payload, context), /Settings window required/, method);
+    }
+  }
+  untouched(t);
+});
+
+test("a host that is missing or cannot name surfaces gets every cloud handler refused", async () => {
+  const t = setup({ key: KEY, prefs: { nyxCloudEnabled: true } });
+  for (const host of [undefined, null, {}]) {
+    t.deps.host = host;
+    for (const [method, payload] of SETTINGS_ONLY) {
+      await assert.rejects(async () => t.call(method, payload), (err) => err instanceof Error, method);
+    }
+  }
+  untouched(t);
+});
+
+test("the Settings window is asked about by its sender, and the host is read at call time", async () => {
+  const t = setup({ key: KEY });
+  const asked = [];
+  t.deps.host = { getSurfaceForSender: (sender) => { asked.push(sender); return "settings"; } };
+  assert.equal((await t.call("getState")).configured, true);
+  assert.deepEqual(asked, [SENDER]);
+  t.deps.host = { getSurfaceForSender: () => "chat" };
+  await assert.rejects(async () => t.call("getState"), /Settings window required/);
+});
+
+test("a refused disconnect leaves the key file in place while the Settings window can still remove it", async () => {
+  const t = setup({ key: KEY, prefs: { nyxCloudEnabled: true }, surface: "chat" });
+  await assert.rejects(async () => t.call("disconnect"), /Settings window required/);
+  assert.equal(t.store.key, KEY);
+  t.deps.host = { getSurfaceForSender: () => "settings" };
+  assert.equal((await t.call("disconnect")).ok, true);
+  assert.equal(t.store.key, null);
+});
+
+test("push, start and dispose stay open to the host: they take no window", async () => {
+  const t = setup({ key: KEY, prefs: { nyxCloudEnabled: true }, surface: null });
+  assert.equal(await t.mod.push({ force: true }), true);
+  assert.equal(t.config().length, 1);
 });
 
 // -- the real settings controller (a fake one would pass while the app fails) ----

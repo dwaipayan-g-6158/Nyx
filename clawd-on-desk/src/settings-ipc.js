@@ -99,6 +99,11 @@ function runSettingsUpdate(controller, payload) {
   if (payload.key === "autoApproveAllPermissions") {
     return { status: "error", message: "autoApproveAllPermissions is gated; use the setAutoApproveAll command" };
   }
+  // The Claude key, switch and model change only through the cloud domain, which answers the Settings
+  // window alone and pushes the result to the gateway; a plain update would skip both.
+  if (typeof payload.key === "string" && payload.key.startsWith("nyxCloud")) {
+    return { status: "error", message: "nyxCloud settings are changed from the Claude section of Settings" };
+  }
   return controller.applyUpdate(payload.key, payload.value);
 }
 

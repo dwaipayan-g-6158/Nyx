@@ -330,6 +330,23 @@ test("settings IPC delegates controller and size preview handlers", async () => 
   ]);
 });
 
+test("settings:update refuses every nyxCloud pref and still passes other keys through", async () => {
+  const { ipcMain, calls } = createHarness();
+  const refused = { status: "error", message: "nyxCloud settings are changed from the Claude section of Settings" };
+
+  for (const [key, value] of [["nyxCloudEnabled", true], ["nyxCloudModel", "claude-opus-5-5"], ["nyxCloudAnything", 1]]) {
+    assert.deepStrictEqual(await ipcMain.invoke("settings:update", { key, value }), refused, key);
+  }
+  assert.deepStrictEqual(calls, [], "the controller was never asked");
+
+  assert.deepStrictEqual(await ipcMain.invoke("settings:update", { key: "soundVolume", value: 0.5 }), {
+    status: "ok",
+    key: "soundVolume",
+    value: 0.5,
+  });
+  assert.deepStrictEqual(calls, [["applyUpdate", "soundVolume", 0.5]]);
+});
+
 test("settings IPC delegates Hardware Buddy test approval helper", async () => {
   const calls = [];
   const { ipcMain } = createHarness({
