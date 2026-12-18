@@ -8,7 +8,8 @@
 // "mica" | "acrylic"), and optional resizable, minWidth, minHeight (passed to
 // BrowserWindow only when set; Electron's default is resizable) and partition
 // (webPreferences.partition, an isolated in-memory session when it has no
-// "persist:" prefix). An entry with
+// "persist:" prefix) and fadeOutMs (the window fades out that long before it
+// is destroyed; the host drops it from its open surfaces at once). An entry with
 // external: true has no nyx-ui window: the host calls the opener registered
 // with host.registerOpener(id, fn) instead.
 //
@@ -89,8 +90,8 @@ const SURFACES = Object.freeze({
   }),
   // Plan A3 Task 11; the radial controller re-centres it on the pet.
   radial: surface({
-    width: 360,
-    height: 360,
+    width: 380,
+    height: 380,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -98,6 +99,7 @@ const SURFACES = Object.freeze({
     idleCloseMs: 15000,
     material: "none",
     resizable: false,
+    fadeOutMs: 140, // the ring fades out instead of vanishing; see nyx-ui-host.js startFade
   }),
   // Plan B Task 6.
   dropcard: surface({

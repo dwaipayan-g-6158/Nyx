@@ -504,3 +504,116 @@ test("a crashed surface page is reported as crashed and its window is closed", (
   assert.deepEqual(seen, [["call", "crashed"]]);
   assert.equal(host.isOpen("call"), false);
 });
+
+// --- fade-out close (the radial ring) ---------------------------------------------------------------------------
+
+class FadeWindow extends FakeBrowserWindow {
+  constructor(options) {
+    super(options);
+    this.opacities = [];
+    this.ignoreMouse = false;
+    this.shown = true;
+  }
+  setOpacity(value) { this.opacities.push(value); }
+  setIgnoreMouseEvents(value) { this.ignoreMouse = value; }
+}
+
+const fadeDef = { width: 380, height: 380, frame: false, transparent: true, alwaysOnTop: true, anchor: "pet", idleCloseMs: 15000, material: "none", resizable: false, fadeOutMs: 100 };
+
+function makeFadeHost(overrides = {}) {
+  const clock = { now: 1000 };
+  const made = makeHost({ BrowserWindow: FadeWindow, getSurface: id => (id === "fade" ? fadeDef : null), nowFn: () => clock.now, ...overrides });
+  // One 16 ms tick of the fade, on the fake clock.
+  made.tick = () => { clock.now += 16; made.timers.runAll(); };
+  made.clock = clock;
+  return made;
+}
+
+test("a surface with fadeOutMs fades out before its window is destroyed, and is gone for everyone at once", () => {
+  const { host, tick } = makeFadeHost();
+  const seen = [];
+  host.onSurfaceClosed((id, reason) => seen.push([id, reason]));
+  const win = host.open("fade");
+  host.close("fade");
+  assert.deepEqual(seen, [["fade", "closed"]], "listeners hear about it as the fade starts");
+  assert.equal(host.isOpen("fade"), false);
+  assert.equal(win.isDestroyed(), false, "still on screen while it fades");
+  assert.equal(win.ignoreMouse, true, "a click on a fading ring does nothing");
+  assert.equal(host.ownsWebContents(win.webContents), false, "and nothing it still sends is answered");
+  for (let i = 0; i < 20 && !win.isDestroyed(); i++) tick();
+  assert.equal(win.isDestroyed(), true);
+  assert.ok(win.opacities.length >= 3, "several steps, not one jump");
+  for (let i = 1; i < win.opacities.length; i++) assert.ok(win.opacities[i] <= win.opacities[i - 1], "never brighter than before");
+  assert.ok(win.opacities.at(-1) < 0.3, "nearly clear at the end");
+  assert.equal(seen.length, 1, "told once, not again when the window is finally destroyed");
+});
+
+test("the fade takes fadeOutMs on the clock, however slow the timer ticks", () => {
+  const { host, timers, clock } = makeFadeHost();
+  const win = host.open("fade");
+  host.close("fade");
+  clock.now += 99;
+  timers.runAll();
+  assert.equal(win.isDestroyed(), false);
+  clock.now += 2;
+  timers.runAll();
+  assert.equal(win.isDestroyed(), true);
+});
+
+test("opening a surface again while it fades destroys the old window at once and opens a new one", () => {
+  const { host, tick, timers } = makeFadeHost();
+  const first = host.open("fade");
+  host.close("fade");
+  tick();
+  const second = host.open("fade");
+  assert.equal(first.isDestroyed(), true);
+  assert.notEqual(second, first);
+  assert.equal(host.isOpen("fade"), true);
+  assert.equal(timers.pending().length, 1, "only the new window's idle timer: the old fade's timer is gone");
+  assert.equal(second.isDestroyed(), false);
+  assert.equal(second.opacities.length, 0);
+});
+
+test("a window that is not showing yet, or cannot change opacity, is destroyed straight away", () => {
+  const hidden = makeFadeHost();
+  const win = hidden.host.open("fade");
+  win.shown = false;
+  hidden.host.close("fade");
+  assert.equal(win.isDestroyed(), true);
+
+  class PlainWindow extends FakeBrowserWindow {}
+  const plain = makeFadeHost({ BrowserWindow: PlainWindow });
+  const other = plain.host.open("fade");
+  plain.host.close("fade");
+  assert.equal(other.isDestroyed(), true);
+});
+
+test("a fade whose window is destroyed from outside stops quietly", () => {
+  const { host, tick, timers } = makeFadeHost();
+  const win = host.open("fade");
+  host.close("fade");
+  win.destroy();
+  tick();
+  assert.equal(timers.pending().length, 0);
+  assert.equal(win.opacities.length <= 1, true);
+});
+
+test("dispose and closeForSender: dispose destroys a fading window now, a surface without fadeOutMs is destroyed at once", () => {
+  const { host } = makeFadeHost();
+  const win = host.open("fade");
+  host.close("fade");
+  host.dispose();
+  assert.equal(win.isDestroyed(), true);
+
+  const plain = makeHost();
+  const hello = plain.host.open("hello");
+  plain.host.close("hello");
+  assert.equal(hello.isDestroyed(), true);
+});
+
+test("the radial ring is 380 square and fades out in 140 ms", () => {
+  const { SURFACES } = require("../src/nyx-ui-surfaces");
+  assert.equal(SURFACES.radial.width, 380);
+  assert.equal(SURFACES.radial.height, 380);
+  assert.equal(SURFACES.radial.fadeOutMs, 140);
+});

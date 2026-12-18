@@ -14,6 +14,7 @@ const EDGE_MARGIN = 8;
 // Electron's backgroundMaterial needs Windows 11 22H2 (build 22621) or later.
 const MATERIAL_MIN_BUILD = 22621;
 const FALLBACK_WORK_AREA = { x: 0, y: 0, width: 1280, height: 800 };
+const FADE_STEP_MS = 16;
 const DARK_BG = "#0B0D14";
 const LIGHT_BG = "#F8FAFC";
 
@@ -118,9 +119,12 @@ function createNyxUiHost(options = {}) {
   const log = options.log || ((...args) => console.warn(...args));
   const getSurface = options.getSurface || defaultGetSurface;
   const icon = options.icon;
+  const nowFn = options.nowFn || Date.now;
 
   // id -> { id, def, win, webContents, timer, idle, holds }
   const records = new Map();
+  // id -> the record of a window that is fading out (def.fadeOutMs): no longer open, destroyed when the fade ends.
+  const fading = new Map();
   // id -> opener for surfaces with external: true (no nyx-ui window)
   const openers = new Map();
   // (id, "closed" | "crashed") listeners: the brief module stops a recording whose indicator went away.
@@ -168,6 +172,44 @@ function createNyxUiHost(options = {}) {
     if (records.get(record.id) === record) records.delete(record.id);
   }
 
+  function finishFade(record) {
+    if (record.fadeTimer != null) clearTimeoutFn(record.fadeTimer);
+    record.fadeTimer = null;
+    if (fading.get(record.id) === record) fading.delete(record.id);
+    if (!record.win.isDestroyed()) record.win.destroy();
+  }
+
+  // Fades the window out over def.fadeOutMs, then destroys it. The fade runs on the clock, so a slow timer only
+  // makes it coarser. False when there is nothing to fade (no fadeOutMs, not on screen yet, no setOpacity): the
+  // caller destroys the window at once.
+  function startFade(record) {
+    const { win } = record;
+    const ms = record.def.fadeOutMs;
+    if (!(ms > 0) || typeof win.setOpacity !== "function") return false;
+    if (typeof win.isVisible === "function" && !win.isVisible()) return false;
+    try {
+      // Clicks on a ring that is leaving must not run anything.
+      if (typeof win.setIgnoreMouseEvents === "function") win.setIgnoreMouseEvents(true);
+    } catch { /* the window is going away anyway */ }
+    fading.set(record.id, record);
+    const start = nowFn();
+    const step = () => {
+      record.fadeTimer = null;
+      if (win.isDestroyed()) {
+        if (fading.get(record.id) === record) fading.delete(record.id);
+        return;
+      }
+      const progress = (nowFn() - start) / ms;
+      if (progress >= 1) { finishFade(record); return; }
+      try { win.setOpacity(Math.max(0, 1 - progress)); } catch { finishFade(record); return; }
+      const timer = setTimeoutFn(step, FADE_STEP_MS);
+      if (timer && typeof timer.unref === "function") timer.unref();
+      record.fadeTimer = timer;
+    };
+    step();
+    return true;
+  }
+
   function load(record, query) {
     const { win, id } = record;
     const htmlPath = path.join(distDir, "host.html");
@@ -191,6 +233,9 @@ function createNyxUiHost(options = {}) {
       if (!opener) throw new Error(`no opener registered for surface ${id}`);
       return opener(opts);
     }
+    // A window of this surface still fading out goes now: the new one must not open under it.
+    const leaving = fading.get(id);
+    if (leaving) finishFade(leaving);
     const existing = records.get(id);
     if (isLive(existing)) {
       if (typeof existing.win.isVisible === "function" && !existing.win.isVisible()) existing.win.show();
@@ -235,6 +280,9 @@ function createNyxUiHost(options = {}) {
     });
     win.on("closed", () => {
       forget(record);
+      if (record.fadeTimer != null) clearTimeoutFn(record.fadeTimer);
+      record.fadeTimer = null;
+      if (fading.get(record.id) === record) fading.delete(record.id);
       reportClosed(record, "closed");
     });
     // A crashed page cannot answer any more: report it and close its window.
@@ -255,11 +303,17 @@ function createNyxUiHost(options = {}) {
     return win;
   }
 
-  function close(id) {
+  function close(id, closeOptions) {
     const record = records.get(id);
     if (!record) return;
     forget(record);
-    if (!record.win.isDestroyed()) record.win.destroy();
+    if (record.win.isDestroyed()) return;
+    if (!(closeOptions && closeOptions.immediate) && startFade(record)) {
+      // Closed for everyone as the fade starts (the pet hops back now); the window follows when it is clear.
+      reportClosed(record, "closed");
+      return;
+    }
+    record.win.destroy();
   }
 
   function isOpen(id) {
@@ -361,7 +415,8 @@ function createNyxUiHost(options = {}) {
   }
 
   function dispose() {
-    for (const id of [...records.keys()]) close(id);
+    for (const id of [...records.keys()]) close(id, { immediate: true });
+    for (const record of [...fading.values()]) finishFade(record);
   }
 
   return { open, close, isOpen, onSurfaceClosed, closeForSender, minimizeForSender, resizeForSender, ownsWebContents, getSurfaceForSender, send, broadcast, closeIdle, hold, registerOpener, dispose };

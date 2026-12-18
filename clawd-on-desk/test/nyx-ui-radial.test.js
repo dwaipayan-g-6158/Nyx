@@ -90,7 +90,7 @@ test("open places the window on the pet before it shows, and without a taskbar b
   const { host, ctl } = controllerSetup();
   assert.equal(ctl.open(), "opened");
   assert.deepEqual(host.win.log, [
-    ["setBounds", { x: 770, y: 370, width: 360, height: 360 }, false],
+    ["setBounds", { x: 760, y: 360, width: 380, height: 380 }, false],
     ["setSkipTaskbar", true, false],
   ]);
 });
@@ -115,24 +115,24 @@ test("the display is the one under the anchor, falling back to the pet", () => {
   const pet = { x: -300, y: 400, width: 100, height: 100 };
   const { host, ctl } = controllerSetup({ pet, displays: [primary, left] });
   ctl.open({ x: -250, y: 450 });
-  assert.equal(host.win.log[0][1].x, -430, "centred on the pet at x -250, inside the left display");
+  assert.equal(host.win.log[0][1].x, -440, "centred on the pet at x -250, inside the left display");
   host.win.destroy();
   ctl.open();
-  assert.equal(host.win.log[0][1].x, -430);
+  assert.equal(host.win.log[0][1].x, -440);
   host.win.destroy();
   // pet on the primary display but the anchor on the left one: the left work area clamps it
   const edge = controllerSetup({ pet: { x: 10, y: 400, width: 100, height: 100 }, displays: [primary, left] });
   edge.ctl.open({ x: -40, y: 450 });
-  assert.equal(edge.host.win.log[0][1].x, -360, "clamped into the left display's work area");
+  assert.equal(edge.host.win.log[0][1].x, -380, "clamped into the left display's work area");
 });
 
 test("without a pet the window centres on the anchor, then on the primary display", () => {
   const withAnchor = controllerSetup({ pet: null });
   withAnchor.ctl.open({ x: 600, y: 400 });
-  assert.deepEqual(withAnchor.host.win.log[0][1], { x: 420, y: 220, width: 360, height: 360 });
+  assert.deepEqual(withAnchor.host.win.log[0][1], { x: 410, y: 210, width: 380, height: 380 });
   const nothing = controllerSetup({ pet: null });
   nothing.ctl.open({ x: "left", y: NaN });
-  assert.deepEqual(nothing.host.win.log[0][1], { x: 780, y: 340, width: 360, height: 360 });
+  assert.deepEqual(nothing.host.win.log[0][1], { x: 770, y: 330, width: 380, height: 380 });
 });
 
 test("blur before focus keeps the radial open, a later blur closes it, a held blur does not", async () => {
