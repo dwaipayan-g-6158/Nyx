@@ -32,7 +32,7 @@ function expectOverlay(el: Element | null) {
 describe("compact header", () => {
   const props = { onMode: vi.fn(), health: { kind: "online" } as const, incognito: false, historyOpen: false, onToggleHistory: vi.fn(), onNew: vi.fn(), onClose: vi.fn() };
 
-  it("header is 36 px (h-9) in compact", () => {
+  it("header is 36 px (h-9)", () => {
     render(<Header {...props} mode="compact" compact />);
     expect(header()).toHaveClass("h-9");
     expect(header()).not.toHaveClass("h-11");
@@ -55,31 +55,23 @@ describe("compact header", () => {
 });
 
 describe("notices take no layout space", () => {
-  it("a notice floats over the top of the thread", async () => {
+  it("notice, offline banner and narration toast do not take layout space (absolutely positioned over the top of the thread)", async () => {
+    vi.useFakeTimers();
     const { bridge } = chatBridge();
-    render(<ChatSurface bridge={bridge} />);
+    const { unmount } = render(<ChatSurface bridge={bridge} />);
     await tick(20);
     act(() => bridge.emit("chat", "toggleThinking", undefined));
     await tick(10);
     expectOverlay(screen.getByText("Thinking mode on"));
-  });
-
-  it("the offline banner floats over the top of the thread", async () => {
-    vi.useFakeTimers();
-    sidecar.down();
-    const { bridge } = chatBridge();
-    render(<ChatSurface bridge={bridge} />);
-    await tick();
-    await tick(2600);
-    expectOverlay(screen.getByText("Nyx's engine isn't running"));
-  });
-
-  it("the narration toast floats over the top of the thread", async () => {
-    const { bridge } = chatBridge();
-    render(<ChatSurface bridge={bridge} />);
-    await tick(20);
     act(() => bridge.emit("chat", "narration", { text: "Claude finished the refactor" }));
     await tick(10);
     expectOverlay(document.querySelector("[data-narration]"));
+    unmount();
+
+    sidecar.down();
+    render(<ChatSurface bridge={chatBridge().bridge} />);
+    await tick();
+    await tick(2600);
+    expectOverlay(screen.getByText("Nyx's engine isn't running"));
   });
 });

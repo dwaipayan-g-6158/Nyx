@@ -64,7 +64,6 @@ describe("streaming", () => {
     actEnv.IS_REACT_ACT_ENVIRONMENT = true;
     await tick(10);
 
-    console.info(`message list commits for 300 deltas: ${commits} in ${frames} frames`);
     expect(screen.getByRole("log").textContent).toContain("w299");
     expect(frames).toBeGreaterThan(0);
     expect(commits).toBeLessThanOrEqual(frames);

@@ -162,7 +162,7 @@ function createChatWindow(options = {}) {
     const bounds = boundsFor(w, name, wanted);
     // One pass, so the window never shows an intermediate size: first a minimum no larger than the
     // current or the new size (shrinking from workspace must not clamp to the old minimum, and a
-    // minimum above the current size would make the window grow on its own), then the bounds, then
+    // minimum above the current size can make the window grow on its own), then the bounds, then
     // the mode's minimum (never above the bounds a small work area allows).
     applying = true;
     try {

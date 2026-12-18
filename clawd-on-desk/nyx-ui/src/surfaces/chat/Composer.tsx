@@ -90,7 +90,7 @@ export function Composer({
   };
 
   const chip = snipThumb ? (
-    <span className={"inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-secondary pr-1 pl-1 text-xs text-foreground " + (row ? "shrink-0 py-0.5" : "py-1")}>
+    <span className={"inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-secondary pr-1 pl-1 text-xs text-foreground " + (row ? "shrink-0 py-0.5" : "py-1")} title={row ? S.snipLabel : undefined}>
       <img src={snipThumb} alt="" className={row ? "h-5 max-w-12 shrink-0 rounded-sm object-contain" : "h-5 max-w-24 shrink-0 rounded-sm object-contain"} />
       <span className={row ? "sr-only" : "truncate"}>{S.snipLabel}</span>
       <button
@@ -104,7 +104,7 @@ export function Composer({
       </button>
     </span>
   ) : attached > 0 ? (
-    <span className={"inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-secondary pr-1 pl-2 text-xs text-foreground " + (row ? "shrink-0 py-0.5" : "py-1")}>
+    <span className={"inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-secondary pr-1 pl-2 text-xs text-foreground " + (row ? "shrink-0 py-0.5" : "py-1")} title={row ? S.sourceLabel(attached) : undefined}>
       <FileText aria-hidden className="size-3.5 shrink-0 text-[var(--nyx-primary-soft)]" />
       <span className={row ? "sr-only" : "truncate"}>{S.sourceLabel(attached)}</span>
       <button

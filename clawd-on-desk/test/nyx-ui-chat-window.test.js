@@ -15,8 +15,8 @@ class FakeWindow {
     this.visible = true;
     this.destroyed = false;
     this.emitOnSetBounds = !!options.emitOnSetBounds;
-    // Like Electron: a minimum above the current size grows the window at once, and bounds below
-    // the minimum are clamped up to it.
+    // The worst case a real window may show (assumed, not observed in Electron): a minimum above the
+    // current size grows the window at once, and bounds below the minimum are clamped up to it.
     this.enforceMinimum = !!options.enforceMinimum;
     this.minimum = [0, 0];
   }
