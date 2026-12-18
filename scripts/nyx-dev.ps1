@@ -443,7 +443,8 @@ function Invoke-Smoke {
       @('vault cleared', @('node_modules/electron/cli.js', 'test/nyx-windows-smoke.cjs', 'cleared')),
       @('upgrade fixture', @('node_modules/electron/cli.js', 'test/nyx-upgrade-smoke.cjs')),
       @('nyx ui surfaces', @('node_modules/electron/cli.js', 'test/nyx-ui-smoke.cjs')),
-      @('nyx ui missing bundle', @('node_modules/electron/cli.js', 'test/nyx-ui-smoke.cjs', 'missing-bundle'))
+      @('nyx ui missing bundle', @('node_modules/electron/cli.js', 'test/nyx-ui-smoke.cjs', 'missing-bundle')),
+      @('snip overlay', @('node_modules/electron/cli.js', 'test/nyx-snip-smoke.cjs'))
     )
     # The voice loop and the surface smokes load the packaged bundle, so build it fresh every run: a
     # stale ui-dist would pass or fail on yesterday's code.
