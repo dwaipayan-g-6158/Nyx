@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
-  MIN_SELECTION_DIP, MAX_LONG_EDGE, SNIP_TIMEOUT_MS, HIDE_SETTLE_MS, THUMB_HEIGHT, THUMB_MAX_WIDTH,
+  MIN_SELECTION_DIP, MAX_LONG_EDGE, SNIP_TIMEOUT_MS, CAPTURE_TIMEOUT_MS, HIDE_SETTLE_MS, THUMB_HEIGHT, THUMB_MAX_WIDTH,
   normalizeSelection, cropRect, fitLongEdge, fitThumb, createSnip,
 } = require("../src/nyx-snip");
 
@@ -11,6 +11,7 @@ test("constants match the plan", () => {
   assert.equal(MIN_SELECTION_DIP, 8);
   assert.equal(MAX_LONG_EDGE, 2000);
   assert.equal(SNIP_TIMEOUT_MS, 60000);
+  assert.equal(CAPTURE_TIMEOUT_MS, 10000);
   assert.equal(HIDE_SETTLE_MS, 120);
   assert.equal(THUMB_HEIGHT, 48);
   assert.equal(THUMB_MAX_WIDTH, 256);
@@ -128,6 +129,8 @@ function setup(over = {}) {
     delay: async (ms) => { log.push(["delay", ms]); },
   };
   if (over.shouldHide) deps.shouldHide = over.shouldHide;
+  if (over.setTimeoutFn) deps.setTimeoutFn = over.setTimeoutFn;
+  if (over.clearTimeoutFn) deps.clearTimeoutFn = over.clearTimeoutFn;
   const snip = createSnip(deps);
   return { snip, log, files, wins, selections: () => selections };
 }
@@ -279,6 +282,72 @@ test("captureDisplay rejecting returns error and restores windows", async () => 
   assert.deepEqual(await t.snip.run(), { ok: false, reason: "error", message: "capture failed" });
   assert.deepEqual(t.wins.map(w => w.opacity), [1, 0.8]);
   assert.equal(t.selections(), 0);
+});
+
+function fakeTimers() {
+  const timers = [];
+  return {
+    timers,
+    setTimeoutFn: (fn, ms) => { const timer = { fn, ms, live: true }; timers.push(timer); return timer; },
+    clearTimeoutFn: (timer) => { if (timer) timer.live = false; },
+  };
+}
+
+const tick = () => new Promise(r => setImmediate(r));
+
+test("a capture that never settles times out, restores the windows and frees the next run", async () => {
+  const clock = fakeTimers();
+  let hang = true;
+  const t = setup({
+    ...clock,
+    captureDisplay: async () => (hang ? new Promise(() => {}) : new FakeImage(1920, 1080, [], "frame1")),
+  });
+  const pending = t.snip.run();
+  await tick();
+  assert.deepEqual(t.wins.map(w => w.opacity), [0, 0]);
+  assert.equal(clock.timers.length, 1);
+  assert.equal(clock.timers[0].ms, CAPTURE_TIMEOUT_MS);
+  clock.timers[0].fn();
+  assert.deepEqual(await pending, { ok: false, reason: "error", message: "Screen capture timed out." });
+  assert.deepEqual(t.wins.map(w => w.opacity), [1, 0.8]);
+  assert.equal(t.selections(), 0);
+  hang = false;
+  assert.equal((await t.snip.run()).ok, true);
+});
+
+test("a capture that settles after the timeout is ignored: no overlay and no further capture", async () => {
+  for (const mode of ["resolve", "reject"]) {
+    const clock = fakeTimers();
+    const captured = [];
+    let settleLate;
+    const t = setup({
+      ...clock,
+      displays: [primary, left],
+      captureDisplay: (display) => {
+        captured.push(display.id);
+        return new Promise((resolve, reject) => {
+          settleLate = () => (mode === "resolve" ? resolve(new FakeImage(1920, 1080, [], "late")) : reject(new Error("too late")));
+        });
+      },
+    });
+    const pending = t.snip.run();
+    await tick();
+    clock.timers[0].fn();
+    assert.equal((await pending).message, "Screen capture timed out.");
+    settleLate();
+    await tick();
+    assert.equal(t.selections(), 0, mode);
+    assert.deepEqual(captured, [1], mode);
+    assert.deepEqual(t.wins.map(w => w.opacity), [1, 0.8], mode);
+  }
+});
+
+test("a capture that settles in time clears its timer", async () => {
+  const clock = fakeTimers();
+  const t = setup(clock);
+  assert.equal((await t.snip.run()).ok, true);
+  assert.equal(clock.timers.length, 1);
+  assert.equal(clock.timers[0].live, false);
 });
 
 test("after any outcome run() works again", async () => {

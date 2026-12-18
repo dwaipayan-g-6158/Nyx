@@ -13,6 +13,7 @@
 const MIN_SELECTION_DIP = 8;
 const MAX_LONG_EDGE = 2000;
 const SNIP_TIMEOUT_MS = 60000;
+const CAPTURE_TIMEOUT_MS = 10000;
 const HIDE_SETTLE_MS = 120;
 const THUMB_HEIGHT = 48;
 const THUMB_MAX_WIDTH = 256;
@@ -62,6 +63,8 @@ function fitThumb(size) {
 }
 
 function createSnip(deps) {
+  const setTimeoutFn = deps.setTimeoutFn || setTimeout;
+  const clearTimeoutFn = deps.clearTimeoutFn || clearTimeout;
   let busy = false;
 
   function hideWindows() {
@@ -92,6 +95,29 @@ function createSnip(deps) {
     }
   }
 
+  // desktopCapturer can hang (a locked session, a display going to sleep). The
+  // walk over the displays gets CAPTURE_TIMEOUT_MS in all; a capture that lands
+  // later is dropped, and the walk stops before the next display.
+  function captureFrames() {
+    let timedOut = false;
+    let timer = null;
+    const walk = (async () => {
+      const taken = [];
+      for (const display of deps.displays()) {
+        if (timedOut) break;
+        taken.push({ display, image: await deps.captureDisplay(display) });
+      }
+      return taken;
+    })();
+    const timeout = new Promise((_, reject) => {
+      timer = setTimeoutFn(() => {
+        timedOut = true;
+        reject(new Error("Screen capture timed out."));
+      }, CAPTURE_TIMEOUT_MS);
+    });
+    return Promise.race([walk, timeout]).finally(() => clearTimeoutFn(timer));
+  }
+
   async function run() {
     if (busy) return { ok: false, reason: "busy" };
     busy = true;
@@ -101,10 +127,7 @@ function createSnip(deps) {
     try {
       hidden = hideWindows();
       await deps.delay(HIDE_SETTLE_MS);
-      frames = [];
-      for (const display of deps.displays()) {
-        frames.push({ display, image: await deps.captureDisplay(display) });
-      }
+      frames = await captureFrames();
       const choice = await deps.selectRegion(frames);
       // The overlays are gone once a choice is made; give the owner their
       // windows back now rather than after OCR.
@@ -155,6 +178,7 @@ module.exports = {
   MIN_SELECTION_DIP,
   MAX_LONG_EDGE,
   SNIP_TIMEOUT_MS,
+  CAPTURE_TIMEOUT_MS,
   HIDE_SETTLE_MS,
   THUMB_HEIGHT,
   THUMB_MAX_WIDTH,

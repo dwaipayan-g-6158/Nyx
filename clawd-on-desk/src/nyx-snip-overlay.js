@@ -14,13 +14,20 @@ const FRAME_CHANNEL = "nyx-snip:frame";
 const SELECT_CHANNEL = "nyx-snip:select";
 const CANCEL_CHANNEL = "nyx-snip:cancel";
 
-function validRect(rect) {
+// Dragging to a display's edge leaves x + width a float rounding above the
+// width, so the edge check allows this much.
+const EDGE_TOLERANCE_DIP = 0.001;
+
+// bounds is the display's own bounds; only its size matters, as the rect is
+// relative to the display.
+function validRect(rect, bounds) {
   if (!rect || typeof rect !== "object") return null;
   const { x, y, width, height } = rect;
   for (const n of [x, y, width, height]) {
     if (typeof n !== "number" || !Number.isFinite(n) || n < 0) return null;
   }
   if (width < MIN_SELECTION_DIP || height < MIN_SELECTION_DIP) return null;
+  if (x + width > bounds.width + EDGE_TOLERANCE_DIP || y + height > bounds.height + EDGE_TOLERANCE_DIP) return null;
   return { x, y, width, height };
 }
 
@@ -68,7 +75,7 @@ function createOverlayOpener({
       function onSelect(event, rect) {
         const owner = ownerOf(event);
         if (!owner) return;
-        const clean = validRect(rect);
+        const clean = validRect(rect, owner.display.bounds);
         if (!clean) return;
         finish({ displayId: owner.display.id, rect: clean });
       }

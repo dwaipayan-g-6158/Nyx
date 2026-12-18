@@ -161,6 +161,33 @@ test("a rect with non-finite or negative numbers or under 8x8 is ignored", async
   assert.deepEqual(await p, { displayId: 1, rect: { x: 0, y: 0, width: 8, height: 8 } });
 });
 
+test("a rect that reaches past its own display's edge is ignored, one that touches it is kept", async () => {
+  const t = setup();
+  const p = t.open([frameFor(d1), frameFor(d2)]);
+  // d2 is 1280x720 points: these fit d1 (1920x1080) but not d2.
+  const tooFar = [
+    { x: 1200, y: 10, width: 100, height: 50 },
+    { x: 10, y: 700, width: 50, height: 30 },
+    { x: 0, y: 0, width: 1281, height: 100 },
+    { x: 0, y: 0, width: 100, height: 721 },
+  ];
+  for (const rect of tooFar) t.ipcMain.emit("nyx-snip:select", { sender: t.wins[1].webContents }, rect);
+  assert.equal(t.wins[1].destroyed, false);
+  // Dragging to the edge can leave x + width a float rounding above the width; that still counts as inside.
+  t.ipcMain.emit("nyx-snip:select", { sender: t.wins[1].webContents }, { x: 0.1 + 0.2, y: 0, width: 1280 - (0.1 + 0.2), height: 720 });
+  assert.equal(t.wins[1].destroyed, true);
+  const chosen = await p;
+  assert.equal(chosen.displayId, 2);
+  assert.equal(chosen.rect.height, 720);
+});
+
+test("a rect that fits d1 is accepted from d1 even though it would not fit d2", async () => {
+  const t = setup();
+  const p = t.open([frameFor(d1), frameFor(d2)]);
+  t.ipcMain.emit("nyx-snip:select", { sender: t.wins[0].webContents }, { x: 1200, y: 10, width: 100, height: 50 });
+  assert.deepEqual(await p, { displayId: 1, rect: { x: 1200, y: 10, width: 100, height: 50 } });
+});
+
 test("cancel from an overlay resolves null", async () => {
   const t = setup();
   const p = t.open([frameFor(d1), frameFor(d2)]);
