@@ -420,11 +420,52 @@ describe("ChatSurface", () => {
       await tick(10);
       fireEvent.keyDown(window, chord);
       await tick(60);
-      // The question went through the attached source (a quoted answer, no model call) and used it up.
+      // A file stays attached: the question goes to the model with the file's matching passages.
       expect(await screen.findByText("What is the revenue?")).toBeInTheDocument();
-      expect(await screen.findByText(/Revenue up 12 percent/)).toBeInTheDocument();
-      expect(screen.queryByText(/Source attached/)).toBeNull();
+      expect(await screen.findByText("Hello there.")).toBeInTheDocument();
+      expect(sidecar.chats).toHaveLength(1);
+      expect(sidecar.chats[0].messages.at(-1)?.content).toContain("Revenue up 12 percent");
+      expect(screen.getByText(/Source attached/)).toBeInTheDocument();
       expect(textbox()).toHaveValue("");
+    });
+
+    it("with a single-use source attached (a dropped picture's text) the transcript waits in the draft", async () => {
+      rec.wav = true;
+      speech("What is the revenue?");
+      const { bridge } = chatBridge();
+      render(<ChatSurface bridge={bridge} />);
+      await tick(20);
+      act(() => bridge.emit("chat", "intent", { document: { name: "shot.png", text: "Quarterly notes. Revenue up 12 percent.", action: "ask" } }));
+      await tick(30);
+      expect(screen.getByText(/Source attached/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+      await tick(10);
+      fireEvent.keyDown(window, chord);
+      await tick(60);
+      // Sending it would spend the source on a possibly misheard question: it waits for Send instead.
+      expect(textbox()).toHaveValue("What is the revenue?");
+      expect(sidecar.chats).toHaveLength(0);
+      expect(screen.getByText(/Source attached/)).toBeInTheDocument();
+    });
+
+    it("with a screen snip attached and an empty draft a transcript is sent, and the snip stays", async () => {
+      rec.wav = true;
+      speech("What does this mean?");
+      const { bridge } = chatBridge({ answers: { "chat.snip": { ok: true, text: "Build failed: exit 1", thumb: "data:image/png;base64,AAAA" } } });
+      render(<ChatSurface bridge={bridge} />);
+      await tick(20);
+      fireEvent.click(screen.getByRole("button", { name: "Snip a screen area" }));
+      await tick(10);
+      expect(screen.getByText("Screenshot · read as text (local)")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+      await tick(10);
+      fireEvent.keyDown(window, chord);
+      await tick(60);
+      expect(await screen.findByText("Hello there.")).toBeInTheDocument();
+      expect(sidecar.chats).toHaveLength(1);
+      expect(sidecar.chats[0].system).toContain("Build failed: exit 1");
+      expect(textbox()).toHaveValue("");
+      expect(screen.getByText("Screenshot · read as text (local)")).toBeInTheDocument();
     });
 
     it("with a non-empty draft the transcript is appended to the draft", async () => {
