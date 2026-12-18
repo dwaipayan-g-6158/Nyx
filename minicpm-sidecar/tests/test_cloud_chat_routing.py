@@ -149,6 +149,21 @@ def test_claude_first(world):
     assert system.endswith("Be brief.")
 
 
+def test_the_first_words_of_a_claude_reply_all_reach_the_stream(make_world):
+    # The route consumes exactly one event to learn that Claude accepted the request (the start marker).
+    # Every text piece after it, the very first included, must come out: a reply is not allowed to lose its opening words.
+    world = make_world(FakeClient([START, text("Hel"), text("lo"), text(" there"), text(", friend.")]))
+
+    assert events(world.post(thinking=False)) == [
+        CLAUDE_START,
+        {"event": "delta", "content": "Hel"},
+        {"event": "delta", "content": "lo"},
+        {"event": "delta", "content": " there"},
+        {"event": "delta", "content": ", friend."},
+        {"event": "end"},
+    ]
+
+
 def test_thinking_streams_reasoning_and_raises_the_ceiling(make_world):
     world = make_world(FakeClient([START, thought("Let me see."), text("Four.")]))
     response = world.post(thinking=True, max_new_tokens=16)
