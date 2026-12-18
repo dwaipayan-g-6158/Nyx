@@ -248,8 +248,10 @@ describe("ChatSurface", () => {
     });
 
     // The talk chord is a registered global shortcut, so the window never sees its keydown: a second press
-    // reaches the chat as one more voice intent (the same path as the first).
-    it("a voice intent while listening finishes the turn instead of starting again", async () => {
+    // reaches the chat as one more voice intent (the same path as the first). A held chord auto-repeats,
+    // so the first second after listening starts ignores the press.
+    it("a voice intent 1.2 s into listening finishes the turn instead of starting again", async () => {
+      vi.useFakeTimers();
       rec.wav = true;
       speech("Tell me a joke");
       const { bridge } = chatBridge();
@@ -259,12 +261,52 @@ describe("ChatSurface", () => {
       await tick(10);
       expect(rec.started).toBe(1);
       expect(listening()).not.toBeNull();
+      await tick(1190);
       act(() => bridge.emit("chat", "intent", { voice: true }));
       await tick(60);
       expect(rec.stopped).toBe(1);
       expect(rec.started).toBe(1);
-      expect(await screen.findByText("Tell me a joke")).toBeInTheDocument();
+      expect(screen.getByText("Tell me a joke")).toBeInTheDocument();
       expect(sidecar.chats).toHaveLength(1);
+    });
+
+    it("a voice intent 300 ms into listening is a repeat of the held chord and does nothing", async () => {
+      vi.useFakeTimers();
+      rec.wav = true;
+      speech("Tell me a joke");
+      const { bridge } = chatBridge();
+      render(<ChatSurface bridge={bridge} />);
+      await tick(20);
+      act(() => bridge.emit("chat", "intent", { voice: true }));
+      await tick(10);
+      expect(listening()).not.toBeNull();
+      await tick(290);
+      act(() => bridge.emit("chat", "intent", { voice: true }));
+      await tick(10);
+      expect(rec.stopped).toBe(0);
+      expect(listening()).not.toBeNull();
+      // Ignored, not postponed: nothing finishes the turn later either.
+      await tick(600);
+      expect(rec.stopped).toBe(0);
+      expect(rec.started).toBe(1);
+      expect(sidecar.chats).toHaveLength(0);
+    });
+
+    it("a voice intent right after End starts a new session: the guard covers only a listening session", async () => {
+      vi.useFakeTimers();
+      const { bridge } = chatBridge();
+      render(<ChatSurface bridge={bridge} />);
+      await tick(20);
+      act(() => bridge.emit("chat", "intent", { voice: true }));
+      await tick(10);
+      fireEvent.click(screen.getByRole("button", { name: "End" }));
+      await tick(10);
+      expect(listening()).toBeNull();
+      act(() => bridge.emit("chat", "intent", { voice: true }));
+      await tick(10);
+      expect(rec.started).toBe(2);
+      expect(rec.stopped).toBe(0);
+      expect(listening()).not.toBeNull();
     });
 
     it("a voice intent while Nyx is thinking leaves the turn alone", async () => {

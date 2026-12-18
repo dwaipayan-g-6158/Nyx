@@ -24,6 +24,8 @@ import { useVoiceLevel } from "./voice/useVoice";
 import "./chat.css";
 
 const NOTICE_MS = 6000;
+// A held global shortcut repeats: a voice intent this soon after listening began is that repeat, not a new press.
+const LISTEN_GRACE_MS = 1000;
 
 // Escape belongs to an open popover, select or menu first (Radix also prevents default).
 function inLayer(target: EventTarget | null) {
@@ -83,6 +85,7 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
   const [snipping, setSnipping] = useState(false);
   const draftRef = useRef(draft);
   draftRef.current = draft;
+  const listeningSince = useRef(0);
 
   const onIntent = useCallback((i: Intent, rt: ChatRuntime) => {
     if (typeof i.note === "string" && i.note.trim()) rt.session.say(i.note);
@@ -90,10 +93,12 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
     else if (typeof i.ask === "string" && i.ask.trim()) void rt.session.send(i.ask);
     if (i.voice) {
       // Ctrl+Shift+Space is a global shortcut, so a second press arrives here as another voice intent
-      // and not as a keydown: while listening it finishes the turn; mid-turn it does nothing.
+      // and not as a keydown: while listening it finishes the turn, unless listening began under a second
+      // ago (a held chord repeats); mid-turn it does nothing.
       const state = rt.loop.state();
-      if (state === "listening") void rt.loop.stopListening();
-      else if (state === "idle") {
+      if (state === "listening") {
+        if (Date.now() - listeningSince.current >= LISTEN_GRACE_MS) void rt.loop.stopListening();
+      } else if (state === "idle") {
         setVoiceOpen(true);
         rt.loop.start({ handsFree: true });
       }
@@ -125,6 +130,16 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
   // Coding-agent narration: Compact only, and never over a reply, the mic or speech.
   const narration = useNarration(bridge, !!rt && mode === "compact" && s.phase === "idle" && voiceState === "idle" && !speaking);
   useVoiceLevel(rt?.loop ?? null, rt?.speaker ?? null, rt?.mood ?? null, voiceState);
+  // When the mic last opened, read by onIntent. Set in the loop's own notification, not in an effect, so a
+  // press in the same tick as the one that started listening already sees it.
+  useEffect(() => {
+    if (!rt) return;
+    let prev = rt.loop.state();
+    return rt.loop.subscribe((s) => {
+      if (s === "listening" && prev !== "listening") listeningSince.current = Date.now();
+      prev = s;
+    });
+  }, [rt]);
   // The voice row exists only while a session runs: close it when the session goes from active to idle.
   const prevVoice = useRef(voiceState);
   useEffect(() => {
