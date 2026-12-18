@@ -1,10 +1,10 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createConversations } from "./conversations";
 import type { ChatPorts } from "./ports";
 import { createMoodDriver } from "./mood";
 import { estimateTokens } from "./context";
-import { createSession, INCOGNITO_REMEMBER, REMEMBER_FAILED, sessionSubmit } from "./session";
+import { createSession, INCOGNITO_REMEMBER, REMEMBER_FAILED, sessionSubmit, type SessionState } from "./session";
 import { snipSystemBlock } from "./snip";
 import { createSpeaker } from "./speaker";
 import { createVoiceLoop, NO_SPEECH_MS } from "./voice-loop";
@@ -677,5 +677,98 @@ describe("a screen snip attached to the chat", () => {
     expect(side.requests).toHaveLength(2);
     expect(side.requests[1].system).toContain(snipSystemBlock(SNIP.text));
     expect(side.requests[1].messages).toEqual([{ role: "user", content: "what does this mean?" }]);
+  });
+});
+
+// Streamed text reaches getState() once per animation frame, so the snapshot lags the live thread by up to
+// one frame. This node environment has no requestAnimationFrame: the test supplies one it can run by hand.
+describe("frame batching of streamed deltas", () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  function fakeFrames() {
+    let nextId = 1;
+    const queue = new Map<number, FrameRequestCallback>();
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => { const id = nextId++; queue.set(id, cb); return id; });
+    vi.stubGlobal("cancelAnimationFrame", (id: number) => { queue.delete(id); });
+    return {
+      pending: () => queue.size,
+      requested: () => nextId - 1,
+      run() { const batch = [...queue.values()]; queue.clear(); for (const cb of batch) cb(0); },
+    };
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 10));
+
+  it("many deltas make one frame request and arrive in order with none dropped", async () => {
+    const frames = fakeFrames();
+    const { s, side, last } = setup();
+    side.manual();
+    const sending = s.send("hi");
+    await vi.waitFor(() => expect(side.replies).toHaveLength(1));
+    const before = frames.requested();
+    for (const part of ["A", "B", "C", "D", "E"]) side.replies[0].push(part);
+    await vi.waitFor(() => expect(frames.pending()).toBe(1));
+    await settle();
+    // The five deltas are in the live thread but not yet in the snapshot.
+    expect(frames.requested() - before).toBe(1);
+    expect(s.getState().messages.map((m) => m.role)).toEqual(["user"]);
+    frames.run();
+    expect(last()).toMatchObject({ role: "assistant", content: "ABCDE" });
+    // A later delta starts the next frame; the text keeps its order.
+    side.replies[0].push("F");
+    await vi.waitFor(() => expect(frames.pending()).toBe(1));
+    frames.run();
+    expect(last().content).toBe("ABCDEF");
+    side.replies[0].end();
+    await sending;
+    expect(last()).toMatchObject({ content: "ABCDEF" });
+    expect(s.getState().phase).toBe("idle");
+  });
+
+  it("stop() flushes the pending frame: the stopped reply holds every delta and the cancelled frame emits nothing", async () => {
+    const frames = fakeFrames();
+    const { s, side, last } = setup();
+    side.manual();
+    const sending = s.send("hi");
+    await vi.waitFor(() => expect(side.replies).toHaveLength(1));
+    for (const part of ["Hel", "lo ", "there"]) side.replies[0].push(part);
+    await vi.waitFor(() => expect(frames.pending()).toBe(1));
+    await settle();
+    expect(s.getState().messages.map((m) => m.role)).toEqual(["user"]);
+    const seen: SessionState[] = [];
+    s.subscribe((st) => seen.push(st));
+    await s.stop();
+    await sending;
+    expect(last()).toMatchObject({ role: "assistant", content: "Hello there", stopped: true });
+    expect(frames.pending()).toBe(0);
+    const emitted = seen.length;
+    // A frame callback that was cancelled never runs, and a late delta neither shows nor asks for a frame.
+    frames.run();
+    side.replies[0].push(" late");
+    await settle();
+    expect(frames.pending()).toBe(0);
+    expect(seen).toHaveLength(emitted);
+    expect(last().content).toBe("Hello there");
+  });
+
+  it("newConversation() mid-stream cancels the pending frame and a late delta never reaches the empty thread", async () => {
+    const frames = fakeFrames();
+    const { s, side } = setup();
+    side.manual();
+    const sending = s.send("hi");
+    await vi.waitFor(() => expect(side.replies).toHaveLength(1));
+    side.replies[0].push("Hel");
+    await vi.waitFor(() => expect(frames.pending()).toBe(1));
+    const oldId = s.getState().conversationId;
+    s.newConversation();
+    expect(s.getState().messages).toEqual([]);
+    expect(s.getState().conversationId).not.toBe(oldId);
+    expect(frames.pending()).toBe(0);
+    side.replies[0].push("lo");
+    await sending;
+    await settle();
+    frames.run();
+    expect(frames.pending()).toBe(0);
+    expect(s.getState().messages).toEqual([]);
+    expect(s.getState().phase).toBe("idle");
   });
 });
