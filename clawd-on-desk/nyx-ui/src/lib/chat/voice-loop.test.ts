@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createMoodDriver } from "./mood";
 import { createSpeaker } from "./speaker";
 import type { VoicePrefs } from "./types";
-import { createVoiceLoop, type LoopRecorder, type RecorderHooks, type VoiceState } from "./voice-loop";
+import { createVoiceLoop, NO_SPEECH_MS, STOPPED_LISTENING_NOTICE, type LoopRecorder, type RecorderHooks, type VoiceState } from "./voice-loop";
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 async function until(cond: () => boolean, label = "condition") {
@@ -11,10 +11,13 @@ async function until(cond: () => boolean, label = "condition") {
   throw new Error("timeout: " + label);
 }
 
-function harness(o: { prefs?: Partial<VoicePrefs>; transcribe?: (wav: unknown, signal: AbortSignal) => Promise<string>; moodReject?: boolean; canSend?: () => boolean } = {}) {
+function harness(o: { prefs?: Partial<VoicePrefs>; transcribe?: (wav: unknown, signal: AbortSignal) => Promise<string>; moodReject?: boolean; canSend?: () => boolean; startGate?: Promise<void> } = {}) {
   const prefsValue: VoicePrefs = { live: false, silence: false, aloud: true, auto: false, language: "", engine: "", voice: "", micId: "", rate: 0, ...o.prefs };
   const prefs = { get: () => prefsValue, set: (p: Partial<VoicePrefs>) => Object.assign(prefsValue, p) };
-  const rec = { started: 0, released: 0, listening: false, hooks: null as RecorderHooks | null, finish() { this.hooks?.onSilence?.(); }, lose() { this.hooks?.onLost?.(); } };
+  const rec = {
+    started: 0, released: 0, listening: false, hooks: null as RecorderHooks | null,
+    finish() { this.hooks?.onSilence?.(); }, lose() { this.hooks?.onLost?.(); }, voice() { this.hooks?.onVoice?.(); },
+  };
   let overlap = false;
   const spoken: string[] = [];
   const chat = {
@@ -27,6 +30,8 @@ function harness(o: { prefs?: Partial<VoicePrefs>; transcribe?: (wav: unknown, s
   const submitted: string[] = [];
   const moods: unknown[] = [];
   const timers: { fn: () => void; ms: number }[] = [];
+  const noSpeech: { fn: () => void; cleared: boolean }[] = [];
+  const notices: string[] = [];
   const mood = createMoodDriver(
     { set: (m) => { moods.push(m); return o.moodReject ? Promise.reject(new Error("no mood")) : Promise.resolve(); }, level: async () => {} },
     { setTimeoutFn: (fn, ms) => setTimeout(fn, ms > 1000 ? 0 : ms), clearTimeoutFn: (id) => clearTimeout(id as ReturnType<typeof setTimeout>) },
@@ -39,7 +44,7 @@ function harness(o: { prefs?: Partial<VoicePrefs>; transcribe?: (wav: unknown, s
       let released = false;
       const release = () => { if (released) return; released = true; rec.released++; rec.listening = false; };
       return {
-        async start() { if (speaker.speaking) overlap = true; rec.started++; rec.listening = true; },
+        async start() { if (speaker.speaking) overlap = true; rec.started++; rec.listening = true; if (rec.started === 1) await o.startGate; },
         async stop() { release(); return { wav: new ArrayBuffer(8) }; },
         cancel: release,
         analyser: null,
@@ -59,12 +64,22 @@ function harness(o: { prefs?: Partial<VoicePrefs>; transcribe?: (wav: unknown, s
     isHidden: () => hidden,
     canSend: o.canSend,
     onTranscript: (t) => transcripts.push(t),
-    setTimeoutFn: (fn, ms) => { if (ms >= 60000) { timers.push({ fn, ms }); return -1; } return setTimeout(fn, Math.min(ms, 5)); },
-    clearTimeoutFn: (id) => { if (id !== -1) clearTimeout(id as ReturnType<typeof setTimeout>); },
+    onNotice: (t) => notices.push(t),
+    // The 15 s no-speech timers are recorded with a cleared flag so a test can fire one by hand, even a cleared one.
+    setTimeoutFn: (fn, ms) => {
+      if (ms === NO_SPEECH_MS) { const t = { fn, cleared: false }; noSpeech.push(t); return t; }
+      if (ms >= 60000) { timers.push({ fn, ms }); return -1; }
+      return setTimeout(fn, Math.min(ms, 5));
+    },
+    clearTimeoutFn: (id) => {
+      const t = noSpeech.find((x) => x === id);
+      if (t) t.cleared = true;
+      else if (id !== -1) clearTimeout(id as ReturnType<typeof setTimeout>);
+    },
   });
   const states: VoiceState[] = [];
   loop.subscribe((s) => { states.push(s); if (s === "listening" && speaker.speaking) overlap = true; });
-  return { loop, rec, spoken, speaker, moods, timers, transcripts, submitted, get submits() { return submits; }, get overlap() { return overlap; }, setHidden: (v: boolean) => { hidden = v; }, states, prefs };
+  return { loop, rec, spoken, speaker, moods, timers, noSpeech, notices, transcripts, submitted, get submits() { return submits; }, get overlap() { return overlap; }, setHidden: (v: boolean) => { hidden = v; }, states, prefs };
 }
 
 describe("createVoiceLoop", () => {
@@ -217,6 +232,247 @@ describe("createVoiceLoop", () => {
     void h.loop.stopListening();
     await until(() => h.moods.at(-1) === "idle" && h.moods.includes("success"));
     expect(h.moods).toEqual(["listening", "thinking", "speaking", "success", "idle"]);
+  });
+});
+
+describe("createVoiceLoop hands-free with nobody talking", () => {
+  // Every listen here is hands-free, so listen n has armed no-speech timer n once its mic has opened.
+  const listenTo = (h: ReturnType<typeof harness>, n: number) => until(() => h.rec.started === n && h.rec.listening && h.noSpeech.length === n, "listen " + n);
+  const lastTimer = (h: ReturnType<typeof harness>) => h.noSpeech[h.noSpeech.length - 1];
+
+  it("waits 15 s for the first sound", () => { expect(NO_SPEECH_MS).toBe(15_000); });
+
+  it("hands-free ends after two silent rounds with the notice and a released mic", async () => {
+    const h = harness();
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 1);
+    expect(h.noSpeech).toHaveLength(1);
+    h.noSpeech[0].fn();
+    await listenTo(h, 2);
+    expect(h.rec.released).toBe(1);
+    expect(h.notices).toEqual([]);
+    h.noSpeech[1].fn();
+    await until(() => h.loop.state() === "idle");
+    expect(h.notices).toEqual(["Stopped listening"]);
+    expect(h.notices).toEqual([STOPPED_LISTENING_NOTICE]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.rec.started).toBe(2);
+    expect(h.rec.released).toBe(2);
+    expect(h.rec.listening).toBe(false);
+    expect(h.submits).toBe(0);
+    expect(h.transcripts).toEqual([]);
+  });
+
+  it("voice heard cancels the no-speech timer", async () => {
+    const h = harness();
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 1);
+    expect(h.rec.hooks?.onVoice).toBeTypeOf("function");
+    expect(h.noSpeech[0].cleared).toBe(false);
+    h.rec.voice();
+    expect(h.noSpeech[0].cleared).toBe(true);
+    expect(h.loop.state()).toBe("listening");
+    h.loop.end();
+  });
+
+  it("voice heard but an empty transcript counts as an empty round", async () => {
+    const h = harness({ transcribe: async () => "" });
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 1);
+    h.rec.voice();
+    h.rec.finish();
+    await listenTo(h, 2);
+    expect(h.notices).toEqual([]);
+    h.rec.voice();
+    h.rec.finish();
+    await until(() => h.loop.state() === "idle");
+    expect(h.notices).toEqual(["Stopped listening"]);
+    expect(h.rec.started).toBe(2);
+    expect(h.rec.released).toBe(2);
+    expect(h.submits).toBe(0);
+    expect(h.transcripts).toEqual([]);
+  });
+
+  it.each([["sent", true], ["routed to the draft", false]])("a non-empty transcript, %s, resets the count", async (_label, canSend) => {
+    const h = harness({ canSend: () => canSend });
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 1);
+    h.noSpeech[0].fn(); // silent
+    await listenTo(h, 2);
+    h.rec.voice(); // spoken
+    h.rec.finish();
+    await listenTo(h, 3);
+    expect(canSend ? h.submits : h.transcripts.length).toBe(1);
+    lastTimer(h).fn(); // silent
+    await listenTo(h, 4);
+    expect(h.notices).toEqual([]);
+    expect(h.loop.state()).toBe("listening");
+    lastTimer(h).fn(); // silent again: the second in a row
+    await until(() => h.loop.state() === "idle");
+    expect(h.notices).toEqual(["Stopped listening"]);
+    expect(h.rec.released).toBe(h.rec.started);
+  });
+
+  it.each([{}, { silence: true }, { live: true }])("push-to-talk (handsFree false) never arms the no-speech timer, prefs %o", async (prefs) => {
+    const h = harness({ prefs });
+    h.loop.start({ handsFree: false });
+    await until(() => h.rec.listening);
+    expect(h.rec.hooks?.onVoice).toBeNull();
+    expect(h.noSpeech).toHaveLength(0);
+    expect(h.timers.map((t) => t.ms)).toEqual([60000]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.loop.state()).toBe("listening");
+    h.loop.end();
+  });
+
+  it("end() clears the timer", async () => {
+    const h = harness();
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 1);
+    h.loop.end();
+    expect(h.noSpeech[0].cleared).toBe(true);
+    expect(h.notices).toEqual([]);
+  });
+
+  it("interrupt() while the no-speech timer is pending leaves it armed", async () => {
+    const h = harness();
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 1);
+    h.loop.interrupt();
+    expect(h.noSpeech[0].cleared).toBe(false);
+    expect(h.loop.state()).toBe("listening");
+    expect(h.rec.started).toBe(1);
+    h.loop.end();
+  });
+
+  it("stopping before anyone spoke counts one empty round even if the timer then fires", async () => {
+    let release!: (t: string) => void;
+    const h = harness({ transcribe: () => new Promise((r) => { release = r; }) });
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 1);
+    void h.loop.stopListening(); // Ctrl+Shift+Space with no voice heard
+    expect(h.noSpeech[0].cleared).toBe(true);
+    await until(() => h.loop.state() === "transcribing" && typeof release === "function");
+    h.noSpeech[0].fn(); // the timer fires anyway during the transcription
+    expect(h.loop.state()).toBe("transcribing");
+    release("");
+    await listenTo(h, 2);
+    expect(h.notices).toEqual([]); // one empty round, not two
+    expect(h.loop.state()).toBe("listening");
+    lastTimer(h).fn();
+    await until(() => h.loop.state() === "idle");
+    expect(h.notices).toEqual(["Stopped listening"]);
+    expect(h.rec.released).toBe(h.rec.started);
+  });
+
+  it("a late voice or silence callback from a listen the timer closed is ignored", async () => {
+    const transcribe = vi.fn(async () => "Good morning");
+    const h = harness({ transcribe });
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 1);
+    const old = h.rec.hooks!;
+    h.noSpeech[0].fn();
+    await listenTo(h, 2);
+    old.onVoice?.();
+    old.onSilence?.();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.noSpeech[1].cleared).toBe(false);
+    expect(transcribe).not.toHaveBeenCalled();
+    expect(h.rec.started).toBe(2);
+    expect(h.loop.state()).toBe("listening");
+    h.noSpeech[1].fn(); // the second empty round, the first and only other count
+    await until(() => h.loop.state() === "idle");
+    expect(h.notices).toEqual(["Stopped listening"]);
+  });
+
+  it("a timer left from an ended session counts against nothing, and the new session needs two fresh rounds", async () => {
+    const h = harness();
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 1);
+    h.noSpeech[0].fn();
+    await listenTo(h, 2);
+    h.loop.end();
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 3);
+    h.noSpeech[1].fn(); // the old session's timer
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.rec.started).toBe(3);
+    expect(h.loop.state()).toBe("listening");
+    h.noSpeech[2].fn();
+    await listenTo(h, 4);
+    expect(h.notices).toEqual([]);
+    h.noSpeech[3].fn();
+    await until(() => h.loop.state() === "idle");
+    expect(h.notices).toEqual(["Stopped listening"]);
+  });
+
+  it("a hidden window at expiry releases the mic without relistening, and the next session starts the count over", async () => {
+    const h = harness();
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 1);
+    h.setHidden(true);
+    h.noSpeech[0].fn();
+    await until(() => h.loop.state() === "idle");
+    expect(h.rec.released).toBe(1);
+    expect(h.rec.started).toBe(1);
+    h.setHidden(false);
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 2);
+    h.noSpeech[1].fn(); // the first empty round of the new session
+    await listenTo(h, 3);
+    expect(h.notices).toEqual([]);
+    h.loop.end();
+  });
+
+  it("the no-speech clock starts when the mic has opened", async () => {
+    let open!: () => void;
+    const h = harness({ startGate: new Promise<void>((r) => { open = r; }) });
+    h.loop.start({ handsFree: true });
+    await until(() => h.rec.started === 1);
+    expect(h.noSpeech).toHaveLength(0);
+    open();
+    await until(() => h.noSpeech.length === 1);
+    h.loop.end();
+  });
+
+  it("a mic that finishes opening after end() arms nothing, even when a new session has started", async () => {
+    let open!: () => void;
+    const h = harness({ startGate: new Promise<void>((r) => { open = r; }) });
+    h.loop.start({ handsFree: true });
+    await until(() => h.rec.started === 1);
+    h.loop.end();
+    open();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.noSpeech).toHaveLength(0);
+
+    let open2!: () => void;
+    const g = harness({ startGate: new Promise<void>((r) => { open2 = r; }) });
+    g.loop.start({ handsFree: true });
+    await until(() => g.rec.started === 1);
+    g.loop.end();
+    g.loop.start({ handsFree: true }); // a new session while the first mic is still opening
+    await until(() => g.rec.started === 2 && g.noSpeech.length === 1);
+    open2();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(g.noSpeech).toHaveLength(1); // only the new listen's timer
+    g.rec.voice();
+    expect(g.noSpeech[0].cleared).toBe(true);
+    g.loop.end();
+  });
+
+  it("the 60 s cap restart counts no round and arms a fresh timer", async () => {
+    const h = harness();
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 1);
+    h.rec.voice();
+    h.timers[0].fn();
+    await listenTo(h, 2);
+    expect(h.noSpeech).toHaveLength(2);
+    expect(h.noSpeech[1].cleared).toBe(false);
+    h.noSpeech[1].fn(); // the first empty round, so the loop goes on
+    await listenTo(h, 3);
+    expect(h.notices).toEqual([]);
+    h.loop.end();
   });
 });
 

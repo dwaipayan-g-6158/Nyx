@@ -11,6 +11,8 @@ export type RecorderHooks = {
   deviceId?: string;
   requireDetection?: boolean;
   onSilence?: (() => void) | null;
+  /** Fired once when sustained voice is first heard; only hands-free recorders get it. */
+  onVoice?: (() => void) | null;
   onPreview?: ((wav: ArrayBuffer) => Promise<unknown>) | null;
   onLost?: (() => void) | null;
 };
@@ -67,6 +69,11 @@ export type SimpleVoiceLoop = { start(): void; finishUtterance(): void; stop(): 
 
 export const PTT_MAX_MS = 60_000;
 export const RELISTEN_MS = 320;
+/** Hands-free: no voice within this long of the mic opening is an empty round. */
+export const NO_SPEECH_MS = 15_000;
+/** Hands-free ends after this many empty rounds in a row. */
+export const MAX_EMPTY_ROUNDS = 2;
+export const STOPPED_LISTENING_NOTICE = "Stopped listening";
 export const MIC_LOST_NOTICE = "Microphone disconnected";
 export const MIC_ERROR_NOTICE = "Microphone unavailable";
 export const VOICE_ERROR_NOTICE = "Voice input failed";
@@ -95,6 +102,8 @@ function createLoop(deps: VoiceLoopDeps): VoiceLoop {
   let reply: AbortController | null = null;
   let capTimer: unknown = null;
   let relistenTimer: unknown = null;
+  let noSpeechTimer: unknown = null;
+  let emptyRounds = 0;
   let draftText = "";
 
   function setState(next: VoiceState) {
@@ -109,7 +118,12 @@ function createLoop(deps: VoiceLoopDeps): VoiceLoop {
   function clearTimers() {
     if (capTimer !== null) clearT(capTimer);
     if (relistenTimer !== null) clearT(relistenTimer);
+    clearNoSpeech();
     capTimer = relistenTimer = null;
+  }
+  function clearNoSpeech() {
+    if (noSpeechTimer !== null) clearT(noSpeechTimer);
+    noSpeechTimer = null;
   }
   function releaseRecorder() {
     const r = rec;
@@ -141,6 +155,8 @@ function createLoop(deps: VoiceLoopDeps): VoiceLoop {
     const recorder = deps.makeRecorder({
       deviceId: prefs.micId || undefined,
       requireDetection: handsFree,
+      // Push-to-talk gets null: a function would switch the recorder to the detection path.
+      onVoice: handsFree ? () => { if (rec === r) clearNoSpeech(); } : null,
       onLost: () => { if (rec === r) { end(); notice(MIC_LOST_NOTICE); } },
       onSilence: handsFree || prefs.silence ? () => { if (rec === r) void stopListening(); } : null,
       onPreview: prefs.live
@@ -165,6 +181,15 @@ function createLoop(deps: VoiceLoopDeps): VoiceLoop {
     }, PTT_MAX_MS);
     try {
       await recorder.start();
+      // The clock runs from the mic opening, not from a slow permission prompt.
+      if (handsFree && rec === recorder) {
+        noSpeechTimer = setT(() => {
+          noSpeechTimer = null;
+          if (rec !== recorder) return;
+          releaseRecorder();
+          void countEmpty(sid);
+        }, NO_SPEECH_MS);
+      }
     } catch (err) {
       if (rec !== recorder) return;
       end();
@@ -172,9 +197,16 @@ function createLoop(deps: VoiceLoopDeps): VoiceLoop {
     }
   }
 
+  /** An empty round: relisten, or end hands-free when nobody has talked for two rounds. */
+  function countEmpty(sid: number): Promise<void> | void {
+    if (++emptyRounds >= MAX_EMPTY_ROUNDS) { end(); notice(STOPPED_LISTENING_NOTICE); return; }
+    return listen(sid);
+  }
+
   async function stopListening() {
     if (state !== "listening" || !rec) return;
     if (capTimer !== null) { clearT(capTimer); capTimer = null; }
+    clearNoSpeech();
     const r = rec;
     rec = null;
     preview?.abort();
@@ -198,11 +230,12 @@ function createLoop(deps: VoiceLoopDeps): VoiceLoop {
     if (failure) { end(); notice(VOICE_ERROR_NOTICE); return; }
     if (isHidden()) { goIdle(); mood("idle"); return; }
     if (!text) {
-      if (handsFree) return listen(sid);
+      if (handsFree) return countEmpty(sid);
       goIdle();
       mood("idle");
       return;
     }
+    emptyRounds = 0;
     const send = (handsFree || deps.prefs.get().auto) && (deps.canSend ? deps.canSend() : true);
     if (!send) {
       deps.onTranscript?.(text);
@@ -260,6 +293,7 @@ function createLoop(deps: VoiceLoopDeps): VoiceLoop {
     session++;
     turn++;
     clearTimers();
+    emptyRounds = 0;
     releaseRecorder();
     transcription?.abort();
     transcription = null;
@@ -278,6 +312,7 @@ function createLoop(deps: VoiceLoopDeps): VoiceLoop {
     start(o = {}) {
       if (disposed || state !== "idle" || isHidden()) return;
       handsFree = !!o.handsFree;
+      emptyRounds = 0;
       session++;
       void listen(session);
     },

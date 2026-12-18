@@ -6,7 +6,7 @@ import { createMoodDriver } from "./mood";
 import { estimateTokens } from "./context";
 import { createSession, INCOGNITO_REMEMBER, REMEMBER_FAILED, sessionSubmit } from "./session";
 import { createSpeaker } from "./speaker";
-import { createVoiceLoop } from "./voice-loop";
+import { createVoiceLoop, NO_SPEECH_MS } from "./voice-loop";
 import { createFakeStore } from "./store-fake";
 import type { ChatParams, Mood, StoreDoc } from "./types";
 
@@ -506,8 +506,8 @@ describe("session with the voice loop", () => {
       speaker,
       prefs,
       mood,
-      // The 60 s listening cap never fires here; the 320 ms relisten is shortened.
-      setTimeoutFn: (fn, ms) => (ms >= 60000 ? -1 : setTimeout(fn, Math.min(ms, 5))),
+      // The 15 s no-speech timer and the 60 s listening cap never fire here; the 320 ms relisten is shortened.
+      setTimeoutFn: (fn, ms) => (ms >= NO_SPEECH_MS ? -1 : setTimeout(fn, Math.min(ms, 5))),
       clearTimeoutFn: (id) => { if (id !== -1) clearTimeout(id as ReturnType<typeof setTimeout>); },
     });
     return { loop, session, rec, moods, spoken, get overlap() { return overlap; } };
