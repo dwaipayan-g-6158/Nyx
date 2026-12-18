@@ -212,7 +212,7 @@ export const en = {
   "settings.voice.live": "Show live transcript",
   "settings.voice.liveDesc": "Words appear in the message box while you speak.",
   "settings.voice.silence": "Stop after a pause",
-  "settings.voice.silenceDesc": "Stops listening after 0.8 seconds of silence.",
+  "settings.voice.silenceDesc": "Stops listening after 1.0 seconds of silence.",
   "settings.voice.auto": "Send dictation automatically",
   "settings.voice.autoDesc": "Sends the message as soon as you stop speaking.",
 
