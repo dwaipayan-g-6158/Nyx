@@ -469,3 +469,93 @@ describe("ChatSurface", () => {
     expect(bridge.payloads("chat", "setMode")).toContainEqual({ mode: "conversation" });
   });
 });
+
+describe("ChatSurface delete", () => {
+  const stored = (id: string, title: string) => ({
+    id, title, pinned: false, createdAt: 100, updatedAt: 100,
+    messages: [{ role: "user" as const, content: title, at: 100 }, { role: "assistant" as const, content: "re " + title, at: 100 }],
+  });
+  const dialog = () => screen.getByRole("dialog", { name: "Delete this chat?" });
+
+  it("Delete chat in the header asks first, and Keep chat leaves everything as it was", async () => {
+    const { bridge, store } = chatBridge();
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    expect(screen.queryByRole("button", { name: "Delete chat" })).toBeNull();
+    await type("hi");
+    await tick(30);
+    expect(store.doc.conversations).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Delete chat" }));
+    await tick(10);
+    expect(dialog()).toBeInTheDocument();
+    expect(within(dialog()).getByText(/Memories Nyx saved from it stay in Memory/)).toBeInTheDocument();
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Keep chat" }));
+    await tick(10);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(store.doc.conversations).toHaveLength(1);
+    expect(screen.getAllByText("Hello there.").length).toBeGreaterThan(0);
+  });
+
+  it("confirming deletes the open chat from the store and starts a new one", async () => {
+    const { bridge, store } = chatBridge();
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    await type("hi");
+    await tick(30);
+    fireEvent.click(screen.getByRole("button", { name: "Delete chat" }));
+    await tick(10);
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Delete" }));
+    await tick(30);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(store.doc.conversations).toHaveLength(0);
+    expect(screen.getByRole("heading", { name: "Hi, I'm Nyx" })).toBeInTheDocument();
+    expect(screen.getByText("Chat deleted")).toBeInTheDocument();
+  });
+
+  it("deleting another chat from the history leaves the open one alone", async () => {
+    const { bridge, store } = chatBridge({ answers: { "chat.takeIntent": { mode: "conversation" } }, init: (d) => { d.conversations.push(stored("old", "Old chat")); } });
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    await type("hi");
+    await tick(30);
+    fireEvent.click(screen.getByRole("button", { name: "Show chats" }));
+    await tick(20);
+    fireEvent.click(screen.getByRole("button", { name: "Delete Old chat" }));
+    await tick(10);
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Delete" }));
+    await tick(30);
+    expect(store.doc.conversations.map((c) => c.title)).toEqual(["hi"]);
+    expect(screen.getAllByText("Hello there.").length).toBeGreaterThan(0);
+  });
+
+  it("deleting the open chat from the history starts a new one too", async () => {
+    const { bridge, store } = chatBridge({ answers: { "chat.takeIntent": { mode: "conversation" } } });
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    await type("hi");
+    await tick(30);
+    fireEvent.click(screen.getByRole("button", { name: "Show chats" }));
+    await tick(20);
+    fireEvent.click(screen.getByRole("button", { name: "Delete hi" }));
+    await tick(10);
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Delete" }));
+    await tick(30);
+    expect(store.doc.conversations).toHaveLength(0);
+    expect(screen.getByRole("heading", { name: "Hi, I'm Nyx" })).toBeInTheDocument();
+  });
+
+  it("a store that refuses leaves the chat in place and says so", async () => {
+    const { bridge, store } = chatBridge();
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    await type("hi");
+    await tick(30);
+    store.patch.mockRejectedValueOnce(new Error("disk"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete chat" }));
+    await tick(10);
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Delete" }));
+    await tick(30);
+    expect(screen.getByText("Couldn't delete that chat")).toBeInTheDocument();
+    expect(store.doc.conversations).toHaveLength(1);
+  });
+});

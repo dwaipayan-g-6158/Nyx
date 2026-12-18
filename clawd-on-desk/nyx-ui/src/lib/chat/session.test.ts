@@ -1,15 +1,16 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { Commands } from "./commands";
 import { createConversations } from "./conversations";
 import type { ChatPorts } from "./ports";
 import { createMoodDriver } from "./mood";
 import { estimateTokens } from "./context";
-import { createSession, INCOGNITO_REMEMBER, REMEMBER_FAILED, sessionSubmit, type SessionState } from "./session";
+import { createSession, INCOGNITO_REMEMBER, REMEMBER_FAILED, sessionSubmit, voiceMaySend, type SessionState } from "./session";
 import { snipSystemBlock } from "./snip";
 import { createSpeaker } from "./speaker";
 import { createVoiceLoop, NO_SPEECH_MS } from "./voice-loop";
 import { createFakeStore } from "./store-fake";
-import type { ChatParams, Mood, StoreDoc } from "./types";
+import type { ChatParams, Mood, StoreDoc, StoreOp } from "./types";
 
 const enc = new TextEncoder();
 const ev = (o: object) => enc.encode("data: " + JSON.stringify(o) + "\n\n");
@@ -17,12 +18,15 @@ const ev = (o: object) => enc.encode("data: " + JSON.stringify(o) + "\n\n");
 /** A sidecar whose replies the test drives chunk by chunk. */
 function sidecar() {
   const requests: { messages: { role: string; content: string }[]; system: string }[] = [];
+  const tokens: (string | null)[] = [];
+  let lead: object[] = [];
   const replies: { push(t: string): void; end(): void; fail(m: string): void }[] = [];
   let auto: string[] | null = ["Hello", " there."];
   const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith("/api/recall")) return new Response(JSON.stringify({ indices: [] }));
     const body = JSON.parse(String(init?.body));
     requests.push(body);
+    tokens.push(new Headers(init?.headers).get("X-Nyx-Token"));
     let ctrl!: ReadableStreamDefaultController<Uint8Array>;
     const stream = new ReadableStream<Uint8Array>({ start(c) { ctrl = c; } });
     const r = {
@@ -31,13 +35,14 @@ function sidecar() {
       fail: (m: string) => { try { ctrl.enqueue(ev({ event: "error", message: m })); } catch { /* cancelled */ } },
     };
     replies.push(r);
+    for (const e of lead) ctrl.enqueue(ev(e));
     if (auto) { for (const t of auto) r.push(t); r.end(); }
     return new Response(stream);
   });
-  return { fetchImpl, requests, replies, manual() { auto = null; }, reply: (parts: string[]) => { auto = parts; } };
+  return { fetchImpl, requests, tokens, replies, manual() { auto = null; }, reply: (parts: string[]) => { auto = parts; }, lead: (events: object[]) => { lead = events; } };
 }
 
-function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: Partial<ChatPorts["memory"]>; params?: ChatParams; instructions?: string } = {}) {
+function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: Partial<ChatPorts["memory"]>; params?: ChatParams; instructions?: string; getToken?: () => Promise<string>; commands?: Commands } = {}) {
   const store = createFakeStore((d) => { d.settings.incognito = !!o.incognito; o.init?.(d); });
   const side = sidecar();
   const moods: Mood[] = [];
@@ -59,7 +64,7 @@ function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: 
   const conv = createConversations({ store, now: store.now, newId: () => "local-" + ++id });
   const speaker = { stream: vi.fn(() => () => {}), speak: vi.fn(async () => true), stop: vi.fn() };
   const mood = { set: (m: Mood) => moods.push(m), level: () => {}, done: (ok: boolean) => moods.push(ok ? "success" : "error") };
-  const s = createSession({ ports, url: "http://x", conversations: conv, speaker, mood, commands: null, fetchImpl: side.fetchImpl, now: store.now });
+  const s = createSession({ ports, url: "http://x", conversations: conv, speaker, mood, commands: o.commands ?? null, fetchImpl: side.fetchImpl, now: store.now, getToken: o.getToken });
   const last = () => s.getState().messages.at(-1)!;
   const lastAssistantId = () => [...s.getState().messages].reverse().find((m) => m.role === "assistant")!.id;
   return { store, side, moods, memory, ports, conv, speaker, s, last, lastAssistantId };
@@ -424,6 +429,210 @@ describe("createSession", () => {
     expect(s.getState().phase).toBe("idle");
     expect(moods.at(-1)).toBe("error");
   });
+
+  it("an error after partial text keeps the text, the engine and the error message", async () => {
+    const { s, side, last } = setup();
+    side.lead([{ event: "start", engine: "claude", model: "claude-sonnet-5-5" }]);
+    side.manual();
+    const sending = s.send("hi");
+    await vi.waitFor(() => expect(side.replies).toHaveLength(1));
+    side.replies[0].push("Half an ans");
+    await vi.waitFor(() => expect(last().content).toBe("Half an ans"));
+    side.replies[0].fail("Claude stopped answering");
+    await sending;
+    expect(last()).toMatchObject({ role: "assistant", content: "Half an ans", stopped: true });
+    expect(s.getState().error).toBe("Reply interrupted: Claude stopped answering");
+    expect(s.getState().engine).toEqual({ engine: "claude", model: "claude-sonnet-5-5" });
+  });
+});
+
+describe("the engine that answered", () => {
+  it("is null before any reply and stays null for a gateway that names no engine", async () => {
+    const { s } = setup();
+    expect(s.getState().engine).toBeNull();
+    await s.send("hi");
+    expect(s.getState().engine).toBeNull();
+  });
+
+  it("follows the engine events of a reply, one state per event", async () => {
+    const { s, side } = setup();
+    side.lead([{ event: "start", engine: "claude", model: "claude-sonnet-5-5" }, { event: "engine", engine: "local", fallback: "timeout" }]);
+    const seen: unknown[] = [];
+    s.subscribe((st) => { if (st.engine && seen.at(-1) !== st.engine) seen.push(st.engine); });
+    await s.send("hi");
+    expect(seen).toEqual([{ engine: "claude", model: "claude-sonnet-5-5" }, { engine: "local", fallback: "timeout" }]);
+    expect(s.getState().engine).toEqual({ engine: "local", fallback: "timeout" });
+  });
+
+  it("a later reply replaces it", async () => {
+    const { s, side } = setup();
+    side.lead([{ event: "start", engine: "claude", model: "claude-opus-5-5" }]);
+    await s.send("one");
+    side.lead([{ event: "start", engine: "local" }]);
+    await s.send("two");
+    expect(s.getState().engine).toEqual({ engine: "local" });
+  });
+
+  const SONNET = { engine: "claude", model: "claude-sonnet-5-5" };
+
+  it("a reply that did not come from the model clears it: remember, a command, an attached source, a dropped file", async () => {
+    const commands = { tryHandle: async (t: string) => (t === "use the base model" ? { ok: true, text: "Back to the base model." } : null) } as unknown as Commands;
+    const { s, side } = setup({ commands });
+    side.lead([{ event: "start", ...SONNET }]);
+    const answered = async (text: string) => { await s.send(text); expect(s.getState().engine).toEqual(SONNET); };
+    await answered("hi");
+    await s.send("Remember that I like tea");
+    expect(s.getState().engine).toBeNull();
+    await answered("hi again");
+    await s.send("use the base model");
+    expect(s.getState().engine).toBeNull();
+    await answered("and again");
+    s.attach("Lunch limit: $20.", "snip");
+    await s.send("What is the lunch limit?");
+    expect(s.getState().engine).toBeNull();
+    await answered("once more");
+    await s.runDocument({ name: "invoice.png", text: "Invoice 42", action: "extract" });
+    expect(s.getState().engine).toBeNull();
+    await answered("one more");
+    await s.runDocument({ name: "policy.txt", text: "Lunch limit: $20.", action: "ask" });
+    expect(s.getState().engine).toBeNull();
+  });
+
+  it("a turn that fails before its start event clears it, and so does a reply from a gateway that names no engine", async () => {
+    const { s, side } = setup();
+    side.lead([{ event: "start", ...SONNET }]);
+    await s.send("one");
+    expect(s.getState().engine).toEqual(SONNET);
+    side.lead([]);
+    side.manual();
+    const sending = s.send("two");
+    await vi.waitFor(() => expect(side.replies).toHaveLength(2));
+    side.replies[1].fail("Claude is not answering");
+    await sending;
+    expect(s.getState().error).toBe("Reply interrupted: Claude is not answering");
+    expect(s.getState().engine).toBeNull();
+    side.lead([{ event: "start", ...SONNET }]);
+    side.reply(["Hello"]);
+    await s.send("three");
+    expect(s.getState().engine).toEqual(SONNET);
+    side.lead([]);
+    await s.runDocument({ name: "notes.md", text: "A short note.", action: "summarize" });
+    expect(s.getState().engine).toBeNull();
+  });
+
+  it("regenerate clears it and then sets the engine of the new reply", async () => {
+    const { s, side, lastAssistantId } = setup();
+    side.lead([{ event: "start", engine: "claude", model: "claude-opus-5-5" }]);
+    await s.send("hi");
+    side.lead([{ event: "start", engine: "claude", model: "claude-haiku-5-5" }]);
+    const seen: (string | null)[] = [];
+    s.subscribe((state) => { const model = state.engine?.model ?? null; if (seen.at(-1) !== model) seen.push(model); });
+    await s.regenerate(lastAssistantId());
+    expect(seen).toEqual([null, "claude-haiku-5-5"]);
+  });
+
+  it("a new conversation and an opened one start with none", async () => {
+    const { s, side } = setup({ init: (d) => {
+      d.conversations.push({ id: "c9", title: "T", pinned: false, createdAt: 1, updatedAt: 1, messages: [{ role: "user", content: "earlier", at: 5 }, { role: "assistant", content: "yes", at: 6 }] });
+    } });
+    side.lead([{ event: "start", engine: "claude", model: "claude-haiku-5-5" }]);
+    await s.send("hi");
+    expect(s.getState().engine).not.toBeNull();
+    s.newConversation();
+    expect(s.getState().engine).toBeNull();
+    await s.send("again");
+    expect(s.getState().engine).not.toBeNull();
+    expect(await s.openConversation("c9")).toBe(true);
+    expect(s.getState().engine).toBeNull();
+  });
+});
+
+describe("the gateway token", () => {
+  const TOKEN = "0123456789abcdef0123456789abcdef";
+
+  it("is asked for once per reply and sent as X-Nyx-Token", async () => {
+    const getToken = vi.fn(async () => TOKEN);
+    const { s, side } = setup({ getToken });
+    await s.send("one");
+    expect(getToken).toHaveBeenCalledTimes(1);
+    await s.send("two");
+    expect(getToken).toHaveBeenCalledTimes(2);
+    expect(side.tokens).toEqual([TOKEN, TOKEN]);
+  });
+
+  it("is asked for once for a document run that makes several requests", async () => {
+    const getToken = vi.fn(async () => TOKEN);
+    const { s, side } = setup({ getToken });
+    side.reply(["Part summary."]);
+    await s.runDocument({ name: "notes.md", text: "word ".repeat(2400), action: "summarize" });
+    expect(side.requests).toHaveLength(4);
+    expect(side.tokens).toEqual([TOKEN, TOKEN, TOKEN, TOKEN]);
+    expect(getToken).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not sent without getToken, with an empty token, or when getToken fails; the reply still streams", async () => {
+    const cases: (() => Promise<string>)[] = [
+      async () => "",
+      async () => { throw new Error("The chat engine is not ready yet"); },
+      () => { throw new Error("sync"); },
+    ];
+    for (const getToken of [undefined, ...cases]) {
+      const { s, side, last } = setup({ getToken });
+      await s.send("hi");
+      expect(side.tokens).toEqual([null]);
+      expect(last().content).toBe("Hello there.");
+      expect(s.getState().error).toBeNull();
+    }
+  });
+
+  it("an incognito conversation neither asks for nor sends the token, so the chip stays empty", async () => {
+    const getToken = vi.fn(async () => TOKEN);
+    const { s, side, lastAssistantId } = setup({ incognito: true, getToken });
+    await s.send("hi");
+    await s.regenerate(lastAssistantId());
+    await s.runDocument({ name: "notes.md", text: "A short note.", action: "summarize" });
+    expect(side.requests).toHaveLength(3);
+    expect(side.tokens).toEqual([null, null, null]);
+    expect(getToken).not.toHaveBeenCalled();
+    expect(s.getState().engine).toBeNull();
+  });
+
+  it("a normal conversation sends it for a chat, a regenerate and a document run alike", async () => {
+    const getToken = vi.fn(async () => TOKEN);
+    const { s, side, lastAssistantId } = setup({ getToken });
+    await s.send("hi");
+    await s.regenerate(lastAssistantId());
+    await s.runDocument({ name: "notes.md", text: "A short note.", action: "summarize" });
+    expect(side.tokens).toEqual([TOKEN, TOKEN, TOKEN]);
+    expect(getToken).toHaveBeenCalledTimes(3);
+  });
+
+  it("incognito is decided per reply: turning it on mid-conversation stops the token, a new conversation gets it back", async () => {
+    const getToken = vi.fn(async () => TOKEN);
+    const { s, side, store } = setup({ getToken });
+    await s.send("normal");
+    store.doc.settings.incognito = true;
+    await s.send("secret");
+    store.doc.settings.incognito = false;
+    // A conversation that went incognito stays unsaved, and so stays on the local model.
+    await s.send("after");
+    s.newConversation();
+    await s.send("fresh");
+    expect(side.tokens).toEqual([TOKEN, null, null, TOKEN]);
+    expect(getToken).toHaveBeenCalledTimes(2);
+  });
+
+  it("a Stop while the token is pending ends the turn without a request", async () => {
+    let release!: (t: string) => void;
+    const { s, side } = setup({ getToken: () => new Promise<string>((r) => { release = r; }) });
+    const sending = s.send("hi");
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+    await s.stop();
+    release(TOKEN);
+    expect(await sending).toBe(false);
+    expect(side.requests).toHaveLength(0);
+    expect(s.getState().phase).toBe("idle");
+  });
 });
 
 describe("personality and the context window reach the model", () => {
@@ -770,5 +979,243 @@ describe("frame batching of streamed deltas", () => {
     expect(frames.pending()).toBe(0);
     expect(s.getState().messages).toEqual([]);
     expect(s.getState().phase).toBe("idle");
+  });
+});
+
+
+const NOTES = "Quarterly review\nRevenue grew 12 percent in Q3 to 4.2 million.\nChurn fell to 2.1 percent after the onboarding change.\nRisks: the Chennai office lease ends in March.";
+const lastTurn = (side: { requests: { messages: { content: string }[] }[] }, n = -1) => side.requests.at(n)!.messages.at(-1)!.content;
+
+describe("an attached file", () => {
+  it("stays attached across questions and each question reaches the model with its best excerpts", async () => {
+    const { s, side, store, last } = setup();
+    s.attach(NOTES, "file");
+    await s.send("what happened to revenue in Q3");
+    await s.send("how much did churn fall");
+    expect(side.requests).toHaveLength(2);
+    expect(s.getState().attached).toBe(4);
+    expect(lastTurn(side, 0)).toContain("Document · line 2: Revenue grew 12 percent in Q3 to 4.2 million.");
+    expect(lastTurn(side, 0).endsWith("Question: what happened to revenue in Q3")).toBe(true);
+    expect(lastTurn(side, 1)).toContain("Document · line 3: Churn fell to 2.1 percent");
+    // The thread, the next request's history and the store hold the plain questions, never the excerpts.
+    expect(side.requests[1].messages[0].content).toBe("what happened to revenue in Q3");
+    expect(s.getState().messages.map((m) => m.content)).toEqual(["what happened to revenue in Q3", "Hello there.", "how much did churn fall", "Hello there."]);
+    expect(JSON.stringify(store.doc.conversations)).not.toContain("Chennai");
+    expect(last().canRegenerate).toBe(false);
+  });
+
+  it("a question that matches nothing still sends the start of the file and tells the model to admit it is not there", async () => {
+    const { s, side } = setup();
+    s.attach(NOTES, "file");
+    await s.send("who is the CEO");
+    expect(lastTurn(side)).toContain("Document · line 1: Quarterly review");
+    expect(lastTurn(side)).toContain("say you could not find it in the file");
+  });
+
+  it("a request for a summary runs the summarize flow over the whole file and keeps the owner's own words", async () => {
+    const { s, side, last } = setup();
+    side.reply(["Short summary."]);
+    s.attach(NOTES, "file");
+    await s.send("give me a summary");
+    expect(side.requests).toHaveLength(1);
+    expect(lastTurn(side)).toContain("Summarize this part of a document");
+    expect(lastTurn(side)).toContain("Chennai office lease");
+    expect(s.getState().messages[0]).toMatchObject({ role: "user", content: "give me a summary" });
+    expect(last()).toMatchObject({ role: "assistant", content: "Short summary.", canRegenerate: false });
+    expect(s.getState().attached).toBe(4);
+  });
+
+  it("sends the Claude token with an attached question, but never in incognito, even after a normal turn", async () => {
+    const { s, side, store } = setup({ getToken: async () => "tok" });
+    s.attach(NOTES, "file");
+    await s.send("what happened to revenue in Q3");
+    expect(side.tokens[0]).toBe("tok");
+    store.doc.settings.incognito = true;
+    await s.send("tell me the risks");
+    expect(side.requests).toHaveLength(2);
+    expect(side.tokens[1]).toBeNull();
+  });
+
+  it("Remember and persona commands still work while a file is attached", async () => {
+    const commands = { tryHandle: async (t: string) => (t === "use the base model" ? { ok: true, text: "Back to the base model." } : null) } as unknown as Commands;
+    const { s, side, memory, last } = setup({ commands });
+    s.attach(NOTES, "file");
+    await s.send("Remember that I like tea");
+    expect(memory.add).toHaveBeenCalledWith({ text: "I like tea", category: "general" });
+    await s.send("use the base model");
+    expect(last().content).toBe("Back to the base model.");
+    expect(side.requests).toHaveLength(0);
+    expect(s.getState().attached).toBe(4);
+  });
+
+  it("an attached answer does not feed long-term memory and leaves recalled notes out of the request", async () => {
+    const { s, side, memory } = setup();
+    s.attach(NOTES, "file");
+    await s.send("tell me the risks");
+    expect(memory.observe).not.toHaveBeenCalled();
+    expect(memory.recallCandidates).not.toHaveBeenCalled();
+    expect(side.requests[0].system).toContain("Be kind.");
+    expect(side.requests[0].system).not.toContain("n1");
+  });
+
+  it("an attached answer cannot be regenerated, since the excerpts are not in the thread", async () => {
+    const { s, side, lastAssistantId } = setup();
+    s.attach(NOTES, "file");
+    await s.send("tell me the risks");
+    expect(await s.regenerate(lastAssistantId())).toBe(false);
+    expect(side.requests).toHaveLength(1);
+  });
+
+  it("remove, a new conversation and an opened conversation drop the file", async () => {
+    const { s, side } = setup();
+    s.attach(NOTES, "file");
+    s.detach();
+    expect(s.getState().attached).toBe(0);
+    await s.send("tell me the risks");
+    expect(lastTurn(side)).toBe("tell me the risks");
+    s.attach(NOTES, "file");
+    s.newConversation();
+    expect(s.getState().attached).toBe(0);
+  });
+
+  it("answers with the quoted lines when the model cannot be reached, and says so", async () => {
+    const { s, side, last } = setup();
+    side.fetchImpl.mockImplementationOnce(async () => { throw new TypeError("Failed to fetch"); });
+    s.attach(NOTES, "file");
+    await s.send("tell me the risks");
+    expect(last().content).toContain("I couldn’t reach the model, so I searched the file instead.");
+    expect(last().content).toContain("“Risks: the Chennai office lease ends in March.”");
+    expect(s.getState().error).toBeNull();
+    expect(s.getState().phase).toBe("idle");
+  });
+
+  it("keeps a half-written reply and shows the error when the model fails midway", async () => {
+    const { s, side, last } = setup();
+    side.manual();
+    s.attach(NOTES, "file");
+    const sending = s.send("tell me the risks");
+    await vi.waitFor(() => expect(side.replies).toHaveLength(1));
+    side.replies[0].push("Par");
+    await vi.waitFor(() => expect(last().content).toBe("Par"));
+    side.replies[0].fail("boom");
+    await sending;
+    expect(last()).toMatchObject({ content: "Par", stopped: true });
+    expect(s.getState().error).toBe("Reply interrupted: boom");
+  });
+
+  it("the reply to an attached file names the engine that answered, like any model reply", async () => {
+    const { s, side } = setup();
+    side.lead([{ event: "start", engine: "claude", model: "claude-sonnet-5-5" }]);
+    s.attach(NOTES, "file");
+    await s.send("tell me the risks");
+    expect(s.getState().engine).toEqual({ engine: "claude", model: "claude-sonnet-5-5" });
+  });
+
+  it("a screen snip keeps the old rule: quotes, no model, used up by one question", async () => {
+    const { s, side, last } = setup();
+    s.attach(NOTES, "snip");
+    await s.send("how much did churn fall");
+    expect(side.requests).toHaveLength(0);
+    expect(last().content).toMatch(/couldn’t verify/);
+    expect(s.getState().attached).toBe(0);
+  });
+});
+
+describe("deleting the open conversation", () => {
+  it("removes it from the store, keeps the others and starts a new one", async () => {
+    const { s, store } = setup({ init: (d) => { d.conversations.push({ id: "other", title: "Other", pinned: false, createdAt: 1, updatedAt: 1, messages: [{ role: "user", content: "keep me", at: 1 }] }); } });
+    await s.send("hi");
+    const before = s.getState().conversationId;
+    expect(store.doc.conversations).toHaveLength(2);
+    expect(await s.deleteOpen()).toBe(true);
+    expect(store.doc.conversations.map((c) => c.id)).toEqual(["other"]);
+    expect(s.getState().messages).toEqual([]);
+    expect(s.getState().conversationId).not.toBe(before);
+  });
+
+  it("a reply still streaming is stopped first, so its partial text is not saved again", async () => {
+    const { s, store, side, last } = setup();
+    side.manual();
+    const sending = s.send("hi");
+    await vi.waitFor(() => expect(side.replies).toHaveLength(1));
+    side.replies[0].push("Hel");
+    await vi.waitFor(() => expect(last().content).toBe("Hel"));
+    expect(await s.deleteOpen()).toBe(true);
+    await sending;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(store.doc.conversations).toHaveLength(0);
+    expect(s.getState().messages).toEqual([]);
+    expect(s.getState().phase).toBe("idle");
+  });
+
+  it("an incognito chat was never stored: it just clears the screen", async () => {
+    const { s, store } = setup({ incognito: true });
+    await s.send("hi");
+    expect(await s.deleteOpen()).toBe(true);
+    expect(store.patch).not.toHaveBeenCalled();
+    expect(s.getState().messages).toEqual([]);
+  });
+
+  it("a chat the store refuses to remove stays open and says it failed", async () => {
+    const { s, store } = setup();
+    await s.send("hi");
+    store.patch.mockRejectedValueOnce(new Error("disk"));
+    expect(await s.deleteOpen()).toBe(false);
+    expect(s.getState().messages).toHaveLength(2);
+    expect(store.doc.conversations).toHaveLength(1);
+  });
+});
+
+describe("attached file: loose ends", () => {
+  it("the quote fallback does not keep the engine chip of a model that never answered", async () => {
+    const { s, side, last } = setup();
+    side.lead([{ event: "start", engine: "claude", model: "claude-sonnet-5-5" }]);
+    side.manual();
+    s.attach(NOTES, "file");
+    const sending = s.send("tell me the risks");
+    await vi.waitFor(() => expect(side.replies).toHaveLength(1));
+    await vi.waitFor(() => expect(s.getState().engine).not.toBeNull());
+    side.replies[0].fail("boom");
+    await sending;
+    expect(last().content).toContain("searched the file instead");
+    expect(s.getState().engine).toBeNull();
+  });
+
+  it("deleting right after a reply waits for that reply's save, so the chat does not come back", async () => {
+    const { s, store } = setup();
+    const real = store.patch.getMockImplementation()!;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    store.patch.mockImplementationOnce(async (ops: StoreOp[]) => { await gate; return real(ops); });
+    const sending = s.send("hi");
+    await vi.waitFor(() => expect(s.getState().phase).toBe("idle"));
+    const deleting = s.deleteOpen();
+    release();
+    expect(await deleting).toBe(true);
+    await sending;
+    expect(store.doc.conversations).toHaveLength(0);
+    expect(s.getState().messages).toEqual([]);
+  });
+});
+
+describe("what stays attached, for the voice loop", () => {
+  it("a file is kept for the chat, a screen snip is used up by one question", async () => {
+    const { s } = setup();
+    expect(s.getState()).toMatchObject({ attached: 0, attachedKept: false });
+    s.attach(NOTES, "file");
+    expect(s.getState().attachedKept).toBe(true);
+    s.detach();
+    expect(s.getState()).toMatchObject({ attached: 0, attachedKept: false });
+    s.attach(NOTES, "snip");
+    expect(s.getState().attachedKept).toBe(false);
+  });
+
+  it("a spoken question is sent unless a draft waits or a single-use source would be spent on it", () => {
+    const none = { attached: 0, attachedKept: false };
+    expect(voiceMaySend("", none)).toBe(true);
+    expect(voiceMaySend("  half a sentence ", none)).toBe(false);
+    expect(voiceMaySend("", { attached: 4, attachedKept: true })).toBe(true);
+    expect(voiceMaySend("draft", { attached: 4, attachedKept: true })).toBe(false);
+    expect(voiceMaySend("", { attached: 2, attachedKept: false })).toBe(false);
   });
 });

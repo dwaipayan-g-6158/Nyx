@@ -1,8 +1,9 @@
 // Streams /api/chat. Port of the SSE loop in minicpm-chat-renderer.js submit().
+import type { EngineInfo } from "./engine";
 import type { ChatParams, Msg } from "./types";
 
 type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
-export type StreamEvent = { kind: "think" | "delta"; text: string };
+export type StreamEvent = { kind: "think" | "delta"; text: string } | ({ kind: "engine" } & EngineInfo);
 
 export async function* streamReply(o: {
   url: string;
@@ -11,13 +12,15 @@ export async function* streamReply(o: {
   params: ChatParams;
   thinking: boolean;
   signal: AbortSignal;
+  /** The gateway token; Claude answers only a request that carries it. */
+  token?: string;
   fetchImpl?: FetchLike;
 }): AsyncGenerator<StreamEvent> {
   const p = o.params;
   const fetchImpl = o.fetchImpl ?? ((u: string, i?: RequestInit) => fetch(u, i));
   const resp = await fetchImpl(o.url + "/api/chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: o.token ? { "Content-Type": "application/json", "X-Nyx-Token": o.token } : { "Content-Type": "application/json" },
     body: JSON.stringify({
       messages: o.messages,
       system: o.system,
@@ -51,9 +54,16 @@ export async function* streamReply(o: {
         if (!block.startsWith("data:")) continue;
         const payload = block.slice(5).trim();
         if (!payload) continue;
-        let obj: { event?: string; content?: string; message?: string };
+        let obj: { event?: string; content?: string; message?: string; engine?: unknown; model?: unknown; fallback?: unknown };
         try { obj = JSON.parse(payload); } catch { continue; }
-        if (obj.event === "think" && o.thinking) yield { kind: "think", text: String(obj.content ?? "") };
+        if ((obj.event === "start" || obj.event === "engine") && (obj.engine === "claude" || obj.engine === "local")) {
+          yield {
+            kind: "engine",
+            engine: obj.engine,
+            ...(typeof obj.model === "string" ? { model: obj.model } : {}),
+            ...(typeof obj.fallback === "string" ? { fallback: obj.fallback } : {}),
+          };
+        } else if (obj.event === "think" && o.thinking) yield { kind: "think", text: String(obj.content ?? "") };
         else if (obj.event === "delta") yield { kind: "delta", text: String(obj.content ?? "") };
         else if (obj.event === "error") throw new Error(obj.message || "model error");
       }

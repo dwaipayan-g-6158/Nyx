@@ -1,4 +1,4 @@
-import { EyeOff, MessageSquare, Pin, Search, SquarePen } from "lucide-react";
+import { EyeOff, MessageSquare, Pin, Search, SquarePen, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import type { Conversations } from "@/lib/chat/conversations";
@@ -23,6 +23,7 @@ export function HistorySidebar({
   onIncognito,
   onOpen,
   onNew,
+  onDelete,
   className = "",
 }: {
   conversations: Conversations;
@@ -32,6 +33,8 @@ export function HistorySidebar({
   onIncognito: (v: boolean) => void;
   onOpen: (id: string) => void;
   onNew: () => void;
+  /** Asks to delete a stored chat; the parent confirms and does it. */
+  onDelete?: (id: string, title: string) => void;
   className?: string;
   store?: unknown;
 }) {
@@ -114,6 +117,17 @@ export function HistorySidebar({
                 >
                   <Pin aria-hidden className={"size-3.5" + (c.pinned ? " fill-current" : "")} />
                 </button>
+                {onDelete ? (
+                  <button
+                    type="button"
+                    aria-label={S.deleteChatNamed(c.title)}
+                    title={S.deleteChat}
+                    onClick={() => onDelete(c.id, c.title)}
+                    className="mr-1 inline-flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground opacity-0 group-hover/row:opacity-100 hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring"
+                  >
+                    <Trash2 aria-hidden className="size-3.5" />
+                  </button>
+                ) : null}
               </div>
             </li>
           ))}

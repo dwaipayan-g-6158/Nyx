@@ -9,7 +9,7 @@ const { startFakeSidecar, HEALTH_KEYS } = require("./nyx-fake-sidecar");
 const { sidecarUrl } = require("../src/nyx-sidecar-url");
 
 // The keys the gateway's /api/health returns (minicpm-sidecar/gateway/server.py).
-const GATEWAY_KEYS = ["ok", "alive", "backend", "accel", "device", "dtype", "model_dir", "model_name", "adapter", "persona", "llama_server", "port", "startup_error"];
+const GATEWAY_KEYS = ["ok", "alive", "backend", "accel", "device", "dtype", "model_dir", "model_name", "adapter", "persona", "llama_server", "port", "startup_error", "cloud"];
 
 test("health answers with exactly the gateway's keys and ok true", async () => {
   const fake = await startFakeSidecar();

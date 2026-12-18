@@ -7,6 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { T } from "@/i18n";
 import { createEngineApi, type ProfileId, type ProfileInfo, type Runtime } from "@/lib/bridge/engine";
 import type { SectionProps } from "../sections";
+import { CloudGroup } from "../engine/CloudGroup";
 import { ProfilePicker } from "../engine/ProfilePicker";
 import { Group, Row, SectionHeader } from "../ui";
 
@@ -20,7 +21,7 @@ function runningText(runtime: Runtime, t: T): string {
 
 type Apply = { phase: "idle" } | { phase: "applying" } | { phase: "done" | "fellBack" } | { phase: "error"; message: string };
 
-export default function AiEngine({ bridge, t }: SectionProps) {
+export default function AiEngine({ bridge, settings, t }: SectionProps) {
   const api = useMemo(() => createEngineApi(bridge), [bridge]);
   const [info, setInfo] = useState<ProfileInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -63,6 +64,10 @@ export default function AiEngine({ bridge, t }: SectionProps) {
   }
 
   const header = <SectionHeader title={t("settings.engine.title")} description={t("settings.engine.subtitle")} />;
+  // The Claude group does not depend on the local engine's details, and holds the off switch and Remove key,
+  // so it shows in every branch below. Its key keeps React from remounting it (a second getState and
+  // refresh) when the profile arrives and the siblings around it change.
+  const cloud = <CloudGroup key="cloud" bridge={bridge} t={t} onSettingsChanged={settings.reload} />;
 
   if (loadError) {
     return (
@@ -71,6 +76,7 @@ export default function AiEngine({ bridge, t }: SectionProps) {
         <Alert variant="destructive">
           <AlertDescription>{loadError}</AlertDescription>
         </Alert>
+        {cloud}
       </>
     );
   }
@@ -82,6 +88,7 @@ export default function AiEngine({ bridge, t }: SectionProps) {
           <Skeleton className="h-16 w-full" />
           <Skeleton className="h-52 w-full" />
         </div>
+        {cloud}
       </>
     );
   }
@@ -119,6 +126,7 @@ export default function AiEngine({ bridge, t }: SectionProps) {
           {t("settings.engine.apply")}
         </Button>
       </div>
+      {cloud}
     </>
   );
 }

@@ -84,6 +84,58 @@ def get_logger() -> logging.Logger:
     return logging.getLogger(_LOGGER_NAME) if _logger_initialized else init_logging()
 
 
+# Every logger the Claude client's HTTP stack creates: each name that anthropic 2.22 (its own, and one per
+# module that logs), httpx2 and httpcore2 2.18 pass to `logging.getLogger`, plus the parents "httpcore2" and
+# the older `httpx` and `httpcore` that are installed beside them. A test reads the installed packages'
+# source and fails when this list misses a name (an SDK upgrade can add one).
+_THIRD_PARTY_LOGGERS = (
+    "anthropic",
+    "anthropic._base_client",
+    "anthropic._response",
+    "anthropic._tracing",
+    "anthropic.lib._tracing._api_call",
+    "anthropic.lib._tracing._response",
+    "anthropic.lib._tracing._streaming",
+    "anthropic.lib._tracing._tools",
+    "anthropic.lib._tracing._work",
+    "anthropic.lib.credentials._auth",
+    "anthropic.lib.credentials._cache",
+    "anthropic.lib.credentials._providers",
+    "anthropic.lib.credentials._workload",
+    "anthropic.lib.environments._lease",
+    "anthropic.lib.environments._poller",
+    "anthropic.lib.environments._worker",
+    "anthropic.lib.middleware",
+    "anthropic.lib.threads._thread_state",
+    "anthropic.lib.tools._beta_functions",
+    "anthropic.lib.tools._beta_runner",
+    "anthropic.lib.tools._beta_session_runner",
+    "anthropic.lib.tools._toolsets._runnable",
+    "anthropic.lib.tools.agent_toolset",
+    "httpx",
+    "httpcore",
+    "httpx2",
+    "httpcore2",
+    "httpcore2.connection",
+    "httpcore2.http11",
+    "httpcore2.http2",
+    "httpcore2.proxy",
+    "httpcore2.socks",
+)
+
+
+def pin_third_party_loggers() -> None:
+    """Hold the Claude client's HTTP loggers at WARNING, whatever the root logger or the environment says.
+
+    Belt and braces: the SDK already redacts credential headers in what it logs, but request URLs, proxy
+    settings and error details are not worth logging at all. Calling it again changes nothing. The SDK also
+    sets its own level when it is imported (ANTHROPIC_LOG), and it is imported lazily, so
+    `cloud._default_client` calls this again after the import.
+    """
+    for name in _THIRD_PARTY_LOGGERS:
+        logging.getLogger(name).setLevel(logging.WARNING)
+
+
 def install_broken_pipe_guard() -> None:
     """Swap stdout for /dev/null on BrokenPipeError so a dead parent can't kill us."""
 

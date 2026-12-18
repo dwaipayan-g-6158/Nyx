@@ -1,5 +1,6 @@
-import { EyeOff, LayoutPanelLeft, MessageCircle, MessagesSquare, PanelLeft, PanelRight, Search, SquarePen, X } from "lucide-react";
+import { Cloud, CloudOff, EyeOff, LayoutPanelLeft, MessageCircle, MessagesSquare, PanelLeft, PanelRight, Search, SquarePen, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
+import { modelLabel, type EngineInfo } from "@/lib/chat/engine";
 import type { HealthState } from "@/lib/chat/health";
 import type { ChatMode } from "@/lib/chat/ports";
 import { NyxMark } from "./NyxMark";
@@ -19,6 +20,16 @@ const statusOf = (S: ChatStrings): Record<HealthState["kind"], { label: string; 
   error: { label: S.statusError, tone: "bg-[var(--nyx-danger)]" },
 });
 
+/** The chip for the engine that answered: Claude, or the local model after Claude failed. A plain local reply has none. */
+function engineChipOf(S: ChatStrings, engine: EngineInfo | null | undefined) {
+  if (engine?.engine === "claude") {
+    const label = engine.model ? modelLabel(engine.model) : undefined;
+    return { Icon: Cloud, head: S.engineClaude, detail: label, name: S.engineClaudeAnswered(label) };
+  }
+  if (engine?.engine === "local" && engine.fallback) return { Icon: CloudOff, head: S.engineLocal, detail: S.engineClaudeUnavailable, name: S.engineLocalFallbackAnswered };
+  return null;
+}
+
 const iconBtn =
   "nyx-no-drag inline-flex size-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring [&_svg]:size-4";
 
@@ -32,10 +43,13 @@ export function Header({
   onNew,
   onClose,
   engineSlot,
+  engine,
   canFind = false,
   findOpen = false,
   onFind,
   compact = false,
+  canDelete = false,
+  onDelete,
 }: {
   mode: ChatMode;
   onMode: (m: ChatMode) => void;
@@ -46,15 +60,21 @@ export function Header({
   onNew: () => void;
   onClose: () => void;
   engineSlot?: ReactNode;
+  /** Which engine answered the latest reply (Claude or the local model); null or absent shows no chip. */
+  engine?: EngineInfo | null;
   /** Find in the open conversation: offered when the window is big enough and there is a thread to search. */
   canFind?: boolean;
   findOpen?: boolean;
   onFind?: () => void;
   /** Compact mode: a 36 px header instead of 44 px. */
   compact?: boolean;
+  /** Delete the open conversation: offered once there is one, in every window size (Compact has no history list). */
+  canDelete?: boolean;
+  onDelete?: () => void;
 }) {
   const S = useChatStrings();
   const status = statusOf(S)[health.kind];
+  const chip = engineChipOf(S, engine);
   return (
     <header className={"nyx-drag flex shrink-0 " + (compact ? "h-9" : "h-11") + " items-center gap-1 border-b border-border bg-card pr-1 pl-2 select-none"}>
       {mode !== "compact" ? (
@@ -75,6 +95,16 @@ export function Header({
           <span className="nyx-no-drag inline-flex shrink-0 items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground" title={S.incognitoHint}>
             <EyeOff aria-hidden className="size-3" />
             {S.incognito}
+          </span>
+        ) : null}
+        {chip ? (
+          <span role="status" aria-label={chip.name} title={chip.name} className="nyx-no-drag inline-flex min-w-7 shrink items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+            <chip.Icon aria-hidden className="size-3 shrink-0" />
+            {/* Room is short: under 520px only the first word shows, and under 400px only the icon (the name stays for screen readers). */}
+            <span className="truncate [@media(max-width:400px)]:sr-only">
+              {chip.head}
+              {chip.detail ? <span className="[@media(max-width:520px)]:hidden">{" · " + chip.detail}</span> : null}
+            </span>
           </span>
         ) : null}
       </div>
@@ -99,6 +129,11 @@ export function Header({
       {canFind ? (
         <button type="button" className={iconBtn + " aria-pressed:bg-accent aria-pressed:text-foreground"} onClick={onFind} aria-label={S.find} aria-pressed={findOpen} title={S.find + " (Ctrl+F)"}>
           <Search aria-hidden />
+        </button>
+      ) : null}
+      {canDelete ? (
+        <button type="button" className={iconBtn} onClick={onDelete} aria-label={S.deleteChat} title={S.deleteChat}>
+          <Trash2 aria-hidden />
         </button>
       ) : null}
       <button type="button" className={iconBtn} onClick={onNew} aria-label={S.newChat} title={S.newChat}>

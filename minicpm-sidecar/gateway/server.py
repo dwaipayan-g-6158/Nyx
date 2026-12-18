@@ -15,19 +15,22 @@ import platform
 import re
 import time
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from pathlib import Path
-from typing import AsyncGenerator, List, Optional
+from typing import Any, AsyncGenerator, List, Optional
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
+from . import cloud as cloud_module
 from .brief_jobs import register_brief
 from .chat_gate import GATED_PATHS, ChatGate, ChatGateMiddleware
 from .clawd_state import ClawdBridge
+from .cloud import DEFAULT_MODEL, CloudEngine, CloudUnavailable, gateway_proof, token_ok
 from .llama_client import LlamaServer, detect_backend
-from .log_setup import get_logger
+from .log_setup import get_logger, pin_third_party_loggers
 from .think_filter import ThinkBlockFilter
 from .updater import DEFAULT_SOURCE as DEFAULT_UPDATE_SOURCE
 from .updater import ModelUpdater
@@ -35,6 +38,8 @@ from .whisper_client import MAX_CLIP_BYTES, WhisperServer
 
 
 IDENTITY = "Nyx - your personal Desktop pet powered by local LLM."
+# The same answer while Claude is the route: `{label}` is the model's display name.
+IDENTITY_CLOUD = "Nyx - your personal Desktop pet, powered by {label} while online and a local LLM otherwise."
 IDENTITY_QUESTION = re.compile(
     r"(?:(?:hey|hi|hello)[, ]+)?(?:nyx[, ]+)?"
     r"(?:who are you|what are you|what(?: is|['’]s) your name|what should i call you|"
@@ -70,6 +75,87 @@ class ChatRequest(BaseModel):
     # persona's stylistic bias. No-op when no adapter is currently
     # active.
     disable_adapter: bool = False
+
+
+def _check_proxy(value: Optional[str]) -> Optional[str]:
+    # The message is fixed text: a proxy URL can carry credentials, so it is never echoed.
+    if value is not None and not value.startswith(("http://", "https://")):
+        raise ValueError("proxy must start with http:// or https://")
+    return value
+
+
+# The shape of an Anthropic API key, the same rule as isValidKey in clawd-on-desk/src/nyx-cloud-key.js:
+# non-space printable ASCII after "sk-ant-", 20 to 300 characters once trimmed. It keeps a mis-pasted
+# secret from being sent to Anthropic. The message is fixed text: the submitted value is never echoed.
+_API_KEY = re.compile(r"sk-ant-[\x21-\x7e]+")
+_API_KEY_MIN = 20
+_API_KEY_MAX = 300
+
+
+def _check_api_key(value: str) -> str:
+    if not _API_KEY_MIN <= len(value) <= _API_KEY_MAX or not _API_KEY.fullmatch(value):
+        raise ValueError("api_key does not look like an Anthropic API key")
+    return value
+
+
+class CloudConfigRequest(BaseModel):
+    """The Claude settings the host pushes. Every push replaces the whole config."""
+
+    enabled: bool
+    api_key: Optional[str] = None
+    model: str = Field(default=DEFAULT_MODEL, pattern=r"^claude-[a-z0-9-]{1,60}$")
+    proxy: Optional[str] = None
+
+    @field_validator("api_key")
+    @classmethod
+    def _strip_api_key(cls, value: Optional[str]) -> Optional[str]:
+        value = value.strip() if value is not None else None
+        return _check_api_key(value) if value else None
+
+    _proxy_scheme = field_validator("proxy")(_check_proxy)
+
+
+class CloudTestRequest(BaseModel):
+    """A candidate key to try against Anthropic, not yet saved."""
+
+    api_key: str
+    proxy: Optional[str] = None
+
+    @field_validator("api_key")
+    @classmethod
+    def _strip_api_key(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("api_key must not be empty")
+        return _check_api_key(value)
+
+    _proxy_scheme = field_validator("proxy")(_check_proxy)
+
+
+# A proof nonce: 16 to 64 lower-case hex characters. Matched whole, so a trailing newline fails.
+_PROOF_NONCE = re.compile(r"[0-9a-f]{16,64}")
+
+
+async def _cloud_body(request: Request, token: Optional[str], model: type[BaseModel]):
+    """The validated body of a token-guarded cloud route, or the response to send back instead.
+
+    The token is checked before the body is read. A validation error is built by hand, from the
+    error types, locations and fixed messages only: pydantic's own error body echoes the submitted
+    value, which here may be the API key or a proxy URL with credentials.
+    """
+    if not token_ok(request.headers.get("x-nyx-token"), token):
+        return JSONResponse({"error": "token required"}, status_code=403)
+    try:
+        payload = await request.json()
+    except ValueError:  # not JSON, or not UTF-8
+        return JSONResponse(
+            {"detail": [{"type": "json_invalid", "loc": ["body"], "msg": "JSON decode error"}]}, status_code=422
+        )
+    try:
+        return model.model_validate(payload)
+    except ValidationError as exc:
+        errors = exc.errors(include_url=False, include_context=False, include_input=False)
+        return JSONResponse({"detail": errors}, status_code=422)
 
 
 # When thinking=true the model emits a <think> block before the
@@ -281,9 +367,15 @@ def build_app(
     ctx_size: int = 4096,
     n_gpu_layers: int = -1,
     threads: Optional[int] = None,
+    cloud: Optional[CloudEngine] = None,
+    gateway_token: Optional[str] = None,
 ) -> FastAPI:
+    pin_third_party_loggers()
     log = get_logger()
     bridge = ClawdBridge(enabled=True, debug=False)
+    engine = cloud if cloud is not None else CloudEngine()
+    if gateway_token is None:
+        gateway_token = os.environ.get("NYX_GATEWAY_TOKEN")
 
     # Resolve the adapter root so /api/adapters can scan it; we still
     # show the full list to the UI even when none are loaded yet, so
@@ -421,7 +513,50 @@ def build_app(
             "llama_server": sub_health,
             "port": server.port,
             "startup_error": startup_error,
+            "cloud": engine.status(),
         }
+
+    # ─── Claude (cloud engine) ─────────────────────────────────────────
+    # The host pushes the owner's settings here and proves itself with the per-run
+    # X-Nyx-Token. The request's origin is never consulted: any web page can reach this port.
+
+    @app.post("/api/cloud/config")
+    async def cloud_config(request: Request):
+        body = await _cloud_body(request, gateway_token, CloudConfigRequest)
+        if isinstance(body, JSONResponse):
+            return body
+        engine.configure(enabled=body.enabled, api_key=body.api_key, model=body.model, proxy=body.proxy)
+        return {"ok": True, "status": engine.status()}
+
+    @app.get("/api/cloud/status")
+    async def cloud_status():
+        return engine.status()
+
+    @app.get("/api/cloud/proof")
+    async def cloud_proof(request: Request):
+        # Unauthenticated by design: it proves this port holds the run's token, so the host's cloud code
+        # can tell the gateway from an impostor before it sends the key or its own token-carrying calls.
+        # The answer is a keyed hash of the caller's nonce; it reveals neither the token nor anything
+        # about the key. Bodies are built by hand and never echo the nonce.
+        if not gateway_token:
+            return JSONResponse({"error": "no gateway token"}, status_code=503)
+        nonce = request.query_params.get("nonce") or ""
+        if not _PROOF_NONCE.fullmatch(nonce):
+            return JSONResponse({"error": "nonce must be 16 to 64 hex characters"}, status_code=400)
+        return {"proof": gateway_proof(gateway_token, nonce)}
+
+    @app.post("/api/cloud/test")
+    async def cloud_test(request: Request):
+        body = await _cloud_body(request, gateway_token, CloudTestRequest)
+        if isinstance(body, JSONResponse):
+            return body
+        try:
+            models = await engine.list_models(api_key=body.api_key, proxy=body.proxy)
+        except CloudUnavailable as exc:
+            # Only the fixed sentence and reason leave here. The failure is not passed to
+            # note_failure: a candidate key must not change the saved config's state.
+            return {"ok": False, "code": exc.reason, "message": exc.args[0]}
+        return {"ok": True, "models": models}
 
     @app.get("/api/devices")
     def list_devices():
@@ -736,19 +871,28 @@ def build_app(
         return [{"id": idx, "scale": 1.0}]
 
     @app.post("/api/chat")
-    async def chat(req: ChatRequest):
+    async def chat(req: ChatRequest, request: Request):
         if not req.messages:
             return JSONResponse({"error": "messages is empty"}, status_code=400)
+        # Claude answers only a non-silent request that carries the gateway token, and only while it is healthy.
+        # The route, the model the chat header will name and the config generation are read together, with no
+        # await between them, so they describe one config even if the owner saves new settings a moment later.
+        claude: Optional[_ClaudeRoute] = None
+        if not req.silent and engine.ready() and token_ok(request.headers.get("x-nyx-token"), gateway_token):
+            claude = _ClaudeRoute(model=engine.status()["model"], label=engine.label(), generation=engine.generation)
         last = req.messages[-1]
         if not req.silent and last.role == "user" and IDENTITY_QUESTION.fullmatch(last.content.strip()):
+            answer = IDENTITY if claude is None else IDENTITY_CLOUD.format(label=claude.label)
+            meta = {"engine": "local"} if claude is None else claude.meta()
             if req.stream:
                 return StreamingResponse(iter([
-                    _sse({"event": "start"}),
-                    _sse({"event": "delta", "content": IDENTITY}),
+                    _sse({"event": "start", **meta}),
+                    _sse({"event": "delta", "content": answer}),
                     _sse({"event": "end"}),
                 ]), media_type="text/event-stream")
-            return JSONResponse({"content": IDENTITY, "thinking": None})
-        if not server.alive:
+            return JSONResponse({"content": answer, "thinking": None, **meta})
+        # With Claude as the route the local model may be down: Claude is still tried first.
+        if claude is None and not server.alive:
             return JSONResponse(
                 {"error": "llama-server not running — open Onboarding to download the model"},
                 status_code=503,
@@ -756,10 +900,15 @@ def build_app(
         lora_arr = _lora_arr_for(req)
         if req.stream:
             return StreamingResponse(
-                _stream_chat(server, bridge, req, lora=lora_arr),
+                _stream_chat(server, bridge, engine, req, claude=claude, lora=lora_arr),
                 media_type="text/event-stream",
             )
-        return JSONResponse(await _blocking_chat(server, bridge, req, lora=lora_arr))
+        try:
+            return JSONResponse(await _blocking_chat(server, bridge, engine, req, claude=claude, lora=lora_arr))
+        except _ChatUnavailable as exc:
+            return JSONResponse({"error": exc.args[0]}, status_code=503)
+        except CloudUnavailable as exc:  # Claude cut the reply short: a blocking caller gets no partial text
+            return JSONResponse({"error": exc.args[0]}, status_code=502)
 
     # ─── Push-to-talk (experimental) ───────────────────────────────────
 
@@ -818,40 +967,129 @@ def build_app(
 # ── Chat plumbing ───────────────────────────────────────────────────────────
 
 
+# Shown when Claude fails and there is no local model to fall back to. Fixed text, like every cloud message.
+CLAUDE_AND_LOCAL_DOWN = "Claude is unavailable and the local model is not running"
+
+
+class _ChatUnavailable(Exception):
+    """Neither engine can answer. `args[0]` is a fixed sentence, safe to show."""
+
+
+@dataclass(frozen=True)
+class _ClaudeRoute:
+    """Claude as the route for one request, and what the reply must keep if the settings change meanwhile."""
+
+    model: str
+    label: str
+    generation: int
+
+    def meta(self) -> dict:
+        return {"engine": "claude", "model": self.model}
+
+
+async def _await_start(stream: AsyncGenerator, claude: _ClaudeRoute) -> Optional[CloudUnavailable]:
+    """Wait for Claude's start marker, the API accepting the request. None once it came, else why not.
+
+    Only the marker has a deadline. Once the response has started a model may think as long as it likes
+    before its first text, and that is not a failure. A failure made here is stamped with the config
+    generation the request started under, so a stale one cannot start a cooldown after a reconfigure.
+    """
+    try:
+        await asyncio.wait_for(stream.__anext__(), cloud_module.FIRST_EVENT_TIMEOUT_S)
+    except StopAsyncIteration:  # ended without saying anything
+        failure = CloudUnavailable("request")
+    except asyncio.TimeoutError:
+        failure = CloudUnavailable("timeout")
+    except CloudUnavailable as exc:  # already stamped by the engine
+        return exc
+    else:
+        return None
+    failure.generation = claude.generation
+    return failure
+
+
+async def _route_chat(
+    server: LlamaServer,
+    engine: CloudEngine,
+    req: ChatRequest,
+    *,
+    claude: Optional[_ClaudeRoute],
+    lora: Optional[List[dict]],
+) -> AsyncGenerator[tuple[str, Any], None]:
+    """Answer from Claude when `claude` is set, else (or when it fails early) from llama-server.
+
+    Yields `("engine", {...})` first, then `("content" | "reasoning", text)` pieces. The announcement is
+    `{"engine": "claude", "model": ...}` or `{"engine": "local"}`, which carries `"fallback": <reason>` after Claude
+    failed. If Claude fails after announcing itself but before any piece, a second announcement follows for the
+    local model. Raises CloudUnavailable when Claude fails after a piece went out (the reply is cut, nothing
+    falls back, no cooldown starts) and _ChatUnavailable when Claude fails and llama-server is not running.
+    """
+    fallback: Optional[str] = None
+    if claude is not None:
+        stream = engine.stream_chat(
+            system=_system_prompt(req, IDENTITY_CLOUD.format(label=claude.label)),
+            messages=[{"role": m.role, "content": m.content} for m in req.messages],
+            thinking=bool(req.thinking),
+        )
+        delivered = False
+        try:
+            failure = await _await_start(stream, claude)
+            if failure is None:
+                yield "engine", claude.meta()
+                try:
+                    async for item in stream:
+                        delivered = True
+                        yield item
+                except CloudUnavailable as exc:
+                    failure = exc
+                else:
+                    if delivered:
+                        return
+                    # Thinking used up the token budget, or the stream was cut: nothing to show.
+                    failure = CloudUnavailable("request")
+                    failure.generation = claude.generation
+                if delivered:
+                    raise failure
+        finally:
+            await stream.aclose()
+        engine.note_failure(failure)  # only the very object caught here carries the generation stamp
+        fallback = failure.reason
+        get_logger().info("claude failed before replying (%s); answering from the local model", fallback)
+        if not server.alive:
+            raise _ChatUnavailable(CLAUDE_AND_LOCAL_DOWN)
+
+    meta: dict = {"engine": "local"}
+    if fallback:
+        meta["fallback"] = fallback
+    yield "engine", meta
+    async for item in server.stream_chat(
+        messages=_build_messages(req),
+        max_tokens=_effective_max_new_tokens(req),
+        temperature=max(0.0, float(req.temperature)),
+        top_p=float(req.top_p),
+        top_k=int(req.top_k),
+        repetition_penalty=float(req.repetition_penalty),
+        enable_thinking=bool(req.thinking),
+        lora=lora,
+    ):
+        yield item
+
+
 async def _stream_chat(
     server: LlamaServer,
     bridge: ClawdBridge,
+    engine: CloudEngine,
     req: ChatRequest,
     *,
+    claude: Optional[_ClaudeRoute] = None,
     lora: Optional[List[dict]] = None,
 ) -> AsyncGenerator[bytes, None]:
     if not req.silent:
         bridge.new_session()
         bridge.post("thinking")
 
-    messages = _build_messages(req)
-
-    try:
-        agen = server.stream_chat(
-            messages=messages,
-            max_tokens=_effective_max_new_tokens(req),
-            temperature=max(0.0, float(req.temperature)),
-            top_p=float(req.top_p),
-            top_k=int(req.top_k),
-            repetition_penalty=float(req.repetition_penalty),
-            enable_thinking=bool(req.thinking),
-            lora=lora,
-        )
-    except Exception as exc:
-        if not req.silent:
-            bridge.post("error")
-        yield _sse({"event": "error", "message": str(exc)})
-        return
-
-    yield _sse({"event": "start"})
-    if not req.silent:
-        bridge.post("working")
-
+    routed = _route_chat(server, engine, req, claude=claude, lora=lora)
+    started = False
     last_pet_ping = time.time()
     # ThinkBlockFilter is the safety net: when llama-server *doesn't*
     # pre-split reasoning into reasoning_content (e.g. running against
@@ -861,8 +1099,15 @@ async def _stream_chat(
     think_filter = ThinkBlockFilter(expose=req.thinking, start_inside=False)
 
     try:
-        async for kind, piece in agen:
-            if kind == "reasoning":
+        async for kind, piece in routed:
+            if kind == "engine":
+                # The first announcement is the reply's `start`. A later one means Claude failed
+                # before saying anything and the local model took over.
+                yield _sse({"event": "engine" if started else "start", **piece})
+                if not started and not req.silent:
+                    bridge.post("working")
+                started = True
+            elif kind == "reasoning":
                 # llama.cpp already split <think>...</think> for us.
                 # Surface it as "think" when the caller asked for it,
                 # otherwise drop silently.
@@ -880,6 +1125,13 @@ async def _stream_chat(
         if not req.silent:
             bridge.post("attention")
         raise
+    except (CloudUnavailable, _ChatUnavailable) as exc:
+        # Fixed sentences. The engine logged the reason already, and the exception text must not be logged
+        # with a traceback: it has passed through the Anthropic SDK.
+        if not req.silent:
+            bridge.post("error")
+        yield _sse({"event": "error", "message": exc.args[0]})
+        return
     except Exception as exc:
         get_logger().exception("chat stream error: %s", exc)
         if not req.silent:
@@ -887,6 +1139,7 @@ async def _stream_chat(
         yield _sse({"event": "error", "message": str(exc)})
         return
     finally:
+        await routed.aclose()  # also ends Claude's stream when the client went away mid-reply
         for ev in think_filter.flush():
             yield _sse(ev)
 
@@ -898,31 +1151,27 @@ async def _stream_chat(
 async def _blocking_chat(
     server: LlamaServer,
     bridge: ClawdBridge,
+    engine: CloudEngine,
     req: ChatRequest,
     *,
+    claude: Optional[_ClaudeRoute] = None,
     lora: Optional[List[dict]] = None,
 ) -> dict:
     if not req.silent:
         bridge.new_session()
         bridge.post("thinking")
-    messages = _build_messages(req)
     think_filter = ThinkBlockFilter(expose=req.thinking, start_inside=False)
     content_parts: list[str] = []
     think_parts: list[str] = []
+    meta: dict = {}
     if not req.silent:
         bridge.post("working")
+    routed = _route_chat(server, engine, req, claude=claude, lora=lora)
     try:
-        async for kind, piece in server.stream_chat(
-            messages=messages,
-            max_tokens=_effective_max_new_tokens(req),
-            temperature=max(0.0, float(req.temperature)),
-            top_p=float(req.top_p),
-            top_k=int(req.top_k),
-            repetition_penalty=float(req.repetition_penalty),
-            enable_thinking=bool(req.thinking),
-            lora=lora,
-        ):
-            if kind == "reasoning":
+        async for kind, piece in routed:
+            if kind == "engine":
+                meta = piece  # the last announcement names the engine that answered
+            elif kind == "reasoning":
                 think_parts.append(piece)
             else:
                 for ev in think_filter.feed(piece):
@@ -930,19 +1179,26 @@ async def _blocking_chat(
         for ev in think_filter.flush():
             (think_parts if ev["event"] == "think" else content_parts).append(ev["content"])
     finally:
+        await routed.aclose()
         if not req.silent:
             bridge.post("attention")
     return {
         "content": "".join(content_parts),
         "thinking": "".join(think_parts) if req.thinking else None,
+        **meta,
     }
 
 
-def _build_messages(req: ChatRequest) -> list[dict]:
-    out: list[dict] = []
+def _system_prompt(req: ChatRequest, identity: str) -> str:
     system = req.system or ""
     if not req.silent:
-        system = (f"Your name is Nyx. When asked about your identity, answer exactly: {IDENTITY}\n" + system).strip()
+        system = (f"Your name is Nyx. When asked about your identity, answer exactly: {identity}\n" + system).strip()
+    return system
+
+
+def _build_messages(req: ChatRequest, identity: str = IDENTITY) -> list[dict]:
+    out: list[dict] = []
+    system = _system_prompt(req, identity)
     if system:
         out.append({"role": "system", "content": system})
     for m in req.messages:

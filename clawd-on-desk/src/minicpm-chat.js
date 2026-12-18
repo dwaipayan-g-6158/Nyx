@@ -27,6 +27,7 @@
 
 const { BrowserWindow, ipcMain, screen, shell, Menu, app } = require("electron");
 const { sidecarUrl } = require("./nyx-sidecar-url");
+const crypto = require("crypto");
 const { spawn, execFile } = require("child_process");
 const { promisify } = require("util");
 const execFileAsync = promisify(execFile);
@@ -384,7 +385,7 @@ function httpJson(method, urlStr, body, timeoutMs = 4000) {
 // ── Sidecar manager ─────────────────────────────────────────────────────────
 
 class Sidecar {
-  constructor({ sidecarDir, sidecarBin, appRoot, port, host, log, logFile, adapterDir, callsDir, modelPresent }) {
+  constructor({ sidecarDir, sidecarBin, appRoot, port, host, log, logFile, adapterDir, callsDir, modelPresent, gatewayToken, onReady }) {
     // Source tree of minicpm-sidecar; used only in dev when no prebuilt
     // binary is present. Packaged builds ignore it entirely.
     this.sidecarDir = sidecarDir || null;
@@ -419,6 +420,12 @@ class Sidecar {
     this._fileSizeBudget = 2 * 1024 * 1024; // 2 MB before rotate
     this._fileBytesWritten = 0;
     this.modelPresent = typeof modelPresent === "function" ? modelPresent : (() => false);
+    // Per-run secret the gateway demands (header X-Nyx-Token) before it uses Claude or takes
+    // the Claude config. It reaches the gateway only through NYX_GATEWAY_TOKEN. Never logged.
+    this.gatewayToken = gatewayToken || null;
+    // Called, not awaited, after every ensureRunning that succeeds (started, attached or
+    // model hot-loaded): the gateway is up and can be given its Claude config.
+    this.onReady = typeof onReady === "function" ? onReady : null;
   }
 
   _openLogStream() {
@@ -473,6 +480,14 @@ class Sidecar {
   baseUrl() { return `http://${this.host}:${this.port}`; }
 
   async ensureRunning(initialModelDir) {
+    const result = await this._ensureRunning(initialModelDir);
+    if (this.onReady) {
+      try { Promise.resolve(this.onReady()).catch(() => {}); } catch {}
+    }
+    return result;
+  }
+
+  async _ensureRunning(initialModelDir) {
     if (await this.isHealthy(initialModelDir)) return { status: "already-running" };
 
     // Gateway may be running but without a loaded model (alive=false).
@@ -587,6 +602,15 @@ class Sidecar {
     for (const v of proxyVars) {
       delete env[v];
     }
+
+    // The Anthropic SDK reads ANTHROPIC_* from the environment: ambient credentials, or a base
+    // URL that sends the key somewhere else. The gateway gets its Claude config only from the
+    // host's push. Windows variable names are case-insensitive, so match any case. An ambient
+    // NYX_GATEWAY_TOKEN must not win either: the token is the one this host generated, or none.
+    for (const name of Object.keys(env)) {
+      if (/^ANTHROPIC_/i.test(name) || /^NYX_GATEWAY_TOKEN$/i.test(name)) delete env[name];
+    }
+    if (this.gatewayToken) env.NYX_GATEWAY_TOKEN = this.gatewayToken;
 
     let proc;
     if (this.sidecarBin) {
@@ -1226,12 +1250,28 @@ module.exports = function initMinicpmChat(ctx) {
     }
   } catch {}
 
+  // Generated once per host process and handed to the gateway at spawn. The chat window reads
+  // it over IPC and sends it as X-Nyx-Token; the host sends it with the Claude config.
+  const gatewayToken = crypto.randomBytes(16).toString("hex");
+  // Whoever must act when the gateway is up (the cloud domain pushes the Claude config) listens
+  // here; a listener that throws or rejects never affects the others or the caller.
+  const readyListeners = new Set();
+  function onSidecarReady(listener) {
+    readyListeners.add(listener);
+    return () => { readyListeners.delete(listener); };
+  }
   const sidecar = new Sidecar({
     sidecarDir, sidecarBin, appRoot, port, host, log,
     logFile: sidecarLogPath,
     adapterDir,
     callsDir: path.join(getUserDataDir(), "nyx-calls", "audio"),
     modelPresent: (dir) => isModelPresent(dir),
+    gatewayToken,
+    onReady: () => {
+      for (const listener of [...readyListeners]) {
+        try { Promise.resolve(listener()).catch(() => {}); } catch {}
+      }
+    },
   });
   // Refresh `sidecar.activeAdapterPath` from prefs every time we're about
   // to spawn. Lets the user pick a persona, restart the sidecar from
@@ -2986,6 +3026,7 @@ module.exports = function initMinicpmChat(ctx) {
       ensureSidecar: () => handlers["minicpm:start"](null, {}),
       getI18n: () => minicpmI18n.getMinicpmI18nPayload(getLang()),
       getVoice: () => ({ speech, neural }),
+      getGatewayToken: () => gatewayToken,
       stopVoice,
       // The visible sprite, not the pet window with its transparent margins.
       getPetBounds: getPetBoundsSafe,
@@ -3014,6 +3055,8 @@ module.exports = function initMinicpmChat(ctx) {
     getBridgeDir: () => bridgeDir,
     getSidecarBinary: () => sidecarBin,
     getSidecarPid: () => (sidecar.proc && sidecar.proc.pid) || null,
+    getGatewayToken: () => gatewayToken,
+    onSidecarReady,
     getVoice: () => ({ speech, neural }),
     getNyxUiChatDeps,
     getLogsDir: () => logsDir,

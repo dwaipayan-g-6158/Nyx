@@ -72,6 +72,59 @@ describe("ChatSurface engine inputs", () => {
   });
 });
 
+describe("ChatSurface Claude token and engine chip", () => {
+  const chip = (name: RegExp | string) => screen.queryByRole("status", { name });
+
+  it("sends the host's gateway token with the reply and shows the engine the gateway names", async () => {
+    sidecar.lead([{ event: "start", engine: "claude", model: "claude-opus-5-5" }]);
+    const { bridge } = chatBridge({ answers: { "chat.getGatewayToken": "0123456789abcdef0123456789abcdef" } });
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    expect(chip(/^Answered by/)).toBeNull();
+    await type("hi");
+    expect(await screen.findByText("Hello there.")).toBeInTheDocument();
+    expect(sidecar.chatTokens).toEqual(["0123456789abcdef0123456789abcdef"]);
+    expect(chip("Answered by Claude, Opus 5.5")).toHaveTextContent("Claude · Opus 5.5");
+    fireEvent.click(screen.getByRole("button", { name: "New chat" }));
+    await tick(10);
+    expect(chip(/^Answered by/)).toBeNull();
+  });
+
+  it("a local fallback shows that Claude was unavailable", async () => {
+    sidecar.lead([{ event: "start", engine: "claude", model: "claude-sonnet-5-5" }, { event: "engine", engine: "local", fallback: "timeout" }]);
+    const { bridge } = chatBridge({ answers: { "chat.getGatewayToken": "0123456789abcdef0123456789abcdef" } });
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    await type("hi");
+    expect(await screen.findByText("Hello there.")).toBeInTheDocument();
+    expect(chip(/^Answered by/)).toHaveTextContent("Local · Claude unavailable");
+  });
+
+  it("an incognito chat never asks the host for the token, sends no header and shows no chip", async () => {
+    // Without the token the gateway answers locally (the fake sidecar does not check it, so it says so here).
+    sidecar.lead([{ event: "start", engine: "local" }]);
+    const { bridge } = chatBridge({ answers: { "chat.getGatewayToken": "0123456789abcdef0123456789abcdef" }, init: (d) => { d.settings.incognito = true; } });
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    await type("hi");
+    expect(await screen.findByText("Hello there.")).toBeInTheDocument();
+    expect(bridge.payloads("chat", "getGatewayToken")).toEqual([]);
+    expect(sidecar.chatTokens).toEqual([null]);
+    expect(chip(/^Answered by/)).toBeNull();
+  });
+
+  it("a host that cannot give a token, and a gateway that names no engine, chat locally with no header and no chip", async () => {
+    const { bridge } = chatBridge({ answers: { "chat.getGatewayToken": missing("chat.getGatewayToken") } });
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    await type("hi");
+    expect(await screen.findByText("Hello there.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(sidecar.chatTokens).toEqual([null]);
+    expect(chip(/^Answered by/)).toBeNull();
+  });
+});
+
 describe("ChatSurface without the optional host domains", () => {
   const gone = {
     "mood.set": missing("mood.set"),
