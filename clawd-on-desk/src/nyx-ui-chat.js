@@ -3,7 +3,7 @@
 // Domain "chat" for the nyx-ui surfaces (contract C14, plan A1 Task 4).
 //
 // Callable from any surface (palette, radial, dropcard): open, startVoice,
-// startWithDocument, ask. startWithDocument and ask are new-chat-only features,
+// startWithDocument, ask, snipAndOpen. startWithDocument and ask are new-chat-only features,
 // so they open the new chat window whatever the nyxUiChat flag says. Callable
 // only from the chat window itself: takeIntent,
 // setMode, hold, ensureSidecar, getParams, getI18n, voices, speak, stopSpeech,
@@ -41,6 +41,8 @@ const NARRATION_GAP_MS = 5000;
 const NARRATION_REPEAT_MS = 60000;
 const NARRATION_MAX_CHARS = 200;
 const KEEP_TOASTS = 10;
+// The radial ring fades out in 140 ms (nyx-ui-surfaces.js); the snip freezes the screen, so it starts after that.
+const SNIP_AFTER_RING_MS = 200;
 
 function create(deps) {
   let controller = null;
@@ -182,6 +184,35 @@ function create(deps) {
     if (payload.source !== undefined && typeof payload.source !== "string") throw new Error("chat.ask: source must be a string");
     windowCtl().open({ mode: "conversation", ask: text.slice(0, MAX_ASK_CHARS) });
     return { ok: true };
+  }
+
+  // The ring's Screen item. The ring goes away, the owner drags a region, and the chat opens with what was read, as
+  // if the snip button in the chat had been used. The answer comes at once, so the ring's page (about to be destroyed)
+  // is not left waiting on the snip. What was on the screen goes only into the intent for the chat window: the
+  // errors logged here carry a message and nothing else.
+  function snipAndOpen() {
+    const platform = deps.platform || process.platform;
+    if (platform !== "win32" || !enabled()) return { next: { domain: "palette", method: "explainSnip" } };
+    deps.host.close("radial");
+    const setTimer = deps.setTimeoutFn || setTimeout;
+    setTimer(() => { void snipThenOpen(); }, SNIP_AFTER_RING_MS);
+    return { ok: true };
+  }
+
+  async function snipThenOpen() {
+    let result;
+    try {
+      result = await runSnip();
+    } catch (err) {
+      result = { ok: false, reason: "error", message: (err && err.message) || "The snip failed" };
+      if (typeof deps.log === "function") deps.log("Nyx chat: the snip from the ring failed:", result.message);
+    }
+    if (!result || result.reason === "cancelled" || result.reason === "busy" || result.reason === "unsupported") return;
+    try {
+      windowCtl().open({ mode: "compact", snip: result });
+    } catch (err) {
+      if (typeof deps.log === "function") deps.log("Nyx chat: opening the chat after the snip failed:", err && err.message);
+    }
   }
 
   async function startWithDocument(payload) {
@@ -330,6 +361,7 @@ function create(deps) {
     startVoice,
     startWithDocument,
     ask,
+    snipAndOpen,
     takeIntent: onChatWindow(() => windowCtl().takeIntent()),
     setMode: onChatWindow((payload) => windowCtl().setMode(typeof payload === "string" ? payload : payload && payload.mode)),
     hold: onChatWindow((payload) => { windowCtl().hold(!!(payload && payload.busy)); }),
@@ -473,4 +505,4 @@ function create(deps) {
   };
 }
 
-module.exports = { create, DOC_ACTIONS };
+module.exports = { create, DOC_ACTIONS, SNIP_AFTER_RING_MS };

@@ -11,6 +11,8 @@ export type Intent = {
   voice?: boolean;
   ask?: string;
   note?: string;
+  /** What the host read from a screen snip it ran for the radial ring's Screen item. */
+  snip?: SnipResult;
   document?: { name: string; text: string; action: DocAction; truncated: boolean };
 };
 export type Size = { width: number; height: number };

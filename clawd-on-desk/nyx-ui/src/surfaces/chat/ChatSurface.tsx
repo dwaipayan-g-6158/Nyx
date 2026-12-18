@@ -7,6 +7,7 @@ import { LangProvider } from "@/i18n";
 import { ATTACH_CHARS } from "@/lib/chat/documents";
 import type { Intent } from "@/lib/chat/ports";
 import { voiceMaySend, type SessionState } from "@/lib/chat/session";
+import type { SnipResult } from "@/lib/chat/snip";
 import type { ChatMessage } from "@/lib/chat/types";
 import { WorkspaceSidebar } from "@/surfaces/tools-panel/WorkspaceSidebar";
 import { Composer } from "./Composer";
@@ -93,9 +94,12 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
   draftRef.current = draft;
   const listeningSince = useRef(0);
   const attachedRef = useRef<Pick<SessionState, "attached" | "attachedKept">>({ attached: 0, attachedKept: false });
+  // The snip handler is defined below, after the runtime exists; an intent reaches it through this ref.
+  const applySnipRef = useRef<(r: SnipResult) => void>(() => {});
 
   const onIntent = useCallback((i: Intent, rt: ChatRuntime) => {
     if (typeof i.note === "string" && i.note.trim()) rt.session.say(i.note);
+    if (i.snip) applySnipRef.current(i.snip);
     if (i.document) void rt.session.runDocument(i.document);
     else if (typeof i.ask === "string" && i.ask.trim()) void rt.session.send(i.ask);
     if (i.voice) {
@@ -256,20 +260,24 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
     }
   };
   // The host hides every Nyx window while the owner drags a region, then hands back the text read from it.
+  // A snip result, from the button below or from the host's intent (the ring's Screen item), lands the same way.
+  const applySnip = (r: SnipResult | undefined) => {
+    if (r?.ok) {
+      rt.session.attachSnip({ text: r.text, thumb: r.thumb, image: r.image });
+      mainRef.current?.querySelector("textarea")?.focus();
+    } else if (!r || r.reason === "error") {
+      setNotice(r?.message || stringsRef.current.snipFailed);
+    } else if (r.reason === "no-text") {
+      setNotice(stringsRef.current.snipNoText);
+    }
+    // cancelled, busy and unsupported say nothing: the owner knows what they just did.
+  };
+  applySnipRef.current = applySnip;
   const snip = async () => {
     if (snipping) return;
     setSnipping(true);
     try {
-      const r = await rt.ports.chat.snip();
-      if (r?.ok) {
-        rt.session.attachSnip({ text: r.text, thumb: r.thumb, image: r.image });
-        mainRef.current?.querySelector("textarea")?.focus();
-      } else if (!r || r.reason === "error") {
-        setNotice(r?.message || stringsRef.current.snipFailed);
-      } else if (r.reason === "no-text") {
-        setNotice(stringsRef.current.snipNoText);
-      }
-      // cancelled, busy and unsupported say nothing: the owner knows what they just did.
+      applySnip(await rt.ports.chat.snip());
     } catch {
       setNotice(stringsRef.current.snipFailed);
     } finally {

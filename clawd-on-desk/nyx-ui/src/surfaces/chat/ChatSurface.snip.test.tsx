@@ -179,3 +179,53 @@ describe("ChatSurface snip", () => {
     expect(await screen.findByText("Hello there.")).toBeInTheDocument();
   });
 });
+
+// The radial ring's Screen item snips on the host side and opens the chat with the result in the first intent.
+describe("ChatSurface snip from the ring (Intent.snip)", () => {
+  const fromRing = (snip: SnipResult) => chatBridge({ answers: { "chat.takeIntent": { mode: "compact", snip } } });
+
+  it("attaches a snip that arrives in the intent like the composer's own button, without asking the host again", async () => {
+    const { bridge } = fromRing(OK);
+    await openChat(bridge);
+    expect(screen.getByText(CHIP)).toBeInTheDocument();
+    expect(document.querySelector("img")).toHaveAttribute("src", THUMB);
+    expect(document.activeElement).toBe(textbox());
+    expect(bridge.payloads("chat", "snip")).toHaveLength(0);
+  });
+
+  it("the question the owner then types goes to the model with the snip text, as after a click on the button", async () => {
+    const { bridge } = fromRing(OK);
+    await openChat(bridge);
+    fireEvent.change(textbox(), { target: { value: "what does this mean?" } });
+    fireEvent.keyDown(textbox(), { key: "Enter" });
+    await tick(20);
+    expect(sidecar.chats).toHaveLength(1);
+    expect(sidecar.chats[0].system).toBe(snipSystemBlock(OK.ok ? OK.text : ""));
+  });
+
+  it("no text in the snip opens the chat with the same notice and nothing attached", async () => {
+    const { bridge } = fromRing({ ok: false, reason: "no-text" });
+    await openChat(bridge);
+    expect(screen.getByText(NO_TEXT)).toBeInTheDocument();
+    expect(screen.queryByText(CHIP)).toBeNull();
+  });
+
+  it("a failed snip shows the host's message, or the usual one without it", async () => {
+    const first = fromRing({ ok: false, reason: "error", message: "No OCR language is installed" });
+    const view = render(<ChatSurface bridge={first.bridge} />);
+    await screen.findByRole("button", { name: "Attach a file" });
+    await tick(10);
+    expect(screen.getByText("No OCR language is installed")).toBeInTheDocument();
+    view.unmount();
+    const second = fromRing({ ok: false, reason: "error" });
+    await openChat(second.bridge);
+    expect(screen.getByText(FAILED)).toBeInTheDocument();
+  });
+
+  it("a cancelled or busy snip says nothing", async () => {
+    const { bridge } = fromRing({ ok: false, reason: "cancelled" });
+    await openChat(bridge);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByText(CHIP)).toBeNull();
+  });
+});

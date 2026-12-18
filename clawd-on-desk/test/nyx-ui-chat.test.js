@@ -4,13 +4,14 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const { EventEmitter } = require("node:events");
-const { create } = require("../src/nyx-ui-chat");
+const { create, SNIP_AFTER_RING_MS } = require("../src/nyx-ui-chat");
 const { registerAll } = require("../src/nyx-ui-domains");
 
 const workArea = { x: 0, y: 0, width: 1920, height: 1040 };
 const pet = { x: 1000, y: 300, width: 200, height: 200 };
 const CHAT = { id: "chat-webcontents" };
 const PALETTE = { id: "palette-webcontents" };
+const RADIAL = { id: "radial-webcontents" };
 
 class FakeWindow {
   constructor() {
@@ -45,7 +46,8 @@ function makeHost() {
       return host.win;
     },
     isOpen: () => !!host.win && !host.win.destroyed,
-    close() { if (host.win) host.win.destroy(); },
+    closed: [],
+    close(id) { host.closed.push(id); if (host.win && (id === undefined || id === "chat")) host.win.destroy(); },
     hold() { host.holds += 1; let done = false; return () => { if (!done) { done = true; host.holds -= 1; } }; },
     broadcast(domain, event, data) { host.broadcasts.push([domain, event, data]); },
     getSurfaceForSender: (sender) => host.surfaces.get(sender) || null,
@@ -110,7 +112,7 @@ test("create touches nothing in deps and exposes the C14 and surface methods", (
   const trap = new Proxy({}, { get() { throw new Error("create read deps"); }, has() { throw new Error("create read deps"); } });
   const mod = create(trap);
   const names = [
-    "open", "startVoice", "startWithDocument", "ask",
+    "open", "startVoice", "startWithDocument", "ask", "snipAndOpen",
     "takeIntent", "setMode", "hold", "ensureSidecar", "getParams", "getI18n", "voices", "speak", "stopSpeech",
     "neural", "installVoice", "readContext", "snip", "loadAdapter", "getGatewayToken",
   ];
@@ -842,4 +844,107 @@ test("getGatewayToken says so when the chat engine cannot give one yet", async (
   const { call, deps } = setup();
   delete deps.chatHost.getGatewayToken;
   await assert.rejects(call("getGatewayToken"), /not ready/);
+});
+
+// --- chat.snipAndOpen: the radial ring's Screen item -------------------------------------------------------------
+
+const SNIP_OK = {
+  ok: true, text: "Build failed", thumb: "data:image/png;base64,AAAA",
+  image: { mediaType: "image/png", data: "BBBB", width: 100, height: 60 },
+};
+const flush = () => new Promise(resolve => setImmediate(resolve));
+
+function ringHarness(runSnip, over = {}) {
+  const timers = [];
+  const logs = [];
+  const harness = setup({
+    deps: {
+      runSnip,
+      setTimeoutFn: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+      log: (...args) => logs.push(args.join(" ")),
+      ...over,
+    },
+  });
+  const afterRing = () => timers.find(t => t.ms === SNIP_AFTER_RING_MS);
+  // The ring, the wait, then the snip and the chat: lets the whole flow finish.
+  async function run() {
+    const answer = await harness.call("snipAndOpen", undefined, RADIAL);
+    return answer;
+  }
+  async function finish() {
+    afterRing().fn();
+    for (let i = 0; i < 5; i++) await flush();
+  }
+  return { ...harness, timers, logs, run, finish, afterRing };
+}
+
+test("snipAndOpen closes the ring and answers at once, without snipping yet", async () => {
+  let ran = 0;
+  const { host, run, afterRing } = ringHarness(async () => { ran += 1; return SNIP_OK; });
+  assert.deepEqual(await run(), { ok: true });
+  assert.deepEqual(host.closed, ["radial"]);
+  assert.equal(ran, 0, "the ring is still fading: it must not be in the picture");
+  assert.ok(afterRing(), "a wait that outlasts the ring's fade");
+  assert.ok(SNIP_AFTER_RING_MS > 140, "longer than the ring's own fade-out");
+  assert.equal(host.opened, 0);
+});
+
+test("snipAndOpen then runs the snip and opens the compact chat with what it read", async () => {
+  let ran = 0;
+  const { call, host, run, finish } = ringHarness(async () => { ran += 1; return SNIP_OK; });
+  await run();
+  await finish();
+  assert.equal(ran, 1);
+  assert.equal(host.opened, 1);
+  assert.deepEqual(await call("takeIntent"), { mode: "compact", snip: SNIP_OK });
+});
+
+test("a cancelled or busy snip opens nothing", async () => {
+  for (const reason of ["cancelled", "busy"]) {
+    const { host, run, finish } = ringHarness(async () => ({ ok: false, reason }));
+    await run();
+    await finish();
+    assert.equal(host.opened, 0, reason);
+  }
+});
+
+test("a snip with no text, or that fails, opens the chat to say so", async () => {
+  const noText = ringHarness(async () => ({ ok: false, reason: "no-text" }));
+  await noText.run();
+  await noText.finish();
+  assert.deepEqual(await noText.call("takeIntent"), { mode: "compact", snip: { ok: false, reason: "no-text" } });
+
+  const failed = ringHarness(async () => ({ ok: false, reason: "error", message: "No OCR language is installed" }));
+  await failed.run();
+  await failed.finish();
+  assert.deepEqual(await failed.call("takeIntent"), { mode: "compact", snip: { ok: false, reason: "error", message: "No OCR language is installed" } });
+
+  const thrown = ringHarness(async () => { throw new Error("capture failed"); });
+  await thrown.run();
+  await thrown.finish();
+  assert.deepEqual(await thrown.call("takeIntent"), { mode: "compact", snip: { ok: false, reason: "error", message: "capture failed" } });
+});
+
+test("snipAndOpen never writes what was on the screen to the log", async () => {
+  const ok = ringHarness(async () => SNIP_OK);
+  await ok.run();
+  await ok.finish();
+  const thrown = ringHarness(async () => { throw new Error("capture failed"); });
+  await thrown.run();
+  await thrown.finish();
+  for (const line of [...ok.logs, ...thrown.logs]) {
+    assert.ok(!line.includes("Build failed") && !line.includes("BBBB") && !line.includes("AAAA"), line);
+  }
+});
+
+test("snipAndOpen off Windows, or with the old chat, hands the ring the clipboard explain instead", async () => {
+  const fallback = { next: { domain: "palette", method: "explainSnip" } };
+  for (const over of [{ platform: "linux" }, { getPrefs: () => ({ nyxUiChat: false }) }]) {
+    let ran = 0;
+    const { host, run, timers } = ringHarness(async () => { ran += 1; return SNIP_OK; }, over);
+    assert.deepEqual(await run(), fallback);
+    assert.deepEqual(host.closed, [], "the ring stays for the next step");
+    assert.equal(ran, 0);
+    assert.equal(timers.length, 0);
+  }
 });
