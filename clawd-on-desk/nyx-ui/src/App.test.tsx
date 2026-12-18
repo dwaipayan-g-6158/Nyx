@@ -44,6 +44,12 @@ describe("App", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("has the radial ring on screen in its first render: a lazy chunk is held back 300 ms by React's Suspense reveal throttle", () => {
+    const { raw } = rawNyx("radial");
+    render(<App search="?surface=radial" win={{ nyx: raw }} />);
+    expect(screen.getByRole("menu", { name: "Nyx quick actions" })).toBeInTheDocument();
+  });
+
   it("shows nothing while a quiet surface (the radial ring, a transparent window) loads, and the label for any other", async () => {
     const never = lazy(() => new Promise<never>(() => {}));
     const { raw } = rawNyx("radial");

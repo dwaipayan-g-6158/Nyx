@@ -2,14 +2,22 @@ import { Suspense, lazy, useEffect, useMemo, type ComponentType, type LazyExotic
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { createBridge, getRawBridge, type NyxBridge, type RawNyx } from "@/lib/bridge";
+import Radial from "@/surfaces/radial";
 import { SURFACE_REGISTRY, type SurfaceProps } from "@/surfaces/registry";
 
 export type LazySurface = LazyExoticComponent<ComponentType<SurfaceProps>>;
+export type SurfaceComponent = LazySurface | ComponentType<SurfaceProps>;
 
-// Built once per bundle load; each surface stays its own lazy chunk.
-const LAZY_SURFACES: Record<string, LazySurface> = Object.fromEntries(
-  Object.entries(SURFACE_REGISTRY).map(([id, load]) => [id, lazy(load)]),
-);
+// The radial ring is on screen the moment its window is, so it ships in this chunk. As a lazy chunk it suspended on
+// the first render, and React holds a boundary's content back until 300 ms after the fallback it just showed (its
+// Suspense reveal throttle): the ring came up 300 ms late.
+const EAGER_SURFACES: Record<string, ComponentType<SurfaceProps>> = { radial: Radial };
+
+// Built once per bundle load; every other surface stays its own lazy chunk.
+const DEFAULT_SURFACES: Record<string, SurfaceComponent> = {
+  ...Object.fromEntries(Object.entries(SURFACE_REGISTRY).filter(([id]) => !Object.hasOwn(EAGER_SURFACES, id)).map(([id, load]) => [id, lazy(load)])),
+  ...EAGER_SURFACES,
+};
 
 // Surfaces that show nothing while their chunk loads: their window is transparent, so a "Loading..." card would be a
 // visible box that vanishes a moment later.
@@ -55,11 +63,11 @@ function useEscapeToClose(bridge: NyxBridge | null, id: string) {
 export function App({
   search,
   win,
-  surfaces = LAZY_SURFACES,
+  surfaces = DEFAULT_SURFACES,
 }: {
   search: string;
   win: { nyx?: RawNyx };
-  surfaces?: Record<string, LazySurface>;
+  surfaces?: Record<string, SurfaceComponent>;
 }) {
   const id = new URLSearchParams(search).get("surface") ?? "";
   const Surface = Object.hasOwn(surfaces, id) ? surfaces[id] : null;
