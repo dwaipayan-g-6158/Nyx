@@ -76,7 +76,9 @@ function createOverlayOpener({
         const owner = ownerOf(event);
         if (!owner) return;
         const clean = validRect(rect, owner.display.bounds);
-        if (!clean) return;
+        // The overlay page stops listening once it has sent a rect, so one the host refuses ends the snip:
+        // ignoring it would leave Esc and right-click dead and Nyx hidden until the 60 s timeout.
+        if (!clean) { finish(null); return; }
         finish({ displayId: owner.display.id, rect: clean });
       }
 

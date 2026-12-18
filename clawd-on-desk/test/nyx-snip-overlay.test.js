@@ -72,6 +72,9 @@ function listenerTotal(t) {
     + t.screen.listenerCount("display-removed");
 }
 
+// What the opener answered, or "open" when it has not answered by the next turn of the event loop.
+const answered = (p) => Promise.race([p, new Promise((resolve) => setImmediate(() => resolve("open")))]);
+
 test("opens one frameless always-on-top window per display at the display's bounds with sandbox and contextIsolation on and node integration off", () => {
   const t = setup();
   t.open([frameFor(d1), frameFor(d2)]);
@@ -147,23 +150,32 @@ test("messages from any other sender are ignored", async () => {
   assert.deepEqual(await p, { displayId: 1, rect: { x: 1, y: 2, width: 30, height: 40 } });
 });
 
-test("a rect with non-finite or negative numbers or under 8x8 is ignored", async () => {
-  const t = setup();
-  const p = t.open([frameFor(d1)]);
+// The overlay page latches done before the host answers, so a rejected rect would leave Esc and
+// right-click dead and Nyx invisible for the 60 s timeout: the host ends the snip instead.
+test("a rect with non-finite or negative numbers or under 8x8 cancels the snip and closes every overlay", async () => {
   const bad = [
     null, "rect", {}, { x: NaN, y: 0, width: 50, height: 50 }, { x: 0, y: Infinity, width: 50, height: 50 },
     { x: -1, y: 0, width: 50, height: 50 }, { x: 0, y: 0, width: -50, height: 50 },
     { x: 0, y: 0, width: 7, height: 50 }, { x: 0, y: 0, width: 50, height: 7.5 }, { x: "1", y: 0, width: 50, height: 50 },
   ];
-  for (const rect of bad) t.ipcMain.emit("nyx-snip:select", { sender: t.wins[0].webContents }, rect);
-  assert.equal(t.wins[0].destroyed, false);
+  for (const rect of bad) {
+    const t = setup();
+    const p = t.open([frameFor(d1), frameFor(d2)]);
+    t.ipcMain.emit("nyx-snip:select", { sender: t.wins[0].webContents }, rect);
+    assert.equal(await answered(p), null, JSON.stringify(rect));
+    assert.ok(t.wins.every(w => w.destroyed));
+    assert.equal(listenerTotal(t), 0);
+  }
+});
+
+test("a rect of exactly 8x8 is kept and extra fields are dropped", async () => {
+  const t = setup();
+  const p = t.open([frameFor(d1)]);
   t.ipcMain.emit("nyx-snip:select", { sender: t.wins[0].webContents }, { x: 0, y: 0, width: 8, height: 8, extra: "dropped" });
   assert.deepEqual(await p, { displayId: 1, rect: { x: 0, y: 0, width: 8, height: 8 } });
 });
 
-test("a rect that reaches past its own display's edge is ignored, one that touches it is kept", async () => {
-  const t = setup();
-  const p = t.open([frameFor(d1), frameFor(d2)]);
+test("a rect that reaches past its own display's edge cancels the snip, one that touches it is kept", async () => {
   // d2 is 1280x720 points: these fit d1 (1920x1080) but not d2.
   const tooFar = [
     { x: 1200, y: 10, width: 100, height: 50 },
@@ -171,8 +183,15 @@ test("a rect that reaches past its own display's edge is ignored, one that touch
     { x: 0, y: 0, width: 1281, height: 100 },
     { x: 0, y: 0, width: 100, height: 721 },
   ];
-  for (const rect of tooFar) t.ipcMain.emit("nyx-snip:select", { sender: t.wins[1].webContents }, rect);
-  assert.equal(t.wins[1].destroyed, false);
+  for (const rect of tooFar) {
+    const t = setup();
+    const p = t.open([frameFor(d1), frameFor(d2)]);
+    t.ipcMain.emit("nyx-snip:select", { sender: t.wins[1].webContents }, rect);
+    assert.equal(await answered(p), null, JSON.stringify(rect));
+    assert.ok(t.wins.every(w => w.destroyed));
+  }
+  const t = setup();
+  const p = t.open([frameFor(d1), frameFor(d2)]);
   // Dragging to the edge can leave x + width a float rounding above the width; that still counts as inside.
   t.ipcMain.emit("nyx-snip:select", { sender: t.wins[1].webContents }, { x: 0.1 + 0.2, y: 0, width: 1280 - (0.1 + 0.2), height: 720 });
   assert.equal(t.wins[1].destroyed, true);
