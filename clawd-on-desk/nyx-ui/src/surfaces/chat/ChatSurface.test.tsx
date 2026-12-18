@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RecorderHooks } from "@/lib/chat/voice-loop";
 import ChatSurface from "./ChatSurface";
@@ -156,15 +156,15 @@ describe("ChatSurface", () => {
   });
 
   describe("voice", () => {
-    let rec: { started: number; released: number; hooks: RecorderHooks[]; wav: boolean; opening: boolean };
+    let rec: { started: number; stopped: number; released: number; hooks: RecorderHooks[]; wav: boolean; opening: boolean };
     beforeEach(() => {
-      rec = { started: 0, released: 0, hooks: [], wav: false, opening: false };
+      rec = { started: 0, stopped: 0, released: 0, hooks: [], wav: false, opening: false };
       (globalThis as Record<string, unknown>).__NYX_CHAT_TEST__ = {
         makeRecorder: (hooks: RecorderHooks) => {
           rec.hooks.push(hooks);
           return {
             start: async () => { rec.started++; if (rec.opening) await new Promise(() => {}); },
-            stop: async () => (rec.wav ? { wav: new ArrayBuffer(8) } : null),
+            stop: async () => { rec.stopped++; return rec.wav ? { wav: new ArrayBuffer(8) } : null; },
             cancel: () => { rec.released++; },
             analyser: null,
           };
@@ -245,6 +245,49 @@ describe("ChatSurface", () => {
       expect(rec.started).toBe(1);
       expect(handsFree()).toBe(true);
       expect(row()).not.toBeNull();
+    });
+
+    // The talk chord is a registered global shortcut, so the window never sees its keydown: a second press
+    // reaches the chat as one more voice intent (the same path as the first).
+    it("a voice intent while listening finishes the turn instead of starting again", async () => {
+      rec.wav = true;
+      speech("Tell me a joke");
+      const { bridge } = chatBridge();
+      render(<ChatSurface bridge={bridge} />);
+      await tick(20);
+      act(() => bridge.emit("chat", "intent", { voice: true }));
+      await tick(10);
+      expect(rec.started).toBe(1);
+      expect(listening()).not.toBeNull();
+      act(() => bridge.emit("chat", "intent", { voice: true }));
+      await tick(60);
+      expect(rec.stopped).toBe(1);
+      expect(rec.started).toBe(1);
+      expect(await screen.findByText("Tell me a joke")).toBeInTheDocument();
+      expect(sidecar.chats).toHaveLength(1);
+    });
+
+    it("a voice intent while Nyx is thinking leaves the turn alone", async () => {
+      rec.wav = true;
+      sidecar.manual();
+      speech("Tell me a joke");
+      const { bridge } = chatBridge();
+      render(<ChatSurface bridge={bridge} />);
+      await tick(20);
+      fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+      await tick(10);
+      fireEvent.keyDown(window, chord);
+      await tick(60);
+      expect(screen.getByText("Thinking…")).toBeInTheDocument();
+      expect(sidecar.chats).toHaveLength(1);
+      act(() => bridge.emit("chat", "intent", { voice: true }));
+      await tick(30);
+      // Not ended, interrupted or restarted: the row still says Thinking and the reply goes on to finish.
+      expect(screen.getByText("Thinking…")).toBeInTheDocument();
+      expect(rec.started).toBe(1);
+      expect(rec.stopped).toBe(1);
+      act(() => { sidecar.streams[0].push("Why did the chicken cross the road?"); sidecar.streams[0].end(); });
+      expect(await screen.findByText("Why did the chicken cross the road?")).toBeInTheDocument();
     });
 
     it("a voice intent the chat opens with starts hands-free once the chat is up", async () => {

@@ -89,8 +89,14 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
     if (i.document) void rt.session.runDocument(i.document);
     else if (typeof i.ask === "string" && i.ask.trim()) void rt.session.send(i.ask);
     if (i.voice) {
-      setVoiceOpen(true);
-      rt.loop.start({ handsFree: true });
+      // Ctrl+Shift+Space is a global shortcut, so a second press arrives here as another voice intent
+      // and not as a keydown: while listening it finishes the turn; mid-turn it does nothing.
+      const state = rt.loop.state();
+      if (state === "listening") void rt.loop.stopListening();
+      else if (state === "idle") {
+        setVoiceOpen(true);
+        rt.loop.start({ handsFree: true });
+      }
     }
   }, []);
 
