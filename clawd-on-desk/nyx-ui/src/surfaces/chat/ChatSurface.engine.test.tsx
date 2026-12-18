@@ -113,6 +113,31 @@ describe("ChatSurface Claude token and engine chip", () => {
     expect(chip(/^Answered by/)).toBeNull();
   });
 
+  it("a question about a screen snip sends no token and drops the Claude chip, even with Claude on", async () => {
+    sidecar.lead([{ event: "start", engine: "claude", model: "claude-opus-5-5" }]);
+    const { bridge } = chatBridge({
+      answers: {
+        "chat.getGatewayToken": "0123456789abcdef0123456789abcdef",
+        "chat.snip": { ok: true, text: "Build failed: exit 1", thumb: "data:image/png;base64,AAAA" },
+      },
+    });
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    await type("hi");
+    expect(await screen.findByText("Hello there.")).toBeInTheDocument();
+    expect(chip("Answered by Claude, Opus 5.5")).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Snip a screen area" }));
+    await tick(10);
+    // Without the token the gateway answers locally (the fake sidecar does not check it, so it says so here).
+    sidecar.lead([{ event: "start", engine: "local" }]);
+    await type("what does this mean?");
+    await tick(20);
+    expect(sidecar.chats).toHaveLength(2);
+    expect(sidecar.chats[1].system).toContain("Build failed: exit 1");
+    expect(sidecar.chatTokens).toEqual(["0123456789abcdef0123456789abcdef", null]);
+    expect(chip(/^Answered by/)).toBeNull();
+  });
+
   it("a host that cannot give a token, and a gateway that names no engine, chat locally with no header and no chip", async () => {
     const { bridge } = chatBridge({ answers: { "chat.getGatewayToken": missing("chat.getGatewayToken") } });
     render(<ChatSurface bridge={bridge} />);

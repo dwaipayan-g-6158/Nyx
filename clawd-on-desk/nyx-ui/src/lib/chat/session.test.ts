@@ -1171,6 +1171,79 @@ describe("an attached file", () => {
   });
 });
 
+describe("a screen snip and the Claude engine", () => {
+  const SNIP = { text: "Build failed: exit 1\nat step deploy", thumb: "data:image/png;base64,THUMB" };
+  const TOKEN = "0123456789abcdef0123456789abcdef";
+  /** Answers like the gateway: a request with the token is announced as Claude, one without it as the local model. */
+  function gatewayLike(side: ReturnType<typeof setup>["side"]) {
+    const real = side.fetchImpl.getMockImplementation()!;
+    side.fetchImpl.mockImplementation(async (url: string, init?: RequestInit) => {
+      const token = new Headers(init?.headers).get("X-Nyx-Token");
+      side.lead(token ? [{ event: "start", engine: "claude", model: "claude-sonnet-5-5" }] : [{ event: "start", engine: "local" }]);
+      return real(url, init);
+    });
+  }
+
+  it("with Claude on, a question about a snip sends no token and the engine says local", async () => {
+    const { s, side } = setup({ getToken: async () => TOKEN });
+    gatewayLike(side);
+    await s.send("hi");
+    expect(s.getState().engine).toEqual({ engine: "claude", model: "claude-sonnet-5-5" });
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    expect(side.tokens).toEqual([TOKEN, null]);
+    expect(side.requests[1].system).toContain(snipSystemBlock(SNIP.text));
+    expect(s.getState().engine).toEqual({ engine: "local" });
+  });
+
+  it("with Claude on and no snip, every turn sends the token as before, also after a snip is removed", async () => {
+    const { s, side } = setup({ getToken: async () => TOKEN });
+    gatewayLike(side);
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    s.detach();
+    await s.send("thanks");
+    expect(side.tokens).toEqual([null, TOKEN]);
+    expect(side.requests[1].system).not.toContain("Build failed");
+    expect(s.getState().engine).toEqual({ engine: "claude", model: "claude-sonnet-5-5" });
+  });
+
+  it("with Claude on, a kept file still sends the token with its passages", async () => {
+    const { s, side } = setup({ getToken: async () => TOKEN });
+    gatewayLike(side);
+    s.attach("Lunch limit: $20.", "file");
+    await s.send("What is the lunch limit?");
+    expect(side.tokens).toEqual([TOKEN]);
+    expect(side.requests[0].messages.at(-1)!.content).toContain("Lunch limit: $20.");
+    expect(s.getState().engine).toEqual({ engine: "claude", model: "claude-sonnet-5-5" });
+  });
+
+  it("regenerate on a snip turn stays local", async () => {
+    const { s, side, lastAssistantId } = setup({ getToken: async () => TOKEN });
+    gatewayLike(side);
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    await s.regenerate(lastAssistantId());
+    expect(side.tokens).toEqual([null, null]);
+    expect(side.requests[1].system).toContain(snipSystemBlock(SNIP.text));
+    expect(s.getState().engine).toEqual({ engine: "local" });
+  });
+
+  it("a snip removed while its reply waits for the token still keeps that turn local", async () => {
+    let release!: (t: string) => void;
+    const { s, side } = setup({ getToken: () => new Promise<string>((r) => { release = r; }) });
+    gatewayLike(side);
+    s.attachSnip(SNIP);
+    const sending = s.send("what does this mean?");
+    await new Promise((r) => setTimeout(r, 10));
+    s.detach();
+    release?.(TOKEN);
+    await sending;
+    expect(side.tokens).toEqual([null]);
+    expect(side.requests[0].system).toContain(snipSystemBlock(SNIP.text));
+  });
+});
+
 describe("deleting the open conversation", () => {
   it("removes it from the store, keeps the others and starts a new one", async () => {
     const { s, store } = setup({ init: (d) => { d.conversations.push({ id: "other", title: "Other", pinned: false, createdAt: 1, updatedAt: 1, messages: [{ role: "user", content: "keep me", at: 1 }] }); } });

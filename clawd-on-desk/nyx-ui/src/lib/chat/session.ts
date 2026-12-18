@@ -296,15 +296,16 @@ export function createSession(o: {
     const ctrl = new AbortController();
     current = ctrl;
     think = "";
+    // This turn's snip, kept even if the owner removes it while the reply streams.
+    const used = snip;
     // An incognito conversation stays on the local model: no token is asked for or sent. Decided per reply.
-    tokenPromise = quiet ? Promise.resolve("") : null;
+    // So does a turn that reads a screen snip: its text is in the system text and never leaves this PC.
+    tokenPromise = quiet || used ? Promise.resolve("") : null;
     mood("thinking");
     const target = streamTarget(!grounded);
     try {
       const c = await prepare(userText, !grounded);
       if (id !== turnId) return false;
-      // This turn's snip, kept even if the owner removes it while the reply streams.
-      const used = snip;
       const system = used ? [c.system, snipSystemBlock(used.text)].filter(Boolean).join("\n\n") : c.system;
       const history = [...seed, ...contextMessages()];
       if (grounded && history.at(-1)?.role === "user") history[history.length - 1] = { role: "user", content: groundedQuestion(grounded.pick(userText), userText) };
