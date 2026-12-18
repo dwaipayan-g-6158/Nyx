@@ -5,7 +5,10 @@
 //   node clawd-on-desk/nyx-ui/tools/shot-chat.mjs --scenario reply --theme dark --size 420x560 [--out f.png]
 // Scenarios: reply, streaming, draft, history, workspace, workspace-history,
 // sources, offline, voice, voice-settings, thinking, empty, narration (a coding-agent
-// toast above the Compact reply), image-text (a dropped picture's recognised text).
+// toast above the Compact reply), image-text (a dropped picture's recognised text),
+// snip (Compact with a reply, a screen-snip chip and the voice row open).
+// --measure also prints the heights of the header, thread, voice row and composer as JSON,
+// taken again after a notice (snip) or a narration toast (narration) appears.
 // The fake sidecar lives at http://127.0.0.1:9 (discard port) and every request
 // to it is answered by page.route, so a real Nyx on 18765 is never touched.
 import { createReadStream, existsSync, mkdirSync, statSync } from "node:fs";
@@ -41,6 +44,9 @@ export const REPLY = [
   "",
   "Parquet is **columnar**, so a query that reads two columns skips the rest of the file.",
 ].join("\n");
+
+// A 34x24 violet thumbnail for the snip chip.
+const SNIP_THUMB = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="34" height="24"><rect width="34" height="24" rx="3" fill="#3a2f6b"/></svg>');
 
 const QUESTION = "Which file format should I use for the sales export: CSV, JSON or Parquet?";
 
@@ -108,6 +114,7 @@ function answers(scenario) {
     "memory.recallCandidates": [],
     "memory.observe": [],
     "tasks.list": tasks(),
+    "chat.snip": { ok: true, text: "Build report\nStatus: Failed\nError: EADDRINUSE 18765", thumb: SNIP_THUMB },
   };
 }
 
@@ -117,10 +124,11 @@ function sse(text) {
 }
 
 function parse(argv) {
-  const o = { scenario: "reply", theme: "dark", width: 420, height: 560, out: null };
+  const o = { scenario: "reply", theme: "dark", width: 420, height: 560, out: null, measure: false };
   for (let i = 0; i < argv.length; i += 2) {
     const [k, v] = [argv[i], argv[i + 1]];
-    if (k === "--scenario") o.scenario = v;
+    if (k === "--measure") { o.measure = true; i -= 1; }
+    else if (k === "--scenario") o.scenario = v;
     else if (k === "--theme") o.theme = v;
     else if (k === "--out") o.out = v;
     else if (k === "--size") { const m = /^(\d+)x(\d+)$/.exec(v); o.width = +m[1]; o.height = +m[2]; }
@@ -204,6 +212,18 @@ async function main() {
     await page.evaluate((theme) => { document.documentElement.dataset.theme = theme; }, o.theme);
     const box = page.getByRole("textbox", { name: "Ask Nyx" });
     await box.waitFor({ timeout: 10000 });
+    const sizes = [];
+    const measure = async (label) => {
+      if (!o.measure) return;
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      sizes.push(await page.evaluate((label) => {
+        const h = (el) => (el ? Math.round(el.getBoundingClientRect().height * 10) / 10 : null);
+        const main = document.querySelector("main");
+        const thread = main && [...main.children].find((c) => c.querySelector('[role="log"]') || c.querySelector("h1"));
+        const card = document.querySelector(".nyx-composer");
+        return { label, window: innerHeight, header: h(document.querySelector("header")), thread: h(thread), voice: h(document.querySelector('section[aria-label="Voice"]')), composer: h(card?.parentElement), composerCard: h(card) };
+      }, label));
+    };
     if (o.scenario === "streaming") {
       await page.waitForFunction(() => !document.querySelector("textarea")?.disabled, null, { timeout: 5000 });
       await box.fill(QUESTION);
@@ -222,11 +242,13 @@ async function main() {
       await page.getByText("Parquet is").waitFor();
       await page.waitForSelector("span.hljs-keyword", { timeout: 5000 });
       await page.waitForFunction(() => !document.querySelector("textarea")?.disabled && !document.querySelector('[aria-label="Stop"]'), null, { timeout: 5000 });
+      await measure("base");
       await page.evaluate(() => window.__nyxEmit("chat", "narration", { text: "Claude finished: refactored the sales export" }));
       await page.waitForSelector("[data-narration]");
+      await measure("toast");
     }
     if (o.scenario === "image-text") await page.getByText("Extract text from invoice-0417.png").waitFor({ timeout: 8000 });
-    if (o.scenario === "reply" || o.scenario.startsWith("workspace") || o.scenario === "thinking") {
+    if (o.scenario === "reply" || o.scenario.startsWith("workspace") || o.scenario === "thinking" || o.scenario === "snip") {
       await page.waitForFunction(() => !document.querySelector("textarea")?.disabled, null, { timeout: 5000 });
       await box.fill(QUESTION);
       await box.press("Enter");
@@ -236,6 +258,21 @@ async function main() {
         await page.waitForSelector("span.hljs-keyword", { timeout: 5000 });
       }
     }
+    if (o.scenario === "snip") {
+      await page.waitForFunction(() => !document.querySelector("textarea")?.disabled && !document.querySelector('[aria-label="Stop"]'), null, { timeout: 5000 });
+      await page.getByRole("button", { name: "Snip a screen area" }).click();
+      await page.waitForSelector(".nyx-composer img");
+      await page.getByRole("button", { name: "Voice", exact: true }).click();
+      await page.getByText("Listening").waitFor();
+      await page.waitForTimeout(300);
+      await measure("base");
+      if (o.measure) {
+        await page.evaluate(() => window.__nyxEmit("chat", "toggleThinking"));
+        await page.getByRole("button", { name: "Dismiss" }).waitFor();
+        await measure("notice");
+      }
+    }
+    if (o.scenario === "empty") await measure("base");
     if (o.scenario === "workspace-history") await page.getByRole("button", { name: "Show chats" }).click();
     if (o.scenario === "sources") {
       await page.getByRole("tab", { name: "Sources" }).click();
@@ -249,7 +286,10 @@ async function main() {
       await page.getByRole("button", { name: "Open Plan for Friday's demo" }).click();
       await page.getByText("Any tips for the Q&A?").waitFor();
     }
-    if (o.scenario === "offline") await page.getByText("Nyx's engine isn't running").waitFor({ timeout: 8000 });
+    if (o.scenario === "offline") {
+      await page.getByText("Nyx's engine isn't running").waitFor({ timeout: 8000 });
+      await measure("base");
+    }
     if (o.scenario.startsWith("voice")) {
       await page.getByRole("button", { name: "Show chats" }).click();
       await page.getByRole("button", { name: "Open Plan for Friday's demo" }).click();
@@ -264,6 +304,7 @@ async function main() {
     await page.waitForTimeout(250);
     await page.screenshot({ path: out });
     console.log(out);
+    if (o.measure) console.log(JSON.stringify(sizes));
   } finally {
     await browser.close();
     server.close();

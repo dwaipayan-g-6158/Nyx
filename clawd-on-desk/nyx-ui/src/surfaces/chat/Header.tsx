@@ -35,6 +35,7 @@ export function Header({
   canFind = false,
   findOpen = false,
   onFind,
+  compact = false,
 }: {
   mode: ChatMode;
   onMode: (m: ChatMode) => void;
@@ -49,11 +50,13 @@ export function Header({
   canFind?: boolean;
   findOpen?: boolean;
   onFind?: () => void;
+  /** Compact mode: a 36 px header instead of 44 px. */
+  compact?: boolean;
 }) {
   const S = useChatStrings();
   const status = statusOf(S)[health.kind];
   return (
-    <header className="nyx-drag flex h-11 shrink-0 items-center gap-1 border-b border-border bg-card pr-1 pl-2 select-none">
+    <header className={"nyx-drag flex shrink-0 " + (compact ? "h-9" : "h-11") + " items-center gap-1 border-b border-border bg-card pr-1 pl-2 select-none"}>
       {mode !== "compact" ? (
         <button type="button" className={iconBtn} onClick={onToggleHistory} aria-label={historyOpen ? S.hideHistory : S.showHistory} aria-pressed={historyOpen} title={historyOpen ? S.hideHistory : S.showHistory}>
           {historyOpen ? <LayoutPanelLeft aria-hidden /> : <PanelLeft aria-hidden />}

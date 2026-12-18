@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Composer } from "./Composer";
 
 function setup(extra: Partial<Parameters<typeof Composer>[0]> = {}) {
@@ -106,6 +106,51 @@ describe("Composer", () => {
       const { container } = render(<Composer value="" onChange={vi.fn()} onSend={vi.fn()} onStop={vi.fn()} onAttach={vi.fn()} onMic={vi.fn()} busy={false} disabled={false} snipThumb={null} />);
       expect(container.querySelector("img")).toBeNull();
       expect(screen.queryByText("Screenshot · read as text (local)")).toBeNull();
+    });
+  });
+  describe("compact", () => {
+    const base = { onChange: vi.fn(), onSend: vi.fn(), onStop: vi.fn(), onAttach: vi.fn(), onMic: vi.fn(), onSnip: vi.fn(), busy: false, disabled: false };
+    const box = () => screen.getByRole("textbox", { name: "Ask Nyx" });
+    const buttons = () => ["Attach a file", "Snip a screen area", "Voice", "Send"].map((name) => screen.getByRole("button", { name }));
+    let scrollHeight = 36;
+    beforeEach(() => {
+      scrollHeight = 36;
+      vi.spyOn(HTMLTextAreaElement.prototype, "scrollHeight", "get").mockImplementation(() => scrollHeight);
+    });
+    afterEach(() => { vi.restoreAllMocks(); });
+
+    it("composer is one row: input and icon buttons share a line until the text wraps", () => {
+      const { rerender } = render(<Composer {...base} value="short" compact />);
+      const input = box();
+      for (const b of buttons()) expect(b.parentElement).toBe(input.parentElement);
+      input.focus();
+
+      // The text wraps: the current two-row layout, with the same (still focused) input.
+      scrollHeight = 60;
+      rerender(<Composer {...base} value={"a long question ".repeat(8)} compact />);
+      expect(box()).toBe(input);
+      expect(document.activeElement).toBe(input);
+      for (const b of buttons()) expect(b.parentElement).not.toBe(input.parentElement);
+
+      // Sent: an empty draft goes back to one row.
+      scrollHeight = 36;
+      rerender(<Composer {...base} value="" compact />);
+      for (const b of buttons()) expect(b.parentElement).toBe(box().parentElement);
+    });
+
+    it("a snip chip sits inline in the one row, its label kept for screen readers", () => {
+      render(<Composer {...base} value="" compact snipThumb="data:image/png;base64,AAAA" onDetach={vi.fn()} />);
+      const row = box().parentElement!;
+      expect(row.querySelector("img")).not.toBeNull();
+      expect(row).toContainElement(screen.getByRole("button", { name: "Remove screenshot ×" }));
+      expect(screen.getByText("Screenshot · read as text (local)")).toHaveClass("sr-only");
+    });
+
+    it("outside compact the composer keeps its two rows and sizes", () => {
+      render(<Composer {...base} value="short" />);
+      const input = box();
+      expect(input).toHaveClass("min-h-[44px]");
+      for (const b of buttons()) expect(b.parentElement).not.toBe(input.parentElement);
     });
   });
 });

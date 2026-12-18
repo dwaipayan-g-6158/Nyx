@@ -583,7 +583,7 @@ export const PARITY: ParityRow[] = [
     tests: [
       "nyx-ui/src/surfaces/chat/ChatSurface.test.tsx::the mode buttons call chat.setMode",
       "nyx-ui/src/surfaces/chat/ChatSurface.test.tsx::an intent { mode: workspace } opens Workspace and calls chat.setMode",
-      "test/nyx-ui-chat-window.test.js::setMode resizes, raises the minimum first and returns the size",
+      "test/nyx-ui-chat-window.test.js::setMode resizes, sets the mode's minimum and returns the size",
     ],
   },
   {

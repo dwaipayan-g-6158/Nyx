@@ -127,9 +127,8 @@ function createChatWindow(options = {}) {
     return { width, height };
   }
 
-  function layout(name, wanted) {
-    const w = liveWindow();
-    if (!w) return null;
+  // Where the window goes for a mode: beside the pet, or where the owner left it, at the mode's size.
+  function boundsFor(w, name, wanted) {
     const current = w.getBounds();
     const pet = currentPet();
     const follow = !!pet && !userMoved;
@@ -143,6 +142,13 @@ function createChatWindow(options = {}) {
     } else {
       bounds = clampInto({ x: current.x, y: current.y, width, height }, workArea);
     }
+    return bounds;
+  }
+
+  function layout(name, wanted) {
+    const w = liveWindow();
+    if (!w) return null;
+    const bounds = boundsFor(w, name, wanted);
     applying = true;
     try { w.setBounds(bounds); } finally { applying = false; }
     return { width: bounds.width, height: bounds.height };
@@ -152,9 +158,21 @@ function createChatWindow(options = {}) {
     const w = liveWindow();
     if (!w) return null;
     const def = MODES[name];
-    // Minimum first: shrinking from workspace must not clamp to the old minimum.
-    w.setMinimumSize(def.minWidth, def.minHeight);
-    return layout(name, wanted);
+    const current = w.getBounds();
+    const bounds = boundsFor(w, name, wanted);
+    // One pass, so the window never shows an intermediate size: first a minimum no larger than the
+    // current or the new size (shrinking from workspace must not clamp to the old minimum, and a
+    // minimum above the current size would make the window grow on its own), then the bounds, then
+    // the mode's minimum (never above the bounds a small work area allows).
+    applying = true;
+    try {
+      w.setMinimumSize(Math.min(def.minWidth, current.width, bounds.width), Math.min(def.minHeight, current.height, bounds.height));
+      w.setBounds(bounds);
+      w.setMinimumSize(Math.min(def.minWidth, bounds.width), Math.min(def.minHeight, bounds.height));
+    } finally {
+      applying = false;
+    }
+    return { width: bounds.width, height: bounds.height };
   }
 
   function saveSize() {

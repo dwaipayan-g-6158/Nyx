@@ -54,6 +54,16 @@ const ACTION_LABEL: Record<DocAction, string> = {
 
 class Voided extends Error {}
 
+// Streamed text reaches the screen once per animation frame: a fast stream would otherwise
+// re-render the thread for every token. Any other change emits at once and takes the pending text along.
+function requestFrame(cb: () => void): unknown {
+  return typeof requestAnimationFrame === "function" ? requestAnimationFrame(cb) : setTimeout(cb, 16);
+}
+function cancelFrame(id: unknown) {
+  if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(id as number);
+  else clearTimeout(id as ReturnType<typeof setTimeout>);
+}
+
 /** The text in a code fence that no backtick run inside it can close, so its lines stay as they are. */
 function fenced(text: string): string {
   const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
@@ -101,13 +111,18 @@ export function createSession(o: {
   let feed: ((delta: string, final?: boolean) => void) | null = null;
   let pendingUser = false;
   let snapshot = build();
+  let frame: unknown = null;
 
   function build(): SessionState {
     return { messages, phase, conversationId, incognito, error, attached: index?.count ?? 0, snipThumb: snip?.thumb ?? null, thinking, think, progress };
   }
   function emit() {
+    if (frame !== null) { cancelFrame(frame); frame = null; }
     snapshot = build();
     for (const cb of subs) cb(snapshot);
+  }
+  function emitSoon() {
+    if (frame === null) frame = requestFrame(() => { frame = null; emit(); });
   }
   function msg(role: ChatMessage["role"], content: string): ChatMessage {
     const at = now();
@@ -184,7 +199,7 @@ export function createSession(o: {
     let text = "";
     for await (const ev of streamReply({ url: o.url, messages: turns, system, params, thinking: withThinking, signal: ctrl.signal, fetchImpl })) {
       if (id !== turnId) throw new Voided();
-      if (ev.kind === "think") { think += ev.text; emit(); continue; }
+      if (ev.kind === "think") { think += ev.text; emitSoon(); continue; }
       text += ev.text;
       onDelta(ev.text);
     }
@@ -209,7 +224,7 @@ export function createSession(o: {
         }
         update(mid, (m) => ({ ...m, content: m.content + t }));
         feed?.(t);
-        emit();
+        emitSoon();
       },
     };
   }

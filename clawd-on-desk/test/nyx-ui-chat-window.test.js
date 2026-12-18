@@ -15,6 +15,10 @@ class FakeWindow {
     this.visible = true;
     this.destroyed = false;
     this.emitOnSetBounds = !!options.emitOnSetBounds;
+    // Like Electron: a minimum above the current size grows the window at once, and bounds below
+    // the minimum are clamped up to it.
+    this.enforceMinimum = !!options.enforceMinimum;
+    this.minimum = [0, 0];
   }
   on(name, fn) { (this.handlers[name] ||= []).push(fn); return this; }
   removeListener(name, fn) { this.handlers[name] = (this.handlers[name] || []).filter(f => f !== fn); return this; }
@@ -22,10 +26,22 @@ class FakeWindow {
   getBounds() { return { ...this.bounds }; }
   setBounds(bounds) {
     this.bounds = { ...bounds };
+    if (this.enforceMinimum) {
+      this.bounds.width = Math.max(this.bounds.width, this.minimum[0]);
+      this.bounds.height = Math.max(this.bounds.height, this.minimum[1]);
+    }
     this.log.push(["setBounds", { ...bounds }]);
     if (this.emitOnSetBounds) { this.emit("moved"); this.emit("resized"); }
   }
-  setMinimumSize(w, h) { this.log.push(["setMinimumSize", w, h]); }
+  setMinimumSize(w, h) {
+    this.log.push(["setMinimumSize", w, h]);
+    this.minimum = [w, h];
+    if (this.enforceMinimum && (this.bounds.width < w || this.bounds.height < h)) {
+      this.bounds = { ...this.bounds, width: Math.max(this.bounds.width, w), height: Math.max(this.bounds.height, h) };
+      this.log.push(["resized", { ...this.bounds }]);
+      this.emit("resized");
+    }
+  }
   hide() { this.visible = false; this.log.push(["hide"]); }
   showInactive() { this.visible = true; this.log.push(["showInactive"]); }
   isVisible() { return this.visible; }
@@ -131,20 +147,41 @@ test("without a pet position the window keeps its place and only takes the mode 
   assert.deepEqual(host.win.bounds, { x: 8, y: 8, width: 560, height: 620 });
 });
 
-test("setMode resizes, raises the minimum first and returns the size", () => {
+test("setMode resizes, sets the mode's minimum and returns the size", () => {
   const { ctl, host } = setup();
   ctl.open({ mode: "compact" });
   host.win.log.length = 0;
   assert.deepEqual(ctl.setMode("workspace"), { width: 960, height: 680 });
   assert.equal(host.win.log[0][0], "setMinimumSize");
-  assert.deepEqual(host.win.log[0].slice(1), [720, 480]);
   assert.equal(host.win.log[1][0], "setBounds");
+  assert.deepEqual(host.win.log.at(-1), ["setMinimumSize", 720, 480]);
   assert.equal(host.win.bounds.width, 960);
   assert.equal(host.win.bounds.height, 680);
   host.win.log.length = 0;
   assert.deepEqual(ctl.setMode("compact"), { width: 440, height: 380 });
   assert.deepEqual(host.win.log[0], ["setMinimumSize", 360, 240]);
   assert.throws(() => ctl.setMode("huge"), /mode/i);
+});
+
+test("a mode change applies the minimum size and the bounds together without an intermediate size", () => {
+  const { ctl, host, setPet } = setup({ windowOptions: { enforceMinimum: true } });
+  ctl.open({ mode: "compact" });
+  for (const name of ["workspace", "compact", "conversation", "workspace", "conversation", "compact"]) {
+    host.win.log.length = 0;
+    const size = ctl.setMode(name);
+    const steps = host.win.log.map(([step]) => step);
+    assert.equal(steps[0], "setMinimumSize", name);
+    assert.deepEqual(steps.filter((s) => s !== "setMinimumSize"), ["setBounds"], name + ": " + steps.join(","));
+    assert.deepEqual(size, { width: MODES[name].width, height: MODES[name].height });
+    assert.equal(host.win.bounds.width, MODES[name].width);
+    assert.equal(host.win.bounds.height, MODES[name].height);
+    assert.deepEqual(host.win.minimum, [MODES[name].minWidth, MODES[name].minHeight]);
+  }
+  // No size change was taken for the owner's: the window still follows the pet.
+  setPet({ x: 400, y: 300, width: 200, height: 200 });
+  const before = host.win.bounds.x;
+  ctl.reposition();
+  assert.notEqual(host.win.bounds.x, before);
 });
 
 test("setMode keeps the corner of a window the owner moved", () => {
