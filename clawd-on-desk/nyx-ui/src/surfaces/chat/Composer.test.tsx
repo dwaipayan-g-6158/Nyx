@@ -153,4 +153,9 @@ describe("Composer", () => {
       for (const b of buttons()) expect(b.parentElement).not.toBe(input.parentElement);
     });
   });
+
+  it("shows the live draft through DraftLine, so the newest words stay visible", () => {
+    setup({ draft: "Draft · and what should I do" });
+    expect(screen.getByText("Draft · and what should I do").parentElement).toHaveAttribute("data-draft-tail");
+  });
 });

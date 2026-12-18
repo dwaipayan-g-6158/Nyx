@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import type { VoiceLoop, VoiceState } from "@/lib/chat/voice-loop";
 import type { VoicePrefsStore } from "@/lib/chat/voice-prefs";
+import { DraftLine } from "../DraftLine";
 import { useChatStrings, type ChatStrings } from "../strings";
 import { DeviceTests } from "./DeviceTests";
 import { MicPicker } from "./MicPicker";
@@ -77,7 +78,7 @@ export function VoicePanel({
             <Waveform analyser={analyser} active={active} className="h-5 w-full" />
           </div>
         ) : null}
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground italic">{draft}</span>
+        <DraftLine className="min-w-0 flex-1 text-xs text-muted-foreground italic">{draft}</DraftLine>
         {state === "thinking" || state === "speaking" ? (
           <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => loop.interrupt()}>
             {S.voiceInterrupt}

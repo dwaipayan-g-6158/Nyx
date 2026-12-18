@@ -221,6 +221,7 @@ describe("VoicePanel", () => {
     const row = screen.getByRole("region", { name: "Voice" });
     expect(within(row).getByRole("status")).toHaveTextContent("Listening");
     expect(within(row).getByText("Draft · and what should I do")).toBeInTheDocument();
+    expect(within(row).getByText("Draft · and what should I do").parentElement).toHaveAttribute("data-draft-tail");
     expect(within(row).getByRole("button", { name: "End" })).toBeInTheDocument();
     expect(within(row).getByRole("button", { name: "Voice settings" })).toBeInTheDocument();
     expect(within(row).queryByRole("button", { name: "Interrupt" })).toBeNull();

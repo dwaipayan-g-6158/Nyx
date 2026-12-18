@@ -1,5 +1,6 @@
 import { ArrowUp, Crop, FileText, Mic, Paperclip, Square, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { DraftLine } from "./DraftLine";
 import { useChatStrings } from "./strings";
 
 const MAX_HEIGHT = 168;
@@ -161,7 +162,7 @@ export function Composer({
     <div className="shrink-0 px-3 pt-1 pb-3">
       <div className="nyx-composer rounded-xl border border-border bg-card shadow-sm transition-shadow">
         {chip && !row ? <div className="flex px-2.5 pt-2.5">{chip}</div> : null}
-        {draft ? <p className="truncate px-3.5 pt-2 text-xs text-muted-foreground italic">{draft}</p> : null}
+        {draft ? <DraftLine as="p" className="px-3.5 pt-2 text-xs text-muted-foreground italic">{draft}</DraftLine> : null}
         <div className={row ? "flex items-center gap-0.5 px-1.5 py-0.5" : undefined}>
           {row ? <>{chip}{attach}{snip}</> : null}
           <textarea
