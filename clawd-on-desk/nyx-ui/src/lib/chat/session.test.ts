@@ -983,6 +983,24 @@ describe("frame batching of streamed deltas", () => {
     expect(s.getState().phase).toBe("idle");
   });
 
+  it("the gateway's engine event reaches the snapshot at once, without waiting for a frame", async () => {
+    const frames = fakeFrames();
+    const { s, side, last } = setup();
+    side.lead([{ event: "start", engine: "claude", model: "claude-sonnet-5-5" }]);
+    side.manual();
+    const sending = s.send("hi");
+    await vi.waitFor(() => expect(s.getState().engine).toEqual({ engine: "claude", model: "claude-sonnet-5-5" }));
+    expect(frames.pending()).toBe(0);
+    // Streamed text after it is still batched.
+    side.replies[0].push("A");
+    await vi.waitFor(() => expect(frames.pending()).toBe(1));
+    expect(s.getState().messages.map((m) => m.role)).toEqual(["user"]);
+    side.replies[0].end();
+    await sending;
+    expect(last()).toMatchObject({ role: "assistant", content: "A" });
+    expect(s.getState().engine).toEqual({ engine: "claude", model: "claude-sonnet-5-5" });
+  });
+
   it("stop() flushes the pending frame: the stopped reply holds every delta and the cancelled frame emits nothing", async () => {
     const frames = fakeFrames();
     const { s, side, last } = setup();
