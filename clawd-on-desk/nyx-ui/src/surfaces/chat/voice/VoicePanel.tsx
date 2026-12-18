@@ -80,17 +80,17 @@ export function VoicePanel({
         <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground italic">{draft}</span>
         {state === "thinking" || state === "speaking" ? (
           <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => loop.interrupt()}>
-            Interrupt
+            {S.voiceInterrupt}
           </Button>
         ) : null}
         <Button type="button" size="sm" variant="outline" className="h-6 px-2 text-xs" onClick={() => { loop.end(); onClose?.(); }}>
-          End
+          {S.voiceEnd}
         </Button>
         <button
           type="button"
-          aria-label="Voice settings"
+          aria-label={S.voiceSettings}
           aria-expanded={settings}
-          title="Voice settings"
+          title={S.voiceSettings}
           onClick={() => setSettings((v) => !v)}
           className="inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-expanded:bg-accent aria-expanded:text-foreground"
         >

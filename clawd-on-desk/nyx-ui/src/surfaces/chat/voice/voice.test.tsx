@@ -3,6 +3,7 @@ import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VoiceLoop, VoiceState } from "@/lib/chat/voice-loop";
 import { createVoicePrefs } from "@/lib/chat/voice-prefs";
+import { ChatStringsProvider } from "../strings";
 import { DeviceTests } from "./DeviceTests";
 import { MicPicker } from "./MicPicker";
 import { useVoiceLevel } from "./useVoice";
@@ -240,6 +241,22 @@ describe("VoicePanel", () => {
       loop.interrupt.mockClear();
     }
     expect(screen.getByRole("button", { name: "End" })).toBeInTheDocument();
+  });
+
+  it("Interrupt, End and Voice settings come from the string table", () => {
+    const loop = fakeLoop("thinking");
+    const tables = { ko: { voiceInterrupt: "중단", voiceEnd: "끝내기", voiceSettings: "음성 설정" } };
+    render(
+      <ChatStringsProvider lang="ko" tables={tables}>
+        <VoicePanel loop={loop as unknown as VoiceLoop} speaker={speaker} prefs={prefs()} media={media()} />
+      </ChatStringsProvider>,
+    );
+    const row = screen.getByRole("region", { name: "Voice" });
+    expect(within(row).getByRole("button", { name: "중단" })).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "끝내기" })).toBeInTheDocument();
+    const gear = within(row).getByRole("button", { name: "음성 설정" });
+    expect(gear).toHaveAttribute("title", "음성 설정");
+    expect(within(row).queryByRole("button", { name: "Interrupt" })).toBeNull();
   });
 
   it("the level meter sits in the row only while listening or speaking", () => {
