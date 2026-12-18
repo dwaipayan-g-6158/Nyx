@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SnipResult } from "@/lib/chat/snip";
-import { snipSystemBlock } from "@/lib/chat/snip";
+import { snipTurn } from "@/lib/chat/snip";
 import ChatSurface from "./ChatSurface";
 import { chatBridge, fakeSidecar, tick } from "./test-helpers";
 
@@ -162,7 +162,7 @@ describe("ChatSurface snip", () => {
     expect(screen.getByText(FAILED)).toBeInTheDocument();
   });
 
-  it("snip then a typed question sends and the model system text contains the snip text", async () => {
+  it("snip then a typed question sends and the model's user turn carries the snip text before the question", async () => {
     const { bridge } = snipBridge([OK]);
     await openChat(bridge);
     await snip();
@@ -170,10 +170,10 @@ describe("ChatSurface snip", () => {
     fireEvent.keyDown(textbox(), { key: "Enter" });
     await tick(20);
     expect(sidecar.chats).toHaveLength(1);
-    // no personality text in this bridge, so the block is the whole system text, with no blank lines before it
-    expect(sidecar.chats[0].system).toBe(snipSystemBlock(OK.ok ? OK.text : ""));
-    expect(sidecar.chats[0].system).toContain("Build failed: exit 1");
-    expect(sidecar.chats[0].messages).toEqual([{ role: "user", content: "what does this mean?" }]);
+    // The screen text rides in front of the question in the user turn; the system text stays out of it.
+    expect(sidecar.chats[0].system).not.toContain("Build failed");
+    expect(sidecar.chats[0].messages).toEqual([{ role: "user", content: snipTurn(OK.ok ? OK.text : "", "what does this mean?") }]);
+    expect(sidecar.chats[0].messages[0].content).toContain("Build failed: exit 1");
     // the snip stays for a follow-up
     expect(screen.getByText(CHIP)).toBeInTheDocument();
     expect(await screen.findByText("Hello there.")).toBeInTheDocument();
@@ -200,7 +200,7 @@ describe("ChatSurface snip from the ring (Intent.snip)", () => {
     fireEvent.keyDown(textbox(), { key: "Enter" });
     await tick(20);
     expect(sidecar.chats).toHaveLength(1);
-    expect(sidecar.chats[0].system).toBe(snipSystemBlock(OK.ok ? OK.text : ""));
+    expect(sidecar.chats[0].messages).toEqual([{ role: "user", content: snipTurn(OK.ok ? OK.text : "", "what does this mean?") }]);
   });
 
   it("no text in the snip opens the chat with the same notice and nothing attached", async () => {

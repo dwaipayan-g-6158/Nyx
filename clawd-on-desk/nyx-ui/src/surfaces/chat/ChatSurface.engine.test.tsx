@@ -133,7 +133,7 @@ describe("ChatSurface Claude token and engine chip", () => {
     await type("what does this mean?");
     await tick(20);
     expect(sidecar.chats).toHaveLength(2);
-    expect(sidecar.chats[1].system).toContain("Build failed: exit 1");
+    expect(sidecar.chats[1].messages.at(-1)!.content).toContain("Build failed: exit 1");
     expect(sidecar.chatTokens).toEqual(["0123456789abcdef0123456789abcdef", null]);
     expect(chip(/^Answered by/)).toBeNull();
   });

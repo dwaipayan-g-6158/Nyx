@@ -463,7 +463,7 @@ describe("ChatSurface", () => {
       await tick(60);
       expect(await screen.findByText("Hello there.")).toBeInTheDocument();
       expect(sidecar.chats).toHaveLength(1);
-      expect(sidecar.chats[0].system).toContain("Build failed: exit 1");
+      expect(sidecar.chats[0].messages.at(-1)!.content).toContain("Build failed: exit 1");
       expect(textbox()).toHaveValue("");
       expect(screen.getByText("Screenshot · read as text (local)")).toBeInTheDocument();
     });

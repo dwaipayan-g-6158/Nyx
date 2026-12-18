@@ -13,7 +13,7 @@ import type { MoodDriver } from "./mood";
 import { createRecallRank, notesPrompt, selectNotes, type RankFn } from "./notes";
 import { buildPassages, groundedQuestion, isOverview, type PassageKind } from "./passages";
 import type { ChatPorts } from "./ports";
-import { snipSystemBlock, type SnipAttachment } from "./snip";
+import { snipTurn, type SnipAttachment } from "./snip";
 import { streamReply } from "./stream";
 import type { ChatMessage, ChatParams, DocAction, Msg, StoreDoc } from "./types";
 
@@ -311,8 +311,10 @@ export function createSession(o: {
     try {
       const c = await prepare(userText, !grounded);
       if (id !== turnId) return false;
-      const system = used ? [c.system, snipSystemBlock(used.text)].filter(Boolean).join("\n\n") : c.system;
+      const system = c.system;
       const history = [...seed, ...contextMessages()];
+      // The screen text goes in front of this question only; the thread and the store keep the plain question.
+      if (used && history.at(-1)?.role === "user") history[history.length - 1] = { role: "user", content: snipTurn(used.text, history[history.length - 1].content) };
       if (grounded && history.at(-1)?.role === "user") history[history.length - 1] = { role: "user", content: groundedQuestion(grounded.pick(userText), userText) };
       const turns = fitTurns(history, system, c.maxNew, c.window);
       const reply = await generate(id, ctrl, turns, system, c.params, c.thinking, (t) => target.delta(t));

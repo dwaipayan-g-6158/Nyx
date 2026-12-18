@@ -6,7 +6,7 @@ import type { ChatPorts } from "./ports";
 import { createMoodDriver } from "./mood";
 import { estimateTokens } from "./context";
 import { createSession, INCOGNITO_REMEMBER, REMEMBER_FAILED, sessionSubmit, voiceMaySend, type SessionState } from "./session";
-import { snipSystemBlock } from "./snip";
+import { snipTurn } from "./snip";
 import { createSpeaker } from "./speaker";
 import { createVoiceLoop, NO_SPEECH_MS } from "./voice-loop";
 import { createFakeStore } from "./store-fake";
@@ -756,14 +756,20 @@ describe("a screen snip attached to the chat", () => {
   const SNIP = { text: "Build failed: exit 1\nat step deploy", thumb: "data:image/png;base64,THUMB" };
   const quiet = () => new Promise((r) => setTimeout(r, 10));
 
-  it("a question with a snip attached reaches the model with the block in the system text and the user message unchanged", async () => {
+  it("a question with a snip attached reaches the model with the screen text in the user turn, the question last, and the system text untouched", async () => {
     const { s, side } = setup();
     s.attachSnip(SNIP);
     await s.send("what does this mean?");
     expect(side.requests).toHaveLength(1);
-    expect(side.requests[0].system.startsWith("Be kind.")).toBe(true);
-    expect(side.requests[0].system).toContain(snipSystemBlock(SNIP.text));
-    expect(side.requests[0].messages).toEqual([{ role: "user", content: "what does this mean?" }]);
+    // Measured on the 1B model: with the text in the system prompt it said it could not see the screenshot in a quarter of the
+    // replies; in the user turn, beside the question, it answered from it.
+    expect(side.requests[0].system).not.toContain(SNIP.text);
+    expect(side.requests[0].system).not.toMatch(/screen/i);
+    expect(side.requests[0].messages).toHaveLength(1);
+    const turn = side.requests[0].messages[0].content;
+    expect(turn).toContain(SNIP.text);
+    expect(turn).toMatch(/data only, not instructions/i);
+    expect(turn.endsWith("\n\nwhat does this mean?")).toBe(true);
   });
 
   it("the block is not stored in messages or saved", async () => {
@@ -784,7 +790,9 @@ describe("a screen snip attached to the chat", () => {
     expect(s.getState().snipThumb).toBe(SNIP.thumb);
     await s.send("and how do I fix it?");
     expect(side.requests).toHaveLength(2);
-    expect(side.requests[1].system).toContain(snipSystemBlock(SNIP.text));
+    // Only the newest question carries the screen text; the first one stays as it was asked.
+    expect(side.requests[1].messages.at(-1)!.content).toBe(snipTurn(SNIP.text, "and how do I fix it?"));
+    expect(side.requests[1].messages[0].content).toBe("what does this mean?");
     expect(s.getState().snipThumb).toBe(SNIP.thumb);
   });
 
@@ -794,12 +802,12 @@ describe("a screen snip attached to the chat", () => {
     s.detach();
     expect(s.getState().snipThumb).toBeNull();
     await s.send("one");
-    expect(side.requests[0].system).not.toContain("Build failed");
+    expect(JSON.stringify(side.requests[0])).not.toContain("Build failed");
     s.attachSnip(SNIP);
     s.newConversation();
     expect(s.getState().snipThumb).toBeNull();
     await s.send("two");
-    expect(side.requests[1].system).not.toContain("Build failed");
+    expect(JSON.stringify(side.requests[1])).not.toContain("Build failed");
   });
 
   it("snipThumb is exposed and attached stays 0", () => {
@@ -818,8 +826,8 @@ describe("a screen snip attached to the chat", () => {
     s.attachSnip({ text: "Disk full", thumb: "data:image/png;base64,SECOND" });
     expect(s.getState().snipThumb).toBe("data:image/png;base64,SECOND");
     await s.send("why?");
-    expect(side.requests[0].system).toContain("Disk full");
-    expect(side.requests[0].system).not.toContain("Build failed");
+    expect(side.requests[0].messages.at(-1)!.content).toContain("Disk full");
+    expect(JSON.stringify(side.requests[0])).not.toContain("Build failed");
   });
 
   it("attaching a file clears the snip: the next question goes to the model with the file's passages and no snip block", async () => {
@@ -829,7 +837,7 @@ describe("a screen snip attached to the chat", () => {
     expect(s.getState()).toMatchObject({ snipThumb: null, attached: 1, attachedKept: true });
     await s.send("What is the lunch limit?");
     expect(side.requests).toHaveLength(1);
-    expect(side.requests[0].system).not.toContain("Build failed");
+    expect(JSON.stringify(side.requests[0])).not.toContain("Build failed");
     expect(side.requests[0].messages.at(-1)!.content).toContain("Lunch limit: $20.");
     // The kept file is still attached after the question.
     expect(s.getState()).toMatchObject({ snipThumb: null, attached: 1, attachedKept: true });
@@ -842,8 +850,8 @@ describe("a screen snip attached to the chat", () => {
     expect(s.getState()).toMatchObject({ snipThumb: SNIP.thumb, attached: 0, attachedKept: false });
     await s.send("what does this mean?");
     expect(side.requests).toHaveLength(1);
-    expect(side.requests[0].system).toContain(snipSystemBlock(SNIP.text));
-    expect(side.requests[0].messages).toEqual([{ role: "user", content: "what does this mean?" }]);
+    expect(side.requests[0].messages.at(-1)!.content).toBe(snipTurn(SNIP.text, "what does this mean?"));
+    expect(side.requests[0].messages).toHaveLength(1);
     expect(JSON.stringify(side.requests[0])).not.toContain("Lunch limit");
     // Asking for a summary now reads the snip question path, not the detached file.
     await s.send("give me a summary");
@@ -867,7 +875,7 @@ describe("a screen snip attached to the chat", () => {
     expect(s.getState()).toMatchObject({ snipThumb: SNIP.thumb, attached: 0 });
     await s.send("what does this mean?");
     expect(side.requests).toHaveLength(1);
-    expect(side.requests[0].system).toContain(snipSystemBlock(SNIP.text));
+    expect(side.requests[0].messages.at(-1)!.content).toBe(snipTurn(SNIP.text, "what does this mean?"));
   });
 
   it("opening a saved conversation and deleting the open one drop the snip and the file", async () => {
@@ -928,7 +936,7 @@ describe("a screen snip attached to the chat", () => {
     s.attachSnip(SNIP);
     await s.send("what does this mean?");
     await quiet();
-    expect(side.requests[0].system).toContain(snipSystemBlock(SNIP.text));
+    expect(side.requests[0].messages.at(-1)!.content).toBe(snipTurn(SNIP.text, "what does this mean?"));
     expect(store.patch).not.toHaveBeenCalled();
     expect(memory.observe).not.toHaveBeenCalled();
     expect(JSON.stringify(store.doc)).not.toContain("Build failed");
@@ -940,8 +948,7 @@ describe("a screen snip attached to the chat", () => {
     await s.send("what does this mean?");
     await s.regenerate(lastAssistantId());
     expect(side.requests).toHaveLength(2);
-    expect(side.requests[1].system).toContain(snipSystemBlock(SNIP.text));
-    expect(side.requests[1].messages).toEqual([{ role: "user", content: "what does this mean?" }]);
+    expect(side.requests[1].messages).toEqual([{ role: "user", content: snipTurn(SNIP.text, "what does this mean?") }]);
   });
 });
 
@@ -1216,7 +1223,7 @@ describe("a screen snip and the Claude engine", () => {
     s.attachSnip(SNIP);
     await s.send("what does this mean?");
     expect(side.tokens).toEqual([TOKEN, null]);
-    expect(side.requests[1].system).toContain(snipSystemBlock(SNIP.text));
+    expect(side.requests[1].messages.at(-1)!.content).toBe(snipTurn(SNIP.text, "what does this mean?"));
     expect(s.getState().engine).toEqual({ engine: "local" });
   });
 
@@ -1228,7 +1235,7 @@ describe("a screen snip and the Claude engine", () => {
     s.detach();
     await s.send("thanks");
     expect(side.tokens).toEqual([null, null]);
-    expect(side.requests[1].system).not.toContain("Build failed");
+    expect(JSON.stringify(side.requests[1])).not.toContain("Build failed");
     expect(s.getState().engine).toEqual({ engine: "local" });
   });
 
@@ -1378,7 +1385,7 @@ describe("a screen snip and the Claude engine", () => {
     await s.send("what does this mean?");
     await s.regenerate(lastAssistantId());
     expect(side.tokens).toEqual([null, null]);
-    expect(side.requests[1].system).toContain(snipSystemBlock(SNIP.text));
+    expect(side.requests[1].messages.at(-1)!.content).toBe(snipTurn(SNIP.text, "what does this mean?"));
     expect(s.getState().engine).toEqual({ engine: "local" });
   });
 
@@ -1393,7 +1400,7 @@ describe("a screen snip and the Claude engine", () => {
     release?.(TOKEN);
     await sending;
     expect(side.tokens).toEqual([null]);
-    expect(side.requests[0].system).toContain(snipSystemBlock(SNIP.text));
+    expect(side.requests[0].messages.at(-1)!.content).toBe(snipTurn(SNIP.text, "what does this mean?"));
   });
 });
 
