@@ -3,8 +3,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
-  MIN_SELECTION_DIP, MAX_LONG_EDGE, SNIP_TIMEOUT_MS, HIDE_SETTLE_MS, THUMB_HEIGHT,
-  normalizeSelection, cropRect, fitLongEdge, createSnip,
+  MIN_SELECTION_DIP, MAX_LONG_EDGE, SNIP_TIMEOUT_MS, HIDE_SETTLE_MS, THUMB_HEIGHT, THUMB_MAX_WIDTH,
+  normalizeSelection, cropRect, fitLongEdge, fitThumb, createSnip,
 } = require("../src/nyx-snip");
 
 test("constants match the plan", () => {
@@ -13,6 +13,7 @@ test("constants match the plan", () => {
   assert.equal(SNIP_TIMEOUT_MS, 60000);
   assert.equal(HIDE_SETTLE_MS, 120);
   assert.equal(THUMB_HEIGHT, 48);
+  assert.equal(THUMB_MAX_WIDTH, 256);
 });
 
 test("normalizeSelection orders the corners whichever way the drag went", () => {
@@ -58,6 +59,14 @@ test("fitLongEdge leaves small sizes alone and scales large ones to the cap", ()
   assert.deepEqual(fitLongEdge({ width: 9000, height: 1 }, 2000), { width: 2000, height: 1 });
 });
 
+test("fitThumb fits inside 256x48 and keeps the aspect", () => {
+  assert.deepEqual(fitThumb({ width: 100, height: 60 }), { width: 80, height: 48 });
+  assert.deepEqual(fitThumb({ width: 2000, height: 400 }), { width: 240, height: 48 });
+  assert.deepEqual(fitThumb({ width: 2000, height: 16 }), { width: 256, height: 2 });
+  assert.deepEqual(fitThumb({ width: 2000, height: 1 }), { width: 256, height: 1 });
+  assert.deepEqual(fitThumb({ width: 16, height: 2000 }), { width: 1, height: 48 });
+});
+
 // ---- run() with fakes ------------------------------------------------------------------------
 
 class FakeImage {
@@ -70,7 +79,8 @@ class FakeImage {
     this.log.push(["resize", this.label, { ...opts }]);
     const width = opts.width || Math.round(this.width * opts.height / this.height);
     const height = opts.height || Math.round(this.height * opts.width / this.width);
-    return new FakeImage(width, height, this.log, opts.height === THUMB_HEIGHT && !opts.width ? "thumb" : "resized");
+    // The thumbnail is the only resize that lands inside the 256x48 box; the 2000 px cap never does.
+    return new FakeImage(width, height, this.log, width <= THUMB_MAX_WIDTH && height <= THUMB_HEIGHT ? "thumb" : "resized");
   }
   toPNG() { return Buffer.from(`png:${this.width}x${this.height}`); }
   toDataURL() { return `data:image/png;base64,${this.label}:${this.width}x${this.height}`; }
@@ -139,11 +149,21 @@ test("happy path returns text, thumb and a PNG capped at 2000 px", async () => {
   assert.equal(out.thumb, "data:image/png;base64,thumb:240x48");
 });
 
+test("a very wide crop gets a thumbnail inside 256x48, not a 6000 px one", async () => {
+  const wide = { id: 1, bounds: { x: 0, y: 0, width: 3000, height: 2000 }, scaleFactor: 1 };
+  const t = setup({ displays: [wide], selection: { displayId: 1, rect: { x: 0, y: 0, width: 2000, height: 16 } } });
+  const out = await t.snip.run();
+  assert.equal(out.ok, true);
+  assert.deepEqual([out.image.width, out.image.height], [2000, 16]);
+  assert.equal(out.thumb, "data:image/png;base64,thumb:256x2");
+});
+
 test("a small crop is not resized before encoding", async () => {
   const t = setup();
   const out = await t.snip.run();
   assert.deepEqual([out.image.width, out.image.height], [100, 60]);
-  assert.equal(t.log.filter(e => e[0] === "resize" && e[2].width).length, 0);
+  // Only the thumbnail is resized: nothing larger than its box.
+  assert.equal(t.log.filter(e => e[0] === "resize" && Math.max(e[2].width, e[2].height) > THUMB_MAX_WIDTH).length, 0);
 });
 
 test("the crop uses the chosen display's frame and scale, also at a negative origin", async () => {

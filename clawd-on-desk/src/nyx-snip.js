@@ -15,6 +15,7 @@ const MAX_LONG_EDGE = 2000;
 const SNIP_TIMEOUT_MS = 60000;
 const HIDE_SETTLE_MS = 120;
 const THUMB_HEIGHT = 48;
+const THUMB_MAX_WIDTH = 256;
 
 function normalizeSelection(a, b) {
   return {
@@ -44,6 +45,16 @@ function fitLongEdge(size, max) {
   const long = Math.max(size.width, size.height);
   if (long <= max) return { width: size.width, height: size.height };
   const scale = max / long;
+  return {
+    width: Math.max(1, Math.round(size.width * scale)),
+    height: Math.max(1, Math.round(size.height * scale)),
+  };
+}
+
+// The chip shows the thumbnail at most 256x48, so a 2000x16 crop must not come
+// out 6000x48. Scales to the box, keeping the aspect; never below 1 px.
+function fitThumb(size) {
+  const scale = Math.min(THUMB_MAX_WIDTH / size.width, THUMB_HEIGHT / size.height);
   return {
     width: Math.max(1, Math.round(size.width * scale)),
     height: Math.max(1, Math.round(size.height * scale)),
@@ -118,7 +129,7 @@ function createSnip(deps) {
       const text = String((await deps.ocr(tmp)) || "").trim();
       if (!text) return { ok: false, reason: "no-text" };
 
-      const thumb = image.resize({ height: THUMB_HEIGHT }).toDataURL();
+      const thumb = image.resize(fitThumb(capped)).toDataURL();
       return {
         ok: true,
         text,
@@ -146,8 +157,10 @@ module.exports = {
   SNIP_TIMEOUT_MS,
   HIDE_SETTLE_MS,
   THUMB_HEIGHT,
+  THUMB_MAX_WIDTH,
   normalizeSelection,
   cropRect,
   fitLongEdge,
+  fitThumb,
   createSnip,
 };
