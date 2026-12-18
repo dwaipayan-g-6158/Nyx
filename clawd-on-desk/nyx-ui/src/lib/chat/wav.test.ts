@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { downmixToMono, encodeWav, isPttCombo, silenceDetector } from "./wav";
 
 describe("wav helpers", () => {
@@ -22,8 +22,41 @@ describe("wav helpers", () => {
     expect(detect(l)).toBe(false);
     for (let i = 0; i < 7; i++) expect(detect(q)).toBe(false);
     expect(detect(l)).toBe(false);
-    for (let i = 0; i < 7; i++) expect(detect(q)).toBe(false);
+    for (let i = 0; i < 9; i++) expect(detect(q)).toBe(false);
     expect(detect(q)).toBe(true);
+  });
+  it("ends a turn only after 16,000 quiet samples following voice", () => {
+    const detect = silenceDetector();
+    const voiced = new Float32Array(1024).fill(0.08);
+    const quiet = new Float32Array(1024);
+    for (let i = 0; i < 3; i++) expect(detect(voiced)).toBe(false);
+    for (let i = 0; i < 15; i++) expect(detect(quiet)).toBe(false);
+    expect(detect(new Float32Array(639))).toBe(false);
+    expect(detect(new Float32Array(1))).toBe(true);
+  });
+  it("onVoice fires once when voice first reaches 2,880 samples", () => {
+    const onVoice = vi.fn();
+    const detect = silenceDetector(onVoice);
+    const voiced = new Float32Array(1024).fill(0.08);
+    detect(voiced);
+    detect(voiced);
+    expect(onVoice).not.toHaveBeenCalled();
+    detect(voiced);
+    expect(onVoice).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 5; i++) detect(voiced);
+    for (let i = 0; i < 20; i++) detect(new Float32Array(1024));
+    expect(onVoice).toHaveBeenCalledTimes(1);
+  });
+  it("a click shorter than 2,880 samples never fires onVoice", () => {
+    const onVoice = vi.fn();
+    const detect = silenceDetector(onVoice);
+    const click = new Float32Array(1024).fill(0.08);
+    const quiet = new Float32Array(1024);
+    for (let i = 0; i < 2; i++) expect(detect(click)).toBe(false);
+    for (let i = 0; i < 5; i++) expect(detect(quiet)).toBe(false);
+    for (let i = 0; i < 2; i++) expect(detect(click)).toBe(false);
+    for (let i = 0; i < 20; i++) expect(detect(quiet)).toBe(false);
+    expect(onVoice).not.toHaveBeenCalled();
   });
   it("matches Ctrl/Cmd+Shift+Space only", () => {
     expect(isPttCombo({ code: "Space", shiftKey: true, ctrlKey: true })).toBe(true);

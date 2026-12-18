@@ -68,11 +68,20 @@ export async function blobToWav16k(blob: Blob): Promise<{ wav: ArrayBuffer; dura
   return { wav: encodeWav(rendered.getChannelData(0), TARGET_SAMPLE_RATE), durationMs: decoded.duration * 1000 };
 }
 
-/** Sustained energy must come before silence can end a turn; timing counts samples, not wall time. */
-export function silenceDetector(): (samples: Float32Array) => boolean {
+/** Quiet that ends a turn once speech has started: 1.0 s at 16 kHz. */
+export const END_OF_TURN_SAMPLES = 16_000;
+/** Voice needed before a pause can end a turn, and before onVoice fires: 0.18 s at 16 kHz. */
+export const MIN_VOICE_SAMPLES = 2_880;
+
+/**
+ * Sustained energy must come before silence can end a turn; timing counts samples, not wall time.
+ * onVoice fires once, when voice first reaches MIN_VOICE_SAMPLES.
+ */
+export function silenceDetector(onVoice?: () => void): (samples: Float32Array) => boolean {
   let voiced = 0;
   let quiet = 0;
   let floor = 0.002;
+  let announced = false;
   return (samples) => {
     let power = 0;
     for (const x of samples) power += x * x;
@@ -80,11 +89,15 @@ export function silenceDetector(): (samples: Float32Array) => boolean {
     if (level > Math.max(0.012, floor * 3)) {
       voiced += samples.length;
       quiet = 0;
+      if (!announced && voiced >= MIN_VOICE_SAMPLES) {
+        announced = true;
+        onVoice?.();
+      }
     } else {
       floor = 0.97 * floor + 0.03 * level;
       quiet += samples.length;
-      if (quiet > 4800 && voiced < 2880) voiced = 0;
+      if (quiet > 4800 && voiced < MIN_VOICE_SAMPLES) voiced = 0;
     }
-    return voiced >= 2880 && quiet >= 12800;
+    return voiced >= MIN_VOICE_SAMPLES && quiet >= END_OF_TURN_SAMPLES;
   };
 }

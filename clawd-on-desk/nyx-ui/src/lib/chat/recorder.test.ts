@@ -55,13 +55,46 @@ describe("createRecorder", () => {
     expect(getUserMedia.mock.calls[0]).toEqual([{ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, deviceId: { exact: "mic-2" } } }]);
     expect(rec.analyser).not.toBeNull();
     feed(audio.made, new Float32Array(3200).fill(0.08));
-    for (let i = 0; i < 8; i++) feed(audio.made, new Float32Array(1600));
+    for (let i = 0; i < 10; i++) feed(audio.made, new Float32Array(1600));
     expect(onSilence).toHaveBeenCalled();
     const clip = await rec.stop();
-    expect(clip?.durationMs).toBe(1000);
-    expect(clip?.wav.byteLength).toBe(44 + 16000 * 2);
+    expect(clip?.durationMs).toBe(1200);
+    expect(clip?.wav.byteLength).toBe(44 + 19200 * 2);
     expect(track.stops).toBe(1);
     expect(audio.made.closed).toBe(1);
+  });
+  it("onVoice alone (no onSilence, no onPreview) still starts the analysis path and fires", async () => {
+    const audio = fakeAudio();
+    const onVoice = vi.fn();
+    const rec = createRecorder({ media: { getUserMedia: async () => ({ getTracks: () => [fakeTrack()] }) } as unknown as MediaDevices, audio: audio.factory, onVoice });
+    await rec.start();
+    expect(rec.analyser).not.toBeNull();
+    feed(audio.made, new Float32Array(1600).fill(0.08));
+    expect(onVoice).not.toHaveBeenCalled();
+    feed(audio.made, new Float32Array(1600).fill(0.08));
+    expect(onVoice).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 12; i++) feed(audio.made, new Float32Array(1600));
+    expect(onVoice).toHaveBeenCalledTimes(1);
+  });
+  it("onSilence still fires as before", async () => {
+    const audio = fakeAudio();
+    const onSilence = vi.fn();
+    const rec = createRecorder({ media: { getUserMedia: async () => ({ getTracks: () => [fakeTrack()] }) } as unknown as MediaDevices, audio: audio.factory, onSilence });
+    await rec.start();
+    feed(audio.made, new Float32Array(3200).fill(0.08));
+    for (let i = 0; i < 9; i++) feed(audio.made, new Float32Array(1600));
+    expect(onSilence).not.toHaveBeenCalled();
+    feed(audio.made, new Float32Array(1600));
+    expect(onSilence).toHaveBeenCalledTimes(1);
+  });
+  it("with both hooks set, voice is reported before the pause ends the turn", async () => {
+    const audio = fakeAudio();
+    const calls: string[] = [];
+    const rec = createRecorder({ media: { getUserMedia: async () => ({ getTracks: () => [fakeTrack()] }) } as unknown as MediaDevices, audio: audio.factory, onVoice: () => calls.push("voice"), onSilence: () => calls.push("silence") });
+    await rec.start();
+    feed(audio.made, new Float32Array(3200).fill(0.08));
+    for (let i = 0; i < 10; i++) feed(audio.made, new Float32Array(1600));
+    expect(calls).toEqual(["voice", "silence"]);
   });
   it("treats clips under 300 ms as accidental", async () => {
     const audio = fakeAudio();

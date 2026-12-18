@@ -13,6 +13,7 @@ export type Recorder = {
 export type RecorderOptions = {
   deviceId?: string;
   onSilence?: (() => void) | null;
+  onVoice?: (() => void) | null;
   onPreview?: ((wav: ArrayBuffer) => Promise<unknown>) | null;
   onLost?: (() => void) | null;
   requireDetection?: boolean;
@@ -34,7 +35,7 @@ export function createRecorder(o: RecorderOptions = {}): Recorder {
   let next = 24000;
   const chunks: Float32Array[] = [];
   const blobs: Blob[] = [];
-  const silence = silenceDetector();
+  const silence = silenceDetector(o.onVoice ?? undefined);
 
   function snapshot(start = 0): ArrayBuffer {
     const audio = new Float32Array(size - start);
@@ -50,7 +51,7 @@ export function createRecorder(o: RecorderOptions = {}): Recorder {
     if (closed) return;
     chunks.push(data);
     size += data.length;
-    if (o.onSilence && silence(data)) return o.onSilence();
+    if ((o.onSilence || o.onVoice) && silence(data) && o.onSilence) return o.onSilence();
     if (o.onPreview && !pending && size >= next) {
       pending = true;
       next = size + 32000;
@@ -65,7 +66,7 @@ export function createRecorder(o: RecorderOptions = {}): Recorder {
     if (closed) { s.getTracks().forEach((track) => track.stop()); return; }
     stream = s;
     if (o.onLost) for (const track of s.getTracks()) track.addEventListener("ended", () => { if (!closed) o.onLost?.(); });
-    if (o.onSilence || o.onPreview) {
+    if (o.onSilence || o.onPreview || o.onVoice) {
       try {
         ctx = makeAudio({ sampleRate: TARGET_SAMPLE_RATE });
         await ctx.resume();
