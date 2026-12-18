@@ -130,3 +130,55 @@ describe("Header in Compact with a chat to delete", () => {
     expect(names).not.toContain("Show chats");
   });
 });
+// The grouped look (checked with tools/shot-chat.mjs at 360 to 760 px, dark and light). jsdom does no layout or paint, so these pin
+// the parts that look relied on: the hairlines are decoration only and leave first when the row is short, the engine chip and the
+// selected mode carry the accent, and Delete chat turns red on hover instead of looking like New chat.
+describe("Header grouping and accents", () => {
+  const renderFull = (engine?: EngineInfo | null) => {
+    const noop = vi.fn();
+    render(
+      <Header mode="conversation" onMode={noop} health={{ kind: "online" }} incognito={false} historyOpen={false} onToggleHistory={noop} onNew={noop} onClose={noop} engine={engine} engineSlot={<button type="button">Engine</button>} canFind onFind={noop} canDelete onDelete={noop} />,
+    );
+    return screen.getByRole("banner");
+  };
+  const dividers = (header: HTMLElement) => [...header.querySelectorAll("span.w-px")];
+
+  it("separates engine, modes, actions and Close with hairlines that screen readers skip and short rows drop", () => {
+    const header = renderFull();
+    expect(dividers(header)).toHaveLength(3);
+    for (const d of dividers(header)) {
+      expect(d).toHaveAttribute("aria-hidden", "true");
+      expect(d.className).toContain("[@media(max-width:480px)]:hidden");
+    }
+    const kids = [...header.children];
+    const close = screen.getByRole("button", { name: "Close" });
+    expect(kids[kids.indexOf(close) - 1]).toBe(dividers(header)[2]);
+  });
+
+  it("has no hairline for the engine group when there is no engine control", () => {
+    const noop = vi.fn();
+    render(<Header mode="compact" onMode={noop} health={{ kind: "online" }} incognito={false} historyOpen={false} onToggleHistory={noop} onNew={noop} onClose={noop} />);
+    expect(dividers(screen.getByRole("banner"))).toHaveLength(2);
+  });
+
+  it("gives the Claude chip the accent and the local fallback chip a quiet tone", () => {
+    renderFull({ engine: "claude", model: "claude-sonnet-5-5" });
+    expect(chip()!.className).toContain("var(--nyx-primary-soft)");
+  });
+
+  it("keeps the fallback chip neutral, with only its icon in amber", () => {
+    renderFull({ engine: "local", fallback: "timeout" });
+    expect(chip()!.className).toContain("bg-secondary");
+    expect(chip()!.className).not.toContain("var(--nyx-primary");
+    expect(chip()!.className).toContain("[&>svg]:text-amber-500");
+  });
+
+  it("tints the selected mode with the accent and marks Delete chat as the red one", () => {
+    renderFull();
+    const selected = screen.getByRole("radio", { checked: true });
+    expect(selected.className).toContain("aria-checked:text-[var(--nyx-primary-soft)]");
+    expect(screen.getByRole("radio", { name: "Conversation" })).toBe(selected);
+    expect(screen.getByRole("button", { name: "Delete chat" }).className).toContain("hover:text-[var(--nyx-danger)]");
+    expect(screen.getByRole("button", { name: "New chat" }).className).not.toContain("--nyx-danger");
+  });
+});
