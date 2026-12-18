@@ -1,7 +1,9 @@
-"""The gateway's Claude routes: config, status, test, the token check and the health block."""
+"""The gateway's Claude routes: config, status, test, proof, the token check and the health block."""
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -336,3 +338,100 @@ def test_the_test_route_validates_its_body(client, body):
     response = client.post("/api/cloud/test", json=body, headers=AUTH)
     assert response.status_code == 422
     assert KEY not in response.text
+
+
+# --- proof -----------------------------------------------------------------
+
+NONCE = "ab" * 16
+NONCE_ERROR = {"error": "nonce must be 16 to 64 hex characters"}
+
+
+def expected_proof(nonce: str, token: str = TOKEN) -> str:
+    """The documented proof, computed here and not by the gateway's own helper."""
+    return hmac.new(token.encode(), b"nyx-gateway-proof-v1:" + nonce.encode(), hashlib.sha256).hexdigest()
+
+
+def test_the_proof_is_the_documented_hmac_and_never_the_token(client):
+    response = client.get("/api/cloud/proof", params={"nonce": NONCE})
+
+    assert response.status_code == 200
+    assert response.json() == {"proof": expected_proof(NONCE)}
+    assert TOKEN not in response.text
+    assert NONCE not in response.text
+
+
+def test_different_nonces_give_different_proofs(client):
+    other = "cd" * 16
+    first = client.get("/api/cloud/proof", params={"nonce": NONCE}).json()["proof"]
+    second = client.get("/api/cloud/proof", params={"nonce": other}).json()["proof"]
+    assert first != second
+    assert second == expected_proof(other)
+
+
+@pytest.mark.parametrize("nonce", ["a" * 16, "f" * 64, "0123456789abcdef"], ids=["16", "64", "all digits"])
+def test_the_proof_accepts_the_shortest_and_longest_nonce(client, nonce):
+    response = client.get("/api/cloud/proof", params={"nonce": nonce})
+    assert response.status_code == 200
+    assert response.json() == {"proof": expected_proof(nonce)}
+
+
+@pytest.mark.parametrize("token", [None, ""], ids=["no token", "empty token"])
+def test_a_gateway_without_a_token_has_no_proof(make_client, engine, token):
+    client = make_client(cloud=engine, gateway_token=token)
+    response = client.get("/api/cloud/proof", params={"nonce": NONCE})
+
+    assert response.status_code == 503
+    assert response.json() == {"error": "no gateway token"}
+    assert "proof" not in response.text
+    assert NONCE not in response.text
+
+
+BAD_NONCES = {
+    "empty": "",
+    "not hex": "zz" * 16,
+    "15 characters": "a" * 15,
+    "65 characters": "a" * 65,
+    "upper case": "AB" * 16,
+    "trailing newline": NONCE + "\n",
+    "inner space": "ab" * 8 + " " + "ab" * 8,
+    "non-ascii digits": "\u0660" * 16,
+}
+
+
+@pytest.mark.parametrize("nonce", BAD_NONCES.values(), ids=BAD_NONCES.keys())
+def test_the_proof_refuses_a_malformed_nonce_without_echoing_it(client, nonce):
+    response = client.get("/api/cloud/proof", params={"nonce": nonce})
+
+    assert response.status_code == 400
+    assert response.json() == NONCE_ERROR
+    assert "proof" not in response.text
+    assert TOKEN not in response.text
+
+
+def test_the_proof_refuses_a_missing_nonce(client):
+    response = client.get("/api/cloud/proof")
+    assert response.status_code == 400
+    assert response.json() == NONCE_ERROR
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [{}, {"Origin": "null"}, {"Origin": "http://evil.example"}, {"X-Nyx-Token": "not-the-token"}],
+    ids=["no header", "origin null", "hostile origin", "wrong token"],
+)
+def test_the_proof_needs_no_token_and_ignores_the_origin(client, headers):
+    response = client.get("/api/cloud/proof", params={"nonce": NONCE}, headers=headers)
+    assert response.status_code == 200
+    assert response.json() == {"proof": expected_proof(NONCE)}
+
+
+def test_the_proof_leaves_the_engine_alone(client, engine):
+    configure(client, model=OPUS)
+    before = client.get("/api/cloud/status").json()
+    configured = len(engine.configured)
+
+    assert client.get("/api/cloud/proof", params={"nonce": NONCE}).status_code == 200
+    assert client.get("/api/cloud/proof", params={"nonce": "zz"}).status_code == 400
+
+    assert len(engine.configured) == configured
+    assert client.get("/api/cloud/status").json() == before

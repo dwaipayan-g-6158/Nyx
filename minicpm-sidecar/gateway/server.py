@@ -28,7 +28,7 @@ from . import cloud as cloud_module
 from .brief_jobs import register_brief
 from .chat_gate import GATED_PATHS, ChatGate, ChatGateMiddleware
 from .clawd_state import ClawdBridge
-from .cloud import DEFAULT_MODEL, CloudEngine, CloudUnavailable, token_ok
+from .cloud import DEFAULT_MODEL, CloudEngine, CloudUnavailable, gateway_proof, token_ok
 from .llama_client import LlamaServer, detect_backend
 from .log_setup import get_logger
 from .think_filter import ThinkBlockFilter
@@ -115,6 +115,10 @@ class CloudTestRequest(BaseModel):
         return value
 
     _proxy_scheme = field_validator("proxy")(_check_proxy)
+
+
+# A proof nonce: 16 to 64 lower-case hex characters. Matched whole, so a trailing newline fails.
+_PROOF_NONCE = re.compile(r"[0-9a-f]{16,64}")
 
 
 async def _cloud_body(request: Request, token: Optional[str], model: type[BaseModel]):
@@ -511,6 +515,19 @@ def build_app(
     @app.get("/api/cloud/status")
     async def cloud_status():
         return engine.status()
+
+    @app.get("/api/cloud/proof")
+    async def cloud_proof(request: Request):
+        # Unauthenticated by design: it proves this port holds the run's token, so the host can
+        # tell the gateway from an impostor before it sends the key or the token. The answer is a
+        # keyed hash of the caller's nonce; it reveals neither the token nor anything about the key.
+        # Bodies are built by hand and never echo the nonce.
+        if not gateway_token:
+            return JSONResponse({"error": "no gateway token"}, status_code=503)
+        nonce = request.query_params.get("nonce") or ""
+        if not _PROOF_NONCE.fullmatch(nonce):
+            return JSONResponse({"error": "nonce must be 16 to 64 hex characters"}, status_code=400)
+        return {"proof": gateway_proof(gateway_token, nonce)}
 
     @app.post("/api/cloud/test")
     async def cloud_test(request: Request):

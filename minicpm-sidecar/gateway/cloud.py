@@ -8,6 +8,7 @@ local model) when the SDK is missing from a build.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import logging
 import math
@@ -147,6 +148,16 @@ def token_ok(header: str | None, expected: str | None) -> bool:
     if not header or not expected:
         return False
     return hmac.compare_digest(header.encode("utf-8"), expected.encode("utf-8"))
+
+
+def gateway_proof(token: str, nonce: str) -> str:
+    """Hex HMAC-SHA256 of `nonce`, keyed by the gateway token: shows the token is held without sending it.
+
+    The host sends a fresh nonce and checks the answer before it sends the API key or the token to
+    this port. The nonce must be ASCII; the route checks that before calling here.
+    """
+    message = b"nyx-gateway-proof-v1:" + nonce.encode("ascii")
+    return hmac.new(token.encode("utf-8"), message, hashlib.sha256).hexdigest()
 
 
 def _default_client(api_key: str, proxy: str | None) -> Any:
