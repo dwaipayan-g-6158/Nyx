@@ -161,6 +161,8 @@ export function createSession(o: {
         const mine = o.conversations.resolve(conversationId);
         const latest = doc.conversations.filter((c) => c.id !== mine && c.messages.length).sort((a, b) => b.updatedAt - a.updatedAt)[0];
         if (latest) seed = latest.messages.slice(-SEED_MESSAGES).map(({ role, content }) => ({ role, content }));
+        // A seed from a chat that read a screen snip carries that screen's text: this chat stays local too.
+        if (latest?.localOnly) snipUsed = true;
       }
     }
     return incognito || convIncognito;
@@ -171,7 +173,7 @@ export function createSession(o: {
 
   async function persist(): Promise<boolean> {
     if (convIncognito !== false) return false;
-    const run = o.conversations.save({ id: conversationId, createdAt, messages: messages.filter((m) => !m.note).map(({ role, content, at }) => ({ role, content, at })) });
+    const run = o.conversations.save({ id: conversationId, createdAt, messages: messages.filter((m) => !m.note).map(({ role, content, at }) => ({ role, content, at })), localOnly: snipUsed });
     saving = run.catch(() => {});
     return run;
   }
@@ -582,6 +584,8 @@ export function createSession(o: {
       const c = await o.conversations.load(id);
       if (!c) return false;
       reset();
+      // The marker the store kept: the chat read a screen snip before, so it stays on the local model.
+      snipUsed = c.localOnly === true;
       messages = c.messages.map((m, i) => ({ id: `${m.at}-${i}`, role: m.role, content: m.content, at: m.at }));
       conversationId = c.id;
       createdAt = c.createdAt;

@@ -1284,6 +1284,66 @@ describe("a screen snip and the Claude engine", () => {
     expect(side.tokens).toEqual([TOKEN, TOKEN, TOKEN]);
   });
 
+  it("a snip turn marks the saved conversation local-only, and a plain one is not marked", async () => {
+    const { s, store, side } = setup({ getToken: async () => TOKEN });
+    await s.send("hi");
+    expect(store.doc.conversations[0].localOnly).toBeUndefined();
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    expect(store.doc.conversations[0].localOnly).toBe(true);
+    s.detach();
+    await s.send("thanks");
+    expect(store.doc.conversations[0].localOnly).toBe(true);
+    // Round trip: saved, then opened again after another chat, it is local again.
+    side.tokens.length = 0;
+    s.newConversation();
+    await s.send("other chat");
+    expect(await s.openConversation(store.doc.conversations[0].id)).toBe(true);
+    await s.send("back here");
+    expect(side.tokens).toEqual([TOKEN, null]);
+  });
+
+  it("with Recall recent chats on, a new chat seeded from a snip chat stays local on every turn", async () => {
+    const { s, side } = setup({ getToken: async () => TOKEN, init: (d) => { d.settings.recall = true; } });
+    gatewayLike(side);
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    s.newConversation();
+    await s.send("hi again");
+    await s.send("and more");
+    expect(side.tokens).toEqual([null, null, null]);
+    // The seed reached the request, on the local model only.
+    expect(side.requests[1].messages[0]).toEqual({ role: "user", content: "what does this mean?" });
+    expect(s.getState().engine).toEqual({ engine: "local" });
+  });
+
+  it("with Recall recent chats on, a new chat seeded from a plain chat still uses Claude", async () => {
+    const { s, side } = setup({ getToken: async () => TOKEN, init: (d) => { d.settings.recall = true; } });
+    gatewayLike(side);
+    await s.send("hi");
+    s.newConversation();
+    await s.send("hi again");
+    expect(side.tokens).toEqual([TOKEN, TOKEN]);
+    expect(side.requests[1].messages[0]).toEqual({ role: "user", content: "hi" });
+  });
+
+  it("opening a saved snip chat restores the latch, opening a plain one clears it", async () => {
+    const msgs = [{ role: "user" as const, content: "earlier", at: 1 }, { role: "assistant" as const, content: "reply", at: 2 }];
+    const { s, side } = setup({
+      getToken: async () => TOKEN,
+      init: (d) => {
+        d.conversations.push({ id: "snipped", title: "Snipped", pinned: false, createdAt: 1, updatedAt: 1, messages: msgs, localOnly: true });
+        d.conversations.push({ id: "plain", title: "Plain", pinned: false, createdAt: 1, updatedAt: 1, messages: msgs });
+      },
+    });
+    gatewayLike(side);
+    expect(await s.openConversation("snipped")).toBe(true);
+    await s.send("more");
+    expect(await s.openConversation("plain")).toBe(true);
+    await s.send("more");
+    expect(side.tokens).toEqual([null, TOKEN]);
+  });
+
   it("Incognito with a snip stays local and saves nothing, as before", async () => {
     const { s, side, store } = setup({ getToken: async () => TOKEN, incognito: true });
     gatewayLike(side);

@@ -6,7 +6,7 @@ import type { ConvSummary, Conversation, StoredMessage, StorePort, StoreOp } fro
 export const MAX_MESSAGE_CHARS = 8000;
 export const MAX_CONVERSATIONS = 200;
 
-export type ConversationDraft = { id: string; title?: string; createdAt: number; messages: StoredMessage[] };
+export type ConversationDraft = { id: string; title?: string; createdAt: number; messages: StoredMessage[]; localOnly?: boolean };
 
 function titleFor(messages: StoredMessage[]): string {
   const first = messages.find((m) => m.role === "user")?.content ?? messages[0]?.content ?? "";
@@ -51,7 +51,7 @@ export function createConversations(o: { store: StorePort; now?: () => number; n
       const title = (c.title || existing?.title || titleFor(messages)).slice(0, 200);
       try {
         if (existing) {
-          await o.store.patch([{ op: "set", collection: "conversations", id: existing.id, value: { title, messages, updatedAt: now() } }]);
+          await o.store.patch([{ op: "set", collection: "conversations", id: existing.id, value: { title, messages, updatedAt: now(), ...(c.localOnly ? { localOnly: true } : {}) } }]);
           return true;
         }
         const ops: StoreOp[] = [];
@@ -60,7 +60,7 @@ export function createConversations(o: { store: StorePort; now?: () => number; n
           if (!victim) return false;
           ops.push({ op: "remove", collection: "conversations", id: victim.id });
         }
-        ops.push({ op: "add", collection: "conversations", value: { title, pinned: false, messages } });
+        ops.push({ op: "add", collection: "conversations", value: { title, pinned: false, messages, ...(c.localOnly ? { localOnly: true } : {}) } });
         const before = new Set(doc.conversations.map((x) => x.id));
         const next = await o.store.patch(ops);
         const added = next?.conversations?.find((x) => !before.has(x.id));
