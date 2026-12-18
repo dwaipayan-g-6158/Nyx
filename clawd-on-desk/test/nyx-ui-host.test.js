@@ -562,16 +562,22 @@ test("the fade takes fadeOutMs on the clock, however slow the timer ticks", () =
 
 test("opening a surface again while it fades destroys the old window at once and opens a new one", () => {
   const { host, tick, timers } = makeFadeHost();
+  const seen = [];
+  host.onSurfaceClosed((id, reason) => seen.push([id, reason]));
   const first = host.open("fade");
   host.close("fade");
   tick();
   const second = host.open("fade");
   assert.equal(first.isDestroyed(), true);
+  // The old window's destruction must not read as the new one closing: the pet hops back on this report.
+  assert.deepEqual(seen, [["fade", "closed"]], "told once for the first window, nothing for the new one");
   assert.notEqual(second, first);
   assert.equal(host.isOpen("fade"), true);
   assert.equal(timers.pending().length, 1, "only the new window's idle timer: the old fade's timer is gone");
   assert.equal(second.isDestroyed(), false);
   assert.equal(second.opacities.length, 0);
+  host.close("fade");
+  assert.deepEqual(seen, [["fade", "closed"], ["fade", "closed"]], "and the new window reports its own close");
 });
 
 test("a window that is not showing yet, or cannot change opacity, is destroyed straight away", () => {
