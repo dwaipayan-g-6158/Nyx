@@ -32,7 +32,7 @@ export type ChatParams = {
 
 export type Note = { id: string; text: string; category: string; tags: string[]; pinned: boolean; createdAt: number };
 export type Task = { id: string; text: string; due: number | null; done: boolean; source: "manual" | "brief"; createdAt: number };
-export type Conversation = { id: string; title: string; pinned: boolean; createdAt: number; updatedAt: number; messages: StoredMessage[] };
+export type Conversation = { id: string; title: string; pinned: boolean; createdAt: number; updatedAt: number; messages: StoredMessage[]; localOnly?: boolean };
 export type ConvSummary = { id: string; title: string; pinned: boolean; updatedAt: number; preview: string };
 
 export type StoreDoc = {

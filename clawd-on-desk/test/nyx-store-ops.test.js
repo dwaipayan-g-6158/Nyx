@@ -141,3 +141,19 @@ test("incognito is checked against the running document inside one batch", () =>
   ];
   assert.deepEqual(applyOps(off, batch, ctx).conversations.map(x => x.title), ["Hi", "Back"]);
 });
+
+test("a conversation keeps a localOnly marker through add, set and validation, and only a true one", () => {
+  const { validateDoc } = require("../src/nyx-store-ops");
+  const msg = { role: "user", content: "x", at: 1 };
+  const added = applyOps(emptyDoc(), [{ op: "add", collection: "conversations", value: { title: "Snip", messages: [msg], localOnly: true } }], ctx);
+  assert.equal(added.conversations[0].localOnly, true);
+  // A later save that does not name the marker keeps it.
+  const renamed = applyOps(added, [{ op: "set", collection: "conversations", id: "n1", value: { title: "Renamed", messages: [msg, msg] } }], ctx);
+  assert.equal(renamed.conversations[0].localOnly, true);
+  assert.equal(validateDoc(JSON.parse(JSON.stringify(renamed))).conversations[0].localOnly, true);
+  // Anything but true is not stored, so an unmarked conversation keeps its old shape.
+  for (const localOnly of [false, "yes", 1, undefined]) {
+    const doc = applyOps(emptyDoc(), [{ op: "add", collection: "conversations", value: { title: "Plain", localOnly } }], ctx);
+    assert.equal(Object.prototype.hasOwnProperty.call(doc.conversations[0], "localOnly"), false);
+  }
+});
