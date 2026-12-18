@@ -572,9 +572,45 @@ def test_default_factory_builds_the_documented_client(monkeypatch):
     plain, proxied = built
     assert "http_client" not in plain
     assert plain["api_key"] == KEY and plain["max_retries"] == 0
+    assert plain["base_url"] == cloud.ANTHROPIC_BASE_URL == "https://api.anthropic.com"
     assert plain["timeout"] == anthropic.Timeout(60.0, connect=3.0)
     assert isinstance(proxied["http_client"], anthropic.DefaultAsyncHttpxClient)
     assert {k: v for k, v in proxied.items() if k != "http_client"} == plain
+
+
+@pytest.mark.parametrize("proxy", [None, "http://proxy.invalid:8080"], ids=["direct", "proxied"])
+def test_default_factory_ignores_the_environment_for_the_address(monkeypatch, proxy):
+    # The SDK takes its address from ANTHROPIC_BASE_URL unless one is passed, and sends the key to it.
+    # The host strips ANTHROPIC_* before it starts the gateway, but a gateway started by hand does not.
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://127.0.0.1:9")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-api03-FAKE-ENVIRONMENT-0123456789")
+    client = cloud._default_client(KEY, proxy)
+    assert str(client.base_url).rstrip("/") == "https://api.anthropic.com"
+    assert client.api_key == KEY  # the key the owner saved, not the one in the environment
+
+
+@pytest.fixture
+def sdk_logger_levels():
+    names = ("anthropic", "httpx2")
+    saved = {name: logging.getLogger(name).level for name in names}
+    yield names
+    for name, level in saved.items():
+        logging.getLogger(name).setLevel(level)
+
+
+def test_building_the_client_pins_the_loggers_again_after_the_sdk_reset_them(monkeypatch, sdk_logger_levels):
+    # Importing the SDK runs `setup_logging`, which reads ANTHROPIC_LOG and sets "anthropic" and "httpx2" to
+    # DEBUG or INFO. The SDK is imported lazily, so that can happen after `build_app` pinned the loggers.
+    from anthropic._utils._logs import setup_logging
+
+    monkeypatch.setenv("ANTHROPIC_LOG", "debug")
+    monkeypatch.setattr(logging, "basicConfig", lambda **kwargs: None)  # the SDK adds a root handler otherwise
+    setup_logging()
+    assert [logging.getLogger(name).level for name in sdk_logger_levels] == [logging.DEBUG, logging.DEBUG]
+
+    cloud._default_client(KEY, None)
+
+    assert [logging.getLogger(name).level for name in sdk_logger_levels] == [logging.WARNING, logging.WARNING]
 
 
 def test_default_factory_proxy_reaches_the_http_client():

@@ -16,10 +16,13 @@ import time
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 
+from .log_setup import pin_third_party_loggers
+
 # A child of the gateway logger, so records reach its handlers. Log the failure reason only:
 # SDK exceptions carry the request headers (the key) and API text, so never `exc_info` or `str(exc)`.
 log = logging.getLogger("minicpm.gateway.cloud")
 
+ANTHROPIC_BASE_URL = "https://api.anthropic.com"
 DEFAULT_MODEL = "claude-sonnet-5-5"
 EFFORT_MODELS = frozenset({"claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2"})
 MODEL_LABELS = {
@@ -163,11 +166,19 @@ def gateway_proof(token: str, nonce: str) -> str:
 def _default_client(api_key: str, proxy: str | None) -> Any:
     import anthropic
 
+    pin_third_party_loggers()  # the import above may have reset them (ANTHROPIC_LOG), and the SDK is imported lazily
     options: dict[str, Any] = {}
     if proxy:
         options["http_client"] = anthropic.DefaultAsyncHttpxClient(proxy=proxy)
+    # `base_url` is explicit because the SDK would otherwise take ANTHROPIC_BASE_URL from the environment
+    # (kwarg > environment > default in 2.22) and send the key there. The host strips ANTHROPIC_* before it
+    # starts the gateway, but a gateway started by hand does not.
     return anthropic.AsyncAnthropic(
-        api_key=api_key, max_retries=0, timeout=anthropic.Timeout(60.0, connect=3.0), **options
+        api_key=api_key,
+        base_url=ANTHROPIC_BASE_URL,
+        max_retries=0,
+        timeout=anthropic.Timeout(60.0, connect=3.0),
+        **options,
     )
 
 

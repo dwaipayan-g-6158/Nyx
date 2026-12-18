@@ -4,11 +4,28 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
+import re
+import traceback
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import anthropic
+import httpcore2
+import httpx2
 import pytest
-from _cloud_fakes import DUMMY_KEY, SDK_DETAIL, Factory, FakeClient, sdk_connection_error, sdk_error
+from _cloud_fakes import (
+    DUMMY_KEY,
+    SDK_DETAIL,
+    Factory,
+    FakeBridge,
+    FakeClient,
+    FakeLlama,
+    sdk_connection_error,
+    sdk_error,
+    sdk_timeout_error,
+)
 from fastapi.testclient import TestClient
 
 from gateway import server as server_mod
@@ -505,3 +522,242 @@ def test_the_proof_leaves_the_engine_alone(client, engine):
 
     assert len(engine.configured) == configured
     assert client.get("/api/cloud/status").json() == before
+
+
+# --- third-party loggers ------------------------------------------------------
+
+# Every name the installed packages pass to `logging.getLogger` (the module name for `__name__`), read from their
+# source so an SDK upgrade that adds a logger fails here instead of going unpinned, plus the parents and the older
+# packages installed beside them.
+GETLOGGER = re.compile(r"""getLogger\(\s*(?:__name__|["']([^"']+)["'])\s*\)""")
+THIRD_PARTY_ROOTS = ("anthropic", "httpx", "httpcore", "httpx2", "httpcore2")
+
+
+def created_logger_names() -> set[str]:
+    names, calls, read = set(), 0, 0
+    for package in (anthropic, httpx2, httpcore2):
+        root = Path(package.__file__).parent
+        for path in root.rglob("*.py"):
+            text = path.read_text(encoding="utf-8", errors="replace")
+            calls += text.count("getLogger(")
+            for match in GETLOGGER.finditer(text):
+                read += 1
+                parts = list(path.relative_to(root.parent).with_suffix("").parts)
+                if parts[-1] == "__init__":
+                    parts.pop()
+                names.add(match.group(1) or ".".join(parts))
+    assert read == calls, "a getLogger call in the installed packages has a form this scan cannot read"
+    return names
+
+
+PINNED_LOGGERS = tuple(sorted(created_logger_names() | {"httpx", "httpcore", "httpcore2"}))
+
+
+@pytest.fixture
+def unpinned_loggers():
+    """The pinned loggers with no level of their own, as in a process nobody has configured."""
+    saved = {name: logging.getLogger(name).level for name in PINNED_LOGGERS}
+    for name in PINNED_LOGGERS:
+        logging.getLogger(name).setLevel(logging.NOTSET)
+    yield
+    for name, level in saved.items():
+        logging.getLogger(name).setLevel(level)
+
+
+def test_the_scan_finds_the_loggers_that_matter():
+    for name in ("anthropic", "anthropic._base_client", "httpx2", "httpcore2.http11", "httpcore2.connection"):
+        assert name in PINNED_LOGGERS
+
+
+def test_build_app_pins_every_third_party_logger_to_warning(make_client, unpinned_loggers):
+    make_client()
+    assert {name: logging.getLogger(name).level for name in PINNED_LOGGERS} == dict.fromkeys(PINNED_LOGGERS, logging.WARNING)
+
+
+def test_every_logger_the_installed_packages_create_ends_up_quiet(make_client, unpinned_loggers, caplog):
+    caplog.set_level(logging.DEBUG)  # the root level the loggers inherit when nothing pins them
+    make_client()
+    created = [
+        name
+        for name in list(logging.root.manager.loggerDict)
+        if name.split(".")[0] in THIRD_PARTY_ROOTS and isinstance(logging.root.manager.loggerDict[name], logging.Logger)
+    ]
+    assert "anthropic._base_client" in created and "httpcore2.http11" in created  # the packages are loaded
+    assert [name for name in created if logging.getLogger(name).getEffectiveLevel() < logging.WARNING] == []
+
+
+def test_pinning_the_loggers_twice_changes_nothing(unpinned_loggers):
+    from gateway import log_setup
+
+    log_setup.pin_third_party_loggers()
+    log_setup.pin_third_party_loggers()
+    assert {name: logging.getLogger(name).level for name in PINNED_LOGGERS} == dict.fromkeys(PINNED_LOGGERS, logging.WARNING)
+
+
+def test_httpx2_and_httpcore2_do_not_emit_below_warning_after_build_app(make_client, unpinned_loggers, caplog):
+    caplog.set_level(logging.DEBUG)  # as a gateway started with a debug root logger would be
+    make_client()
+    logging.getLogger("httpx2").info("probe-info")
+    logging.getLogger("httpcore2.http11").debug("probe-debug")
+    logging.getLogger("anthropic._base_client").debug("probe-debug")
+    assert [r.getMessage() for r in caplog.records if r.name.split(".")[0] in ("httpx2", "httpcore2", "anthropic")] == []
+    logging.getLogger("httpx2").warning("probe-warning")  # a warning still gets through
+    assert [r.getMessage() for r in caplog.records if r.name == "httpx2"] == ["probe-warning"]
+
+
+# --- the key never leaves through a response, a log record or the console -----
+
+CANARY = "sk-ant-api03-FAKE-CANARY-0123456789"
+NEEDLES = (CANARY, "FAKE-CANARY", "-0123456789")  # the whole key, and each of its two halves
+
+
+def api_answer(status):
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        body = {"type": "error", "error": {"type": "api_error", "message": SDK_DETAIL}}
+        return httpx2.Response(status, json=body, request=request)
+
+    return handler
+
+
+def api_unreachable(error):
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        raise error("transport failure", request=request)
+
+    return handler
+
+
+# What Anthropic (or the network) can do to a call. The real SDK runs over a mock transport and is
+# given the key the gateway holds, so the exceptions it raises carry the canary in their request.
+SDK_FAILURES = {
+    "401": api_answer(401),
+    "402": api_answer(402),
+    "404": api_answer(404),
+    "429": api_answer(429),
+    "500": api_answer(500),
+    "connection refused": api_unreachable(httpx2.ConnectError),
+    "timeout": api_unreachable(httpx2.ReadTimeout),
+}
+
+
+def real_sdk_factory(handler):
+    def factory(api_key, proxy):
+        http_client = httpx2.AsyncClient(transport=httpx2.MockTransport(handler))
+        return anthropic.AsyncAnthropic(api_key=api_key, max_retries=0, http_client=http_client)
+
+    return factory
+
+
+# The doubles of _cloud_fakes, whose exceptions the SDK built for another key.
+DOUBLE_FAILURES = {
+    "double 401": lambda: FakeClient(models_error=sdk_error(401), enter_error=sdk_error(401)),
+    "double 402": lambda: FakeClient(models_error=sdk_error(402), enter_error=sdk_error(402)),
+    "double 404": lambda: FakeClient(models_error=sdk_error(404), enter_error=sdk_error(404)),
+    "double 429": lambda: FakeClient(models_error=sdk_error(429), enter_error=sdk_error(429)),
+    "double 500": lambda: FakeClient(models_error=sdk_error(500), enter_error=sdk_error(500)),
+    "double connection": lambda: FakeClient(models_error=sdk_connection_error(), enter_error=sdk_connection_error()),
+    "double timeout": lambda: FakeClient(models_error=sdk_timeout_error(), enter_error=sdk_timeout_error()),
+}
+
+
+@pytest.fixture
+def leak_watch(caplog):
+    """Every log record from anywhere in the process: the root logger and the gateway's own (it does not propagate)."""
+    caplog.set_level(logging.DEBUG)
+    records: list[logging.LogRecord] = []
+
+    class Collect(logging.Handler):
+        def emit(self, record):
+            records.append(record)
+
+    gateway_logger = logging.getLogger("minicpm.gateway")
+    handler = Collect(logging.DEBUG)
+    gateway_logger.addHandler(handler)
+    yield lambda: records + caplog.records
+    gateway_logger.removeHandler(handler)
+
+
+def record_texts(record: logging.LogRecord) -> list[str]:
+    texts = [record.getMessage(), str(record.msg), repr(record.args), repr(vars(record)), record.exc_text or "", record.stack_info or ""]
+    if record.exc_info:
+        texts.append("".join(traceback.format_exception(*record.exc_info)))
+    return texts
+
+
+def assert_no_canary(responses, records, capsys, *, where):
+    texts = []
+    for response in responses:
+        texts += [response.text, repr(dict(response.headers)), repr(dict(response.cookies))]
+    for record in records:
+        texts += record_texts(record)
+    out, err = capsys.readouterr()
+    texts += [out, err]
+    for needle in NEEDLES:
+        assert not [text for text in texts if needle in text], f"{needle!r} leaked ({where})"
+
+
+@pytest.fixture
+def chat_client(tmp_path, monkeypatch):
+    """The gateway with a fake llama-server and pet bridge, so /api/chat can fall back from a failing Claude."""
+    monkeypatch.delenv("NYX_GATEWAY_TOKEN", raising=False)
+    model_path = tmp_path / "model.gguf"
+    model_path.write_bytes(b"x")
+
+    def make(engine):
+        monkeypatch.setattr(server_mod, "LlamaServer", lambda **kwargs: FakeLlama(model_path=model_path))
+        monkeypatch.setattr(server_mod, "ClawdBridge", lambda **kwargs: FakeBridge())
+        return TestClient(server_mod.build_app(initial_model=model_path, cloud=engine, gateway_token=TOKEN))
+
+    return make
+
+
+def drive_every_route(http, responses):
+    """Config (valid, proxied, invalid), a key test, a chat with Claude first, and 422 bodies, all with the canary."""
+
+    def post(route, *, headers=None, **kwargs):
+        responses.append(http.post(route, headers={**AUTH, **(headers or {})}, **kwargs))
+
+    post("/api/cloud/config", json=config(api_key=CANARY))
+    post("/api/cloud/config", json=config(api_key=CANARY, proxy="http://proxy.invalid:8080"))
+    post("/api/cloud/config", json=config(api_key=CANARY, proxy="ftp://user:hunter2@proxy.invalid"))  # 422
+    post("/api/cloud/config", json=config(api_key=CANARY + " " + CANARY))  # 422: not a key
+    post("/api/cloud/config", json=[CANARY])  # 422
+    post("/api/cloud/config", content='{"enabled": true, "api_key": "' + CANARY + '", ', headers={"Content-Type": "application/json"})
+    post("/api/chat", json={"messages": [{"role": "user", "content": "What is 2 + 2?"}]})  # Claude first, then the local model
+    post("/api/cloud/test", json={"api_key": CANARY})
+    post("/api/cloud/test", json={"api_key": CANARY, "proxy": "http://proxy.invalid:8080"})
+    post("/api/cloud/test", json={"api_key": CANARY, "proxy": "ftp://x"})  # 422
+    post("/api/cloud/test", json={"api_key": [CANARY]})  # 422
+    responses.append(http.get("/api/cloud/status"))
+    responses.append(http.get("/api/health"))
+
+
+@pytest.mark.parametrize("handler", SDK_FAILURES.values(), ids=SDK_FAILURES.keys())
+def test_no_failure_of_the_real_sdk_leaks_the_key(chat_client, handler, leak_watch, capsys):
+    engine = RecordingEngine(client_factory=real_sdk_factory(handler))
+    http = chat_client(engine)
+    responses: list = []
+    drive_every_route(http, responses)
+    assert_no_canary(responses, leak_watch(), capsys, where="the real SDK")
+    assert any(CANARY in str(c) for c in engine.configured), "the sweep never gave the engine the key"
+    assert [r.status_code for r in responses].count(422) >= 5
+
+
+@pytest.mark.parametrize("make_fake", DOUBLE_FAILURES.values(), ids=DOUBLE_FAILURES.keys())
+def test_no_failure_of_the_sdk_doubles_leaks_the_key(chat_client, make_fake, leak_watch, capsys):
+    engine = RecordingEngine(client_factory=lambda api_key, proxy: make_fake())
+    http = chat_client(engine)
+    responses: list = []
+    drive_every_route(http, responses)
+    assert_no_canary(responses, leak_watch(), capsys, where="the SDK doubles")
+
+
+def test_the_sweep_sees_what_the_failures_logged(chat_client, leak_watch, capsys):
+    # A sweep over nothing proves nothing: a failing chat leaves a record, and the test route answers.
+    engine = RecordingEngine(client_factory=real_sdk_factory(api_answer(401)))
+    http = chat_client(engine)
+    responses: list = []
+    drive_every_route(http, responses)
+    assert any(r.name.startswith("minicpm.gateway") for r in leak_watch())
+    assert "local reply" in responses[6].text  # the chat went to Claude, failed, and the local model answered
+    bodies = [r.json() for r in responses if r.headers["content-type"].startswith("application/json")]
+    assert {"ok": False, "code": "auth", "message": "Anthropic rejected the API key."} in bodies

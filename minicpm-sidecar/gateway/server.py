@@ -30,7 +30,7 @@ from .chat_gate import GATED_PATHS, ChatGate, ChatGateMiddleware
 from .clawd_state import ClawdBridge
 from .cloud import DEFAULT_MODEL, CloudEngine, CloudUnavailable, gateway_proof, token_ok
 from .llama_client import LlamaServer, detect_backend
-from .log_setup import get_logger
+from .log_setup import get_logger, pin_third_party_loggers
 from .think_filter import ThinkBlockFilter
 from .updater import DEFAULT_SOURCE as DEFAULT_UPDATE_SOURCE
 from .updater import ModelUpdater
@@ -370,6 +370,7 @@ def build_app(
     cloud: Optional[CloudEngine] = None,
     gateway_token: Optional[str] = None,
 ) -> FastAPI:
+    pin_third_party_loggers()
     log = get_logger()
     bridge = ClawdBridge(enabled=True, debug=False)
     engine = cloud if cloud is not None else CloudEngine()

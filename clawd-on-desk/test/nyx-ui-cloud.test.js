@@ -1138,6 +1138,146 @@ test("nothing logged or returned carries the key or the gateway token", async ()
   assert.equal(text.includes(TOKEN), false);
 });
 
+// -- the canary sweep: the key is nowhere it should not be -----------------------
+
+// Shaped to pass the key rule, so every handler really sends it. A test that finds any ten characters of
+// it outside the one place it belongs has found a leak. (Not a bare "0123456789": the test token starts with it.)
+const CANARY = "sk-ant-api03-FAKE-CANARY-0123456789";
+const NEEDLES = [CANARY, "FAKE-CANARY", "-0123456789"];
+const holdsCanary = (value) => NEEDLES.some((needle) => JSON.stringify(value).includes(needle));
+const KEY_ROUTES = ["/api/cloud/test", "/api/cloud/config"];
+const throwing = (message, name) => Object.assign(new Error(message), name ? { name } : {});
+
+// Every way a call can end: what the key test says, what the gateway or the network does, what the vault or
+// the controller does, and a listener that cannot prove itself. Throwing fakes echo the canary in their text.
+const SWEEP_FLOWS = {
+  "everything works": {},
+  "the key test says auth": { routes: { "POST /api/cloud/test": { status: 200, json: { ok: false, code: "auth", message: "Anthropic rejected the API key." } } } },
+  "the key test says billing": { routes: { "POST /api/cloud/test": { status: 200, json: { ok: false, code: "billing", message: "The Anthropic account has a billing problem." } } } },
+  "the key test says network": { routes: { "POST /api/cloud/test": { status: 200, json: { ok: false, code: "network", message: "Could not reach Anthropic." } } } },
+  "the key test says timeout": { routes: { "POST /api/cloud/test": { status: 200, json: { ok: false, code: "timeout", message: "Anthropic did not answer in time." } } } },
+  "the key test throws": { routes: { "POST /api/cloud/test": throwing("connect ECONNREFUSED " + CANARY) } },
+  "the key test times out": { routes: { "POST /api/cloud/test": throwing("timed out " + CANARY, "TimeoutError") } },
+  "the key test is refused": { routes: { "POST /api/cloud/test": { status: 403, json: { error: CANARY } } } },
+  "the key test body is rejected": { routes: { "POST /api/cloud/test": { status: 422, json: { detail: [{ input: CANARY }] } } } },
+  "the key test answers nonsense": { routes: { "POST /api/cloud/test": { status: 200, json: { ok: "maybe", echo: CANARY } } } },
+  "the config push throws": { routes: { "POST /api/cloud/config": throwing("boom " + CANARY + " " + TOKEN) } },
+  "the config push is refused": { routes: { "POST /api/cloud/config": { status: 403, json: { error: CANARY } } } },
+  "the config push is rejected": { routes: { "POST /api/cloud/config": { status: 422, json: { detail: [{ input: CANARY }] } } } },
+  "the config push fails inside the gateway": { routes: { "POST /api/cloud/config": { status: 500, json: { error: CANARY } } } },
+  "the status read throws": { routes: { "GET /api/cloud/status": throwing("reset " + CANARY) } },
+  "the status read fails": { routes: { "GET /api/cloud/status": { status: 500, json: { error: CANARY } } } },
+  "the gateway is down": { routes: { "POST /api/cloud/test": throwing("fetch failed " + CANARY), "POST /api/cloud/config": throwing("fetch failed " + CANARY), "GET /api/cloud/status": throwing("fetch failed " + CANARY) } },
+  "the proof throws": { proof: throwing("no route to host " + CANARY) },
+  "the proof is wrong": { proof: "wrong" },
+  "the proof is missing": { proof: "none" },
+  "the proof is the nonce echoed": { proof: "echo" },
+  "the proof is a replay": { proof: "replay" },
+  "the proof is for another token": { proof: "otherToken" },
+  "a listener answers ok on every route": { allOk: true },
+  "this host did not start the gateway": { pid: null },
+  "the vault is unavailable": { setThrows: throwing("Secure storage unavailable " + CANARY) },
+  "the vault fails": { setThrows: throwing("EACCES " + CANARY) },
+  "the key cannot be removed": { clearThrows: throwing("EBUSY " + CANARY) },
+  "the controller refuses every write": { rejectWrites: true },
+  "Electron cannot resolve the proxy": { tweak: (t) => { t.deps.resolveProxy = async () => { throw throwing("PAC failed " + CANARY); }; } },
+  "a proxy is set": { proxy: "PROXY proxy.corp:8080; DIRECT" },
+};
+
+// The values connect must refuse or accept, each holding the canary one way or another.
+const SWEEP_PASTES = [
+  CANARY,
+  "  " + CANARY + "\n",
+  CANARY + " " + CANARY,
+  CANARY + "\n" + CANARY,
+  CANARY.slice("sk-ant-".length),
+  CANARY.toUpperCase(),
+  CANARY + "\u00e9",
+  CANARY.slice(0, 15),
+];
+
+async function runSweep(over) {
+  const outcomes = [];
+  const sink = [];
+  const record = async (t, method, payload) => {
+    try {
+      outcomes.push(await t.call(method, payload));
+    } catch (err) {
+      outcomes.push({ rejected: String(err && err.message) });
+    }
+  };
+  // A saved key, Claude on: every handler, then the gateway's side of a push.
+  let t = setup({ ...over, key: CANARY, prefs: { nyxCloudEnabled: true } });
+  if (over.tweak) over.tweak(t);
+  for (const [method, payload] of [
+    ["getState"], ["refresh"], ["setModel", { model: "claude-opus-5-5" }], ["setEnabled", { enabled: false }],
+    ["setEnabled", { enabled: true }], ["refresh"], ["connect", { apiKey: CANARY }], ["disconnect"], ["getState"],
+  ]) await record(t, method, payload);
+  outcomes.push(await t.mod.push(), await t.mod.push({ force: true }));
+  sink.push(t);
+  // No saved key: every way connect can be asked.
+  for (const paste of SWEEP_PASTES) {
+    t = setup({ ...over });
+    if (over.tweak) over.tweak(t);
+    await record(t, "connect", { apiKey: paste });
+    await record(t, "getState");
+    sink.push(t);
+  }
+  return { outcomes, sink };
+}
+
+function assertCanaryOnlyInKeyBodies(t, flow) {
+  for (const call of [...t.calls, ...t.proofs]) {
+    const { body, ...rest } = call;
+    assert.equal(holdsCanary(rest), false, flow + ": the canary is in a request's url, headers or route: " + JSON.stringify(rest));
+    if (body === undefined) continue;
+    if (!KEY_ROUTES.includes(call.route)) {
+      assert.equal(holdsCanary(body), false, flow + ": a body to " + call.route + " holds the canary");
+      continue;
+    }
+    const { api_key: apiKey, ...others } = body;
+    assert.equal(holdsCanary(others), false, flow + ": a body to " + call.route + " holds the canary outside api_key");
+    assert.ok(apiKey === CANARY || apiKey === null, flow + ": api_key is neither the key nor null");
+  }
+}
+
+for (const [flow, over] of Object.entries(SWEEP_FLOWS)) {
+  test("canary sweep: " + flow + ", no handler result, log line, pref write or request carries the key", async () => {
+    const { outcomes, sink } = await runSweep(over);
+    assert.equal(holdsCanary(outcomes), false, flow + ": a handler result carries the canary: " + JSON.stringify(outcomes));
+    for (const t of sink) {
+      assert.equal(holdsCanary(t.logs), false, flow + ": a log line carries the canary: " + t.logs.join(" | "));
+      assert.equal(holdsCanary(t.writes), false, flow + ": a pref write carries the canary");
+      assertCanaryOnlyInKeyBodies(t, flow);
+    }
+  });
+}
+
+test("canary sweep: the sweep sees the key where it belongs, in the api_key field of the key test and the config push only", async () => {
+  const { sink } = await runSweep({});
+  const carrying = sink.flatMap((t) => [...t.calls, ...t.proofs]).filter((call) => call.body && holdsCanary(call.body));
+  assert.ok(carrying.length >= 6, "the sweep never sent the key, so it checks nothing");
+  assert.deepEqual([...new Set(carrying.map((call) => call.route))].sort(), [...KEY_ROUTES].sort());
+  for (const call of carrying) assert.equal(call.body.api_key, CANARY);
+});
+
+test("canary sweep: the failing flows log something, so an empty log is not what passes the sweep", async () => {
+  const { sink } = await runSweep(SWEEP_FLOWS["the config push throws"]);
+  assert.ok(sink.some((t) => t.logs.length > 0), "nothing was logged, so there was nothing to search");
+});
+
+test("canary sweep: getState shows only the last four characters of the key, whatever the gateway says", async () => {
+  for (const over of [{}, { pid: null }, { proof: "wrong" }, { routes: { "GET /api/cloud/status": throwing("reset " + CANARY) } }]) {
+    const t = setup({ ...over, key: CANARY, prefs: { nyxCloudEnabled: true } });
+    const state = await t.call("getState");
+    assert.equal(state.configured, true);
+    assert.equal(state.keyHint, "6789");
+    assert.equal(holdsCanary(state), false);
+    assert.equal(JSON.stringify(state).includes("56789"), false);
+    assert.equal(JSON.stringify(state).includes("sk-ant-"), false);
+  }
+});
+
 // -- start and dispose ----------------------------------------------------------
 
 test("start subscribes to the chat's sidecar-ready signal and pushes when it fires; dispose unsubscribes", async () => {
