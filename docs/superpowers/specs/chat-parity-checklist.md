@@ -23,7 +23,7 @@ Plan A1 Task 10 listed four statuses and planned to move the narration and the S
 
 ## Summary
 
-50 rows covering 34 `window.minicpm` members and 55 element ids: 14 ported, 27 changed, 5 moved, 4 dropped, 0 gap.
+50 rows covering 34 `window.minicpm` members and 55 element ids: 12 ported, 29 changed, 5 moved, 4 dropped, 0 gap.
 
 ## Thread
 

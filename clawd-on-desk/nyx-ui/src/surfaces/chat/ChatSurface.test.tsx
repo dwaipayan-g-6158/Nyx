@@ -247,6 +247,16 @@ describe("ChatSurface", () => {
       expect(row()).not.toBeNull();
     });
 
+    it("a voice intent the chat opens with starts hands-free once the chat is up", async () => {
+      const { bridge } = chatBridge({ answers: { "chat.takeIntent": { voice: true } } });
+      render(<ChatSurface bridge={bridge} />);
+      await tick(30);
+      expect(rec.started).toBe(1);
+      expect(handsFree()).toBe(true);
+      expect(row()).not.toBeNull();
+      expect(listening()).not.toBeNull();
+    });
+
     it("Ctrl+Shift+Space opens the row and starts hands-free", async () => {
       const { bridge } = chatBridge();
       render(<ChatSurface bridge={bridge} />);
