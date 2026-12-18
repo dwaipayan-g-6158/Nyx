@@ -681,7 +681,7 @@ const nyxUiDeps = {
   // With the nyxUiChat flag off the old chat opens, without the text.
   onNotifyClick: (text) => {
     const chat = nyxChat();
-    if (chat) chat.open({ mode: "compact", note: "Reminder: " + text });
+    if (chat) chat.openWithNote("Reminder: " + text);
     else openMinicpmChat();
   },
   // True while a call is recorded (plan C2 request 9): reminders and voice replies stay silent.

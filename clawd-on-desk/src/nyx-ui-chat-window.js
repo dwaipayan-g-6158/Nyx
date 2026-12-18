@@ -32,10 +32,12 @@ function assertMode(value) {
 }
 
 // The text a toast hands to the chat (intent.note) is untrusted: one line of plain text,
-// at most 500 characters. Anything that is not a string gives "".
+// at most 500 characters. Anything that is not a string gives "". Format characters (direction
+// overrides, zero-width and joiner characters, the byte order mark) are removed without a gap;
+// control characters become spaces.
 function normalizeNote(text) {
   if (typeof text !== "string") return "";
-  return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim().slice(0, NOTE_MAX_CHARS);
+  return text.replace(/\p{Cf}/gu, "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim().slice(0, NOTE_MAX_CHARS);
 }
 
 function clampInto(bounds, workArea) {

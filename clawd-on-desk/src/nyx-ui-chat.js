@@ -164,6 +164,11 @@ function create(deps) {
     return { ok: true };
   }
 
+  // A clicked toast: a closed chat opens compact on the note; an open one keeps its mode.
+  function openWithNote(note) {
+    return open(controller && controller.isOpen() ? { note } : { mode: "compact", note });
+  }
+
   function startVoice() {
     if (!enabled()) return legacy("pushToTalk");
     windowCtl().open({ voice: true });
@@ -352,7 +357,7 @@ function create(deps) {
       (typeof deps.notify === "function" ? deps.notify : defaultNotify)({
         title: "Nyx",
         body: text,
-        onClick: () => { try { open({ mode: "compact", note: text }); } catch { /* the window could not open */ } },
+        onClick: () => { try { openWithNote(text); } catch { /* the window could not open */ } },
       });
     } catch (err) {
       if (typeof deps.log === "function") deps.log("Nyx chat: narration notification failed:", err && err.message);
@@ -409,6 +414,7 @@ function create(deps) {
     },
     enabled,
     open,
+    openWithNote,
     startVoice,
     toggle() {
       if (!enabled()) return legacy("open");

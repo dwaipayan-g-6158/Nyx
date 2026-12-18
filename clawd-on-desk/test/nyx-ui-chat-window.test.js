@@ -241,6 +241,10 @@ test("normalizeNote gives plain one-line text of at most 500 characters", () => 
   assert.equal(normalizeNote("one\r\ntwo\n\n\tthree   four"), "one two three four");
   assert.equal(normalizeNote("x".repeat(2000)), "x".repeat(500));
   assert.equal(normalizeNote("[x](https://evil.example) **b**"), "[x](https://evil.example) **b**", "markdown and links are the renderer's to show as text");
+  assert.equal(normalizeNote("inv\u200Boice\u202Egnp.exe"), "invoicegnp.exe", "an override and a zero-width space inside a word vanish without a gap");
+  assert.equal(normalizeNote("\uFEFFa\u200Cb\u200Dc\u200Ed\u2066e\u2069f\u061Cg"), "abcdefg", "byte order mark, joiners, direction marks and isolates");
+  assert.equal(normalizeNote("a \u202E b"), "a b", "the spaces around a format character still collapse");
+  assert.equal(normalizeNote("\u200B\u202E\uFEFF"), "");
   for (const bad of [undefined, null, 42, true, ["a"], { text: "x" }, "", "   ", "\u0000\n\t"]) assert.equal(normalizeNote(bad), "", String(bad));
 });
 

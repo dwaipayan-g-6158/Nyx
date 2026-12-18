@@ -114,7 +114,7 @@ test("create touches nothing in deps and exposes the C14 and surface methods", (
     "neural", "installVoice", "readContext", "loadAdapter",
   ];
   for (const name of names) assert.equal(typeof mod.handlers[name], "function", name);
-  for (const name of ["enabled", "open", "toggle", "startVoice", "reposition", "setPetDragging", "isOpen", "dismiss", "toggleThinking", "start", "dispose"]) {
+  for (const name of ["enabled", "open", "openWithNote", "toggle", "startVoice", "reposition", "setPetDragging", "isOpen", "dismiss", "toggleThinking", "start", "dispose"]) {
     assert.equal(typeof mod[name], "function", name);
   }
 });
@@ -671,6 +671,41 @@ test("clicking the narration toast, with the chat window closed, opens compact c
   toasts[0].onClick();
   assert.equal(host.opened, 1);
   assert.deepEqual(await call("takeIntent"), { mode: "compact", note: "Claude needs your answer" });
+});
+
+test("clicking the narration toast after the chat was opened in a larger mode keeps that mode and carries the note", async () => {
+  const { mod, host, toasts, call } = narrationSetup();
+  assert.equal(mod.narrate({ text: "Claude finished" }), true);
+  mod.open({ mode: "workspace" });
+  await call("takeIntent");
+  assert.equal(host.win.bounds.width, 960, "workspace size");
+  toasts[0].onClick();
+  assert.equal(host.opened, 1, "the open window is reused");
+  assert.deepEqual(host.broadcasts.at(-1), ["chat", "intent", { mode: "workspace", note: "Claude finished" }]);
+  assert.equal(host.win.bounds.width, 960, "not shrunk to compact");
+});
+
+test("openWithNote opens a closed chat in compact mode with the note", async () => {
+  const { mod, host, call } = setup();
+  mod.openWithNote("Reminder: call Ana");
+  assert.equal(host.opened, 1);
+  assert.deepEqual(await call("takeIntent"), { mode: "compact", note: "Reminder: call Ana" });
+});
+
+test("openWithNote on an open chat sends only the note and keeps its mode", async () => {
+  const { mod, host, call } = setup();
+  mod.open({ mode: "conversation" });
+  await call("takeIntent");
+  mod.openWithNote("Reminder: call Ana");
+  assert.deepEqual(host.broadcasts.at(-1), ["chat", "intent", { mode: "conversation", note: "Reminder: call Ana" }]);
+  assert.equal(host.win.bounds.width, 560, "still the conversation size");
+});
+
+test("openWithNote with the flag off hands over to the old chat", () => {
+  const { mod, host, log } = setup({ deps: { getPrefs: () => ({ nyxUiChat: false }) } });
+  mod.openWithNote("Reminder: call Ana");
+  assert.equal(host.opened, 0);
+  assert.deepEqual(log.filter(([n]) => n.startsWith("legacy")), [["legacy.open"]]);
 });
 
 test("a narration toast clicked after the chat was opened and closed again still carries its note", async () => {
