@@ -144,12 +144,16 @@ app.whenReady().then(async () => {
   assert.ok(/Status/i.test(out.text), 'the OCR text does not contain "Status"');
   assert.ok(/Complete/i.test(out.text), 'the OCR text does not contain "Complete"');
 
+  // The snip crops at the real frame's size over the display's bounds; the frame is taken to be bounds x scale here.
+  const frameSize = { width: Math.round(target.bounds.width * target.scaleFactor), height: Math.round(target.bounds.height * target.scaleFactor) };
   const want = cropRect(
     { x: x0, y: y0, width: x1 - x0, height: y1 - y0 },
-    target.scaleFactor,
-    { width: Math.round(target.bounds.width * target.scaleFactor), height: Math.round(target.bounds.height * target.scaleFactor) },
+    { x: frameSize.width / target.bounds.width, y: frameSize.height / target.bounds.height },
+    frameSize,
   );
-  assert.deepEqual([out.image.width, out.image.height], [want.width, want.height], 'the crop is the dragged size');
+  // A real capture can differ from that guess by a pixel.
+  assert.ok(Math.abs(out.image.width - want.width) <= 1 && Math.abs(out.image.height - want.height) <= 1,
+    'the crop is the dragged size: ' + out.image.width + 'x' + out.image.height + ', expected ' + want.width + 'x' + want.height);
   assert.ok(ocrSeen && ocrSeen.existed, 'the OCR temp file existed while OCR ran');
   assert.equal(fs.existsSync(ocrSeen.file), false, 'the OCR temp file is deleted');
   assert.deepEqual(fs.readdirSync(dir).filter(f => f.startsWith('nyx-snip-')), [], 'no snip file is left behind');

@@ -32,13 +32,17 @@ function clamp(n, lo, hi) {
 }
 
 // selection is in points relative to its display; the image is that display's
-// own capture in physical pixels. Edges are rounded first and the size derived
-// from them, so a fractional scale cannot drift the far edge by a pixel.
-function cropRect(selection, scaleFactor, imageSize) {
-  const left = clamp(Math.round(selection.x * scaleFactor), 0, imageSize.width);
-  const top = clamp(Math.round(selection.y * scaleFactor), 0, imageSize.height);
-  const right = clamp(Math.round((selection.x + selection.width) * scaleFactor), 0, imageSize.width);
-  const bottom = clamp(Math.round((selection.y + selection.height) * scaleFactor), 0, imageSize.height);
+// own capture in physical pixels. scale is points to pixels: one number for
+// both axes, or { x, y } when the frame is not exactly the display times its
+// factor. Edges are rounded first and the size derived from them, so a
+// fractional scale cannot drift the far edge by a pixel.
+function cropRect(selection, scale, imageSize) {
+  const scaleX = typeof scale === "number" ? scale : scale.x;
+  const scaleY = typeof scale === "number" ? scale : scale.y;
+  const left = clamp(Math.round(selection.x * scaleX), 0, imageSize.width);
+  const top = clamp(Math.round(selection.y * scaleY), 0, imageSize.height);
+  const right = clamp(Math.round((selection.x + selection.width) * scaleX), 0, imageSize.width);
+  const bottom = clamp(Math.round((selection.y + selection.height) * scaleY), 0, imageSize.height);
   return { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
 }
 
@@ -137,7 +141,11 @@ function createSnip(deps) {
       if (!(rect.width >= MIN_SELECTION_DIP && rect.height >= MIN_SELECTION_DIP)) return { ok: false, reason: "cancelled" };
       const frame = frames.find(f => f.display.id === choice.displayId);
       if (!frame) return { ok: false, reason: "cancelled" };
-      const pixels = cropRect(rect, frame.display.scaleFactor || 1, frame.image.getSize());
+      // The overlay stretches this frame over the display's bounds, so a point maps to the frame's own pixel
+      // by the frame's size over the bounds, per axis; a capture can come out a pixel off bounds x scaleFactor.
+      const frameSize = frame.image.getSize();
+      const { bounds } = frame.display;
+      const pixels = cropRect(rect, { x: frameSize.width / bounds.width, y: frameSize.height / bounds.height }, frameSize);
       if (pixels.width < 1 || pixels.height < 1) return { ok: false, reason: "cancelled" };
 
       let image = frame.image.crop(pixels);

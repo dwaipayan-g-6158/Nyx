@@ -52,6 +52,14 @@ test("cropRect takes display-relative points, so a display at (-1920, -200) need
     { x: 150, y: 75, width: 300, height: 150 });
 });
 
+test("cropRect takes a scale per axis, for a frame that is not exactly the display size times its factor", () => {
+  assert.deepEqual(cropRect({ x: 0, y: 1000, width: 2560, height: 441 }, { x: 1, y: 1442 / 1441 }, { width: 2560, height: 1442 }),
+    { x: 0, y: 1001, width: 2560, height: 441 });
+  // A number still means the same scale on both axes.
+  assert.deepEqual(cropRect({ x: 10, y: 20, width: 100, height: 60 }, 2, { width: 3840, height: 2160 }),
+    cropRect({ x: 10, y: 20, width: 100, height: 60 }, { x: 2, y: 2 }, { width: 3840, height: 2160 }));
+});
+
 test("fitLongEdge leaves small sizes alone and scales large ones to the cap", () => {
   assert.deepEqual(fitLongEdge({ width: 800, height: 600 }, 2000), { width: 800, height: 600 });
   assert.deepEqual(fitLongEdge({ width: 2000, height: 10 }, 2000), { width: 2000, height: 10 });
@@ -176,6 +184,30 @@ test("the crop uses the chosen display's frame and scale, also at a negative ori
   assert.deepEqual(t.log.filter(e => e[0] === "capture"), [["capture", 1], ["capture", 2]]);
   assert.deepEqual(t.log.find(e => e[0] === "crop"), ["crop", "frame2", { x: 150, y: 75, width: 300, height: 150 }]);
   assert.deepEqual([out.image.width, out.image.height], [300, 150]);
+});
+
+// The overlay stretches the frame over the display's bounds, so a point in the selection lands on the
+// frame's own pixel at (point x frame width / bounds width), whatever scaleFactor says.
+test("the crop scales each axis by the frame's own size over the display's bounds", async () => {
+  // The 150% scale case from the smoke: the frame comes out 2560x1442 for bounds of 2560x1441.
+  const odd = { id: 1, bounds: { x: 0, y: 0, width: 2560, height: 1441 }, scaleFactor: 1 };
+  const frameLog = [];
+  const t = setup({ displays: [odd], captureDisplay: async () => new FakeImage(2560, 1442, frameLog, "frame1"), selection: { displayId: 1, rect: { x: 0, y: 1000, width: 2560, height: 441 } } });
+  const out = await t.snip.run();
+  assert.equal(out.ok, true);
+  // The bottom edge of the display (y 1441) is the bottom edge of the frame (y 1442), not a pixel above it.
+  assert.deepEqual(frameLog.find(e => e[0] === "crop"), ["crop", "frame1", { x: 0, y: 1001, width: 2560, height: 441 }]);
+});
+
+test("a frame smaller than bounds x scaleFactor is cropped at the scale it really has", async () => {
+  // The display says 150% but the capture came back at 1x: the selection maps one to one.
+  const scaled = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 1.5 };
+  const frameLog = [];
+  const t = setup({ displays: [scaled], captureDisplay: async () => new FakeImage(1920, 1080, frameLog, "frame1"), selection: { displayId: 1, rect: { x: 100, y: 50, width: 200, height: 100 } } });
+  const out = await t.snip.run();
+  assert.equal(out.ok, true);
+  assert.deepEqual(frameLog.find(e => e[0] === "crop"), ["crop", "frame1", { x: 100, y: 50, width: 200, height: 100 }]);
+  assert.deepEqual([out.image.width, out.image.height], [200, 100]);
 });
 
 test("windows are hidden before the first capture and restored after, in order", async () => {

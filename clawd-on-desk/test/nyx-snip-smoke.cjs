@@ -118,7 +118,7 @@ app.whenReady().then(async () => {
   assert.equal(out.ok, true, JSON.stringify({ ok: out.ok, reason: out.reason, message: out.message }));
   const d = displays[0];
   const frameSize = { width: Math.round(d.bounds.width * d.scaleFactor), height: Math.round(d.bounds.height * d.scaleFactor) };
-  const want = cropRect({ x: 10, y: 20, width: 100, height: 60 }, d.scaleFactor, frameSize);
+  const want = cropRect({ x: 10, y: 20, width: 100, height: 60 }, { x: frameSize.width / d.bounds.width, y: frameSize.height / d.bounds.height }, frameSize);
   assert.equal(out.text, 'SMOKE TEXT');
   assert.deepEqual([out.image.width, out.image.height], [want.width, want.height]);
   assert.deepEqual(ocrSeen.size, { width: want.width, height: want.height });
@@ -151,7 +151,7 @@ app.whenReady().then(async () => {
   }
   assert.ok(corner && corner.ok, 'a drag past the far corner of the last display is accepted');
   const lastSize = { width: Math.round(last.bounds.width * last.scaleFactor), height: Math.round(last.bounds.height * last.scaleFactor) };
-  const wantCorner = cropRect({ x: cx, y: cy, width: 50, height: 50 }, last.scaleFactor, lastSize);
+  const wantCorner = cropRect({ x: cx, y: cy, width: 50, height: 50 }, { x: lastSize.width / last.bounds.width, y: lastSize.height / last.bounds.height }, lastSize);
   assert.deepEqual([corner.image.width, corner.image.height], [wantCorner.width, wantCorner.height]);
   await waitClosed(live);
   console.log('snip smoke: a drag past the corner of the last display (' + last.bounds.width + 'x' + last.bounds.height + ' at scale ' + last.scaleFactor + ') gives a ' + wantCorner.width + 'x' + wantCorner.height + ' crop');
