@@ -4,7 +4,13 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+### Added
+- A scissors button next to Attach in the chat: drag a region of the screen and Nyx reads the text in it with Windows text recognition. The snip stays attached for follow-up questions until you remove it. Windows only, local, text only.
+- Clicking a toast opens the chat in Compact size on the toast's text, for both the note about what a coding agent just did and a due reminder. The note is shown only; it is not sent to the model or saved.
+
 ### Changed
+- The microphone and a double-click on the pet start a hands-free conversation: a pause of 1.0 second (was 0.8) ends your turn, Nyx listens again after the reply, and it stops after about 30 seconds of silence. The Talk and Hands-free buttons and the idle voice panel are gone; the voice row shows only while a conversation runs, with **End** and **Interrupt**.
+- A calmer compact chat: smaller header and voice row, and notices that no longer push the conversation around. Opening the chat hides the hover strip.
 - One new logo everywhere: a violet orb with two ears and glowing eyes on a dark tile. It replaces the five older marks in the app icon and installer, the taskbar and desktop shortcut, the tray (and its flash frame), the classic and modern About pages, the chat header, avatar and empty state, the setup wizard, the mobile page's favicon and home-screen icon, reminder notifications and the README. `npm run render:icons` rebuilds all of them from `scripts/nyx-logo-art.cjs`.
 - The logo is animated now and then: it blinks and twitches an ear while idle, scans while Nyx is thinking, and shakes when you click it in the classic About page. It stands still under Reduce motion.
 - About no longer shows a copyright line or the "Based on work by OpenBMB and contributors" footer. The licence, the source link and the clawd-on-desk credit in NOTICE.md stay.

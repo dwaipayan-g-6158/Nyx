@@ -279,7 +279,7 @@ Expected: the CI and Preview build runs conclude success, and the step list has 
 
 - Moods: while a reply is written the pet shows thinking, then speaking; push to talk (`Ctrl+Shift+Space`) shows listening.
 - Gallery: command palette > **Browse pets** > **Load gallery** (the only time Nyx contacts petdex.dev) > **Install** a pet; it applies at once.
-- Voice: the chat's voice panel (Talk, Hands-free, Test microphone, Test speaker) works, and the **Settings > Voice** preview plays.
+- Voice: the chat's mic button starts a hands-free conversation, and the voice row's settings gear (Test microphone, Test speaker) works, and the **Settings > Voice** preview plays.
 - Memory manager: add, edit and delete a note, export and import, set the history length, switch **Recall recent chats**, and **Delete all memory** asks before it deletes. A **Nyx noticed** suggestion is saved only after you confirm it.
 - Incognito: with it on, a chat is not listed in the Chats sidebar afterwards.
 

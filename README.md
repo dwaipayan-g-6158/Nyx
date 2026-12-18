@@ -33,8 +33,8 @@ The chat is the default in 2.0. A single click on the pet opens it; `Ctrl+Shift+
 - Three sizes, switched in the header: **Compact**, **Conversation** and **Workspace** (Workspace adds a side panel with your tasks and your sources). The window is resizable and remembers each size.
 - A **Chats** sidebar with search, pinning and an **Incognito** switch (nothing is saved while it is on). In Conversation and Workspace sizes, **Find** (or `Ctrl+F`) searches inside the open conversation.
 - Replies are rendered as Markdown, with tables and highlighted code, and every message has **Copy**, **Read aloud** and, on the last reply, **Regenerate**.
-- **Attach a file** (PDF, Word, Excel, text, Markdown or CSV, up to 10 MB) or take a **screen snip** (copy a region with `Win+Shift+S`, then Nyx reads the text in it). Images are read as text only (Windows text recognition); Nyx does not understand pictures.
-- **Voice**: push-to-talk with `Ctrl+Shift+Space`, a **Talk** mode and a **Hands-free** mode, a waveform, a microphone picker, a microphone test and a speaker test.
+- **Attach a file** (PDF, Word, Excel, text, Markdown or CSV, up to 10 MB) or take a **screen snip** (the scissors button next to Attach: drag a region and Nyx reads the text in it, or copy a region with `Win+Shift+S`). Images are read as text only (Windows text recognition); Nyx does not understand pictures.
+- **Voice**: the microphone button, a double-click on the pet or `Ctrl+Shift+Space` starts a hands-free conversation (a 1.0 second pause ends your turn, Nyx listens again after the reply and stops after about 30 seconds of silence), with a microphone picker, a microphone test and a speaker test.
 - If the classic chat is what you want, **Settings > Advanced** has the chat switch (labelled "Try the new chat"); turn it off to go back.
 
 ### Settings
