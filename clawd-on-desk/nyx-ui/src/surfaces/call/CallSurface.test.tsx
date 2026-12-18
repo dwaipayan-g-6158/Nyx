@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { createBridge } from "@/lib/bridge";
@@ -17,7 +17,8 @@ describe("CallSurface", () => {
     const rec = bridgeWith(recording);
     render(<CallSurface bridge={rec.bridge} />);
     expect(await screen.findByText("12:34")).toBeTruthy();
-    expect(rec.invoke).toHaveBeenCalledWith("app", "setSize", { width: PILL_SIZE.width, height: PILL_SIZE.height });
+    // The resize is an effect of the render that shows the timer: it can land a moment after the text does.
+    await waitFor(() => expect(rec.invoke).toHaveBeenCalledWith("app", "setSize", { width: PILL_SIZE.width, height: PILL_SIZE.height }));
     const off = bridgeWith(offer);
     render(<CallSurface bridge={off.bridge} />);
     await screen.findAllByRole("button", { name: /start recording/i });
