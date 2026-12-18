@@ -5,6 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
+const { createHmac } = require("node:crypto");
 
 const { create, proxyFromElectron } = require("../src/nyx-ui-cloud");
 const { registerAll } = require("../src/nyx-ui-domains");
@@ -23,14 +24,31 @@ const CURATED = [
   { id: "claude-fable-5-2", label: "Claude Fable 5.2" },
 ];
 
+// What the gateway answers on /api/cloud/proof: HMAC-SHA256 keyed by its token over the nonce.
+const proofOf = (nonce, token = TOKEN) => createHmac("sha256", token).update("nyx-gateway-proof-v1:" + nonce).digest("hex");
+// A proof a listener could have recorded earlier: valid, but for another nonce.
+const EARLIER_NONCE = "ab".repeat(16);
+const PROOF_ANSWERS = {
+  wrong: () => ({ status: 200, json: { proof: "0".repeat(64) } }),
+  none: () => ({ status: 200, json: {} }),
+  echo: (nonce) => ({ status: 200, json: { proof: nonce } }),
+  replay: () => ({ status: 200, json: { proof: proofOf(EARLIER_NONCE) } }),
+  otherToken: (nonce) => ({ status: 200, json: { proof: proofOf(nonce, "f".repeat(32)) } }),
+};
+
 const header = (headers, name) => {
   const found = Object.keys(headers || {}).find(k => k.toLowerCase() === name.toLowerCase());
   return found ? headers[found] : undefined;
 };
 
 // routes: "METHOD /path" -> value or (body, opts) => value; a value that is an Error is thrown.
+// GET /api/cloud/proof is answered with the right proof unless over.proof says otherwise ("wrong", "none",
+// "echo", "replay", "otherToken", an Error, or (nonce) => answer); over.allOk answers { ok: true } on every route.
+// Proof requests are recorded in `proofs`, not in `calls`; `order` lists both, in the order they were made.
 function setup(over = {}) {
   const calls = [];
+  const proofs = [];
+  const order = [];
   const logs = [];
   const writes = [];
   const store = { key: over.key ?? null, setThrows: over.setThrows || null, clearThrows: over.clearThrows || null };
@@ -59,8 +77,20 @@ function setup(over = {}) {
     },
     fetchJson: async (method, url, body, opts = {}) => {
       assert.ok(url.startsWith(BASE), url);
-      const route = url.slice(BASE.length);
+      const [route, query = ""] = url.slice(BASE.length).split("?");
+      if (route === "/api/cloud/proof") {
+        const nonce = new URLSearchParams(query).get("nonce");
+        proofs.push({ method, url, nonce, body, headers: opts.headers, timeoutMs: opts.timeoutMs });
+        order.push("proof");
+        if (over.allOk) return { status: 200, json: { ok: true } };
+        if (over.proof === undefined) return { status: 200, json: { proof: proofOf(nonce) } };
+        const made = typeof over.proof === "string" ? PROOF_ANSWERS[over.proof](nonce) : typeof over.proof === "function" ? over.proof(nonce) : over.proof;
+        if (made instanceof Error) throw made;
+        return made;
+      }
       calls.push({ method, route, body, headers: opts.headers, timeoutMs: opts.timeoutMs });
+      order.push(method + " " + route);
+      if (over.allOk) return { status: 200, json: { ok: true } };
       let answer = routes[method + " " + route];
       if (typeof answer === "function") answer = await answer(body, opts);
       if (answer instanceof Error) throw answer;
@@ -79,7 +109,7 @@ function setup(over = {}) {
   const mod = create(deps);
   const call = (method, payload) => mod.handlers[method](payload, { sender: SENDER });
   const config = () => calls.filter(c => c.route === "/api/cloud/config");
-  return { mod, call, deps, calls, logs, writes, store, prefs, config, sidecar };
+  return { mod, call, deps, calls, proofs, order, logs, writes, store, prefs, config, sidecar };
 }
 
 // -- shape --------------------------------------------------------------------
@@ -820,6 +850,169 @@ test("an unknown pid still lets the status be read, which carries no key and no 
   assert.equal(read.method, "GET");
   assert.equal(read.body, undefined);
   assert.equal(header(read.headers, "x-nyx-token"), undefined);
+});
+
+// -- the gateway on the port must prove it holds this run's token ------------------------------
+// A child process existing (the pid) does not mean it owns the port. Before a body that holds the key
+// (config, key test) goes out, the host sends a fresh nonce on a request with no headers and sends on
+// only when the answer is HMAC-SHA256(token, nonce). The status read carries nothing and asks for no proof.
+
+const GATEWAY_SENTENCE = "Nyx's engine could not check the key just now. Wait a moment, or restart Nyx, and try again.";
+const NOT_PROVEN_PUSH = "Nyx cloud: the Claude config was not sent: the gateway on the port did not prove it is the one this host started";
+const NOT_PROVEN_TEST = "Nyx cloud: the key test was not sent: the gateway on the port did not prove it is the one this host started";
+
+// Whatever else happened, the listener on the port received no key and no token, and no proof was logged.
+function assertNothingSentToTheListener(t) {
+  assert.deepEqual(t.calls.filter(c => c.method === "POST"), [], "no POST reached the listener");
+  for (const c of t.calls) {
+    assert.equal(!!c.body && typeof c.body === "object" && "api_key" in c.body, false, "no body with an api_key: " + JSON.stringify(c));
+    assert.equal(header(c.headers, "x-nyx-token"), undefined, "no X-Nyx-Token header: " + JSON.stringify(c));
+  }
+  for (const p of t.proofs) {
+    assert.equal(p.method, "GET");
+    assert.equal(p.body, undefined);
+    assert.deepEqual(Object.keys(p.headers || {}), [], "the proof request carries no headers");
+  }
+  const text = JSON.stringify([t.calls, t.proofs]) + "\n" + t.logs.join("\n");
+  for (const secret of [KEY, NEW_KEY, TOKEN, "sk-ant-", ...t.proofs.map(p => proofOf(p.nonce))]) {
+    assert.equal(text.includes(secret), false, "leaked " + secret.slice(0, 8));
+  }
+}
+
+const IMPOSTORS = [
+  ["a wrong proof", { proof: "wrong" }],
+  ["no proof", { proof: "none" }],
+  ["the nonce echoed back", { proof: "echo" }],
+  ["a valid proof for an earlier nonce", { proof: "replay" }],
+  ["a proof made with another token", { proof: "otherToken" }],
+  ["a proof that is too short", { proof: () => ({ status: 200, json: { proof: "abc" } }) }],
+  ["a proof that is not a string", { proof: () => ({ status: 200, json: { proof: 42 } }) }],
+  ["an empty answer", { proof: () => ({ status: 200, json: null }) }],
+  ["the right proof under HTTP 503", { proof: (nonce) => ({ status: 503, json: { proof: proofOf(nonce) } }) }],
+  ["a refused connection", { proof: new Error("refused") }],
+  ["a listener that answers ok:true on every route", { allOk: true }],
+];
+
+for (const [what, over] of IMPOSTORS) {
+  test(`${what} on the proof route: connect, refresh, push, setEnabled, setModel and disconnect send no key and no token`, async () => {
+    let t = setup({ ...over });
+    assert.deepEqual(await t.call("connect", { apiKey: KEY }), { ok: false, code: "gateway", message: GATEWAY_SENTENCE });
+    assert.equal(t.store.key, null, "a key that was never tested is not stored");
+    assert.deepEqual(t.writes, []);
+    assert.equal(t.proofs.length, 1);
+    assert.ok(t.logs.includes(NOT_PROVEN_TEST), t.logs.join(" | "));
+    const all = [t];
+
+    t = setup({ ...over, key: KEY, prefs: { nyxCloudEnabled: true } });
+    assert.equal((await t.call("refresh")).configured, true);
+    assert.equal(await t.mod.push(), false);
+    assert.equal(await t.mod.push({ force: true }), false);
+    assert.equal(t.logs.filter(l => l === NOT_PROVEN_PUSH).length, 3, t.logs.join(" | "));
+    assert.ok(t.logs.includes(NOT_PROVEN_TEST), t.logs.join(" | "));
+    all.push(t);
+
+    t = setup({ ...over, key: KEY });
+    assert.deepEqual(await t.call("setEnabled", { enabled: true }), { ok: false, code: "gateway", message: UNCONFIRMED.setEnabled });
+    assert.deepEqual(await t.call("setModel", { model: "claude-opus-5-5" }), { ok: false, code: "gateway", message: UNCONFIRMED.setModel });
+    all.push(t);
+
+    t = setup({ ...over, key: KEY, prefs: { nyxCloudEnabled: true } });
+    assert.deepEqual(await t.call("disconnect"), { ok: false, code: "gateway", message: UNCONFIRMED.disconnect });
+    assert.equal(t.store.key, null, "what was removed stays removed");
+    all.push(t);
+
+    for (const each of all) assertNothingSentToTheListener(each);
+  });
+}
+
+for (const [what, chat] of [
+  ["null", { getGatewayToken: () => null }],
+  ["empty", { getGatewayToken: () => "" }],
+  ["missing", {}],
+]) {
+  test(`a gateway token that is ${what} sends no proof request and no key`, async () => {
+    const t = setup({ key: KEY, prefs: { nyxCloudEnabled: true } });
+    t.deps.minicpmChat = { getSidecarUrl: () => BASE, getSidecarPid: () => 4242, ...chat };
+    assert.deepEqual(await t.call("connect", { apiKey: NEW_KEY }), { ok: false, code: "gateway", message: GATEWAY_SENTENCE });
+    assert.equal(await t.mod.push({ force: true }), false);
+    assert.equal((await t.call("refresh")).configured, true);
+    assert.equal(t.proofs.length, 0, "there is nothing to prove with, so nothing is asked");
+    assert.equal(t.store.key, KEY, "the stored key is untouched");
+    assertNothingSentToTheListener(t);
+  });
+}
+
+test("an unknown sidecar pid asks for no proof either", async () => {
+  const t = setup({ key: KEY, pid: null });
+  assert.equal((await t.call("connect", { apiKey: NEW_KEY })).code, "gateway");
+  assert.equal(await t.mod.push({ force: true }), false);
+  assert.equal(t.proofs.length, 0);
+  assertNothingSentToTheListener(t);
+});
+
+test("the proof request is a header-less GET with a fresh nonce, made before each config push", async () => {
+  const t = setup({ key: KEY, prefs: { nyxCloudEnabled: true } });
+  assert.equal(await t.mod.push({ force: true }), true);
+  assert.equal(await t.mod.push({ force: true }), true);
+  assert.equal(t.proofs.length, 2);
+  for (const p of t.proofs) {
+    assert.match(p.nonce, /^[0-9a-f]{32}$/);
+    assert.equal(p.method, "GET");
+    assert.equal(p.url, BASE + "/api/cloud/proof?nonce=" + p.nonce);
+    assert.equal(p.body, undefined);
+    assert.deepEqual(Object.keys(p.headers || {}), []);
+    assert.equal(p.timeoutMs, 2000);
+  }
+  assert.notEqual(t.proofs[0].nonce, t.proofs[1].nonce, "no nonce is reused");
+  assert.deepEqual(t.order, ["proof", "POST /api/cloud/config", "proof", "POST /api/cloud/config"]);
+  // The config still carries the key and the token once the gateway has proved itself.
+  assert.equal(t.config()[0].body.api_key, KEY);
+  assert.equal(header(t.config()[0].headers, "x-nyx-token"), TOKEN);
+});
+
+test("connect proves the gateway before the key test and again before the config push; refresh does the same for each", async () => {
+  const t = setup();
+  assert.equal((await t.call("connect", { apiKey: KEY })).ok, true);
+  assert.deepEqual(t.order, ["proof", "POST /api/cloud/test", "proof", "POST /api/cloud/config"]);
+  assert.notEqual(t.proofs[0].nonce, t.proofs[1].nonce);
+
+  const r = setup({ key: KEY, prefs: { nyxCloudEnabled: true } });
+  assert.equal((await r.call("refresh")).gateway.state, "ready");
+  assert.deepEqual(r.order, ["proof", "POST /api/cloud/config", "proof", "POST /api/cloud/test", "GET /api/cloud/status"]);
+});
+
+test("the status read asks for no proof", async () => {
+  const t = setup({ key: KEY });
+  assert.equal((await t.call("getState")).gateway.state, "ready");
+  assert.deepEqual(t.order, ["GET /api/cloud/status"]);
+  assert.equal(t.proofs.length, 0);
+});
+
+test("an unchanged config sends nothing and asks for no proof", async () => {
+  const t = setup({ key: KEY, prefs: { nyxCloudEnabled: true } });
+  assert.equal(await t.mod.push(), true);
+  assert.equal(await t.mod.push(), true);
+  assert.equal(t.proofs.length, 1);
+  assert.equal(t.config().length, 1);
+  await t.call("refresh");
+  assert.equal(t.config().length, 1);
+  assert.equal(t.proofs.length, 2, "only the key test of refresh asked for a proof");
+  assert.deepEqual(t.order.filter(o => o !== "GET /api/cloud/status"), ["proof", "POST /api/cloud/config", "proof", "POST /api/cloud/test"]);
+});
+
+test("a push refused for want of a proof is forgotten, so the next one proves and sends again", async () => {
+  const answers = ["ok", "bad", "ok"];
+  const t = setup({
+    key: KEY,
+    prefs: { nyxCloudEnabled: true },
+    proof: (nonce) => ({ status: 200, json: { proof: answers.shift() === "ok" ? proofOf(nonce) : "0".repeat(64) } }),
+  });
+  assert.equal(await t.mod.push(), true);
+  assert.equal(t.config().length, 1);
+  assert.equal(await t.mod.push({ force: true }), false);
+  assert.equal(t.config().length, 1);
+  assert.equal(await t.mod.push(), true, "the earlier config is not trusted once the gateway failed its proof");
+  assert.equal(t.config().length, 2);
 });
 
 test("connect, disconnect, setModel and setEnabled post even when nothing changed", async () => {

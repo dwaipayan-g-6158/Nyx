@@ -20,16 +20,19 @@
 // gateway lacks, so opening Settings never wipes a failure or a cooldown the gateway has recorded,
 // and while Claude is off it sends nothing at all.
 //
-// A key, saved or candidate, is only ever POSTed to the gateway this host started: getSidecarPid()
-// is null while it did not, and whatever answers on that port then does not hold this host's token
-// and could only refuse. So with no pid there is no push and no key test (both fail like an
-// unreachable gateway). The status read carries no key and no token and is unaffected.
+// A key, saved or candidate, and the gateway token are only ever POSTed to a gateway that has proved
+// it holds this host's token (gatewayIsOurs): a fresh nonce goes out on a request with no headers and
+// the answer must be HMAC-SHA256(token, nonce). The proof is asked before each such send and is not
+// cached; an unchanged push sends nothing and asks for none. A listener that fails it, or a host with
+// no token to check against, gets no push and no key test (both fail like an unreachable gateway).
+// getSidecarPid() is null while this host did not start the gateway, and then nothing is sent either.
+// The status read carries no key and no token and is unaffected.
 //
 // The handlers that change what the gateway should hold (connect, disconnect, setModel, setEnabled)
 // answer { ok: false, code: "gateway" } when the gateway did not take that change, saying what is
 // true: what was saved stays saved, and the owner is told to restart Nyx if it behaves the old way.
 
-const { createHash } = require("node:crypto");
+const { createHash, createHmac, randomBytes, timingSafeEqual } = require("node:crypto");
 const { sidecarUrl } = require("./nyx-sidecar-url");
 const { createCloudKey } = require("./nyx-cloud-key");
 const { SCHEMA } = require("./prefs");
@@ -121,9 +124,14 @@ function create(deps) {
     return (host && typeof host.getSidecarUrl === "function" && host.getSidecarUrl()) || sidecarUrl();
   }
 
-  function tokenHeaders() {
+  function gatewayToken() {
     const host = chat();
     const token = host && typeof host.getGatewayToken === "function" ? host.getGatewayToken() : null;
+    return typeof token === "string" && token ? token : null;
+  }
+
+  function tokenHeaders() {
+    const token = gatewayToken();
     return token ? { "X-Nyx-Token": token } : {};
   }
 
@@ -150,6 +158,26 @@ function create(deps) {
     return (host && typeof host.getSidecarPid === "function" && host.getSidecarPid()) || null;
   }
 
+  // True only when whatever answers on the gateway port holds this host's token. The proof request has
+  // no headers, so the token itself is never sent to a listener that has not proved itself. It is asked
+  // before each send that carries the key or the token, never cached. A relay to this host's own
+  // gateway cannot exist: the gateway owns the fixed port, so a valid proof means the listener is the
+  // child this host spawned. Never throws; never logs the token or the proof.
+  async function gatewayIsOurs() {
+    try {
+      const token = gatewayToken();
+      if (!token) return false;
+      const nonce = randomBytes(16).toString("hex");
+      const res = await fetchJson("GET", gatewayUrl() + "/api/cloud/proof?nonce=" + nonce, undefined, { timeoutMs: STATUS_TIMEOUT_MS });
+      if (!res || res.status !== 200 || !res.json || typeof res.json.proof !== "string") return false;
+      const expected = Buffer.from(createHmac("sha256", token).update("nyx-gateway-proof-v1:" + nonce).digest("hex"));
+      const given = Buffer.from(res.json.proof);
+      return given.length === expected.length && timingSafeEqual(given, expected);
+    } catch {
+      return false;
+    }
+  }
+
   async function pushNow(force) {
     try {
       const pid = sidecarPid();
@@ -168,6 +196,10 @@ function create(deps) {
       const digest = createHash("sha256").update(JSON.stringify(body)).digest("hex");
       if (!force && lastPush && lastPush.pid === pid && lastPush.digest === digest) return true;
       lastPush = null;
+      if (!(await gatewayIsOurs())) {
+        log("Nyx cloud: the Claude config was not sent: the gateway on the port did not prove it is the one this host started");
+        return false;
+      }
       const res = await fetchJson("POST", gatewayUrl() + "/api/cloud/config", body, { headers: tokenHeaders(), timeoutMs: PUSH_TIMEOUT_MS });
       if (res.status === 200 && res.json && res.json.ok === true) {
         lastPush = { pid, digest };
@@ -192,6 +224,10 @@ function create(deps) {
   async function testKey(apiKey) {
     if (sidecarPid() === null) {
       log("Nyx cloud: the key test was not sent: this host did not start the gateway on the port");
+      return gatewayFailure();
+    }
+    if (!(await gatewayIsOurs())) {
+      log("Nyx cloud: the key test was not sent: the gateway on the port did not prove it is the one this host started");
       return gatewayFailure();
     }
     let res;
