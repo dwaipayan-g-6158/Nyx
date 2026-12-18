@@ -12,7 +12,7 @@ export function fakeSidecar(o: { up?: boolean; persona?: string } = {}) {
   let up = o.up ?? true;
   let persona = o.persona ?? "default";
   let auto: string[] | null = ["Hello", " there."];
-  const chats: { messages: { role: string; content: string }[] }[] = [];
+  const chats: { messages: { role: string; content: string }[]; system?: string }[] = [];
   const streams: { push(t: string): void; end(): void }[] = [];
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (!up) throw new TypeError("Failed to fetch");

@@ -253,7 +253,7 @@ export function createSession(o: {
       if (id !== turnId) return false;
       // This turn's snip, kept even if the owner removes it while the reply streams.
       const used = snip;
-      const system = used ? c.system + "\n\n" + snipSystemBlock(used.text) : c.system;
+      const system = used ? [c.system, snipSystemBlock(used.text)].filter(Boolean).join("\n\n") : c.system;
       const turns = fitTurns([...seed, ...contextMessages()], system, c.maxNew, c.window);
       const reply = await generate(id, ctrl, turns, system, c.params, c.thinking, (t) => target.delta(t));
       feed?.("", true);

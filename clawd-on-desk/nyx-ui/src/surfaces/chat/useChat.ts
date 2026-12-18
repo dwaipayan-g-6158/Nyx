@@ -98,6 +98,8 @@ const noSub = () => () => {};
 export function useChat(bridge: NyxBridge, hooks: ChatHooks) {
   const [rt, setRt] = useState<ChatRuntime | null>(null);
   const [mode, setModeState] = useState<ChatMode>("compact");
+  // From the same app info that gives the sidecar URL; null until it has loaded or when it cannot be read.
+  const [platform, setPlatform] = useState<string | null>(null);
   const hooksRef = useRef(hooks);
   hooksRef.current = hooks;
 
@@ -118,6 +120,7 @@ export function useChat(bridge: NyxBridge, hooks: ChatHooks) {
         onTranscript: (t) => hooksRef.current.onTranscript(t),
         canSend: () => hooksRef.current.canSend(),
       });
+      setPlatform(info?.platform ?? null);
       setRt(runtime);
       void runtime.health.start();
     })();
@@ -193,5 +196,5 @@ export function useChat(bridge: NyxBridge, hooks: ChatHooks) {
     return () => clearTimeout(t);
   }, [rt, busy]);
 
-  return { rt, mode, setMode, sessionState, healthState, voiceState, speaking };
+  return { rt, mode, setMode, sessionState, healthState, voiceState, speaking, platform };
 }

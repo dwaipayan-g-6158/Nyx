@@ -48,4 +48,64 @@ describe("Composer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Remove source (3 passages) ×" }));
     expect(onDetach).toHaveBeenCalled();
   });
+
+  describe("snip", () => {
+    const THUMB = "data:image/png;base64,AAAA";
+    const names = () => screen.getAllByRole("button").map((b) => b.getAttribute("aria-label"));
+
+    it("the snip button sits right after Attach and only renders when onSnip is given", () => {
+      const onSnip = vi.fn();
+      setup({ onSnip });
+      expect(names().slice(0, 3)).toEqual(["Attach a file", "Snip a screen area", "Voice"]);
+      fireEvent.click(screen.getByRole("button", { name: "Snip a screen area" }));
+      expect(onSnip).toHaveBeenCalledTimes(1);
+    });
+
+    it("there is no snip button without onSnip", () => {
+      setup();
+      expect(screen.queryByRole("button", { name: "Snip a screen area" })).toBeNull();
+      expect(names().slice(0, 2)).toEqual(["Attach a file", "Voice"]);
+    });
+
+    it("it is disabled while busy or disabled", () => {
+      const onSnip = vi.fn();
+      const { unmount } = render(<Composer value="" onChange={vi.fn()} onSend={vi.fn()} onStop={vi.fn()} onAttach={vi.fn()} onMic={vi.fn()} busy disabled={false} onSnip={onSnip} />);
+      expect(screen.getByRole("button", { name: "Snip a screen area" })).toBeDisabled();
+      unmount();
+      render(<Composer value="" onChange={vi.fn()} onSend={vi.fn()} onStop={vi.fn()} onAttach={vi.fn()} onMic={vi.fn()} busy={false} disabled onSnip={onSnip} />);
+      expect(screen.getByRole("button", { name: "Snip a screen area" })).toBeDisabled();
+    });
+
+    it("it is also disabled while a snip is running", () => {
+      const onSnip = vi.fn();
+      setup({ onSnip, snipping: true });
+      const button = screen.getByRole("button", { name: "Snip a screen area" });
+      expect(button).toBeDisabled();
+      fireEvent.click(button);
+      expect(onSnip).not.toHaveBeenCalled();
+    });
+
+    it("a snip chip shows the thumbnail, the label and a remove button that calls onDetach", () => {
+      const onDetach = vi.fn();
+      const { container } = render(<Composer value="" onChange={vi.fn()} onSend={vi.fn()} onStop={vi.fn()} onAttach={vi.fn()} onMic={vi.fn()} busy={false} disabled={false} snipThumb={THUMB} onDetach={onDetach} />);
+      expect(container.querySelector("img")).toHaveAttribute("src", THUMB);
+      expect(screen.getByText("Screenshot · read as text (local)")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Remove screenshot ×" }));
+      expect(onDetach).toHaveBeenCalledTimes(1);
+    });
+
+    it("the snip chip wins over the file chip", () => {
+      const { container } = render(<Composer value="" onChange={vi.fn()} onSend={vi.fn()} onStop={vi.fn()} onAttach={vi.fn()} onMic={vi.fn()} busy={false} disabled={false} attached={3} snipThumb={THUMB} onDetach={vi.fn()} />);
+      expect(screen.getByText("Screenshot · read as text (local)")).toBeInTheDocument();
+      expect(container.querySelector("img")).toHaveAttribute("src", THUMB);
+      expect(screen.queryByText("Source attached · 3 passages")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Remove source (3 passages) ×" })).toBeNull();
+    });
+
+    it("no snip chip without a thumbnail", () => {
+      const { container } = render(<Composer value="" onChange={vi.fn()} onSend={vi.fn()} onStop={vi.fn()} onAttach={vi.fn()} onMic={vi.fn()} busy={false} disabled={false} snipThumb={null} />);
+      expect(container.querySelector("img")).toBeNull();
+      expect(screen.queryByText("Screenshot · read as text (local)")).toBeNull();
+    });
+  });
 });

@@ -80,6 +80,7 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
   const [incognito, setIncognito] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [snipping, setSnipping] = useState(false);
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
@@ -93,7 +94,7 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
     }
   }, []);
 
-  const { rt, mode, setMode, sessionState: s, healthState: health, voiceState, speaking } = useChat(bridge, {
+  const { rt, mode, setMode, sessionState: s, healthState: health, voiceState, speaking, platform } = useChat(bridge, {
     onNotice: (t) => setNotice(localizeNotice(t, stringsRef.current)),
     onTranscript: (t) => setDraft((d) => (d.trim() ? d.trimEnd() + " " + t : t)),
     canSend: () => !draftRef.current.trim(),
@@ -225,6 +226,27 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
       setNotice(err instanceof Error ? err.message : String(err));
     }
   };
+  // The host hides every Nyx window while the owner drags a region, then hands back the text read from it.
+  const snip = async () => {
+    if (snipping) return;
+    setSnipping(true);
+    try {
+      const r = await rt.ports.chat.snip();
+      if (r?.ok) {
+        rt.session.attachSnip({ text: r.text, thumb: r.thumb, image: r.image });
+        mainRef.current?.querySelector("textarea")?.focus();
+      } else if (!r || r.reason === "error") {
+        setNotice(r?.message || stringsRef.current.snipFailed);
+      } else if (r.reason === "no-text") {
+        setNotice(stringsRef.current.snipNoText);
+      }
+      // cancelled, busy and unsupported say nothing: the owner knows what they just did.
+    } catch {
+      setNotice(stringsRef.current.snipFailed);
+    } finally {
+      setSnipping(false);
+    }
+  };
   const onSpeak = (m: ChatMessage) => {
     if (speakingId === m.id) { rt.speaker.stop(); setSpeakingId(null); return; }
     setSpeakingId(m.id);
@@ -336,11 +358,14 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
             onSend={send}
             onStop={() => void rt.session.stop()}
             onAttach={() => void attach()}
+            onSnip={platform === "win32" ? () => void snip() : undefined}
+            snipping={snipping}
             onMic={toggleVoice}
             micActive={voiceState !== "idle"}
             busy={generating}
             disabled={offline}
             attached={s.attached}
+            snipThumb={s.snipThumb}
             onDetach={() => rt.session.detach()}
             hint={!compact}
           />

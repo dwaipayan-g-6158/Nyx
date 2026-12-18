@@ -1,4 +1,4 @@
-import { ArrowUp, FileText, Mic, Paperclip, Square, X } from "lucide-react";
+import { ArrowUp, Crop, FileText, Mic, Paperclip, Square, X } from "lucide-react";
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { useChatStrings } from "./strings";
 
@@ -26,10 +26,13 @@ export function Composer({
   onSend,
   onStop,
   onAttach,
+  onSnip,
   onMic,
   busy,
   disabled,
   attached = 0,
+  snipThumb = null,
+  snipping = false,
   onDetach,
   micActive = false,
   hint = false,
@@ -40,10 +43,16 @@ export function Composer({
   onSend: (text: string) => void;
   onStop: () => void;
   onAttach: () => void;
+  /** Present only where a screen snip works; the button is left out without it. */
+  onSnip?: () => void;
   onMic: () => void;
   busy: boolean;
   disabled: boolean;
   attached?: number;
+  /** The thumbnail of an attached screen snip; its chip stands in for the file chip. */
+  snipThumb?: string | null;
+  /** A snip is being taken: the button waits. */
+  snipping?: boolean;
   onDetach?: () => void;
   micActive?: boolean;
   hint?: boolean;
@@ -71,7 +80,23 @@ export function Composer({
   return (
     <div className="shrink-0 px-3 pt-1 pb-3">
       <div className="nyx-composer rounded-xl border border-border bg-card shadow-sm transition-shadow">
-        {attached > 0 ? (
+        {snipThumb ? (
+          <div className="flex px-2.5 pt-2.5">
+            <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-secondary py-1 pr-1 pl-1 text-xs text-foreground">
+              <img src={snipThumb} alt="" className="h-5 max-w-24 shrink-0 rounded-sm object-contain" />
+              <span className="truncate">{S.snipLabel}</span>
+              <button
+                type="button"
+                aria-label={S.snipRemove}
+                title={S.snipRemove}
+                onClick={onDetach}
+                className="inline-flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              >
+                <X aria-hidden className="size-3" />
+              </button>
+            </span>
+          </div>
+        ) : attached > 0 ? (
           <div className="flex px-2.5 pt-2.5">
             <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-secondary py-1 pr-1 pl-2 text-xs text-foreground">
               <FileText aria-hidden className="size-3.5 shrink-0 text-[var(--nyx-primary-soft)]" />
@@ -104,6 +129,11 @@ export function Composer({
           <IconButton label={S.attach} onClick={onAttach} disabled={disabled || busy}>
             <Paperclip aria-hidden />
           </IconButton>
+          {onSnip ? (
+            <IconButton label={S.snip} onClick={onSnip} disabled={disabled || busy || snipping}>
+              <Crop aria-hidden />
+            </IconButton>
+          ) : null}
           <IconButton label={S.voice} onClick={onMic} pressed={micActive} disabled={disabled}>
             <Mic aria-hidden />
           </IconButton>
