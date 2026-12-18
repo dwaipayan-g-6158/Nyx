@@ -7,7 +7,7 @@
 // so they open the new chat window whatever the nyxUiChat flag says. Callable
 // only from the chat window itself: takeIntent,
 // setMode, hold, ensureSidecar, getParams, getI18n, voices, speak, stopSpeech,
-// neural, installVoice, readContext, loadAdapter.
+// neural, installVoice, readContext, snip, loadAdapter.
 //
 // Pushes to the renderer (nyx.on("chat", <event>)): "intent" (an Intent for a
 // window that already loaded), "pause" (suspend and lock-screen), and
@@ -30,7 +30,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { createChatWindow } = require("./nyx-ui-chat-window");
-const { readDocumentFile: defaultReadDocumentFile, MAX_CHARS } = require("./nyx-ui-chat-docs");
+const { readDocumentFile: defaultReadDocumentFile, ocrImageFile, MAX_CHARS } = require("./nyx-ui-chat-docs");
 
 const SURFACE = "chat";
 const DOC_ACTIONS = Object.freeze(["summarize", "extract", "ask", "risks", "rewrite", "translate"]);
@@ -48,6 +48,7 @@ function create(deps) {
   let monitorListener = null;
   let unsubscribers = [];
   let selfSwaps = 0;
+  let snipRunner = null;
   let lastToast = { text: "", at: -Infinity };
   const toasts = new Set();
 
@@ -247,6 +248,36 @@ function create(deps) {
     throw new Error("Unsupported source");
   }
 
+  // The Electron snip is built on the first use, so nothing here touches Electron before then.
+  // Its text, thumbnail and image go back to the chat window and nowhere else: nothing is logged.
+  function runSnip() {
+    if (typeof deps.runSnip === "function") return deps.runSnip();
+    if (!snipRunner) {
+      const { createElectronSnip } = require("./nyx-snip-overlay");
+      snipRunner = createElectronSnip({ electron: require("electron"), ocrImageFile, tmpDir: deps.app.getPath("temp") });
+    }
+    return snipRunner.run();
+  }
+
+  // The overlay takes focus from the chat window and every Nyx window is hidden meanwhile:
+  // hold the chat open, and give it focus back whatever the outcome.
+  async function snip(_payload, { sender }) {
+    const platform = deps.platform || process.platform;
+    if (platform !== "win32") return { ok: false, reason: "unsupported" };
+    const release = deps.host.hold(SURFACE, "snip");
+    try {
+      return await runSnip();
+    } catch (err) {
+      return { ok: false, reason: "error", message: (err && err.message) || "The snip failed" };
+    } finally {
+      try {
+        const win = windowOf(sender);
+        if (win && !win.isDestroyed()) win.focus();
+      } catch { /* the chat window is gone */ }
+      release();
+    }
+  }
+
   async function ensureSidecar() {
     const host = chatHost();
     if (typeof host.ensureSidecar === "function") return host.ensureSidecar();
@@ -310,6 +341,7 @@ function create(deps) {
     }),
     installVoice: fromChat(() => voice().neural.request({ install: true })),
     readContext: fromChat(readContext),
+    snip: fromChat(snip),
     loadAdapter: fromChat(loadAdapter),
   };
 

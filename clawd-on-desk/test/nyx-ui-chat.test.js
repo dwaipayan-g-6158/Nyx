@@ -111,7 +111,7 @@ test("create touches nothing in deps and exposes the C14 and surface methods", (
   const names = [
     "open", "startVoice", "startWithDocument", "ask",
     "takeIntent", "setMode", "hold", "ensureSidecar", "getParams", "getI18n", "voices", "speak", "stopSpeech",
-    "neural", "installVoice", "readContext", "loadAdapter",
+    "neural", "installVoice", "readContext", "snip", "loadAdapter",
   ];
   for (const name of names) assert.equal(typeof mod.handlers[name], "function", name);
   for (const name of ["enabled", "open", "openWithNote", "toggle", "startVoice", "reposition", "setPetDragging", "isOpen", "dismiss", "toggleThinking", "start", "dispose"]) {
@@ -472,6 +472,72 @@ test("readContext reads a file or a snip, holding the window during the dialog",
 test("a snip is Windows only", async () => {
   const { call } = setup({ deps: { platform: "linux", tools: { readSnip: async () => "x", readDocument: async () => null } } });
   await assert.rejects(call("readContext", { kind: "snip" }), /unsupported/i);
+});
+
+function snipHarness(runSnip, over = {}) {
+  const win = { focused: 0, destroyed: false, isDestroyed() { return this.destroyed; }, focus() { this.focused += 1; } };
+  const harness = setup({ deps: { windowFor: (sender) => (sender === CHAT ? win : null), runSnip, ...over } });
+  return { ...harness, win };
+}
+
+test("snip is callable only from the chat window", async () => {
+  let ran = 0;
+  const { call } = snipHarness(async () => { ran += 1; return { ok: true }; });
+  await assert.rejects(call("snip", undefined, PALETTE), /chat window/i);
+  await assert.rejects(call("snip", undefined, { id: "stranger" }), /chat window/i);
+  assert.equal(ran, 0);
+});
+
+test("snip on a non-Windows platform returns { ok: false, reason: \"unsupported\" } without running", async () => {
+  let ran = 0;
+  const { call, host, win } = snipHarness(async () => { ran += 1; return { ok: true }; }, { platform: "linux" });
+  assert.deepEqual(await call("snip"), { ok: false, reason: "unsupported" });
+  assert.equal(ran, 0);
+  assert.equal(host.holds, 0);
+  assert.equal(win.focused, 0);
+});
+
+test("snip holds the chat window while running and releases the hold on success, cancel and error", async () => {
+  const outcomes = [
+    ["success", async () => ({ ok: true, text: "t", thumb: "data:image/png;base64,x" })],
+    ["cancel", async () => ({ ok: false, reason: "cancelled" })],
+    ["error", async () => ({ ok: false, reason: "error", message: "no OCR language" })],
+    ["a throw", async () => { throw new Error("capture exploded"); }],
+  ];
+  for (const [name, outcome] of outcomes) {
+    let holdsDuring = null;
+    const harness = snipHarness(async () => { holdsDuring = harness.host.holds; return outcome(); });
+    const result = await harness.call("snip");
+    assert.equal(holdsDuring, 1, name);
+    assert.equal(harness.host.holds, 0, name);
+    if (name === "a throw") assert.deepEqual(result, { ok: false, reason: "error", message: "capture exploded" });
+  }
+});
+
+test("snip refocuses the chat window after it finishes, whatever the outcome", async () => {
+  const order = [];
+  const harness = snipHarness(async () => { order.push("run"); return { ok: false, reason: "cancelled" }; });
+  harness.win.focus = () => { order.push("focus"); };
+  await harness.call("snip");
+  assert.deepEqual(order, ["run", "focus"]);
+  const failing = snipHarness(async () => { throw new Error("x"); });
+  await failing.call("snip");
+  assert.equal(failing.win.focused, 1);
+  // a window closed meanwhile is simply not focused
+  const closing = snipHarness(async () => { closing.win.destroyed = true; return { ok: false, reason: "cancelled" }; });
+  await closing.call("snip");
+  assert.equal(closing.win.focused, 0);
+});
+
+test("snip returns the runner's result unchanged", async () => {
+  const result = {
+    ok: true, text: "Build failed", thumb: "data:image/png;base64,AAAA",
+    image: { mediaType: "image/png", data: "BBBB", width: 100, height: 60 },
+  };
+  const { call } = snipHarness(async () => result);
+  assert.equal(await call("snip"), result);
+  const busy = snipHarness(async () => ({ ok: false, reason: "busy" }));
+  assert.deepEqual(await busy.call("snip"), { ok: false, reason: "busy" });
 });
 
 test("start listens for suspend and lock-screen and sends chat:pause once each; dispose stops listening", async () => {

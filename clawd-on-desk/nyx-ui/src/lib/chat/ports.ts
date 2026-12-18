@@ -2,6 +2,7 @@
 // Domains that are not registered reject; callers treat that as a missing feature.
 import type { NyxBridge } from "@/lib/bridge";
 import type { I18nPayload } from "./commands";
+import type { SnipResult } from "./snip";
 import type { ChatParams, DocAction, Mood, StoreDoc, StoreOp, StorePort, Task } from "./types";
 
 export type ChatMode = "compact" | "conversation" | "workspace";
@@ -33,6 +34,8 @@ export type ChatApi = {
   neural(o: { text: string; voice: string; rate?: number }): Promise<string>;
   installVoice(): Promise<unknown>;
   readContext(kind: "file" | "snip"): Promise<string | null>;
+  /** Drag a screen region (Windows only); the host reads its text and answers with the result. */
+  snip(): Promise<SnipResult>;
   loadAdapter(path: string | null): Promise<{ ok: boolean; error?: string; persona?: string }>;
 };
 
@@ -55,6 +58,7 @@ export function createChatApi(bridge: Pick<NyxBridge, "invoke">): ChatApi {
     neural: (o) => call("neural", o),
     installVoice: () => call("installVoice"),
     readContext: (kind) => call("readContext", { kind }),
+    snip: () => call("snip"),
     loadAdapter: (path) => call("loadAdapter", { path }),
   };
 }
