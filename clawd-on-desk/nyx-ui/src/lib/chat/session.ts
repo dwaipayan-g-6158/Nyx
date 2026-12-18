@@ -323,7 +323,7 @@ export function createSession(o: {
       phase = "idle";
       emit();
       await persist();
-      if (!quiet && !grounded && !used) {
+      if (!quiet && !grounded && !snipUsed) {
         const turns2 = [{ role: "user" as const, content: userText }, { role: "assistant" as const, content: reply.slice(0, MAX_MESSAGE_CHARS) }];
         Promise.resolve().then(() => o.ports.memory.observe({ turns: turns2 })).catch(() => {});
       }
@@ -385,7 +385,7 @@ export function createSession(o: {
     if (id !== turnId) return false;
     emit();
 
-    // A screen snip is answered once with quotes and no model call. A file stays attached and goes to the model below.
+    // A copied snip or a picture's text is answered once with quotes and no model call. A file stays attached and goes to the model below.
     if (index && source?.kind !== "file") {
       const answer = index.answer(text);
       index = null;

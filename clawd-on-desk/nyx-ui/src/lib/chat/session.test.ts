@@ -890,7 +890,7 @@ describe("a screen snip attached to the chat", () => {
     expect(JSON.stringify(side.requests[0])).not.toMatch(/Build failed|Lunch limit/);
   });
 
-  it("memory.observe is not called for a turn that used a snip and is called for one that did not", async () => {
+  it("memory.observe is skipped for the whole snip conversation and resumes in a new one", async () => {
     const { s, memory } = setup();
     s.attachSnip(SNIP);
     await s.send("what does this mean?");
@@ -899,9 +899,15 @@ describe("a screen snip attached to the chat", () => {
     s.detach();
     await s.send("thanks");
     await quiet();
+    // The reply to "thanks" can still paraphrase the screen, so it is not observed either.
+    expect(memory.observe).not.toHaveBeenCalled();
+    s.newConversation();
+    await s.send("thanks");
+    await quiet();
     expect(memory.observe).toHaveBeenCalledTimes(1);
     expect(memory.observe).toHaveBeenCalledWith({ turns: [{ role: "user", content: "thanks" }, { role: "assistant", content: "Hello there." }] });
   });
+
 
   it("a snip removed while its reply streams still keeps that turn out of memory", async () => {
     const { s, side, memory } = setup();
