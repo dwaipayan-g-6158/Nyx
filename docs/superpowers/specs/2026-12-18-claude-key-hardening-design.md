@@ -27,7 +27,7 @@ The owner has exactly one Anthropic API key and cannot create another. The key m
 
 ## Not doing (YAGNI, with reasons)
 
-- Host-header / DNS-rebinding checks: the key routes need the token, the token never leaves the chat window, and the open routes carry no key.
+- Host-header / DNS-rebinding checks: the key routes need the token, the token is held only by the host and the chat window, never by a web page, and the open routes carry no key.
 - Trimming `/api/health` and `/api/cloud/status`: they carry no key.
 - Redacting `sk-ant-` in chat text, a spend cap in Nyx, a repo commit guard (the repo holds only fakes and no workflow reads an Anthropic secret), DPAPI entropy (it would sit in open source).
 - No change to `nyx-cloud.dat`, `nyx-vault.js`, the vault prefix or file name: a hardened build reads the same file.

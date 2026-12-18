@@ -156,8 +156,9 @@ def token_ok(header: str | None, expected: str | None) -> bool:
 def gateway_proof(token: str, nonce: str) -> str:
     """Hex HMAC-SHA256 of `nonce`, keyed by the gateway token: shows the token is held without sending it.
 
-    The host sends a fresh nonce and checks the answer before it sends the API key or the token to
-    this port. The nonce must be ASCII; the route checks that before calling here.
+    The host's cloud code sends a fresh nonce and checks the answer before it sends the API key or its
+    own token-carrying calls to this port. The nonce must be ASCII; the route checks that before
+    calling here.
     """
     message = b"nyx-gateway-proof-v1:" + nonce.encode("ascii")
     return hmac.new(token.encode("utf-8"), message, hashlib.sha256).hexdigest()

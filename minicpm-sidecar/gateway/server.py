@@ -534,10 +534,10 @@ def build_app(
 
     @app.get("/api/cloud/proof")
     async def cloud_proof(request: Request):
-        # Unauthenticated by design: it proves this port holds the run's token, so the host can
-        # tell the gateway from an impostor before it sends the key or the token. The answer is a
-        # keyed hash of the caller's nonce; it reveals neither the token nor anything about the key.
-        # Bodies are built by hand and never echo the nonce.
+        # Unauthenticated by design: it proves this port holds the run's token, so the host's cloud code
+        # can tell the gateway from an impostor before it sends the key or its own token-carrying calls.
+        # The answer is a keyed hash of the caller's nonce; it reveals neither the token nor anything
+        # about the key. Bodies are built by hand and never echo the nonce.
         if not gateway_token:
             return JSONResponse({"error": "no gateway token"}, status_code=503)
         nonce = request.query_params.get("nonce") or ""
