@@ -156,8 +156,9 @@ function createSnip(deps) {
       if (!(rect.width >= MIN_SELECTION_DIP && rect.height >= MIN_SELECTION_DIP)) return { ok: false, reason: "cancelled" };
       const frame = frames.find(f => f.display.id === choice.displayId);
       if (!frame) return { ok: false, reason: "cancelled" };
-      // The overlay stretches this frame over the display's bounds, so a point maps to the frame's own pixel
-      // by the frame's size over the bounds, per axis; a capture can come out a pixel off bounds x scaleFactor.
+      // The overlay stretches this frame over its window, which is the display's bounds give or take a point
+      // on a scaled screen, so a point maps to the frame's own pixel by the frame's size over the bounds, per
+      // axis; a capture can come out a pixel off bounds x scaleFactor. The window's extra point is not modelled.
       const frameSize = frame.image.getSize();
       const { bounds } = frame.display;
       const pixels = cropRect(rect, { x: frameSize.width / bounds.width, y: frameSize.height / bounds.height }, frameSize);
