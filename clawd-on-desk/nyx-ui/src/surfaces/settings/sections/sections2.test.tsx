@@ -704,6 +704,7 @@ describe("AI Engine and Claude", () => {
     expect(screen.queryAllByRole("radio")).toHaveLength(0);
     expect(await screen.findByRole("switch", { name: "Ask Claude first" })).toBeChecked();
     await user.click(screen.getByRole("button", { name: "Remove key" }));
+    await user.click(within(await screen.findByRole("dialog", { name: "Remove your Anthropic key?" })).getByRole("button", { name: "Remove key" }));
     await waitFor(() => expect(bridge.payloads("cloud", "disconnect")).toHaveLength(1));
   });
 

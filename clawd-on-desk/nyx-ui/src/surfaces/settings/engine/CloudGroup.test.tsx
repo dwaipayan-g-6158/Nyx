@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { createT } from "@/i18n";
@@ -56,6 +56,28 @@ function mount(answers: Record<string, unknown>) {
 }
 
 const keyField = () => screen.getByLabelText("Anthropic API key") as HTMLInputElement;
+
+type User = ReturnType<typeof userEvent.setup>;
+
+// A host whose disconnect stays open until finish() is called, and then removes the key.
+function holdDisconnect() {
+  let state = CONNECTED;
+  let release: () => void = () => {};
+  const answers = fakeHost(CONNECTED, {
+    "cloud.getState": () => state,
+    "cloud.disconnect": () => new Promise<CloudResult>((resolve) => {
+      release = () => { state = DISCONNECTED; resolve({ ok: true }); };
+    }),
+  });
+  return { answers, finish: () => release() };
+}
+const REMOVE_BODY = "Nyx cannot show this key again. Remove it only if you have it saved somewhere else. To stop using Claude without losing the key, use the switch instead.";
+
+// Clicks Remove key and returns the confirmation dialog it opens.
+async function askToRemove(user: User) {
+  await user.click(await screen.findByRole("button", { name: "Remove key" }));
+  return screen.findByRole("dialog", { name: "Remove your Anthropic key?" });
+}
 
 describe("CloudGroup without a key", () => {
   it("says what leaves the PC, takes the key in a password field and keeps Connect off while it is empty", async () => {
@@ -215,12 +237,14 @@ describe("CloudGroup with a key", () => {
     await waitFor(() => expect(bridge.payloads("cloud", "setEnabled")).toEqual([{ enabled: false }, { enabled: true }]));
   });
 
-  it("Remove key calls disconnect and goes back to the key field", async () => {
+  it("confirming the removal calls disconnect, closes the dialog and goes back to the key field", async () => {
     const { bridge, user, onSettingsChanged } = mount(fakeHost(CONNECTED));
-    await user.click(await screen.findByRole("button", { name: "Remove key" }));
+    const dialog = await askToRemove(user);
+    await user.click(within(dialog).getByRole("button", { name: "Remove key" }));
     expect(await screen.findByLabelText("Anthropic API key")).toBeInTheDocument();
     expect(bridge.payloads("cloud", "disconnect")).toHaveLength(1);
     expect(screen.queryByText(/Key ending in/)).toBeNull();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(onSettingsChanged).toHaveBeenCalled();
   });
 
@@ -237,9 +261,21 @@ describe("CloudGroup with a key", () => {
       "cloud.getState": () => state,
       "cloud.disconnect": () => { state = DISCONNECTED; return { ok: false, code: "storage", message: "The key was removed, but the setting could not be saved." }; },
     }));
-    await user.click(await screen.findByRole("button", { name: "Remove key" }));
+    const dialog = await askToRemove(user);
+    await user.click(within(dialog).getByRole("button", { name: "Remove key" }));
     expect(await screen.findByLabelText("Anthropic API key")).toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("The key was removed, but the setting could not be saved.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The key was removed, but the setting could not be saved.");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("a refused removal closes the dialog, keeps the key and shows the host's message", async () => {
+    const { user, bridge } = mount(fakeHost(CONNECTED, { "cloud.disconnect": { ok: false, code: "storage", message: "The key could not be removed." } }));
+    const dialog = await askToRemove(user);
+    await user.click(within(dialog).getByRole("button", { name: "Remove key" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The key could not be removed.");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Key ending in ab12")).toBeInTheDocument();
+    expect(bridge.payloads("cloud", "disconnect")).toHaveLength(1);
   });
 
   it("a rejected call shows fixed text and keeps the controls", async () => {
@@ -248,6 +284,77 @@ describe("CloudGroup with a key", () => {
     await user.click(await screen.findByRole("option", { name: "Claude Haiku 5.5" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The change could not be made. Try again.");
     expect(screen.getByRole("combobox", { name: "Model" })).toHaveTextContent("Claude Sonnet 5.5");
+  });
+});
+
+describe("CloudGroup Remove key confirmation", () => {
+  it("opens a dialog with the warning and calls nothing yet", async () => {
+    const { bridge, user } = mount(fakeHost(CONNECTED));
+    const dialog = await askToRemove(user);
+    expect(within(dialog).getByText(REMOVE_BODY)).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Keep key" })).toBeEnabled();
+    expect(within(dialog).getByRole("button", { name: "Remove key" })).toBeEnabled();
+    expect(bridge.payloads("cloud", "disconnect")).toHaveLength(0);
+  });
+
+  it("puts the first focus on Keep key, not on the destructive button", async () => {
+    const { user } = mount(fakeHost(CONNECTED));
+    const dialog = await askToRemove(user);
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Keep key" })).toHaveFocus());
+  });
+
+  it.each([
+    ["Keep key", async (user: User, dialog: HTMLElement) => { await user.click(within(dialog).getByRole("button", { name: "Keep key" })); }],
+    ["Escape", async (user: User) => { await user.keyboard("{Escape}"); }],
+    ["a click outside the dialog", async (user: User) => { await user.click(document.querySelector('[data-slot="dialog-overlay"]') as HTMLElement); }],
+  ])("%s closes it, keeps the key and never calls disconnect", async (_name, dismiss) => {
+    const { bridge, user, onSettingsChanged } = mount(fakeHost(CONNECTED));
+    const dialog = await askToRemove(user);
+    await dismiss(user, dialog);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByText("Key ending in ab12")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Remove key" })).toBeEnabled();
+    expect(bridge.payloads("cloud", "disconnect")).toHaveLength(0);
+    expect(onSettingsChanged).not.toHaveBeenCalled();
+  });
+
+  it("calls disconnect once when Remove key in the dialog is clicked twice at once", async () => {
+    const { answers, finish } = holdDisconnect();
+    const { bridge, user } = mount(answers);
+    const dialog = await askToRemove(user);
+    const confirm = within(dialog).getByRole("button", { name: "Remove key" });
+    // Two clicks in the same task, before React can re-render the button as disabled.
+    confirm.click();
+    confirm.click();
+    await waitFor(() => expect(bridge.payloads("cloud", "disconnect")).toHaveLength(1));
+    await user.dblClick(confirm);
+    finish();
+    expect(await screen.findByLabelText("Anthropic API key")).toBeInTheDocument();
+    expect(bridge.payloads("cloud", "disconnect")).toHaveLength(1);
+  });
+
+  it("cannot be dismissed while disconnect is in flight, and closes when it ends", async () => {
+    const { answers, finish } = holdDisconnect();
+    const { bridge, user } = mount(answers);
+    const dialog = await askToRemove(user);
+    await user.click(within(dialog).getByRole("button", { name: "Remove key" }));
+    await waitFor(() => expect(bridge.payloads("cloud", "disconnect")).toHaveLength(1));
+    expect(within(dialog).getByRole("button", { name: "Keep key" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Remove key" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    await user.click(document.querySelector('[data-slot="dialog-overlay"]') as HTMLElement);
+    expect(screen.getByRole("dialog", { name: "Remove your Anthropic key?" })).toBeInTheDocument();
+    finish();
+    expect(await screen.findByLabelText("Anthropic API key")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(bridge.payloads("cloud", "disconnect")).toHaveLength(1);
+  });
+
+  it("has no serious axe violations with the dialog open", async () => {
+    const { user } = mount(fakeHost(CONNECTED));
+    await askToRemove(user);
+    const findings = await runAxe(document.body);
+    expect(blockingFindings(findings), formatFindings(blockingFindings(findings))).toEqual([]);
   });
 });
 

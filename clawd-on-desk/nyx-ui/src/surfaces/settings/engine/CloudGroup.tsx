@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { CloudIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { StringKey, T } from "@/i18n";
@@ -122,6 +123,9 @@ export function CloudGroup({ bridge, t, onSettingsChanged }: {
   const [unreadable, setUnreadable] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
+  const [confirmingRemove, setConfirmingRemove] = useState(false);
+  // Two clicks in one task run before React re-renders, so both read busy as null: this ref is what stops the second.
+  const changing = useRef(false);
   // Each read takes a number; only the newest one may change the screen, and unmounting retires them all.
   const epoch = useRef(0);
 
@@ -174,7 +178,8 @@ export function CloudGroup({ bridge, t, onSettingsChanged }: {
   }
 
   async function change(call: () => Promise<unknown>) {
-    if (busy) return;
+    if (busy || changing.current) return;
+    changing.current = true;
     setBusy("change");
     setNotice(null);
     let result: unknown;
@@ -185,8 +190,16 @@ export function CloudGroup({ bridge, t, onSettingsChanged }: {
     }
     if (!isOk(result)) setNotice(failureText(result, t, "settings.cloud.changeFailed"));
     await read(() => api.getState());
+    changing.current = false;
     setBusy(null);
     void onSettingsChanged();
+  }
+
+  // The dialog stays open while the call runs and closes when it ends, whatever it answered: a refusal's
+  // message shows in the group below, which the open dialog would hide.
+  async function remove() {
+    await change(() => api.disconnect());
+    setConfirmingRemove(false);
   }
 
   const title = t("settings.cloud.title");
@@ -214,7 +227,7 @@ export function CloudGroup({ bridge, t, onSettingsChanged }: {
             label={t("settings.cloud.keyLabel")}
             description={state.keyHint ? t("settings.cloud.keyEnding", { hint: state.keyHint }) : t("settings.cloud.keySaved")}
           >
-            <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => void change(() => api.disconnect())}>
+            <Button variant="outline" size="sm" disabled={busy !== null} onClick={() => setConfirmingRemove(true)}>
               {t("settings.cloud.remove")}
             </Button>
           </Row>
@@ -245,6 +258,22 @@ export function CloudGroup({ bridge, t, onSettingsChanged }: {
         </Row>
       )}
       {notice ? <Notice>{notice}</Notice> : null}
+      <Dialog open={confirmingRemove} onOpenChange={(open) => { if (busy === null) setConfirmingRemove(open); }}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>{t("settings.cloud.removeConfirmTitle")}</DialogTitle>
+            <DialogDescription>{t("settings.cloud.removeConfirmBody")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={busy !== null} onClick={() => setConfirmingRemove(false)}>
+              {t("settings.cloud.removeCancel")}
+            </Button>
+            <Button variant="destructive" disabled={busy !== null} onClick={() => void remove()}>
+              {t("settings.cloud.removeConfirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Group>
   );
 }
