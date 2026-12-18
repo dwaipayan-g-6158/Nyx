@@ -212,9 +212,9 @@ export const en = {
   "settings.voice.live": "Show live transcript",
   "settings.voice.liveDesc": "Words appear in the message box while you speak.",
   "settings.voice.silence": "Stop after a pause",
-  "settings.voice.silenceDesc": "Stops listening after 1.0 seconds of silence.",
+  "settings.voice.silenceDesc": "Classic chat only: stops a push-to-talk recording after 0.8 seconds of silence. The new chat always ends your turn after 1.0 seconds of quiet.",
   "settings.voice.auto": "Send dictation automatically",
-  "settings.voice.autoDesc": "Sends the message as soon as you stop speaking.",
+  "settings.voice.autoDesc": "Classic chat only: sends the message as soon as you stop speaking. The new chat always sends it, unless the message box already holds text.",
 
   "settings.memory.title": "Memory",
   "settings.memory.subtitle": "What Nyx remembers about you. It is encrypted on this PC and never leaves it.",

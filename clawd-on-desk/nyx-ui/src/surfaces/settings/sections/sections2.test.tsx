@@ -252,6 +252,13 @@ describe("Voice", () => {
     expect(voiceStore()).toMatchObject({ aloud: false, language: "ja", legacy: 2 });
   });
 
+  // The new chat always ends a turn on a pause and sends it unless the box holds a draft; only the classic chat reads these two.
+  it("says which chat Stop after a pause and Send dictation automatically apply to", async () => {
+    await show("voice", "Voice", { "voiceSetup.listVoices": VOICES });
+    expect(screen.getByText(/classic chat only.*after 0\.8 seconds of silence.*new chat always/i)).toBeInTheDocument();
+    expect(screen.getByText(/classic chat only.*as soon as you stop speaking.*new chat always/i)).toBeInTheDocument();
+  });
+
   it("writes the dictation switches and language", async () => {
     const { user } = await show("voice", "Voice", { "voiceSetup.listVoices": VOICES });
     await user.click(screen.getByRole("switch", { name: /speak replies aloud/i }));
