@@ -90,3 +90,19 @@ describe("Header delete", () => {
     expect(screen.queryByRole("button", { name: "Delete chat" })).toBeNull();
   });
 });
+
+// The 440 px Compact window was checked with tools/shot-chat.mjs (snip scenario): the delete control fits beside
+// New chat and Close in the 36 px header. jsdom does no layout, so this pins the parts that check relied on.
+describe("Header in Compact with a chat to delete", () => {
+  it("keeps the 36 px header and shows Delete chat beside New chat and Close, on one row", () => {
+    const noop = vi.fn();
+    render(<Header mode="compact" compact onMode={noop} health={{ kind: "online" }} incognito={false} historyOpen={false} onToggleHistory={noop} onNew={noop} onClose={noop} canDelete onDelete={noop} />);
+    const header = screen.getByRole("banner");
+    expect(header.className).toContain("h-9");
+    expect(header.className).not.toContain("h-11");
+    expect(header.className).not.toContain("flex-wrap");
+    const names = [...header.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
+    expect(names.slice(-3)).toEqual(["Delete chat", "New chat", "Close"]);
+    expect(names).not.toContain("Show chats");
+  });
+});
