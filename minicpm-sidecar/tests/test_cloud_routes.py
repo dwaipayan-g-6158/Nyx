@@ -30,6 +30,7 @@ from fastapi.testclient import TestClient
 
 from gateway import server as server_mod
 from gateway.cloud import CloudEngine
+from gateway.log_setup import get_logger
 
 TOKEN = "gateway-token-for-tests"
 KEY = "sk-ant-api03-route-test-key"
@@ -550,28 +551,31 @@ def created_logger_names() -> set[str]:
     return names
 
 
-PINNED_LOGGERS = tuple(sorted(created_logger_names() | {"httpx", "httpcore", "httpcore2"}))
+@pytest.fixture(scope="module")
+def pinned_loggers():
+    """The names that must be pinned. Scanned here and not at import, so a scan that breaks fails the logger tests only."""
+    return tuple(sorted(created_logger_names() | {"httpx", "httpcore", "httpcore2"}))
 
 
 @pytest.fixture
-def unpinned_loggers():
+def unpinned_loggers(pinned_loggers):
     """The pinned loggers with no level of their own, as in a process nobody has configured."""
-    saved = {name: logging.getLogger(name).level for name in PINNED_LOGGERS}
-    for name in PINNED_LOGGERS:
+    saved = {name: logging.getLogger(name).level for name in pinned_loggers}
+    for name in pinned_loggers:
         logging.getLogger(name).setLevel(logging.NOTSET)
     yield
     for name, level in saved.items():
         logging.getLogger(name).setLevel(level)
 
 
-def test_the_scan_finds_the_loggers_that_matter():
+def test_the_scan_finds_the_loggers_that_matter(pinned_loggers):
     for name in ("anthropic", "anthropic._base_client", "httpx2", "httpcore2.http11", "httpcore2.connection"):
-        assert name in PINNED_LOGGERS
+        assert name in pinned_loggers
 
 
-def test_build_app_pins_every_third_party_logger_to_warning(make_client, unpinned_loggers):
+def test_build_app_pins_every_third_party_logger_to_warning(make_client, pinned_loggers, unpinned_loggers):
     make_client()
-    assert {name: logging.getLogger(name).level for name in PINNED_LOGGERS} == dict.fromkeys(PINNED_LOGGERS, logging.WARNING)
+    assert {name: logging.getLogger(name).level for name in pinned_loggers} == dict.fromkeys(pinned_loggers, logging.WARNING)
 
 
 def test_every_logger_the_installed_packages_create_ends_up_quiet(make_client, unpinned_loggers, caplog):
@@ -586,12 +590,12 @@ def test_every_logger_the_installed_packages_create_ends_up_quiet(make_client, u
     assert [name for name in created if logging.getLogger(name).getEffectiveLevel() < logging.WARNING] == []
 
 
-def test_pinning_the_loggers_twice_changes_nothing(unpinned_loggers):
+def test_pinning_the_loggers_twice_changes_nothing(pinned_loggers, unpinned_loggers):
     from gateway import log_setup
 
     log_setup.pin_third_party_loggers()
     log_setup.pin_third_party_loggers()
-    assert {name: logging.getLogger(name).level for name in PINNED_LOGGERS} == dict.fromkeys(PINNED_LOGGERS, logging.WARNING)
+    assert {name: logging.getLogger(name).level for name in pinned_loggers} == dict.fromkeys(pinned_loggers, logging.WARNING)
 
 
 def test_httpx2_and_httpcore2_do_not_emit_below_warning_after_build_app(make_client, unpinned_loggers, caplog):
@@ -669,11 +673,15 @@ def leak_watch(caplog):
         def emit(self, record):
             records.append(record)
 
+    get_logger()  # its first call sets the level to INFO, so make that call now and not when the test builds the app
     gateway_logger = logging.getLogger("minicpm.gateway")
+    saved_level = gateway_logger.level
+    gateway_logger.setLevel(logging.DEBUG)  # or a leak logged at debug would never reach the handler
     handler = Collect(logging.DEBUG)
     gateway_logger.addHandler(handler)
     yield lambda: records + caplog.records
     gateway_logger.removeHandler(handler)
+    gateway_logger.setLevel(saved_level)
 
 
 def record_texts(record: logging.LogRecord) -> list[str]:
@@ -683,7 +691,7 @@ def record_texts(record: logging.LogRecord) -> list[str]:
     return texts
 
 
-def assert_no_canary(responses, records, capsys, *, where):
+def assert_no_canary(responses, records, capsys, *, where, needles=NEEDLES):
     texts = []
     for response in responses:
         texts += [response.text, repr(dict(response.headers)), repr(dict(response.cookies))]
@@ -691,7 +699,7 @@ def assert_no_canary(responses, records, capsys, *, where):
         texts += record_texts(record)
     out, err = capsys.readouterr()
     texts += [out, err]
-    for needle in NEEDLES:
+    for needle in needles:
         assert not [text for text in texts if needle in text], f"{needle!r} leaked ({where})"
 
 
@@ -748,7 +756,8 @@ def test_no_failure_of_the_sdk_doubles_leaks_the_key(chat_client, make_fake, lea
     http = chat_client(engine)
     responses: list = []
     drive_every_route(http, responses)
-    assert_no_canary(responses, leak_watch(), capsys, where="the SDK doubles")
+    # Their exceptions were built by the SDK for DUMMY_KEY, so that key is one more secret to look for.
+    assert_no_canary(responses, leak_watch(), capsys, where="the SDK doubles", needles=NEEDLES + (DUMMY_KEY,))
 
 
 def test_the_sweep_sees_what_the_failures_logged(chat_client, leak_watch, capsys):
