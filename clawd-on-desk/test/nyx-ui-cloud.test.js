@@ -273,6 +273,41 @@ test("connect with a blank or missing key asks for one without calling the gatew
   }
 });
 
+// Each row is wrong for one reason only; the length is in range unless the row is about length.
+const MISPASTED = {
+  "a password": "hunter2",
+  "19 characters": "sk-ant-" + "a".repeat(12),
+  "301 characters": "sk-ant-" + "a".repeat(294),
+  "a space inside": "sk-ant-api03-AAAAAAAAAA BBBBBBBBBB",
+  "a newline inside": "sk-ant-api03-AAAAAAAAAA\nBBBBBBBBBB",
+  "a tab inside": "sk-ant-api03-AAAAAAAAAA\tBBBBBBBBBB",
+  "a non-ASCII letter": "sk-ant-api03-\u00e9AAAAAAAAAABBBBBBBBBB",
+  "an upper-case prefix": "SK-ANT-api03-AAAAAAAAAABBBBBBBBBB",
+  "another token": "ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+};
+
+test("connect refuses a mis-pasted secret before any request, and stores and writes nothing", async () => {
+  for (const [name, value] of Object.entries(MISPASTED)) {
+    const t = setup();
+    const result = await t.call("connect", { apiKey: "  " + value + "\n" });
+    assert.deepEqual(result, { ok: false, code: "invalid", message: "That does not look like an Anthropic API key. It starts with sk-ant-." }, name);
+    assert.deepEqual(t.order, [], name + ": no proof request, no test, no config push");
+    assert.equal(t.calls.length, 0, name);
+    assert.equal(t.store.key, null, name);
+    assert.deepEqual(t.writes, [], name);
+    const text = JSON.stringify(result) + t.logs.join("\n");
+    for (const part of value.split(/\s+/)) assert.equal(text.includes(part), false, name + ": the answer must not echo the value");
+  }
+});
+
+test("connect accepts a 300-character key", async () => {
+  const t = setup();
+  const longest = "sk-ant-api03-FAKE-" + "b".repeat(282);
+  assert.equal(longest.length, 300);
+  assert.equal((await t.call("connect", { apiKey: longest })).ok, true);
+  assert.equal(t.store.key, longest);
+});
+
 // -- getState and models --------------------------------------------------------
 
 test("getState never carries the key, only its last four characters", async () => {

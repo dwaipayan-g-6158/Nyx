@@ -84,6 +84,20 @@ def _check_proxy(value: Optional[str]) -> Optional[str]:
     return value
 
 
+# The shape of an Anthropic API key, the same rule as isValidKey in clawd-on-desk/src/nyx-cloud-key.js:
+# printable ASCII after "sk-ant-", 20 to 300 characters once trimmed. It keeps a mis-pasted secret from
+# being sent to Anthropic. The message is fixed text: the submitted value is never echoed.
+_API_KEY = re.compile(r"sk-ant-[\x21-\x7e]+")
+_API_KEY_MIN = 20
+_API_KEY_MAX = 300
+
+
+def _check_api_key(value: str) -> str:
+    if not _API_KEY_MIN <= len(value) <= _API_KEY_MAX or not _API_KEY.fullmatch(value):
+        raise ValueError("api_key does not look like an Anthropic API key")
+    return value
+
+
 class CloudConfigRequest(BaseModel):
     """The Claude settings the host pushes. Every push replaces the whole config."""
 
@@ -95,7 +109,8 @@ class CloudConfigRequest(BaseModel):
     @field_validator("api_key")
     @classmethod
     def _strip_api_key(cls, value: Optional[str]) -> Optional[str]:
-        return (value.strip() or None) if value is not None else None
+        value = value.strip() if value is not None else None
+        return _check_api_key(value) if value else None
 
     _proxy_scheme = field_validator("proxy")(_check_proxy)
 
@@ -112,7 +127,7 @@ class CloudTestRequest(BaseModel):
         value = value.strip()
         if not value:
             raise ValueError("api_key must not be empty")
-        return value
+        return _check_api_key(value)
 
     _proxy_scheme = field_validator("proxy")(_check_proxy)
 

@@ -5,7 +5,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { createCloudKey, KEY_FILE, KEY_PREFIX } = require("../src/nyx-cloud-key");
+const { createCloudKey, isValidKey, KEY_FILE, KEY_PREFIX } = require("../src/nyx-cloud-key");
+const { createVault } = require("../src/nyx-vault");
 
 const fake = { isEncryptionAvailable: () => true, getSelectedStorageBackend: () => "dpapi", encryptString: s => Buffer.from("E:" + s), decryptString: b => b.toString().slice(2) };
 const locked = { ...fake, isEncryptionAvailable: () => false };
@@ -99,6 +100,52 @@ test("an invalid key throws without echoing it and writes nothing", t => {
   }
   assert.deepEqual(fs.readdirSync(dir), []);
   assert.equal(key.get(), null);
+});
+
+// Each row is wrong for one reason only; the length is in range unless the row is about length.
+const MISPASTED = {
+  "a password": "hunter2",
+  "an empty string": "",
+  "19 characters": "sk-ant-" + "a".repeat(12),
+  "301 characters": "sk-ant-" + "a".repeat(294),
+  "a space inside": "sk-ant-api03-AAAAAAAAAA BBBBBBBBBB",
+  "a newline inside": "sk-ant-api03-AAAAAAAAAA\nBBBBBBBBBB",
+  "a tab inside": "sk-ant-api03-AAAAAAAAAA\tBBBBBBBBBB",
+  "a non-ASCII letter": "sk-ant-api03-\u00e9AAAAAAAAAABBBBBBBBBB",
+  "an upper-case prefix": "SK-ANT-api03-AAAAAAAAAABBBBBBBBBB",
+  "another token": "ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+};
+
+test("isValidKey refuses a mis-pasted secret and accepts the shape of a key", () => {
+  for (const [name, value] of Object.entries(MISPASTED)) assert.equal(isValidKey(value), false, name);
+  for (const value of [null, undefined, 42, {}, []]) assert.equal(isValidKey(value), false, String(value));
+  for (const value of [KEY, "sk-ant-" + "a".repeat(13), "sk-ant-" + "b".repeat(293), "sk-ant-api03-FAKE-~!#%^&*()_+=[]{}|;:,.<>?/"]) {
+    assert.equal(isValidKey(value), true, value.length + " characters");
+  }
+});
+
+test("set refuses every mis-pasted secret without echoing it and writes nothing", t => {
+  const dir = tempDir(t);
+  const key = open(dir);
+  for (const [name, value] of Object.entries(MISPASTED)) {
+    assert.throws(() => key.set(value), err => {
+      for (const part of value.trim().split(/\s+/).filter(Boolean)) assert.equal(err.message.includes(part), false, name + ": " + err.message);
+      return err instanceof Error;
+    }, name);
+  }
+  assert.deepEqual(fs.readdirSync(dir), []);
+});
+
+test("get still reads a key an earlier build stored, even one the strict shape would refuse", t => {
+  const dir = tempDir(t);
+  const vault = createVault(dir, fake, false, { file: KEY_FILE, prefix: KEY_PREFIX });
+  const earlier = "sk-ant-api03-caf\u00e9-stored-by-an-earlier-build";
+  assert.equal(isValidKey(earlier), false, "the strict shape refuses it");
+  for (const stored of [KEY, earlier]) {
+    vault("commit", KEY_PREFIX + vault("seal", stored));
+    assert.equal(open(dir).get(), stored);
+  }
+  assert.equal(open(dir).hint(), "uild");
 });
 
 test("an invalid key leaves the stored key untouched", t => {

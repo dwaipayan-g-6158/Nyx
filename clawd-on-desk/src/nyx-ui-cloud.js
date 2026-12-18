@@ -34,7 +34,7 @@
 
 const { createHash, createHmac, randomBytes, timingSafeEqual } = require("node:crypto");
 const { sidecarUrl } = require("./nyx-sidecar-url");
-const { createCloudKey } = require("./nyx-cloud-key");
+const { createCloudKey, isValidKey } = require("./nyx-cloud-key");
 const { SCHEMA } = require("./prefs");
 
 const ANTHROPIC_URL = "https://api.anthropic.com";
@@ -309,6 +309,8 @@ function create(deps) {
   async function connect(payload) {
     const apiKey = payload && typeof payload.apiKey === "string" ? payload.apiKey.trim() : "";
     if (!apiKey) return failure("invalid", "Enter your Anthropic API key.");
+    // A mis-pasted secret (a password, another token) is refused here, before anything is sent to Anthropic.
+    if (!isValidKey(apiKey)) return failure("invalid", "That does not look like an Anthropic API key. It starts with sk-ant-.");
     const tested = await testKey(apiKey);
     if (!tested.ok) return tested;
     const hadKey = !!keys().get();

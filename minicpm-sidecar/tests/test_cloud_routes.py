@@ -340,6 +340,76 @@ def test_the_test_route_validates_its_body(client, body):
     assert KEY not in response.text
 
 
+# --- the key's shape ---------------------------------------------------------
+
+# Each is wrong for one reason only; the length is in range unless the case is about length.
+MISPASTED = {
+    "a password": "hunter2",
+    "19 characters": "sk-ant-" + "a" * 12,
+    "301 characters": "sk-ant-" + "a" * 294,
+    "a space inside": "sk-ant-api03-AAAAAAAAAA BBBBBBBBBB",
+    "a newline inside": "sk-ant-api03-AAAAAAAAAA\nBBBBBBBBBB",
+    "a tab inside": "sk-ant-api03-AAAAAAAAAA\tBBBBBBBBBB",
+    "a non-ASCII letter": "sk-ant-api03-\u00e9AAAAAAAAAABBBBBBBBBB",
+    "an upper-case prefix": "SK-ANT-api03-AAAAAAAAAABBBBBBBBBB",
+    "another token": "ghp_AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+}
+ACCEPTED = {
+    "the shortest": "sk-ant-" + "a" * 13,
+    "the longest": "sk-ant-api03-FAKE-" + "b" * 282,
+    "punctuation": "sk-ant-api03-FAKE-~!#%^&*()_+=[]{}|;:,.<>?/",
+}
+
+
+def assert_no_part_of(response, value):
+    for part in value.split():
+        assert part not in response.text
+
+
+@pytest.mark.parametrize("value", MISPASTED.values(), ids=MISPASTED.keys())
+def test_config_refuses_a_mis_pasted_secret_without_echoing_it(client, engine, value):
+    configure(client, model=OPUS)
+    before = client.get("/api/cloud/status").json()
+    configured = len(engine.configured)
+
+    response = client.post("/api/cloud/config", json=config(api_key=f" {value}\n"), headers=AUTH)
+
+    assert response.status_code == 422
+    assert_no_part_of(response, value)
+    assert len(engine.configured) == configured
+    assert client.get("/api/cloud/status").json() == before
+
+
+@pytest.mark.parametrize("value", MISPASTED.values(), ids=MISPASTED.keys())
+def test_the_test_route_refuses_a_mis_pasted_secret_without_echoing_it(make_client, value):
+    factory = Factory(FakeClient())
+    client = make_client(cloud=CloudEngine(client_factory=factory), gateway_token=TOKEN)
+
+    response = client.post("/api/cloud/test", json={"api_key": f" {value}\n"}, headers=AUTH)
+
+    assert response.status_code == 422
+    assert_no_part_of(response, value)
+    assert factory.calls == []  # no client was built, so nothing could reach Anthropic
+
+
+@pytest.mark.parametrize("value", ACCEPTED.values(), ids=ACCEPTED.keys())
+def test_config_and_the_test_route_accept_the_shape_of_a_key(make_client, value):
+    factory = Factory(FakeClient())
+    engine = RecordingEngine(client_factory=factory)
+    client = make_client(cloud=engine, gateway_token=TOKEN)
+
+    assert client.post("/api/cloud/config", json=config(api_key=f" {value}\n"), headers=AUTH).status_code == 200
+    assert engine.configured[-1]["api_key"] == value
+    assert client.post("/api/cloud/test", json={"api_key": value}, headers=AUTH).status_code == 200
+    assert [key for key, _ in factory.calls] == [value]
+
+
+def test_config_still_takes_no_key_and_a_blank_key_as_none(client, engine):
+    configure(client, api_key=None)
+    configure(client, api_key="  \n")
+    assert [c["api_key"] for c in engine.configured] == [None, None]
+
+
 # --- proof -----------------------------------------------------------------
 
 NONCE = "ab" * 16
