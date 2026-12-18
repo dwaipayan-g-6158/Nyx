@@ -111,6 +111,8 @@ export function createSession(o: {
   let index: ReturnType<typeof buildPassages> | null = null;
   /** A screen snip: its text joins the system text of every model turn until it is removed. Memory only. */
   let snip: SnipAttachment | null = null;
+  /** A turn of this conversation read a snip: its replies paraphrase screen text, so the rest of it stays local. Memory only. */
+  let snipUsed = false;
   /** The attached text, kept beside its index: a file is asked about again and again, and a summary reads all of it. */
   let source: { text: string; kind: string } | null = null;
   let contextStart = 0;
@@ -298,9 +300,10 @@ export function createSession(o: {
     think = "";
     // This turn's snip, kept even if the owner removes it while the reply streams.
     const used = snip;
+    if (used) snipUsed = true;
     // An incognito conversation stays on the local model: no token is asked for or sent. Decided per reply.
-    // So does a turn that reads a screen snip: its text is in the system text and never leaves this PC.
-    tokenPromise = quiet || used ? Promise.resolve("") : null;
+    // So does a conversation once a turn read a screen snip: that text and the replies about it never leave this PC.
+    tokenPromise = quiet || snipUsed ? Promise.resolve("") : null;
     mood("thinking");
     const target = streamTarget(!grounded);
     try {
@@ -466,7 +469,7 @@ export function createSession(o: {
     const ctrl = new AbortController();
     current = ctrl;
     think = "";
-    tokenPromise = quiet ? Promise.resolve("") : null;
+    tokenPromise = quiet || snipUsed ? Promise.resolve("") : null;
     const target = streamTarget(false);
     try {
       const c = await prepare(label, false);
@@ -545,6 +548,7 @@ export function createSession(o: {
     convIncognito = null;
     index = null;
     snip = null;
+    snipUsed = false;
     source = null;
     error = null;
     think = "";

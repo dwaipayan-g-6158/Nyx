@@ -1214,16 +1214,85 @@ describe("a screen snip and the Claude engine", () => {
     expect(s.getState().engine).toEqual({ engine: "local" });
   });
 
-  it("with Claude on and no snip, every turn sends the token as before, also after a snip is removed", async () => {
+  it("after a snip turn, removing the snip keeps the rest of the conversation local", async () => {
     const { s, side } = setup({ getToken: async () => TOKEN });
     gatewayLike(side);
     s.attachSnip(SNIP);
     await s.send("what does this mean?");
     s.detach();
     await s.send("thanks");
-    expect(side.tokens).toEqual([null, TOKEN]);
+    expect(side.tokens).toEqual([null, null]);
     expect(side.requests[1].system).not.toContain("Build failed");
+    expect(s.getState().engine).toEqual({ engine: "local" });
+  });
+
+  it("a later turn's regenerate, a kept file and a summary in that conversation stay local too", async () => {
+    const { s, side, lastAssistantId } = setup({ getToken: async () => TOKEN });
+    gatewayLike(side);
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    s.detach();
+    await s.send("thanks");
+    await s.regenerate(lastAssistantId());
+    s.attach("Lunch limit: $20.", "file");
+    await s.send("What is the lunch limit?");
+    await s.send("give me a summary");
+    expect(side.tokens).toEqual([null, null, null, null, null]);
+  });
+
+  it("a snip attached and removed without a question does not make the conversation local", async () => {
+    const { s, side } = setup({ getToken: async () => TOKEN });
+    gatewayLike(side);
+    s.attachSnip(SNIP);
+    s.detach();
+    await s.send("hi");
+    expect(side.tokens).toEqual([TOKEN]);
+  });
+
+  it("a new conversation can use Claude again", async () => {
+    const { s, side } = setup({ getToken: async () => TOKEN });
+    gatewayLike(side);
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    s.newConversation();
+    await s.send("hi");
+    expect(side.tokens).toEqual([null, TOKEN]);
     expect(s.getState().engine).toEqual({ engine: "claude", model: "claude-sonnet-5-5" });
+  });
+
+  it("opening a saved conversation, or deleting the open one, can use Claude again", async () => {
+    const saved = { id: "old", title: "Old", pinned: false, createdAt: 1, updatedAt: 1, messages: [{ role: "user" as const, content: "earlier", at: 1 }] };
+    const { s, side } = setup({ getToken: async () => TOKEN, init: (d) => { d.conversations.push(saved); } });
+    gatewayLike(side);
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    expect(await s.openConversation("old")).toBe(true);
+    await s.send("hi");
+    s.attachSnip(SNIP);
+    await s.send("and this?");
+    expect(await s.deleteOpen()).toBe(true);
+    await s.send("hello");
+    expect(side.tokens).toEqual([null, TOKEN, null, TOKEN]);
+  });
+
+  it("a conversation that never had a snip sends the token on every turn", async () => {
+    const { s, side, lastAssistantId } = setup({ getToken: async () => TOKEN });
+    gatewayLike(side);
+    await s.send("hi");
+    await s.send("and again");
+    await s.regenerate(lastAssistantId());
+    expect(side.tokens).toEqual([TOKEN, TOKEN, TOKEN]);
+  });
+
+  it("Incognito with a snip stays local and saves nothing, as before", async () => {
+    const { s, side, store } = setup({ getToken: async () => TOKEN, incognito: true });
+    gatewayLike(side);
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    s.detach();
+    await s.send("thanks");
+    expect(side.tokens).toEqual([null, null]);
+    expect(store.patch).not.toHaveBeenCalled();
   });
 
   it("with Claude on, a kept file still sends the token with its passages", async () => {
