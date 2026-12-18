@@ -1,0 +1,153 @@
+"use strict";
+
+// Screen snip core: hide Nyx's windows, capture every display, let the owner
+// drag a region on one of them, crop it, read it with OCR and hand back the
+// text, a small thumbnail and the cropped PNG. Every Electron part is injected
+// (see nyx-snip-overlay.js for the real ones), so this file runs under plain
+// node in tests.
+//
+// Privacy: full-display frames and the crop live in memory only. The only file
+// written is the OCR temp file, deleted in the finally below. Nothing here logs
+// anything derived from the screen.
+
+const MIN_SELECTION_DIP = 8;
+const MAX_LONG_EDGE = 2000;
+const SNIP_TIMEOUT_MS = 60000;
+const HIDE_SETTLE_MS = 120;
+const THUMB_HEIGHT = 48;
+
+function normalizeSelection(a, b) {
+  return {
+    x: Math.min(a.x, b.x),
+    y: Math.min(a.y, b.y),
+    width: Math.abs(b.x - a.x),
+    height: Math.abs(b.y - a.y),
+  };
+}
+
+function clamp(n, lo, hi) {
+  return Math.min(hi, Math.max(lo, n));
+}
+
+// selection is in points relative to its display; the image is that display's
+// own capture in physical pixels. Edges are rounded first and the size derived
+// from them, so a fractional scale cannot drift the far edge by a pixel.
+function cropRect(selection, scaleFactor, imageSize) {
+  const left = clamp(Math.round(selection.x * scaleFactor), 0, imageSize.width);
+  const top = clamp(Math.round(selection.y * scaleFactor), 0, imageSize.height);
+  const right = clamp(Math.round((selection.x + selection.width) * scaleFactor), 0, imageSize.width);
+  const bottom = clamp(Math.round((selection.y + selection.height) * scaleFactor), 0, imageSize.height);
+  return { x: left, y: top, width: Math.max(0, right - left), height: Math.max(0, bottom - top) };
+}
+
+function fitLongEdge(size, max) {
+  const long = Math.max(size.width, size.height);
+  if (long <= max) return { width: size.width, height: size.height };
+  const scale = max / long;
+  return {
+    width: Math.max(1, Math.round(size.width * scale)),
+    height: Math.max(1, Math.round(size.height * scale)),
+  };
+}
+
+function createSnip(deps) {
+  let busy = false;
+
+  function hideWindows() {
+    const hidden = [];
+    for (const win of deps.listWindows()) {
+      try {
+        if (typeof win.isDestroyed === "function" && win.isDestroyed()) continue;
+        if (!win.isVisible()) continue;
+        if (deps.shouldHide && !deps.shouldHide(win)) continue;
+        const opacity = win.getOpacity();
+        win.setOpacity(0);
+        hidden.push({ win, opacity });
+      } catch {
+        // A window closing under us is simply not hidden.
+      }
+    }
+    return hidden;
+  }
+
+  function restoreWindows(hidden) {
+    for (const entry of hidden.splice(0)) {
+      try {
+        if (typeof entry.win.isDestroyed === "function" && entry.win.isDestroyed()) continue;
+        entry.win.setOpacity(entry.opacity);
+      } catch {
+        // One failed restore must not stop the others.
+      }
+    }
+  }
+
+  async function run() {
+    if (busy) return { ok: false, reason: "busy" };
+    busy = true;
+    let hidden = [];
+    let frames = null;
+    let tmp = null;
+    try {
+      hidden = hideWindows();
+      await deps.delay(HIDE_SETTLE_MS);
+      frames = [];
+      for (const display of deps.displays()) {
+        frames.push({ display, image: await deps.captureDisplay(display) });
+      }
+      const choice = await deps.selectRegion(frames);
+      // The overlays are gone once a choice is made; give the owner their
+      // windows back now rather than after OCR.
+      restoreWindows(hidden);
+      if (!choice || !choice.rect) return { ok: false, reason: "cancelled" };
+      const { rect } = choice;
+      if (!(rect.width >= MIN_SELECTION_DIP && rect.height >= MIN_SELECTION_DIP)) return { ok: false, reason: "cancelled" };
+      const frame = frames.find(f => f.display.id === choice.displayId);
+      if (!frame) return { ok: false, reason: "cancelled" };
+      const pixels = cropRect(rect, frame.display.scaleFactor || 1, frame.image.getSize());
+      if (pixels.width < 1 || pixels.height < 1) return { ok: false, reason: "cancelled" };
+
+      let image = frame.image.crop(pixels);
+      frames = null;
+      const size = image.getSize();
+      const capped = fitLongEdge(size, MAX_LONG_EDGE);
+      if (capped.width !== size.width || capped.height !== size.height) image = image.resize(capped);
+      const png = image.toPNG();
+
+      tmp = deps.tmpPath();
+      await deps.fs.writeFile(tmp, png);
+      const text = String((await deps.ocr(tmp)) || "").trim();
+      if (!text) return { ok: false, reason: "no-text" };
+
+      const thumb = image.resize({ height: THUMB_HEIGHT }).toDataURL();
+      return {
+        ok: true,
+        text,
+        thumb,
+        image: { mediaType: "image/png", data: png.toString("base64"), width: capped.width, height: capped.height },
+      };
+    } catch (err) {
+      return { ok: false, reason: "error", message: (err && err.message) || "The snip failed" };
+    } finally {
+      frames = null;
+      if (tmp) {
+        try { await deps.fs.unlink(tmp); } catch { /* already gone */ }
+      }
+      restoreWindows(hidden);
+      busy = false;
+    }
+  }
+
+  return { run };
+}
+
+module.exports = {
+  MIN_SELECTION_DIP,
+  MAX_LONG_EDGE,
+  SNIP_TIMEOUT_MS,
+  HIDE_SETTLE_MS,
+  THUMB_HEIGHT,
+  normalizeSelection,
+  cropRect,
+  fitLongEdge,
+  createSnip,
+};
