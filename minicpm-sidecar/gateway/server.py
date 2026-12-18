@@ -85,8 +85,8 @@ def _check_proxy(value: Optional[str]) -> Optional[str]:
 
 
 # The shape of an Anthropic API key, the same rule as isValidKey in clawd-on-desk/src/nyx-cloud-key.js:
-# printable ASCII after "sk-ant-", 20 to 300 characters once trimmed. It keeps a mis-pasted secret from
-# being sent to Anthropic. The message is fixed text: the submitted value is never echoed.
+# non-space printable ASCII after "sk-ant-", 20 to 300 characters once trimmed. It keeps a mis-pasted
+# secret from being sent to Anthropic. The message is fixed text: the submitted value is never echoed.
 _API_KEY = re.compile(r"sk-ant-[\x21-\x7e]+")
 _API_KEY_MIN = 20
 _API_KEY_MAX = 300

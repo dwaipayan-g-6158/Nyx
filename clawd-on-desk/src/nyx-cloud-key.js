@@ -13,7 +13,7 @@ const KEY_PREFIX = "encrypted:cloud:v1:";
 const KEY_MIN = 20;
 const KEY_MAX = 300;
 
-// What may be saved and sent to Anthropic: printable ASCII after the prefix, so a pasted password, another
+// What may be saved and sent to Anthropic: non-space printable ASCII after the prefix, so a pasted password, another
 // token or text with a space, newline or non-ASCII letter in it is refused. The caller has already trimmed it.
 // The gateway applies the same rule (minicpm-sidecar/gateway/server.py).
 const isValidKey = value => typeof value === "string" && value.length >= KEY_MIN && value.length <= KEY_MAX && /^sk-ant-[\x21-\x7e]+$/.test(value);

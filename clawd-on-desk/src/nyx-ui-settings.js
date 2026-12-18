@@ -64,8 +64,8 @@ function register(registry, deps) {
       }
       return runSettingsCommand(settingsController, payload.action, payload.payload);
     },
-    // Same path and guards as settings:update (tgMigration and
-    // autoApproveAllPermissions are refused); returns the controller result.
+    // Same path and guards as settings:update (tgMigration,
+    // autoApproveAllPermissions and every nyxCloud* key are refused); returns the controller result.
     update: (payload) => runSettingsUpdate(settingsController, payload),
     // The UI asks for confirmation first.
     resetToDefaults: () => resetToDefaults(settingsController),

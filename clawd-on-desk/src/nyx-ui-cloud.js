@@ -20,10 +20,12 @@
 // gateway lacks, so opening Settings never wipes a failure or a cooldown the gateway has recorded,
 // and while Claude is off it sends nothing at all.
 //
-// A key, saved or candidate, and the gateway token are only ever POSTed to a gateway that has proved
-// it holds this host's token (gatewayIsOurs): a fresh nonce goes out on a request with no headers and
-// the answer must be HMAC-SHA256(token, nonce). The proof is asked before each such send and is not
-// cached; an unchanged push sends nothing and asks for none. A listener that fails it, or a host with
+// A key, saved or candidate, and the gateway token on this module's own calls (the config push and the
+// key test) are only ever POSTed to a gateway that has proved it holds this host's token
+// (gatewayIsOurs). The chat window's requests to the gateway port also carry the token and the chat
+// text, and they are not checked this way. The proof: a fresh nonce goes out on a request with no
+// headers and the answer must be HMAC-SHA256(token, nonce). The proof is asked before each such send
+// and is not cached; an unchanged push sends nothing and asks for none. A listener that fails it, or a host with
 // no token to check against, gets no push and no key test (both fail like an unreachable gateway).
 // getSidecarPid() is null while this host did not start the gateway, and then nothing is sent either.
 // The status read carries no key and no token and is unaffected.
@@ -272,12 +274,23 @@ function create(deps) {
 
   // -- handlers ---------------------------------------------------------------
 
+  // A host that cannot name the sender's surface, or throws while trying, answers false (fails closed).
+  function isSettingsWindow(context) {
+    const sender = context && context.sender;
+    const host = deps.host;
+    if (!sender || !host || typeof host.getSurfaceForSender !== "function") return false;
+    try {
+      return host.getSurfaceForSender(sender) === SETTINGS_SURFACE;
+    } catch {
+      return false;
+    }
+  }
+
   // Every handler answers the Settings window only: the key, the switch and the model are not for the
   // chat window (it renders model output) or any other window. deps.host is read at call time.
   function fromSettings(fn) {
     return (payload, context) => {
-      const sender = context && context.sender;
-      if (!sender || !deps.host || deps.host.getSurfaceForSender(sender) !== SETTINGS_SURFACE) throw new Error("Settings window required");
+      if (!isSettingsWindow(context)) throw new Error("Settings window required");
       return fn(payload, context);
     };
   }

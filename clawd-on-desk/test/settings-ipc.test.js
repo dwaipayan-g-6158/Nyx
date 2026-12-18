@@ -7,7 +7,8 @@ const os = require("node:os");
 const path = require("node:path");
 const zlib = require("node:zlib");
 
-const { registerSettingsIpc } = require("../src/settings-ipc");
+const { registerSettingsIpc, runSettingsUpdate } = require("../src/settings-ipc");
+const { createSettingsController } = require("../src/settings-controller");
 
 class FakeIpcMain {
   constructor() {
@@ -345,6 +346,64 @@ test("settings:update refuses every nyxCloud pref and still passes other keys th
     value: 0.5,
   });
   assert.deepStrictEqual(calls, [["applyUpdate", "soundVolume", 0.5]]);
+});
+
+test("runSettingsUpdate refuses nyxCloud-prefixed keys without calling applyUpdate", () => {
+  const calls = [];
+  const controller = { applyUpdate: (...args) => { calls.push(args); return { status: "ok" }; } };
+  const refused = { status: "error", message: "nyxCloud settings are changed from the Claude section of Settings" };
+  for (const key of ["nyxCloudEnabled", "nyxCloudModel", "nyxCloudAnything", "nyxCloud"]) {
+    assert.deepStrictEqual(runSettingsUpdate(controller, { key, value: true }), refused, key);
+  }
+  assert.deepStrictEqual(calls, []);
+  assert.deepStrictEqual(runSettingsUpdate(controller, { key: "soundVolume", value: 0.5 }), { status: "ok" });
+  assert.deepStrictEqual(calls, [["soundVolume", 0.5]]);
+});
+
+test("case and whitespace variants of the Claude prefs never write through the real settings controller", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nyx-settings-ipc-cloud-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const prefsPath = path.join(dir, "clawd-prefs.json");
+  const controller = createSettingsController({ prefsPath });
+  const before = JSON.stringify(controller.getSnapshot());
+  assert.equal(controller.get("nyxCloudEnabled"), false);
+  assert.equal(controller.get("nyxCloudModel"), "claude-sonnet-5-5");
+
+  // The exact keys never reach the controller.
+  const reached = [];
+  const spy = { applyUpdate: (key, value) => { reached.push(key); return controller.applyUpdate(key, value); } };
+  for (const [key, value] of [["nyxCloudEnabled", true], ["nyxCloudModel", "claude-opus-5-5"]]) {
+    assert.equal(runSettingsUpdate(spy, { key, value }).status, "error", key);
+  }
+  assert.deepStrictEqual(reached, []);
+
+  // A variant that still starts with nyxCloud is refused by name. Any other is not matched by the prefix
+  // guard, so the real controller must refuse it as an unknown key.
+  for (const key of ["nyxCloudEnabled ", "nyxCloudEnabled\n", "nyxCloudModel "]) {
+    const value = key.startsWith("nyxCloudModel") ? "claude-opus-5-5" : true;
+    const result = await runSettingsUpdate(spy, { key, value });
+    assert.equal(result.status, "error", JSON.stringify(key));
+    assert.match(result.message, /^nyxCloud settings are changed/, JSON.stringify(key));
+  }
+  assert.deepStrictEqual(reached, [], "the prefix variants never reached the controller");
+  const others = [
+    ["NYXCLOUDENABLED", true],
+    ["nyxcloudenabled", true],
+    [" nyxCloudEnabled", true],
+    ["nyxcloudmodel", "claude-opus-5-5"],
+    ["NyxCloudModel", "claude-opus-5-5"],
+    [" nyxCloudModel", "claude-opus-5-5"],
+  ];
+  for (const [key, value] of others) {
+    const result = await runSettingsUpdate(spy, { key, value });
+    assert.equal(result.status, "error", JSON.stringify(key));
+    assert.match(result.message, /unknown settings key/, JSON.stringify(key));
+  }
+  assert.equal(reached.length, others.length, "each of these went to the real controller and was refused there");
+  assert.equal(JSON.stringify(controller.getSnapshot()), before, "the stored prefs did not change");
+  assert.equal(controller.get("nyxCloudEnabled"), false);
+  assert.equal(controller.get("nyxCloudModel"), "claude-sonnet-5-5");
+  assert.equal(fs.existsSync(prefsPath), false, "nothing was persisted");
 });
 
 test("settings IPC delegates Hardware Buddy test approval helper", async () => {

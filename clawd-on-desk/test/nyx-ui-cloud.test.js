@@ -10,6 +10,8 @@ const { createHmac } = require("node:crypto");
 const { create, proxyFromElectron } = require("../src/nyx-ui-cloud");
 const { registerAll } = require("../src/nyx-ui-domains");
 const { createSettingsController } = require("../src/settings-controller");
+const { createCloudKey, isValidKey, KEY_FILE, KEY_PREFIX } = require("../src/nyx-cloud-key");
+const { createVault } = require("../src/nyx-vault");
 
 const KEY = "sk-ant-api03-TESTKEY-abcdefghijklmnop-wxyz";
 const NEW_KEY = "sk-ant-api03-REPLACED-abcdefghijklmnop-9876";
@@ -976,6 +978,7 @@ for (const [what, chat] of [
     assert.equal((await t.call("refresh")).configured, true);
     assert.equal(t.proofs.length, 0, "there is nothing to prove with, so nothing is asked");
     assert.equal(t.store.key, KEY, "the stored key is untouched");
+    assert.deepEqual(t.writes, [], "no pref was written");
     assertNothingSentToTheListener(t);
   });
 }
@@ -1344,12 +1347,23 @@ test("a call with no sender, a null sender or no context is refused by every clo
   untouched(t);
 });
 
-test("a host that is missing or cannot name surfaces gets every cloud handler refused", async () => {
+test("a host that is missing, cannot name surfaces or throws while naming one gets every cloud handler refused with the fixed error", async () => {
   const t = setup({ key: KEY, prefs: { nyxCloudEnabled: true } });
-  for (const host of [undefined, null, {}]) {
+  const hosts = [
+    undefined,
+    null,
+    {},
+    { getSurfaceForSender: "settings" },
+    { getSurfaceForSender: () => { throw new Error("no such window: " + KEY); } },
+  ];
+  for (const host of hosts) {
     t.deps.host = host;
     for (const [method, payload] of SETTINGS_ONLY) {
-      await assert.rejects(async () => t.call(method, payload), (err) => err instanceof Error, method);
+      await assert.rejects(async () => t.call(method, payload), (err) => {
+        assert.ok(err instanceof Error && !(err instanceof TypeError), method + ": " + err);
+        assert.match(err.message, /^Settings window required$/, method);
+        return true;
+      }, method);
     }
   }
   untouched(t);
@@ -1426,4 +1440,40 @@ test("the real controller rejects a model id that is not a Claude id", async (t)
   assert.equal(controller.applyUpdate("nyxCloudEnabled", "yes").status, "error");
   assert.doesNotMatch(controller.applyUpdate("nyxCloudEnabled", "yes").message, /unknown settings key/);
   assert.equal(controller.applyUpdate("nyxCloudEnabled", true).status, "ok");
+});
+
+// -- a key an earlier build stored under the looser shape rule ---------------------------------
+
+const FAKE_SAFE_STORAGE = {
+  isEncryptionAvailable: () => true,
+  getSelectedStorageBackend: () => "dpapi",
+  encryptString: (s) => Buffer.from("E:" + s),
+  decryptString: (b) => b.toString().slice(2),
+};
+
+test("a stored key the strict shape refuses is kept when the gateway answers 422: the push fails on a fixed log line and the key stays readable", async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nyx-cloud-legacy-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  // Written straight through the real vault, the way an earlier build could have stored it.
+  const earlier = "sk-ant-api03-caf\u00e9-stored-by-an-earlier-build";
+  assert.equal(isValidKey(earlier), false, "the strict shape refuses it");
+  const vault = createVault(dir, FAKE_SAFE_STORAGE, false, { file: KEY_FILE, prefix: KEY_PREFIX });
+  vault("commit", KEY_PREFIX + vault("seal", earlier));
+
+  const detail = [{ type: "string_pattern_mismatch", loc: ["body", "api_key"], msg: "String should match pattern", input: earlier }];
+  const s = setup({ prefs: { nyxCloudEnabled: true }, routes: { "POST /api/cloud/config": { status: 422, json: { detail } } } });
+  s.deps.cloudKey = createCloudKey({ dir, safeStorage: FAKE_SAFE_STORAGE, windows: false });
+
+  assert.equal(await s.mod.push({ force: true }), false);
+  assert.equal(s.config().length, 1, "the host tried once, and the gateway was the one to refuse");
+  assert.deepEqual(s.logs, ["Nyx cloud: the gateway did not take the Claude config (HTTP 422)"]);
+  assert.equal(s.logs.join("\n").includes("sk-ant-"), false, "no key in the log");
+  assert.equal(s.logs.join("\n").includes("caf"), false);
+
+  assert.equal(fs.existsSync(path.join(dir, KEY_FILE)), true, "the key file is not deleted");
+  assert.equal(s.deps.cloudKey.get(), earlier, "the key is still readable");
+  assert.deepEqual(s.writes, [], "no pref was touched");
+  const state = await s.call("getState");
+  assert.equal(state.configured, true);
+  assert.equal(state.keyHint, "uild");
 });
