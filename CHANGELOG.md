@@ -4,7 +4,13 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+### Added
+- **Claude as the first engine.** Add an Anthropic API key in Settings > AI Engine > Claude and choose a model: chat is answered by Claude first, and by the local model when Claude is not available. Nyx checks the key with Anthropic before it saves it, keeps it encrypted in its own file on this PC and sends it only to the engine Nyx itself started. Incognito conversations always stay on the local model, and the chat header shows which engine wrote the latest reply. The User Guide lists exactly what is sent to Anthropic.
+- **Delete a chat.** A trash button on each row of the Chats sidebar, and **Delete chat** in the chat header (also in the Compact size), ask first and then remove the conversation from this PC. Memories Nyx saved from it stay in Memory.
+
 ### Changed
+- **A file you attach stays attached for the whole chat.** Each question sends the question and the passages of the file that best match it to the model (Claude when it is on and Incognito is off, otherwise the local model), and the answer names where in the file it found them. Ask for a summary and Nyx reads the file. If the model cannot be reached, the matching lines are quoted instead. Before, Attach only quoted lines on this PC and was used up by one question. Screen snips and extracted picture text still stay on this PC.
+- A spoken question is now sent while a file is attached; a draft in the composer or an attached screen snip still keeps it out of the chat until you press Send.
 - One new logo everywhere: a violet orb with two ears and glowing eyes on a dark tile. It replaces the five older marks in the app icon and installer, the taskbar and desktop shortcut, the tray (and its flash frame), the classic and modern About pages, the chat header, avatar and empty state, the setup wizard, the mobile page's favicon and home-screen icon, reminder notifications and the README. `npm run render:icons` rebuilds all of them from `scripts/nyx-logo-art.cjs`.
 - The logo is animated now and then: it blinks and twitches an ear while idle, scans while Nyx is thinking, and shakes when you click it in the classic About page. It stands still under Reduce motion.
 - About no longer shows a copyright line or the "Based on work by OpenBMB and contributors" footer. The licence, the source link and the clawd-on-desk credit in NOTICE.md stay.
