@@ -176,8 +176,9 @@ function createLoop(deps: VoiceLoopDeps): VoiceLoop {
       capTimer = null;
       if (rec !== recorder) return;
       if (!handsFree) { void stopListening(); return; }
+      // The audio is discarded: voice with no pause for the whole cap is an empty round too.
       releaseRecorder();
-      void listen(sid);
+      void countEmpty(sid);
     }, PTT_MAX_MS);
     try {
       await recorder.start();

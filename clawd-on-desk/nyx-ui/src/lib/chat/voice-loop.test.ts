@@ -460,19 +460,104 @@ describe("createVoiceLoop hands-free with nobody talking", () => {
     g.loop.end();
   });
 
-  it("the 60 s cap restart counts no round and arms a fresh timer", async () => {
+  it("hands-free ends after two 60 s caps when voice is heard but no pause comes", async () => {
     const h = harness();
     h.loop.start({ handsFree: true });
     await listenTo(h, 1);
-    h.rec.voice();
+    h.rec.voice(); // noise that never pauses
     h.timers[0].fn();
     await listenTo(h, 2);
-    expect(h.noSpeech).toHaveLength(2);
-    expect(h.noSpeech[1].cleared).toBe(false);
-    h.noSpeech[1].fn(); // the first empty round, so the loop goes on
-    await listenTo(h, 3);
+    expect(h.rec.released).toBe(1);
     expect(h.notices).toEqual([]);
+    expect(h.noSpeech[1].cleared).toBe(false); // the restart arms a fresh no-speech timer
+    h.rec.voice();
+    h.timers[1].fn();
+    await until(() => h.loop.state() === "idle");
+    expect(h.notices).toEqual(["Stopped listening"]);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.rec.started).toBe(2);
+    expect(h.rec.released).toBe(2);
+    expect(h.rec.listening).toBe(false);
+    expect(h.submits).toBe(0);
+    expect(h.transcripts).toEqual([]);
+  });
+
+  it.each([["sent", true], ["routed to the draft", false]])("a cap followed by a spoken turn, %s, resets the count", async (_label, canSend) => {
+    const h = harness({ canSend: () => canSend });
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 1);
+    h.rec.voice();
+    h.timers[0].fn(); // cap
+    await listenTo(h, 2);
+    h.rec.voice(); // spoken
+    h.rec.finish();
+    await listenTo(h, 3);
+    expect(canSend ? h.submits : h.transcripts.length).toBe(1);
+    h.rec.voice();
+    h.timers[2].fn(); // cap
+    await listenTo(h, 4);
+    expect(h.notices).toEqual([]);
+    expect(h.loop.state()).toBe("listening");
+    h.rec.voice();
+    h.timers[3].fn(); // cap again: the second in a row
+    await until(() => h.loop.state() === "idle");
+    expect(h.notices).toEqual(["Stopped listening"]);
+    expect(h.rec.released).toBe(h.rec.started);
+  });
+
+  it("a cap from an ended or replaced listen counts against nothing", async () => {
+    const h = harness();
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 1);
     h.loop.end();
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 2);
+    h.timers[0].fn(); // the ended session's cap
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.rec.started).toBe(2);
+    expect(h.loop.state()).toBe("listening");
+    h.noSpeech[1].fn(); // the no-speech timer closes listen 2: one empty round
+    await listenTo(h, 3);
+    h.timers[1].fn(); // listen 2's cap, now a replaced listen
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.rec.started).toBe(3);
+    expect(h.notices).toEqual([]);
+    expect(h.loop.state()).toBe("listening");
+    h.timers[2].fn(); // the live cap is the second round
+    await until(() => h.loop.state() === "idle");
+    expect(h.notices).toEqual(["Stopped listening"]);
+  });
+
+  it("a no-speech timer firing after the cap closed the listen counts nothing", async () => {
+    const h = harness();
+    h.loop.start({ handsFree: true });
+    await listenTo(h, 1);
+    h.timers[0].fn(); // cap: one round
+    await listenTo(h, 2);
+    h.noSpeech[0].fn(); // listen 1's no-speech timer, now stale
+    await new Promise((r) => setTimeout(r, 20));
+    expect(h.rec.started).toBe(2);
+    expect(h.notices).toEqual([]);
+    expect(h.loop.state()).toBe("listening");
+    h.noSpeech[1].fn(); // the second round
+    await until(() => h.loop.state() === "idle");
+    expect(h.notices).toEqual(["Stopped listening"]);
+  });
+
+  it("push-to-talk at the cap is unchanged: it hands the transcript over and never counts", async () => {
+    const h = harness({ transcribe: async () => "" });
+    for (let n = 1; n <= 3; n++) {
+      h.loop.start({ handsFree: false });
+      await until(() => h.rec.started === n && h.rec.listening);
+      h.timers[n - 1].fn();
+      await until(() => h.loop.state() === "idle");
+    }
+    expect(h.notices).toEqual([]);
+    expect(h.noSpeech).toHaveLength(0);
+    expect(h.rec.started).toBe(3);
+    expect(h.rec.released).toBe(3);
+    expect(h.transcripts).toEqual([]);
+    expect(h.submits).toBe(0);
   });
 });
 
