@@ -7,7 +7,8 @@
 // node in tests.
 //
 // Privacy: full-display frames and the crop live in memory only. The only file
-// written is the OCR temp file, deleted in the finally below. Nothing here logs
+// written is the OCR temp file, deleted in the finally below (one retry if Windows
+// still holds it). Nothing here logs
 // anything derived from the screen.
 
 const MIN_SELECTION_DIP = 8;
