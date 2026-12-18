@@ -4,7 +4,7 @@
 
 **Goal:** Close the paths by which the owner's single Anthropic key could leak (a port impostor, a mis-paste, logs) or be destroyed (another window, one click), without touching how the key is stored.
 
-**Architecture:** The gateway gains a token-keyed proof route; the host verifies it before any request that carries the key or the token. The `cloud.*` handlers answer only the Settings window. Shape check runs before the key leaves the PC. Remove key asks first. A canary test on each side pins "the key is nowhere it should not be".
+**Architecture:** The gateway gains a token-keyed proof route; the host's cloud code verifies it before any request that carries the key or the token (the chat window's requests carry the token unverified: see the spec's Residual limits). The `cloud.*` handlers answer only the Settings window. Shape check runs before the key leaves the PC. Remove key asks first. A canary test on each side pins "the key is nowhere it should not be".
 
 **Tech Stack:** Python 3.11 (FastAPI, pytest, `anthropic` 2.22 on `httpx2`), Electron/Node (`node:test`), React + vitest in `clawd-on-desk/nyx-ui`.
 
@@ -22,8 +22,8 @@
 
 ## Review Focus
 
-1. A listener on the gateway port answers `ok:true` on every route, or answers the proof route with a wrong, empty, replayed or echoed proof. Expected: it receives zero requests carrying `api_key` or `X-Nyx-Token`. Pinned in Task 2.
-2. A gateway started with no token (a manual `python -m gateway`). Expected: no proof, so the host sends nothing and shows its fixed "engine could not check" sentence; nothing crashes. Pinned in Tasks 1 and 2.
+1. A listener on the gateway port answers `ok:true` on every route, or answers the proof route with a wrong, empty, replayed or echoed proof. Expected: it receives zero requests from the host's cloud code carrying `api_key` or `X-Nyx-Token` (chat requests carry the token unverified: a residual limit). Pinned in Task 2.
+2. A gateway started with no token (a manual `python -m gateway`). Expected: no proof, so the host's cloud code sends nothing and shows its fixed "engine could not check" sentence; nothing crashes. Pinned in Tasks 1 and 2.
 3. The chat window, an unknown window, or a null sender calls any `cloud.*` handler, or `settings.update` for `nyxCloudEnabled`/`nyxCloudModel`. Expected: refused, key file and prefs untouched. Pinned in Task 3.
 4. A mis-pasted secret (spaces or a newline inside, non-ASCII, 19 or 301 characters, no `sk-ant-` prefix). Expected: refused before any `fetchJson`. Pinned in Task 4.
 5. Remove key: Escape, a click outside the dialog, Cancel, or a double click on Remove. Expected: the key stays and `cloud.disconnect` is called at most once, only on Confirm. Pinned in Task 5.
@@ -47,7 +47,7 @@
 - [ ] **Step 4:** run the whole `tests/test_cloud_routes.py` and `tests/test_cloud_chat_routing.py`; expect PASS.
 - [ ] **Step 5: Commit** `Let the gateway prove it holds this run's token without sending it`.
 
-### Task 2: The host sends the key and token only to a gateway that proved itself
+### Task 2: The host's cloud code sends the key and token only to a gateway that proved itself
 
 **Files:**
 - Modify: `clawd-on-desk/src/nyx-ui-cloud.js`

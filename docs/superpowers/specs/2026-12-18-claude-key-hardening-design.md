@@ -18,7 +18,7 @@ The owner has exactly one Anthropic API key and cannot create another. The key m
 
 ## Decisions
 
-- Fix F1 with a proof the spawned gateway can give and an impostor cannot: `GET /api/cloud/proof?nonce=<hex>` returns `HMAC-SHA256(token, "nyx-gateway-proof-v1:" + nonce)`. The host verifies it before any request that carries the key or the token. Nothing secret is sent to an unproven listener.
+- Fix F1 with a proof the spawned gateway can give and an impostor cannot: `GET /api/cloud/proof?nonce=<hex>` returns `HMAC-SHA256(token, "nyx-gateway-proof-v1:" + nonce)`. The host's cloud code verifies it before any request that carries the key or the token; the chat window's requests carry the token unverified (see Residual limits).
 - Fix F2/F5 by gating all six `cloud.*` handlers to the `settings` surface and refusing `nyxCloud*` in `runSettingsUpdate`.
 - F3: a confirmation dialog, Cancel is the default.
 - F4: one shape rule, `^sk-ant-[\x21-\x7e]+$`, 20-300 characters, checked in the host before the test call and in the gateway request models.
@@ -34,7 +34,7 @@ The owner has exactly one Anthropic API key and cannot create another. The key m
 
 ## Residual limits (stated, not fixed)
 
-Any process running as the owner can decrypt the DPAPI file; the key sits in gateway memory while Claude is on; the chat window already talks to whatever listens on port 18765 (hardcoded in the renderer), which this work does not change; Anthropic receives the key by design.
+Any process running as the owner can decrypt the DPAPI file; the key sits in gateway memory while Claude is on; the chat window already talks to whatever listens on port 18765 (hardcoded in the renderer) and sends it the gateway token and the chat text with no proof step, which this work does not change (the token does not reveal the saved key); Anthropic receives the key by design.
 
 ## Approaches considered
 
