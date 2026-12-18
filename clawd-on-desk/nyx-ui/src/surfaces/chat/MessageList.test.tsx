@@ -42,6 +42,13 @@ describe("MessageList", () => {
     expect(screen.getByRole("button", { name: "Read aloud" })).toBeInTheDocument();
   });
 
+  it("a note renders as plain text", () => {
+    const text = "[x](https://evil.example) **b**";
+    const { container } = list({ messages: [m("1", "assistant", text, { note: true, canRegenerate: false })] });
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(container.querySelector("a, strong")).toBeNull();
+  });
+
   it("marks a stopped message", () => {
     list({ messages: [m("1", "user", "hi"), m("2", "assistant", "Hel", { stopped: true })] });
     expect(screen.getByText("Stopped")).toBeInTheDocument();

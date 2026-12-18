@@ -85,6 +85,7 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
   const attachedRef = useRef(0);
 
   const onIntent = useCallback((i: Intent, rt: ChatRuntime) => {
+    if (typeof i.note === "string" && i.note.trim()) rt.session.say(i.note);
     if (i.document) void rt.session.runDocument(i.document);
     else if (typeof i.ask === "string" && i.ask.trim()) void rt.session.send(i.ask);
     if (i.voice) {

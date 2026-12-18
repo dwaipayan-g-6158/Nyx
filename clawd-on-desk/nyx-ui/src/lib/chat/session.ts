@@ -43,6 +43,7 @@ export const INCOGNITO_REMEMBER = "Incognito is on, so I won't save that.";
 export const REMEMBER_SAVED = "Saved on this device. Manage notes in Memory.";
 export const REMEMBER_FAILED = "I couldn't save that.";
 const SEED_MESSAGES = 12;
+const NOTE_CHARS = 500;
 const MERGE_PART_CHARS = 1200;
 const ACTION_LABEL: Record<DocAction, string> = {
   summarize: "Summarize", extract: "Extract key points from", ask: "Ask about", risks: "Find risks in", rewrite: "Rewrite", translate: "Translate",
@@ -133,12 +134,12 @@ export function createSession(o: {
 
   async function persist(): Promise<boolean> {
     if (convIncognito !== false) return false;
-    return o.conversations.save({ id: conversationId, createdAt, messages: messages.map(({ role, content, at }) => ({ role, content, at })) });
+    return o.conversations.save({ id: conversationId, createdAt, messages: messages.filter((m) => !m.note).map(({ role, content, at }) => ({ role, content, at })) });
   }
 
   /** Completed exchanges plus the current user turn: a stopped or failed turn never reaches the model. */
   function contextMessages(): Msg[] {
-    const list = messages.slice(contextStart);
+    const list = messages.slice(contextStart).filter((m) => !m.note);
     const out: Msg[] = [];
     list.forEach((m, i) => {
       if (m.role === "assistant") {
@@ -454,6 +455,13 @@ export function createSession(o: {
     regenerate,
     attach,
     detach() { index = null; emit(); },
+    /** A display-only note (a toast's text): shown in the thread, never sent to the model and never saved. */
+    say(text: string) {
+      const note = text.trim().slice(0, NOTE_CHARS);
+      if (!note) return;
+      push({ ...msg("assistant", note), canRegenerate: false, note: true });
+      emit();
+    },
     runDocument,
     newConversation() {
       if (phase !== "idle") void stop();

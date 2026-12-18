@@ -68,6 +68,25 @@ describe("ChatSurface", () => {
     expect(await screen.findByText("Hello there.")).toBeInTheDocument();
   });
 
+  it("an intent with a note shows it in the thread", async () => {
+    const { bridge } = chatBridge();
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    bridge.emit("chat", "intent", { note: "Reminder: call Rahul" });
+    await tick(30);
+    expect(await screen.findByText("Reminder: call Rahul")).toBeInTheDocument();
+    expect(sidecar.chats).toHaveLength(0);
+  });
+
+  it("an intent with a blank note adds nothing", async () => {
+    const { bridge } = chatBridge();
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    bridge.emit("chat", "intent", { note: "   " });
+    await tick(30);
+    expect(screen.queryByRole("log")).toBeNull();
+  });
+
   it("renders the header engine slot", async () => {
     const { bridge } = chatBridge();
     render(<ChatSurface bridge={bridge} engineSlot={<span>ENGINE</span>} />);

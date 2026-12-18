@@ -9,6 +9,7 @@ export type Intent = {
   mode?: ChatMode;
   voice?: boolean;
   ask?: string;
+  note?: string;
   document?: { name: string; text: string; action: DocAction; truncated: boolean };
 };
 export type Size = { width: number; height: number };

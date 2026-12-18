@@ -82,7 +82,7 @@ export function MessageList({
                 <NyxMark className="mt-0.5" />
                 <div className="min-w-0 flex-1">
                   <div data-find className={m === lastAssistant && phase === "streaming" ? "nyx-streaming" : undefined}>
-                    <Markdown text={m.content} />
+                    {m.note ? <div className="nyx-md whitespace-pre-wrap">{m.content}</div> : <Markdown text={m.content} />}
                   </div>
                   <div className={m === lastAssistant ? "mt-1" : "-mb-3 mt-0.5 opacity-0 transition-opacity group-hover/msg:opacity-100 group-focus-within/msg:opacity-100"}>
                     <MessageActions

@@ -327,6 +327,48 @@ describe("createSession", () => {
     expect(s.getState().messages).toHaveLength(4);
   });
 
+  it("say adds a flagged assistant message", () => {
+    const { s, last, store, moods, speaker } = setup();
+    s.say("Reminder: call Rahul");
+    expect(last()).toMatchObject({ role: "assistant", content: "Reminder: call Rahul", canRegenerate: false, note: true });
+    expect(s.getState().phase).toBe("idle");
+    s.say("x".repeat(600));
+    expect(last().content).toHaveLength(500);
+    expect(store.patch).not.toHaveBeenCalled();
+    expect(moods).toEqual([]);
+    expect(speaker.speak).not.toHaveBeenCalled();
+  });
+
+  it("a note is not in the turns sent to the model", async () => {
+    const { s, side } = setup();
+    s.say("Reminder: call Rahul");
+    await s.send("hi");
+    expect(side.requests[0].messages).toEqual([{ role: "user", content: "hi" }]);
+    expect(JSON.stringify(side.requests[0])).not.toContain("Rahul");
+  });
+
+  it("a note between a failed turn and the next one is not taken for the reply", async () => {
+    const { s, side } = setup();
+    side.manual();
+    const first = s.send("one");
+    await vi.waitFor(() => expect(side.replies).toHaveLength(1));
+    s.say("Reminder: call Rahul");
+    side.replies[0].fail("boom");
+    await first;
+    side.reply(["ok"]);
+    expect(await s.send("two")).toBe(true);
+    expect(side.requests[1].messages).toEqual([{ role: "user", content: "two" }]);
+  });
+
+  it("a note is not saved", async () => {
+    const { s, store } = setup();
+    s.say("Reminder: call Rahul");
+    await s.send("hi");
+    expect(store.doc.conversations[0].messages.map((m) => m.content)).toEqual(["hi", "Hello there."]);
+    expect(JSON.stringify(store.patch.mock.calls)).not.toContain("Rahul");
+    expect(s.getState().messages.map((m) => m.content)).toEqual(["Reminder: call Rahul", "hi", "Hello there."]);
+  });
+
   it("opens a stored conversation and continues it", async () => {
     const { s, store, side } = setup({ init: (d) => {
       d.conversations.push({ id: "c9", title: "T", pinned: false, createdAt: 1, updatedAt: 1, messages: [{ role: "user", content: "earlier", at: 5 }, { role: "assistant", content: "yes", at: 6 }] });
