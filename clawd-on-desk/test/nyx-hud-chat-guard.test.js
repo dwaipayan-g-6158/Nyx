@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createHudChatGuard } = require("../src/nyx-hud-chat-guard");
+const { createHudChatGuard, isChatModuleOpen } = require("../src/nyx-hud-chat-guard");
 
 test("onChatOpen calls clearReveal then syncHud, in that order", () => {
   const calls = [];
@@ -48,4 +48,19 @@ test("allowReveal is false while isChatOpen() is true and true otherwise", () =>
   assert.equal(guard.allowReveal(), false);
   open = false;
   assert.equal(guard.allowReveal(), true);
+});
+
+test("isChatModuleOpen reads the chat module's isOpen() whatever its enabled() says", () => {
+  // ask and startWithDocument open the new chat window while the nyxUiChat flag is off.
+  const flagOff = { enabled: () => false, isOpen: () => true };
+  assert.equal(isChatModuleOpen(() => flagOff), true);
+  assert.equal(isChatModuleOpen(() => ({ enabled: () => true, isOpen: () => false })), false);
+});
+
+test("isChatModuleOpen is false for a missing module, a missing isOpen or a throwing getter or isOpen", () => {
+  assert.equal(isChatModuleOpen(() => null), false);
+  assert.equal(isChatModuleOpen(() => undefined), false);
+  assert.equal(isChatModuleOpen(() => ({})), false);
+  assert.equal(isChatModuleOpen(() => { throw new TypeError("modules is undefined"); }), false);
+  assert.equal(isChatModuleOpen(() => ({ isOpen: () => { throw new Error("window gone"); } })), false);
 });

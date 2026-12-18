@@ -24,4 +24,15 @@ function createHudChatGuard({ getHud, syncHud, isChatOpen }) {
   return { onChatOpen, allowReveal };
 }
 
-module.exports = { createHudChatGuard };
+// True while the chat window is open. Reads the module itself, not nyxChat(): that is null while
+// the nyxUiChat flag is off, yet ask and startWithDocument still open this window.
+function isChatModuleOpen(getChat) {
+  try {
+    const chat = getChat();
+    return !!chat && typeof chat.isOpen === "function" && !!chat.isOpen();
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { createHudChatGuard, isChatModuleOpen };

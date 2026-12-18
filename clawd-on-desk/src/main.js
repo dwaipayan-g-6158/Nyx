@@ -95,7 +95,7 @@ const { registerAll: registerNyxUiDomains } = require("./nyx-ui-domains");
 const { getSurface: getNyxUiSurface } = require("./nyx-ui-surfaces");
 const { createStore: createNyxStore } = require("./nyx-store");
 const { activeNyxChat, hasBuiltSurface, openSettingsRoute, toggleThinkingRoute } = require("./nyx-host-routing");
-const { createHudChatGuard } = require("./nyx-hud-chat-guard");
+const { createHudChatGuard, isChatModuleOpen } = require("./nyx-hud-chat-guard");
 const nyxMood = require("./nyx-mood");
 const { createPetBehaviors, roamSvgFor } = require("./nyx-pet-behaviors");
 const { classifyDrop } = require("./nyx-drop-router");
@@ -1939,10 +1939,7 @@ getSessionHudWindow = _sessionHud.getWindow;
 hudChatGuard = createHudChatGuard({
   getHud: () => _sessionHud,
   syncHud: () => syncSessionHudVisibility(),
-  isChatOpen: () => {
-    const chat = nyxChat();
-    return !!chat && chat.isOpen();
-  },
+  isChatOpen: () => isChatModuleOpen(() => nyxUi.modules.chat),
 });
 
 agentRuntime = createAgentRuntimeMain({
