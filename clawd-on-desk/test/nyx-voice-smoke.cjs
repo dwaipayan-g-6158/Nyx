@@ -109,7 +109,7 @@ async function driveVoice({ run, sidecar, pause = (ms) => new Promise((resolve) 
   assert.equal(await run('sim.started'), 0);
   assert.equal(await recording(), false);
 
-  // Voice opens the panel and listens (push-to-talk); End goes back to idle.
+  // Voice opens the one-row bar and listens (hands-free); End goes back to idle.
   await click('Voice');
   await page('sim.listening', 'listening after the Voice click');
   await page('document.querySelector(\'[data-recording="true"]\') !== null', 'the recording indicator');
@@ -117,8 +117,8 @@ async function driveVoice({ run, sidecar, pause = (ms) => new Promise((resolve) 
   await page('!sim.listening', 'the mic released after End');
   assert.equal(await recording(), false);
 
-  // Ten hands-free turns.
-  await click('Hands-free');
+  // Ten hands-free turns: the same Voice click starts them.
+  await click('Voice');
   for (let i = 1; i <= TURNS; i++) {
     await page('sim.listening', 'listening for turn ' + i);
     assert.equal(await recording(), true, 'the indicator is on while listening, turn ' + i);

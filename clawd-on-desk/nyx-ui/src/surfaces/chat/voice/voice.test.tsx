@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VoiceLoop, VoiceState } from "@/lib/chat/voice-loop";
@@ -96,6 +96,18 @@ describe("Waveform", () => {
     hidden.mockRestore();
   });
 
+  it("a narrow canvas draws fewer bars, none of them negative", () => {
+    const width = vi.spyOn(HTMLCanvasElement.prototype, "clientWidth", "get").mockReturnValue(96);
+    render(<Waveform analyser={fakeAnalyser(0.5)} active />);
+    runFrame();
+    width.mockRestore();
+    const widths = ctx.fillRect.mock.calls.map((c) => c[2] as number);
+    expect(widths.length).toBeGreaterThanOrEqual(8);
+    expect(widths.length).toBeLessThan(24);
+    expect(widths.every((w) => w >= 1)).toBe(true);
+    expect(ctx.fillRect.mock.calls.at(-1)![0] + widths.at(-1)!).toBeLessThanOrEqual(96);
+  });
+
   it("under reduced motion shows a meter instead of bars", () => {
     document.documentElement.setAttribute("data-motion", "reduce");
     render(<Waveform analyser={fakeAnalyser()} active />);
@@ -170,10 +182,12 @@ describe("VoicePanel", () => {
   const prefs = () => createVoicePrefs(memoryStorage());
   const speaker = { speak: vi.fn(async () => true), analyser: null };
   const media = () => fakeMedia([]) as unknown as MediaDevices;
+  const panel = (loop: ReturnType<typeof fakeLoop>, extra: { prefs?: ReturnType<typeof prefs>; onClose?: () => void } = {}) =>
+    render(<VoicePanel loop={loop as unknown as VoiceLoop} speaker={speaker} prefs={extra.prefs ?? prefs()} media={media()} onClose={extra.onClose} />);
 
   it("shows a recording status exactly while listening", () => {
-    const loop = fakeLoop();
-    const { container } = render(<VoicePanel loop={loop as unknown as VoiceLoop} speaker={speaker} prefs={prefs()} media={media()} />);
+    const loop = fakeLoop("thinking");
+    const { container } = panel(loop);
     expect(container.querySelector('[data-recording="true"]')).toBeNull();
     loop.set("listening");
     const rec = container.querySelector('[data-recording="true"]');
@@ -184,34 +198,86 @@ describe("VoicePanel", () => {
     expect(container.querySelector('[data-recording="true"]')).toBeNull();
   });
 
-  it("Stop sends what was said and End leaves hands-free", () => {
+  it("there is no Talk or Hands-free button and no \"Ready to listen\" row", () => {
+    const loop = fakeLoop();
+    const { container } = panel(loop);
+    const none = () => {
+      expect(screen.queryByRole("button", { name: "Talk" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Hands-free" })).toBeNull();
+      expect(screen.queryByText("Ready to listen")).toBeNull();
+    };
+    none();
+    expect(container.querySelector("section")).toBeNull();
+    loop.set("listening");
+    none();
+  });
+
+  it("while listening the row shows Listening, the live draft, End and the settings gear, and no Interrupt", () => {
     const loop = fakeLoop("listening");
-    render(<VoicePanel loop={loop as unknown as VoiceLoop} speaker={speaker} prefs={prefs()} media={media()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
-    expect(loop.stopListening).toHaveBeenCalled();
+    loop.draft = () => "Draft · and what should I do";
+    panel(loop);
+    loop.set("listening");
+    const row = screen.getByRole("region", { name: "Voice" });
+    expect(within(row).getByRole("status")).toHaveTextContent("Listening");
+    expect(within(row).getByText("Draft · and what should I do")).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "End" })).toBeInTheDocument();
+    expect(within(row).getByRole("button", { name: "Voice settings" })).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Interrupt" })).toBeNull();
+    expect(within(row).queryByRole("button", { name: "Stop" })).toBeNull();
+  });
+
+  it("while thinking or speaking the row shows Interrupt", () => {
+    const loop = fakeLoop("listening");
+    panel(loop);
+    for (const s of ["transcribing", "listening"] as const) {
+      loop.set(s);
+      expect(screen.queryByRole("button", { name: "Interrupt" })).toBeNull();
+    }
+    for (const s of ["thinking", "speaking"] as const) {
+      loop.set(s);
+      fireEvent.click(screen.getByRole("button", { name: "Interrupt" }));
+      expect(loop.interrupt).toHaveBeenCalled();
+      loop.interrupt.mockClear();
+    }
+    expect(screen.getByRole("button", { name: "End" })).toBeInTheDocument();
+  });
+
+  it("the level meter sits in the row only while listening or speaking", () => {
+    const loop = fakeLoop("listening");
+    const { container } = panel(loop);
+    expect(container.querySelector("canvas")).not.toBeNull();
+    loop.set("thinking");
+    expect(container.querySelector("canvas")).toBeNull();
+    loop.set("speaking");
+    expect(container.querySelector("canvas")).not.toBeNull();
+  });
+
+  it("End ends the loop", () => {
+    const loop = fakeLoop("listening");
+    const onClose = vi.fn();
+    panel(loop, { onClose });
     fireEvent.click(screen.getByRole("button", { name: "End" }));
     expect(loop.end).toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalled();
   });
 
-  it("Talk and Hands-free start the loop", () => {
+  it("Ctrl+Shift+Space starts hands-free when idle, finishes the turn when listening, ends otherwise", () => {
     const loop = fakeLoop();
-    render(<VoicePanel loop={loop as unknown as VoiceLoop} speaker={speaker} prefs={prefs()} media={media()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Hands-free" }));
+    panel(loop);
+    const chord = () => fireEvent.keyDown(window, { key: " ", code: "Space", ctrlKey: true, shiftKey: true });
+    chord();
+    expect(loop.start).toHaveBeenCalledTimes(1);
     expect(loop.start).toHaveBeenCalledWith({ handsFree: true });
-  });
-
-  it("Ctrl+Shift+Space toggles listening", () => {
-    const loop = fakeLoop();
-    render(<VoicePanel loop={loop as unknown as VoiceLoop} speaker={speaker} prefs={prefs()} media={media()} />);
-    fireEvent.keyDown(window, { key: " ", code: "Space", ctrlKey: true, shiftKey: true });
-    expect(loop.start).toHaveBeenCalledWith({ handsFree: false });
-    fireEvent.keyDown(window, { key: " ", code: "Space", ctrlKey: true, shiftKey: true });
-    expect(loop.stopListening).toHaveBeenCalled();
+    chord();
+    expect(loop.stopListening).toHaveBeenCalledTimes(1);
+    expect(loop.end).not.toHaveBeenCalled();
+    chord();
+    expect(loop.end).toHaveBeenCalledTimes(1);
   });
 
   it("Speed writes prefs.rate", () => {
     const p = prefs();
-    render(<VoicePanel loop={fakeLoop() as unknown as VoiceLoop} speaker={speaker} prefs={p} media={media()} />);
+    panel(fakeLoop("listening"), { prefs: p });
     fireEvent.click(screen.getByRole("button", { name: "Voice settings" }));
     fireEvent.change(screen.getByRole("slider", { name: "Speed" }), { target: { value: "3" } });
     expect(p.get().rate).toBe(3);

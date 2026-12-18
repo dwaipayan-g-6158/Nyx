@@ -5,7 +5,7 @@
 import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
 import type { Lang } from "@/i18n";
 import { KOKORO_FALLBACK_NOTICE, SPEECH_UNAVAILABLE_NOTICE } from "@/lib/chat/speaker";
-import { MIC_ERROR_NOTICE, MIC_LOST_NOTICE, VOICE_ERROR_NOTICE } from "@/lib/chat/voice-loop";
+import { MIC_ERROR_NOTICE, MIC_LOST_NOTICE, STOPPED_LISTENING_NOTICE, VOICE_ERROR_NOTICE } from "@/lib/chat/voice-loop";
 
 const EN = {
   title: "Nyx",
@@ -68,8 +68,7 @@ const EN = {
   dismiss: "Dismiss",
   sendHint: "Enter to send · Shift+Enter for a new line",
   narration: "Coding agent update",
-  // Push-to-talk: the panel's status line and the notices the voice code raises in English.
-  voiceIdle: "Ready to listen",
+  // The voice row's status line while a session runs, and the notices the voice code raises in English.
   voiceListening: "Listening",
   voiceTranscribing: "Transcribing…",
   voiceThinking: "Thinking…",
@@ -79,6 +78,7 @@ const EN = {
   micLost: MIC_LOST_NOTICE,
   micError: MIC_ERROR_NOTICE,
   voiceError: VOICE_ERROR_NOTICE,
+  voiceStopped: STOPPED_LISTENING_NOTICE,
   // Find in the open conversation.
   find: "Find in chat",
   findLabel: "Find in this chat",
@@ -117,7 +117,7 @@ export function useChatStrings(): ChatStrings {
   return useContext(StringsContext);
 }
 
-const NOTICE_KEYS = ["kokoroFallback", "speechUnavailable", "micLost", "micError", "voiceError"] as const;
+const NOTICE_KEYS = ["kokoroFallback", "speechUnavailable", "micLost", "micError", "voiceError", "voiceStopped"] as const;
 
 /** The voice code raises its notices in English; this puts them in the display language (a suffix such as the error name stays). */
 export function localizeNotice(text: string, strings: ChatStrings): string {

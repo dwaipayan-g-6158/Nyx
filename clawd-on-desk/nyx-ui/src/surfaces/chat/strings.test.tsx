@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Composer } from "./Composer";
 import { ChatStringsProvider, createChatStrings, localizeNotice, STRINGS } from "./strings";
 import { KOKORO_FALLBACK_NOTICE, SPEECH_UNAVAILABLE_NOTICE } from "@/lib/chat/speaker";
-import { MIC_ERROR_NOTICE, MIC_LOST_NOTICE, VOICE_ERROR_NOTICE } from "@/lib/chat/voice-loop";
+import { MIC_ERROR_NOTICE, MIC_LOST_NOTICE, STOPPED_LISTENING_NOTICE, VOICE_ERROR_NOTICE } from "@/lib/chat/voice-loop";
 
 const noop = () => {};
 const composer = () => (
@@ -41,9 +41,9 @@ describe("chat strings", () => {
     expect(STRINGS.thinkingOn).toBeTruthy();
     expect(STRINGS.thinkingOff).toBeTruthy();
     expect(STRINGS.thinkingNeedsDefault).toBeTruthy();
-    expect([STRINGS.voiceIdle, STRINGS.voiceListening, STRINGS.voiceTranscribing, STRINGS.voiceThinking, STRINGS.voiceSpeaking].every(Boolean)).toBe(true);
-    expect([STRINGS.kokoroFallback, STRINGS.speechUnavailable, STRINGS.micLost, STRINGS.micError, STRINGS.voiceError]).toEqual([
-      KOKORO_FALLBACK_NOTICE, SPEECH_UNAVAILABLE_NOTICE, MIC_LOST_NOTICE, MIC_ERROR_NOTICE, VOICE_ERROR_NOTICE,
+    expect([STRINGS.voiceListening, STRINGS.voiceTranscribing, STRINGS.voiceThinking, STRINGS.voiceSpeaking].every(Boolean)).toBe(true);
+    expect([STRINGS.kokoroFallback, STRINGS.speechUnavailable, STRINGS.micLost, STRINGS.micError, STRINGS.voiceError, STRINGS.voiceStopped]).toEqual([
+      KOKORO_FALLBACK_NOTICE, SPEECH_UNAVAILABLE_NOTICE, MIC_LOST_NOTICE, MIC_ERROR_NOTICE, VOICE_ERROR_NOTICE, STOPPED_LISTENING_NOTICE,
     ]);
   });
 });
@@ -54,6 +54,12 @@ describe("localizeNotice", () => {
   it("puts the voice code's English notices in the display language, keeping an error-name suffix", () => {
     expect(localizeNotice(MIC_LOST_NOTICE, ko)).toBe("마이크 연결이 끊어졌습니다");
     expect(localizeNotice(MIC_ERROR_NOTICE + " (NotAllowedError)", ko)).toBe("마이크를 사용할 수 없습니다 (NotAllowedError)");
+  });
+
+  it("puts the Stopped listening notice in the display language", () => {
+    const stopped = createChatStrings("ko", { ko: { voiceStopped: "듣기를 멈췄습니다" } });
+    expect(localizeNotice(STOPPED_LISTENING_NOTICE, stopped)).toBe("듣기를 멈췄습니다");
+    expect(localizeNotice(STOPPED_LISTENING_NOTICE, ko)).toBe(STOPPED_LISTENING_NOTICE);
   });
 
   it("leaves an untranslated notice in English and any other text alone", () => {

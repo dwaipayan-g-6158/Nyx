@@ -1,4 +1,5 @@
 import { screen } from "@testing-library/react";
+import { afterEach } from "vitest";
 import { describeSurfaceA11y, type SurfaceStep } from "@/test/surface-a11y";
 import CHAT_A11Y_FIXTURES from "./a11y-fixtures";
 
@@ -43,6 +44,8 @@ async function openHistory(user: Parameters<NonNullable<SurfaceStep["run"]>>[0])
   if (toggle) await user.click(toggle);
 }
 
+afterEach(() => { delete (globalThis as Record<string, unknown>).__NYX_CHAT_TEST__; });
+
 describeSurfaceA11y("chat", {
   fixtures: CHAT_A11Y_FIXTURES,
   fetch: engine,
@@ -85,9 +88,13 @@ describeSurfaceA11y("chat", {
     {
       name: "voice panel",
       run: async (user) => {
+        // The row exists only while a session runs, and jsdom has no microphone to run one on.
+        (globalThis as Record<string, unknown>).__NYX_CHAT_TEST__ = {
+          makeRecorder: () => ({ start: async () => {}, stop: async () => null, cancel: () => {}, analyser: null }),
+        };
         await user.click(screen.getByRole("button", { name: "Voice" }));
       },
-      ready: () => screen.findByRole("button", { name: "Close voice" }),
+      ready: () => screen.findByRole("button", { name: "End" }),
     },
   ],
 });

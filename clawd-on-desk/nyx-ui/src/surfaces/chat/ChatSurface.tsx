@@ -82,7 +82,6 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
   const [refreshKey, setRefreshKey] = useState(0);
   const draftRef = useRef(draft);
   draftRef.current = draft;
-  const attachedRef = useRef(0);
 
   const onIntent = useCallback((i: Intent, rt: ChatRuntime) => {
     if (typeof i.note === "string" && i.note.trim()) rt.session.say(i.note);
@@ -90,17 +89,16 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
     else if (typeof i.ask === "string" && i.ask.trim()) void rt.session.send(i.ask);
     if (i.voice) {
       setVoiceOpen(true);
-      rt.loop.start({ handsFree: false });
+      rt.loop.start({ handsFree: true });
     }
   }, []);
 
   const { rt, mode, setMode, sessionState: s, healthState: health, voiceState, speaking } = useChat(bridge, {
     onNotice: (t) => setNotice(localizeNotice(t, stringsRef.current)),
     onTranscript: (t) => setDraft((d) => (d.trim() ? d.trimEnd() + " " + t : t)),
-    canSend: () => !draftRef.current.trim() && attachedRef.current === 0,
+    canSend: () => !draftRef.current.trim(),
     onIntent,
   });
-  attachedRef.current = s.attached;
   const compact = mode === "compact";
   const mainRef = useRef<HTMLElement>(null);
   const [findOpen, setFindOpen] = useState(false);
@@ -120,6 +118,12 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
   // Coding-agent narration: Compact only, and never over a reply, the mic or speech.
   const narration = useNarration(bridge, !!rt && mode === "compact" && s.phase === "idle" && voiceState === "idle" && !speaking);
   useVoiceLevel(rt?.loop ?? null, rt?.speaker ?? null, rt?.mood ?? null, voiceState);
+  // The voice row exists only while a session runs: close it when the session goes from active to idle.
+  const prevVoice = useRef(voiceState);
+  useEffect(() => {
+    if (prevVoice.current !== "idle" && voiceState === "idle") setVoiceOpen(false);
+    prevVoice.current = voiceState;
+  }, [voiceState]);
 
   useEffect(() => {
     if (!notice) return;
@@ -161,7 +165,7 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
       if (!voiceOpen && isTalkShortcut(e)) {
         e.preventDefault();
         setVoiceOpen(true);
-        rt.loop.start({ handsFree: false });
+        rt.loop.start({ handsFree: true });
       }
     };
     // On document (bubble): after Radix's capture-phase Escape, before the shell's window listener.
@@ -227,9 +231,10 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
     void rt.speaker.speak(m.content, true).finally(() => setSpeakingId((id) => (id === m.id ? null : id)));
   };
   const toggleVoice = () => {
-    if (voiceOpen) { rt.loop.end(); setVoiceOpen(false); return; }
+    // The loop is the truth: voiceOpen lags it by a commit after a session ends.
+    if (rt.loop.state() !== "idle") { rt.loop.end(); setVoiceOpen(false); return; }
     setVoiceOpen(true);
-    rt.loop.start({ handsFree: false });
+    rt.loop.start({ handsFree: true });
   };
   const setIncognitoPref = (v: boolean) => {
     setIncognito(v);
@@ -323,7 +328,7 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
             </div>
           ) : null}
           {voiceOpen ? (
-            <VoicePanel loop={rt.loop} speaker={rt.speaker} prefs={rt.prefs} onClose={() => { rt.loop.end(); setVoiceOpen(false); }} />
+            <VoicePanel loop={rt.loop} speaker={rt.speaker} prefs={rt.prefs} onClose={() => setVoiceOpen(false)} />
           ) : null}
           <Composer
             value={draft}
@@ -332,7 +337,7 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
             onStop={() => void rt.session.stop()}
             onAttach={() => void attach()}
             onMic={toggleVoice}
-            micActive={voiceOpen}
+            micActive={voiceState !== "idle"}
             busy={generating}
             disabled={offline}
             attached={s.attached}

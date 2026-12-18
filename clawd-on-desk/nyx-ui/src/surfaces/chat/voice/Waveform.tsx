@@ -4,10 +4,11 @@ import { prefersReducedMotion } from "./motion";
 
 const BARS = 48;
 const GAP = 2;
+const MIN_BAR = 3;
 
 // Bars from the analyser's time-domain data, drawn from requestAnimationFrame
 // only while active and visible. Reduced motion gets a plain level meter.
-export function Waveform({ analyser, active, label = "Voice level" }: { analyser: AnalyserNode | null; active: boolean; label?: string }) {
+export function Waveform({ analyser, active, label = "Voice level", className = "h-9 w-full" }: { analyser: AnalyserNode | null; active: boolean; label?: string; className?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [reduced] = useState(prefersReducedMotion);
   const [level, setLevel] = useState(0);
@@ -40,7 +41,9 @@ export function Waveform({ analyser, active, label = "Voice level" }: { analyser
     el.width = Math.round(w * dpr);
     el.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const bar = (w - GAP * (BARS - 1)) / BARS;
+    // A narrow canvas (the voice row) gets fewer bars instead of bars too thin to draw.
+    const bars = Math.max(1, Math.min(BARS, Math.floor((w + GAP) / (MIN_BAR + GAP))));
+    const bar = (w - GAP * (bars - 1)) / bars;
     const data = new Uint8Array(analyser?.fftSize || 256);
 
     const draw = (amps: number[], fill: string) => {
@@ -51,15 +54,15 @@ export function Waveform({ analyser, active, label = "Voice level" }: { analyser
         ctx.fillRect(i * (bar + GAP), (h - bh) / 2, bar, bh);
       });
     };
-    const flat = () => draw(Array(BARS).fill(0), idle);
+    const flat = () => draw(Array(bars).fill(0), idle);
 
     if (!active || !visible || !analyser) { flat(); return; }
     let frame = 0;
     const tick = () => {
       analyser.getByteTimeDomainData(data);
-      const step = Math.floor(data.length / BARS) || 1;
+      const step = Math.floor(data.length / bars) || 1;
       const amps: number[] = [];
-      for (let i = 0; i < BARS; i++) {
+      for (let i = 0; i < bars; i++) {
         let peak = 0;
         for (let j = i * step; j < (i + 1) * step && j < data.length; j++) peak = Math.max(peak, Math.abs(data[j] - 128) / 128);
         amps.push(Math.min(1, peak * 1.3));
@@ -79,5 +82,5 @@ export function Waveform({ analyser, active, label = "Voice level" }: { analyser
       </div>
     );
   }
-  return <canvas ref={canvas} aria-hidden className="h-9 w-full" />;
+  return <canvas ref={canvas} aria-hidden className={className} />;
 }

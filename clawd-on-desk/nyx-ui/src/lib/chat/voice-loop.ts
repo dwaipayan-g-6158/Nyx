@@ -43,7 +43,7 @@ export type VoiceLoopDeps = {
   /** A transcript that is not sent at once (push-to-talk without auto send, or a draft in the composer). */
   onTranscript?: (text: string) => void;
   onNotice?: (text: string) => void;
-  /** False while the composer holds a draft or an attachment: the transcript then goes to onTranscript. */
+  /** False while the composer holds a draft: the transcript then goes to onTranscript. */
   canSend?: () => boolean;
 };
 export type VoiceLoop = {

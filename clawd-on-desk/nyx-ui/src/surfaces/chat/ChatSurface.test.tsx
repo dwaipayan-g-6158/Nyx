@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { RecorderHooks } from "@/lib/chat/voice-loop";
 import ChatSurface from "./ChatSurface";
 import { chatBridge, fakeSidecar, tick } from "./test-helpers";
 
@@ -155,11 +156,19 @@ describe("ChatSurface", () => {
   });
 
   describe("voice", () => {
-    let rec: { started: number; released: number };
+    let rec: { started: number; released: number; hooks: RecorderHooks[]; wav: boolean; opening: boolean };
     beforeEach(() => {
-      rec = { started: 0, released: 0 };
+      rec = { started: 0, released: 0, hooks: [], wav: false, opening: false };
       (globalThis as Record<string, unknown>).__NYX_CHAT_TEST__ = {
-        makeRecorder: () => ({ start: async () => { rec.started++; }, stop: async () => null, cancel: () => { rec.released++; }, analyser: null }),
+        makeRecorder: (hooks: RecorderHooks) => {
+          rec.hooks.push(hooks);
+          return {
+            start: async () => { rec.started++; if (rec.opening) await new Promise(() => {}); },
+            stop: async () => (rec.wav ? { wav: new ArrayBuffer(8) } : null),
+            cancel: () => { rec.released++; },
+            analyser: null,
+          };
+        },
       };
     });
     afterEach(() => { delete (globalThis as Record<string, unknown>).__NYX_CHAT_TEST__; });
@@ -190,7 +199,7 @@ describe("ChatSurface", () => {
       await tick(10);
       expect(listening()).toBeNull();
       expect(bridge.app.closeSurface).not.toHaveBeenCalled();
-      fireEvent.click(screen.getByRole("button", { name: "Talk" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voice" }));
       await tick(10);
       expect(listening()).not.toBeNull();
       const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
@@ -198,11 +207,149 @@ describe("ChatSurface", () => {
       await tick(10);
       hidden.mockRestore();
       expect(listening()).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Talk" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voice" }));
       await tick(10);
       unmount();
       expect(rec.released).toBe(rec.started);
       expect(rec.started).toBe(3);
+    });
+
+    // Hands-free is the only mode: the recorder is asked to wait for speech and to say when it hears some.
+    const handsFree = () => rec.hooks.length > 0 && rec.hooks.every((h) => h.requireDetection === true && typeof h.onVoice === "function");
+    const chord = { key: " ", code: "Space", ctrlKey: true, shiftKey: true };
+    const row = () => screen.queryByRole("region", { name: "Voice" });
+    // The transcript of a spoken turn: the gateway's speech endpoints answer, then the model's.
+    const speech = (text: string) => vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/api/stt/status")) return new Response(JSON.stringify({ status: "ready" }));
+      if (url.endsWith("/api/transcribe")) return new Response(JSON.stringify({ text }));
+      return sidecar.fetch(url, init);
+    }));
+
+    it("the mic button starts hands-free", async () => {
+      const { bridge } = chatBridge();
+      render(<ChatSurface bridge={bridge} />);
+      await tick(20);
+      fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+      await tick(10);
+      expect(rec.started).toBe(1);
+      expect(handsFree()).toBe(true);
+      expect(listening()).not.toBeNull();
+    });
+
+    it("a pet voice intent starts hands-free", async () => {
+      const { bridge } = chatBridge();
+      render(<ChatSurface bridge={bridge} />);
+      await tick(20);
+      bridge.emit("chat", "intent", { voice: true });
+      await tick(10);
+      expect(rec.started).toBe(1);
+      expect(handsFree()).toBe(true);
+      expect(row()).not.toBeNull();
+    });
+
+    it("Ctrl+Shift+Space opens the row and starts hands-free", async () => {
+      const { bridge } = chatBridge();
+      render(<ChatSurface bridge={bridge} />);
+      await tick(20);
+      expect(row()).toBeNull();
+      fireEvent.keyDown(document.body, chord);
+      await tick(10);
+      expect(rec.started).toBe(1);
+      expect(handsFree()).toBe(true);
+      expect(row()).not.toBeNull();
+    });
+
+    it("there is no voice row until a session starts", async () => {
+      const { bridge } = chatBridge();
+      render(<ChatSurface bridge={bridge} />);
+      await tick(20);
+      expect(row()).toBeNull();
+      expect(screen.queryByText("Ready to listen")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Hands-free" })).toBeNull();
+    });
+
+    it("the panel closes when the session goes from active to idle", async () => {
+      const { bridge } = chatBridge();
+      render(<ChatSurface bridge={bridge} />);
+      await tick(20);
+      fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+      await tick(10);
+      expect(row()).not.toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Voice settings" }));
+      expect(screen.getByRole("button", { name: "Voice settings" })).toHaveAttribute("aria-expanded", "true");
+      fireEvent.keyDown(document.body, { key: "Escape" });
+      await tick(10);
+      expect(row()).toBeNull();
+      // A new session opens a fresh row: the settings did not stay open behind the closed panel.
+      fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+      await tick(10);
+      expect(row()).not.toBeNull();
+      expect(screen.getByRole("button", { name: "Voice settings" })).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("the panel does not close in the render before the first state change", async () => {
+      rec.opening = true;
+      const { bridge } = chatBridge();
+      render(<ChatSurface bridge={bridge} />);
+      await tick(20);
+      fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+      await tick(30);
+      expect(rec.started).toBe(1);
+      expect(row()).not.toBeNull();
+      expect(listening()).not.toBeNull();
+    });
+
+    it("a click on End closes the panel and the mic opens a new session at once", async () => {
+      const { bridge } = chatBridge();
+      render(<ChatSurface bridge={bridge} />);
+      await tick(20);
+      fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+      await tick(10);
+      fireEvent.click(screen.getByRole("button", { name: "End" }));
+      fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+      await tick(10);
+      expect(rec.started).toBe(2);
+      expect(listening()).not.toBeNull();
+    });
+
+    it("with a file attached and an empty draft a transcript is sent", async () => {
+      rec.wav = true;
+      speech("What is the revenue?");
+      const { bridge } = chatBridge({ answers: { "chat.readContext": "Quarterly notes. Revenue up 12 percent.\n\nChurn is flat." } });
+      render(<ChatSurface bridge={bridge} />);
+      await tick(20);
+      fireEvent.click(screen.getByRole("button", { name: "Attach a file" }));
+      await tick(30);
+      expect(screen.getByText(/Source attached/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+      await tick(10);
+      fireEvent.keyDown(window, chord);
+      await tick(60);
+      // The question went through the attached source (a quoted answer, no model call) and used it up.
+      expect(await screen.findByText("What is the revenue?")).toBeInTheDocument();
+      expect(await screen.findByText(/Revenue up 12 percent/)).toBeInTheDocument();
+      expect(screen.queryByText(/Source attached/)).toBeNull();
+      expect(textbox()).toHaveValue("");
+    });
+
+    it("with a non-empty draft the transcript is appended to the draft", async () => {
+      rec.wav = true;
+      speech("What is the revenue?");
+      const { bridge } = chatBridge({ answers: { "chat.readContext": "Quarterly notes. Revenue up 12 percent." } });
+      render(<ChatSurface bridge={bridge} />);
+      await tick(20);
+      fireEvent.click(screen.getByRole("button", { name: "Attach a file" }));
+      await tick(30);
+      fireEvent.change(textbox(), { target: { value: "Dear team" } });
+      fireEvent.click(screen.getByRole("button", { name: "Voice" }));
+      await tick(10);
+      fireEvent.keyDown(window, chord);
+      await tick(60);
+      expect(textbox()).toHaveValue("Dear team What is the revenue?");
+      expect(screen.queryByRole("log")).toBeNull();
+      expect(screen.getByText(/Source attached/)).toBeInTheDocument();
+      // Hands-free listens again after dictating.
+      expect(rec.started).toBe(2);
     });
   });
 
