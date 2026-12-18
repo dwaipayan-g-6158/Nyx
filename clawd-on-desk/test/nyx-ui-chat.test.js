@@ -198,6 +198,16 @@ test("open shows the window and queues the mode as the renderer's first intent",
   assert.equal(await call("takeIntent"), null);
 });
 
+test("opening the chat window calls deps.onChatOpen, read late", async () => {
+  const calls = [];
+  const { call, host, deps } = setup();
+  await call("open", { mode: "compact" }, PALETTE);
+  assert.equal(host.opened, 1);
+  deps.onChatOpen = () => calls.push("onChatOpen");
+  await call("open", { mode: "compact" }, PALETTE);
+  assert.deepEqual(calls, ["onChatOpen"]);
+});
+
 test("open rejects an unknown mode", async () => {
   const { call } = setup();
   await assert.rejects(call("open", { mode: "huge" }, PALETTE), /mode/i);

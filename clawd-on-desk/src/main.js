@@ -95,6 +95,7 @@ const { registerAll: registerNyxUiDomains } = require("./nyx-ui-domains");
 const { getSurface: getNyxUiSurface } = require("./nyx-ui-surfaces");
 const { createStore: createNyxStore } = require("./nyx-store");
 const { activeNyxChat, hasBuiltSurface, openSettingsRoute, toggleThinkingRoute } = require("./nyx-host-routing");
+const { createHudChatGuard } = require("./nyx-hud-chat-guard");
 const nyxMood = require("./nyx-mood");
 const { createPetBehaviors, roamSvgFor } = require("./nyx-pet-behaviors");
 const { classifyDrop } = require("./nyx-drop-router");
@@ -640,6 +641,8 @@ function getNyxStore() {
 }
 // The vanilla settings window as surface "classic-settings" (A2 Request 4).
 nyxUiHost.registerOpener("classic-settings", () => { settingsWindowRuntime.open(); });
+// Set once the session HUD exists (below): opening the chat closes the hover strip.
+let hudChatGuard = null;
 // One shared deps bag for every nyx-ui domain module (docs/superpowers/plans/SEAMS.md).
 // Getters and functions read late: _minicpmChat, _minicpmOnboarding, _menu and
 // _menuCtx are created further down, after the domains register.
@@ -672,6 +675,8 @@ const nyxUiDeps = {
   isPetHidden: () => petWindowRuntime.isPetHidden(),
   isDnd: () => doNotDisturb,
   getPrefs: () => _settingsController.getSnapshot(),
+  // Called as the chat window opens (nyx-ui-chat.js); late-bound, the HUD is created further down.
+  onChatOpen: () => { if (hudChatGuard) hudChatGuard.onChatOpen(); },
   // True while a call is recorded (plan C2 request 9): reminders and voice replies stay silent.
   isQuiet: () => {
     const brief = nyxUi.modules.brief;
@@ -1931,6 +1936,14 @@ broadcastSessionHudSnapshot = _sessionHud.broadcastSessionSnapshot;
 sendSessionHudI18n = _sessionHud.sendI18n;
 getSessionHudReservedOffset = _sessionHud.getHudReservedOffset;
 getSessionHudWindow = _sessionHud.getWindow;
+hudChatGuard = createHudChatGuard({
+  getHud: () => _sessionHud,
+  syncHud: () => syncSessionHudVisibility(),
+  isChatOpen: () => {
+    const chat = nyxChat();
+    return !!chat && chat.isOpen();
+  },
+});
 
 agentRuntime = createAgentRuntimeMain({
   getServer: () => _server,
@@ -3612,6 +3625,7 @@ function createWindow() {
     showDashboard: () => showDashboard(),
     focusSession: (sessionId, options) => focusDashboardSession(sessionId, options),
     revealSessionHud: () => {
+      if (hudChatGuard && !hudChatGuard.allowReveal()) return;
       if (_sessionHud && typeof _sessionHud.revealFromPet === "function") {
         _sessionHud.revealFromPet();
       }

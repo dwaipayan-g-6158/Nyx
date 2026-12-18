@@ -76,6 +76,7 @@ function setup(overrides = {}) {
     clearTimeoutFn: (timer) => { if (timer) timer.live = false; },
     send: (event, data) => sent.push([event, data]),
     onClose: () => closes.push(true),
+    onOpen: overrides.onOpen,
   });
   return {
     host, ctl, sent, timers, writes, closes,
@@ -287,6 +288,66 @@ test("adopting the window the controller already owns, a missing one or a destro
   stale.destroyed = true;
   ctl.adopt(stale);
   assert.deepEqual(host.win.log, []);
+});
+
+test("open calls onOpen before the host opens the window, every time", () => {
+  const order = [];
+  const host = makeHost();
+  const hostOpen = host.open;
+  host.open = (id) => { order.push("host.open"); return hostOpen(id); };
+  const { ctl } = setup({ host, onOpen: () => order.push("onOpen") });
+  ctl.open({ mode: "compact" });
+  assert.deepEqual(order, ["onOpen", "host.open"]);
+  // A toast click or a hotkey press on a window that is already there still closes the strip.
+  ctl.open({ mode: "compact" });
+  assert.deepEqual(order, ["onOpen", "host.open", "onOpen", "host.open"]);
+});
+
+test("open does not call onOpen for a mode it refuses", () => {
+  const calls = [];
+  const { ctl, host } = setup({ onOpen: () => calls.push("onOpen") });
+  assert.throws(() => ctl.open({ mode: "huge" }), /mode/i);
+  assert.deepEqual(calls, []);
+  assert.equal(host.opened, 0);
+});
+
+test("adopting a window the controller has not bound calls onOpen once", () => {
+  const calls = [];
+  const { ctl, host } = setup({ onOpen: () => calls.push("onOpen") });
+  const win = host.open("chat"); // --nyx-open=ui:chat or app.openSurface, not the controller
+  ctl.adopt(win);
+  assert.deepEqual(calls, ["onOpen"]);
+  ctl.adopt(win);
+  assert.deepEqual(calls, ["onOpen"]);
+});
+
+test("adopting the window the controller already owns, a missing one or a destroyed one does not call onOpen", () => {
+  const calls = [];
+  const { ctl, host } = setup({ onOpen: () => calls.push("onOpen") });
+  ctl.open({ mode: "compact" });
+  assert.deepEqual(calls, ["onOpen"]);
+  ctl.adopt(host.win);
+  ctl.adopt(null);
+  ctl.adopt(undefined);
+  const stale = new FakeWindow();
+  stale.destroyed = true;
+  ctl.adopt(stale);
+  assert.deepEqual(calls, ["onOpen"]);
+});
+
+test("a throwing onOpen does not stop the window opening or being adopted", () => {
+  const throwing = () => { throw new Error("strip is gone"); };
+  const opened = setup({ onOpen: throwing });
+  assert.doesNotThrow(() => opened.ctl.open({ mode: "compact" }));
+  assert.equal(opened.host.opened, 1);
+  assert.deepEqual(opened.host.win.bounds, { x: 597, y: 255, width: 440, height: 380 });
+  assert.equal(opened.ctl.isOpen(), true);
+
+  const adopted = setup({ onOpen: throwing });
+  const win = adopted.host.open("chat");
+  assert.doesNotThrow(() => adopted.ctl.adopt(win));
+  assert.deepEqual(win.bounds, { x: 597, y: 255, width: 440, height: 380 });
+  assert.equal(adopted.ctl.isOpen(), true);
 });
 
 test("a manual resize also stops pet-follow", () => {

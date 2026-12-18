@@ -42,7 +42,7 @@ function clampInto(bounds, workArea) {
 }
 
 function createChatWindow(options = {}) {
-  const { host, getPetBounds, getWorkAreaFor, getBubblePos, readSizes, writeSizes, send, onClose } = options;
+  const { host, getPetBounds, getWorkAreaFor, getBubblePos, readSizes, writeSizes, send, onClose, onOpen } = options;
   if (!host) throw new Error("createChatWindow requires host");
   const setTimeoutFn = options.setTimeoutFn || setTimeout;
   const clearTimeoutFn = options.clearTimeoutFn || clearTimeout;
@@ -214,9 +214,17 @@ function createChatWindow(options = {}) {
     return intent;
   }
 
+  // The chat is about to show: the owner of the hook (main.js) closes the hover strip first.
+  // A failing hook must not keep the window from opening.
+  function notifyOpen() {
+    if (typeof onOpen !== "function") return;
+    try { onOpen(); } catch { /* the window opens anyway */ }
+  }
+
   function open(intent) {
     const wanted = intent && typeof intent === "object" ? intent : {};
     const next = wanted.mode === undefined ? mode : assertMode(wanted.mode);
+    notifyOpen();
     const w = host.open(SURFACE);
     bind(w);
     flushSave();
@@ -229,6 +237,7 @@ function createChatWindow(options = {}) {
   // bind it and place it by the same rules, so holds, modes and intents work.
   function adopt(candidate) {
     if (!candidate || win === candidate || candidate.isDestroyed() || !host.isOpen(SURFACE)) return;
+    notifyOpen();
     bind(candidate);
     applyMode(mode);
   }

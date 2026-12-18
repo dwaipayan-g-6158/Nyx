@@ -136,6 +136,8 @@ function create(deps) {
       setTimeoutFn: deps.setTimeoutFn,
       clearTimeoutFn: deps.clearTimeoutFn,
       send: (event, data) => deps.host.broadcast("chat", event, data),
+      // main.js closes the hover strip when the chat opens (nyx-hud-chat-guard.js).
+      onOpen: () => { if (typeof deps.onChatOpen === "function") deps.onChatOpen(); },
       // Windows speech is a child process of the main process; the renderer
       // cannot stop it once its window is gone.
       onClose: () => {
