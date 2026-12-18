@@ -5,6 +5,7 @@ import type { ChatPorts } from "./ports";
 import { createMoodDriver } from "./mood";
 import { estimateTokens } from "./context";
 import { createSession, INCOGNITO_REMEMBER, REMEMBER_FAILED, sessionSubmit } from "./session";
+import { snipSystemBlock } from "./snip";
 import { createSpeaker } from "./speaker";
 import { createVoiceLoop, NO_SPEECH_MS } from "./voice-loop";
 import { createFakeStore } from "./store-fake";
@@ -539,5 +540,142 @@ describe("session with the voice loop", () => {
     expect(w.rec.started).toBe(1);
     expect(w.rec.released).toBe(1);
     expect(w.session.getState().error).toBe("Reply interrupted: model crashed");
+  });
+});
+
+describe("a screen snip attached to the chat", () => {
+  const SNIP = { text: "Build failed: exit 1\nat step deploy", thumb: "data:image/png;base64,THUMB" };
+  const quiet = () => new Promise((r) => setTimeout(r, 10));
+
+  it("a question with a snip attached reaches the model with the block in the system text and the user message unchanged", async () => {
+    const { s, side } = setup();
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    expect(side.requests).toHaveLength(1);
+    expect(side.requests[0].system.startsWith("Be kind.")).toBe(true);
+    expect(side.requests[0].system).toContain(snipSystemBlock(SNIP.text));
+    expect(side.requests[0].messages).toEqual([{ role: "user", content: "what does this mean?" }]);
+  });
+
+  it("the block is not stored in messages or saved", async () => {
+    const { s, store } = setup();
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    expect(s.getState().messages.map((m) => m.content)).toEqual(["what does this mean?", "Hello there."]);
+    expect(JSON.stringify(s.getState())).not.toContain("Build failed");
+    expect(store.patch).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(store.doc)).not.toContain("Build failed");
+    expect(JSON.stringify(store.doc)).not.toContain("THUMB");
+  });
+
+  it("the snip stays attached for a second question", async () => {
+    const { s, side } = setup();
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    expect(s.getState().snipThumb).toBe(SNIP.thumb);
+    await s.send("and how do I fix it?");
+    expect(side.requests).toHaveLength(2);
+    expect(side.requests[1].system).toContain(snipSystemBlock(SNIP.text));
+    expect(s.getState().snipThumb).toBe(SNIP.thumb);
+  });
+
+  it("detach() and newConversation() clear it", async () => {
+    const { s, side } = setup();
+    s.attachSnip(SNIP);
+    s.detach();
+    expect(s.getState().snipThumb).toBeNull();
+    await s.send("one");
+    expect(side.requests[0].system).not.toContain("Build failed");
+    s.attachSnip(SNIP);
+    s.newConversation();
+    expect(s.getState().snipThumb).toBeNull();
+    await s.send("two");
+    expect(side.requests[1].system).not.toContain("Build failed");
+  });
+
+  it("snipThumb is exposed and attached stays 0", () => {
+    const { s } = setup();
+    expect(s.getState().snipThumb).toBeNull();
+    const seen: (string | null)[] = [];
+    s.subscribe((st) => seen.push(st.snipThumb));
+    s.attachSnip(SNIP);
+    expect(s.getState()).toMatchObject({ snipThumb: SNIP.thumb, attached: 0 });
+    expect(seen).toEqual([SNIP.thumb]);
+  });
+
+  it("attachSnip replaces an earlier snip", async () => {
+    const { s, side } = setup();
+    s.attachSnip(SNIP);
+    s.attachSnip({ text: "Disk full", thumb: "data:image/png;base64,SECOND" });
+    expect(s.getState().snipThumb).toBe("data:image/png;base64,SECOND");
+    await s.send("why?");
+    expect(side.requests[0].system).toContain("Disk full");
+    expect(side.requests[0].system).not.toContain("Build failed");
+  });
+
+  it("attaching a file clears the snip and attaching a snip clears a file", async () => {
+    const { s, side, last } = setup();
+    s.attachSnip(SNIP);
+    s.attach("Lunch limit: $20.", "file");
+    expect(s.getState()).toMatchObject({ snipThumb: null, attached: 1 });
+    await s.send("What is the lunch limit?");
+    // the file path still answers with quotes and no model call
+    expect(side.requests).toHaveLength(0);
+    expect(last().content).toContain("Lunch limit");
+    s.attach("Lunch limit: $20.", "file");
+    s.attachSnip(SNIP);
+    expect(s.getState()).toMatchObject({ snipThumb: SNIP.thumb, attached: 0 });
+    // the quote-only path must not capture a snip question
+    await s.send("what does this mean?");
+    expect(side.requests).toHaveLength(1);
+    expect(side.requests[0].system).toContain(snipSystemBlock(SNIP.text));
+  });
+
+  it("memory.observe is not called for a turn that used a snip and is called for one that did not", async () => {
+    const { s, memory } = setup();
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    await quiet();
+    expect(memory.observe).not.toHaveBeenCalled();
+    s.detach();
+    await s.send("thanks");
+    await quiet();
+    expect(memory.observe).toHaveBeenCalledTimes(1);
+    expect(memory.observe).toHaveBeenCalledWith({ turns: [{ role: "user", content: "thanks" }, { role: "assistant", content: "Hello there." }] });
+  });
+
+  it("a snip removed while its reply streams still keeps that turn out of memory", async () => {
+    const { s, side, memory } = setup();
+    side.manual();
+    s.attachSnip(SNIP);
+    const sending = s.send("what does this mean?");
+    await vi.waitFor(() => expect(side.replies).toHaveLength(1));
+    s.detach();
+    side.replies[0].push("It failed.");
+    side.replies[0].end();
+    await sending;
+    await quiet();
+    expect(memory.observe).not.toHaveBeenCalled();
+  });
+
+  it("under Incognito the snip still works and nothing is saved", async () => {
+    const { s, side, store, memory } = setup({ incognito: true });
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    await quiet();
+    expect(side.requests[0].system).toContain(snipSystemBlock(SNIP.text));
+    expect(store.patch).not.toHaveBeenCalled();
+    expect(memory.observe).not.toHaveBeenCalled();
+    expect(JSON.stringify(store.doc)).not.toContain("Build failed");
+  });
+
+  it("regenerate on a snip turn still includes the block", async () => {
+    const { s, side, lastAssistantId } = setup();
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    await s.regenerate(lastAssistantId());
+    expect(side.requests).toHaveLength(2);
+    expect(side.requests[1].system).toContain(snipSystemBlock(SNIP.text));
+    expect(side.requests[1].messages).toEqual([{ role: "user", content: "what does this mean?" }]);
   });
 });

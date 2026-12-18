@@ -12,6 +12,7 @@ import type { MoodDriver } from "./mood";
 import { createRecallRank, notesPrompt, selectNotes, type RankFn } from "./notes";
 import { buildPassages, type PassageKind } from "./passages";
 import type { ChatPorts } from "./ports";
+import { snipSystemBlock, type SnipAttachment } from "./snip";
 import { streamReply } from "./stream";
 import type { ChatMessage, ChatParams, DocAction, Msg, StoreDoc } from "./types";
 
@@ -31,6 +32,8 @@ export type SessionState = {
   error: string | null;
   /** Passages in the attached text, 0 when nothing is attached. */
   attached: number;
+  /** The thumbnail of the attached screen snip, null when none. */
+  snipThumb: string | null;
   /** Session override of the thinking mode; null follows chat.getParams().thinking. */
   thinking: boolean | null;
   /** The model's reasoning for the current turn (thinking mode). */
@@ -86,6 +89,8 @@ export function createSession(o: {
   let think = "";
   let progress = "";
   let index: ReturnType<typeof buildPassages> | null = null;
+  /** A screen snip: its text joins the system text of every model turn until it is removed. Memory only. */
+  let snip: SnipAttachment | null = null;
   let contextStart = 0;
   let seed: Msg[] = [];
   let seeded = false;
@@ -98,7 +103,7 @@ export function createSession(o: {
   let snapshot = build();
 
   function build(): SessionState {
-    return { messages, phase, conversationId, incognito, error, attached: index?.count ?? 0, thinking, think, progress };
+    return { messages, phase, conversationId, incognito, error, attached: index?.count ?? 0, snipThumb: snip?.thumb ?? null, thinking, think, progress };
   }
   function emit() {
     snapshot = build();
@@ -246,8 +251,11 @@ export function createSession(o: {
     try {
       const c = await prepare(userText);
       if (id !== turnId) return false;
-      const turns = fitTurns([...seed, ...contextMessages()], c.system, c.maxNew, c.window);
-      const reply = await generate(id, ctrl, turns, c.system, c.params, c.thinking, (t) => target.delta(t));
+      // This turn's snip, kept even if the owner removes it while the reply streams.
+      const used = snip;
+      const system = used ? c.system + "\n\n" + snipSystemBlock(used.text) : c.system;
+      const turns = fitTurns([...seed, ...contextMessages()], system, c.maxNew, c.window);
+      const reply = await generate(id, ctrl, turns, system, c.params, c.thinking, (t) => target.delta(t));
       feed?.("", true);
       feed = null;
       if (!reply.trim()) throw new Error("No reply received");
@@ -255,7 +263,7 @@ export function createSession(o: {
       phase = "idle";
       emit();
       await persist();
-      if (!quiet) {
+      if (!quiet && !used) {
         const turns2 = [{ role: "user" as const, content: userText }, { role: "assistant" as const, content: reply.slice(0, MAX_MESSAGE_CHARS) }];
         Promise.resolve().then(() => o.ports.memory.observe({ turns: turns2 })).catch(() => {});
       }
@@ -364,8 +372,16 @@ export function createSession(o: {
 
   function attach(text: string, kind: PassageKind | string): number {
     index = buildPassages(text.slice(0, ATTACH_CHARS), kind);
+    snip = null;
     emit();
     return index.count;
+  }
+
+  /** A snip and a file never stay attached together: the file path answers with quotes and no model call. */
+  function attachSnip(s: SnipAttachment) {
+    snip = s;
+    index = null;
+    emit();
   }
 
   async function runDocument(d: { name: string; text: string; action: DocAction }): Promise<boolean> {
@@ -443,6 +459,7 @@ export function createSession(o: {
     seeded = false;
     convIncognito = null;
     index = null;
+    snip = null;
     error = null;
     think = "";
   }
@@ -454,7 +471,8 @@ export function createSession(o: {
     stop,
     regenerate,
     attach,
-    detach() { index = null; emit(); },
+    attachSnip,
+    detach() { index = null; snip = null; emit(); },
     /** A display-only note (a toast's text): shown in the thread, never sent to the model and never saved. */
     say(text: string) {
       const note = text.trim().slice(0, NOTE_CHARS);
