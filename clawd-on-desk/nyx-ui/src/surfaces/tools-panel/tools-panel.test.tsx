@@ -134,8 +134,8 @@ describe("SourcesPanel", () => {
     const preview = screen.getByRole("textbox", { name: "Source text" });
     expect(preview).toHaveValue("Quarterly notes. Revenue up 12 percent.");
     fireEvent.change(preview, { target: { value: "Edited notes" } });
-    fireEvent.click(screen.getByRole("button", { name: "Attach to next question" }));
-    expect(session.attach).toHaveBeenCalledWith("Edited notes", "edited");
+    fireEvent.click(screen.getByRole("button", { name: "Attach to this chat" }));
+    expect(session.attach).toHaveBeenCalledWith("Edited notes", "file");
     const chip = screen.getByRole("button", { name: "Remove source (2 passages) ×" });
     fireEvent.click(chip);
     expect(session.detach).toHaveBeenCalled();
@@ -158,5 +158,22 @@ describe("WorkspaceSidebar", () => {
     const aside = screen.getByRole("complementary", { name: "Workspace" });
     expect(within(aside).getByRole("tab", { name: "Tasks" })).toBeInTheDocument();
     expect(within(aside).getByRole("tab", { name: "Sources" })).toBeInTheDocument();
+  });
+
+  it("edited screen text keeps its own kind, and an unedited file keeps its kind", async () => {
+    const snip = fakeSession();
+    const { unmount } = render(<SourcesPanel chat={{ readContext: vi.fn(async () => "Total 10") }} session={snip} />);
+    fireEvent.click(screen.getByRole("button", { name: "Screen snip" }));
+    await settle();
+    fireEvent.change(screen.getByRole("textbox", { name: "Source text" }), { target: { value: "Total 12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Attach to this chat" }));
+    expect(snip.attach).toHaveBeenCalledWith("Total 12", "edited");
+    unmount();
+    const file = fakeSession();
+    render(<SourcesPanel chat={{ readContext: vi.fn(async () => "Notes") }} session={file} />);
+    fireEvent.click(screen.getByRole("button", { name: "Choose file" }));
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Attach to this chat" }));
+    expect(file.attach).toHaveBeenCalledWith("Notes", "file");
   });
 });

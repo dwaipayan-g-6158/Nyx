@@ -107,7 +107,7 @@ describe("ChatSurface parity with the old chat", () => {
     await tick(30);
     expect(bridge.payloads("chat", "readContext")).toEqual([{ kind: "snip" }]);
     expect((screen.getByRole("textbox", { name: "Source text" }) as HTMLTextAreaElement).value).toBe("Total 10\nTax 2");
-    await user.click(screen.getByRole("button", { name: "Attach to next question" }));
+    await user.click(screen.getByRole("button", { name: "Attach to this chat" }));
     await tick(20);
     expect(screen.getAllByText(/Source attached · \d+ passages?/).length).toBeGreaterThan(0);
   });

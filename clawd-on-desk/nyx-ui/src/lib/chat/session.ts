@@ -7,11 +7,11 @@ import type { Commands } from "./commands";
 import { buildSystem, DEFAULT_CTX_WINDOW_TOKENS, fitTurns } from "./context";
 import type { Conversations } from "./conversations";
 import { MAX_MESSAGE_CHARS } from "./conversations";
-import { ATTACH_CHARS, LITERAL_CHARS, planDocumentTurns } from "./documents";
+import { ATTACH_CHARS, LITERAL_CHARS, planDocumentTurns, type DocumentPlan } from "./documents";
 import type { EngineInfo } from "./engine";
 import type { MoodDriver } from "./mood";
 import { createRecallRank, notesPrompt, selectNotes, type RankFn } from "./notes";
-import { buildPassages, type PassageKind } from "./passages";
+import { buildPassages, groundedQuestion, isOverview, type PassageKind } from "./passages";
 import type { ChatPorts } from "./ports";
 import { streamReply } from "./stream";
 import type { ChatMessage, ChatParams, DocAction, Msg, StoreDoc } from "./types";
@@ -45,6 +45,7 @@ export type SessionState = {
 export const INCOGNITO_REMEMBER = "Incognito is on, so I won't save that.";
 export const REMEMBER_SAVED = "Saved on this device. Manage notes in Memory.";
 export const REMEMBER_FAILED = "I couldn't save that.";
+export const MODEL_UNREACHABLE = "I couldn’t reach the model, so I searched the file instead.";
 const SEED_MESSAGES = 12;
 const MERGE_PART_CHARS = 1200;
 const ACTION_LABEL: Record<DocAction, string> = {
@@ -92,6 +93,8 @@ export function createSession(o: {
   let engine: EngineInfo | null = null;
   let tokenPromise: Promise<string> | null = null;
   let index: ReturnType<typeof buildPassages> | null = null;
+  /** The attached text, kept beside its index: a file is asked about again and again, and a summary reads all of it. */
+  let source: { text: string; kind: string } | null = null;
   let contextStart = 0;
   let seed: Msg[] = [];
   let seeded = false;
@@ -138,9 +141,14 @@ export function createSession(o: {
     return incognito || convIncognito;
   }
 
+  /** The latest save, so deleting the open chat can wait for it instead of racing it. */
+  let saving: Promise<unknown> = Promise.resolve();
+
   async function persist(): Promise<boolean> {
     if (convIncognito !== false) return false;
-    return o.conversations.save({ id: conversationId, createdAt, messages: messages.map(({ role, content, at }) => ({ role, content, at })) });
+    const run = o.conversations.save({ id: conversationId, createdAt, messages: messages.map(({ role, content, at }) => ({ role, content, at })) });
+    saving = run.catch(() => {});
+    return run;
   }
 
   /** Completed exchanges plus the current user turn: a stopped or failed turn never reaches the model. */
@@ -256,18 +264,25 @@ export function createSession(o: {
     return true;
   }
 
-  async function modelTurn(id: number, userText: string, quiet: boolean): Promise<boolean> {
+  /**
+   * A reply from the model. With `grounded` (an attached file) the request's last turn carries the passages that best
+   * match the question; the thread and the store keep the plain question. Such a reply is not regenerable, feeds neither
+   * the recalled notes nor the long-term memory, and when the model cannot be reached the quoted lines answer instead.
+   */
+  async function modelTurn(id: number, userText: string, quiet: boolean, grounded: ReturnType<typeof buildPassages> | null = null): Promise<boolean> {
     const ctrl = new AbortController();
     current = ctrl;
     think = "";
     // An incognito conversation stays on the local model: no token is asked for or sent. Decided per reply.
     tokenPromise = quiet ? Promise.resolve("") : null;
     mood("thinking");
-    const target = streamTarget();
+    const target = streamTarget(!grounded);
     try {
-      const c = await prepare(userText);
+      const c = await prepare(userText, !grounded);
       if (id !== turnId) return false;
-      const turns = fitTurns([...seed, ...contextMessages()], c.system, c.maxNew, c.window);
+      const history = [...seed, ...contextMessages()];
+      if (grounded && history.at(-1)?.role === "user") history[history.length - 1] = { role: "user", content: groundedQuestion(grounded.pick(userText), userText) };
+      const turns = fitTurns(history, c.system, c.maxNew, c.window);
       const reply = await generate(id, ctrl, turns, c.system, c.params, c.thinking, (t) => target.delta(t));
       feed?.("", true);
       feed = null;
@@ -276,13 +291,21 @@ export function createSession(o: {
       phase = "idle";
       emit();
       await persist();
-      if (!quiet) {
+      if (!quiet && !grounded) {
         const turns2 = [{ role: "user" as const, content: userText }, { role: "assistant" as const, content: reply.slice(0, MAX_MESSAGE_CHARS) }];
         Promise.resolve().then(() => o.ports.memory.observe({ turns: turns2 })).catch(() => {});
       }
       doneAfterSpeech(id);
       return true;
     } catch (err) {
+      // Nothing has streamed yet: the lines the file itself holds still answer the question.
+      if (grounded && !target.id && !(err instanceof Voided) && id === turnId) {
+        current = null;
+        feed = null;
+        engine = null;
+        think = "";
+        return finishLiteral(id, MODEL_UNREACHABLE + "\n\n" + grounded.answer(userText));
+      }
       fail(id, err, target.id);
       return false;
     }
@@ -330,9 +353,11 @@ export function createSession(o: {
     if (id !== turnId) return false;
     emit();
 
-    if (index) {
+    // A screen snip is answered once with quotes and no model call. A file stays attached and goes to the model below.
+    if (index && source?.kind !== "file") {
       const answer = index.answer(text);
       index = null;
+      source = null;
       return finishLiteral(id, answer);
     }
 
@@ -363,6 +388,13 @@ export function createSession(o: {
       }
       if (id !== turnId) return false;
     }
+    if (index && source) {
+      if (isOverview(text)) {
+        mood("reading");
+        return streamPlan(id, quiet, planDocumentTurns("summarize", source.text), "the attached file", "summarize");
+      }
+      return modelTurn(id, text, quiet, index);
+    }
     return modelTurn(id, text, quiet);
   }
 
@@ -387,42 +419,21 @@ export function createSession(o: {
   }
 
   function attach(text: string, kind: PassageKind | string): number {
-    index = buildPassages(text.slice(0, ATTACH_CHARS), kind);
+    source = { text: text.slice(0, ATTACH_CHARS), kind };
+    index = buildPassages(source.text, kind);
     emit();
     return index.count;
   }
 
-  async function runDocument(d: { name: string; text: string; action: DocAction }): Promise<boolean> {
-    if (phase !== "idle") await stop();
-    engine = null;
-    mood("reading");
-    // A dropped picture arrives as the text Windows OCR read from it.
-    const image = d.name.split(", ").every((n) => /\.(png|jpe?g|bmp)$/i.test(n));
-    const sheet = !image && /\.(xlsx|csv)$/i.test(d.name);
-    const plan = planDocumentTurns(d.action, d.text, image ? "image" : sheet ? "sheet" : "text");
-    if (plan.mode === "attach") {
-      const count = attach(d.text, image ? "snip" : "file");
-      push({ ...msg("assistant", `I read ${d.name} (${count} passages${plan.truncated ? ", first 50,000 characters" : ""}). Ask me about it and I'll quote the matching lines.`), canRegenerate: false });
-      emit();
-      mood("idle");
-      return true;
-    }
-    const id = ++turnId;
-    error = null;
-    push(msg("user", plan.mode === "literal" ? `Extract text from ${d.name}` : `${ACTION_LABEL[d.action]} ${d.name}`));
-    pendingUser = true;
-    phase = "thinking";
-    emit();
-    const quiet = await beginTurn();
-    if (id !== turnId) return false;
-    if (plan.mode === "literal") return finishLiteral(id, fenced(d.text.slice(0, LITERAL_CHARS)) + (plan.truncated ? `\n\n(Showing the first ${LITERAL_CHARS.toLocaleString("en-US")} characters.)` : ""), true, false);
+  /** Streams the model's answer to a document plan into one assistant message (a summary, key points, a rewrite). True when it replied. */
+  async function streamPlan(id: number, quiet: boolean, plan: DocumentPlan, label: string, action: DocAction): Promise<boolean> {
     const ctrl = new AbortController();
     current = ctrl;
     think = "";
     tokenPromise = quiet ? Promise.resolve("") : null;
     const target = streamTarget(false);
     try {
-      const c = await prepare(d.name, false);
+      const c = await prepare(label, false);
       if (id !== turnId) return false;
       const ask = (prompt: string, onDelta: (t: string) => void) => generate(id, ctrl, [{ role: "user", content: prompt }], c.system, c.params, false, onDelta);
       if (plan.merge && plan.turns.length > 1) {
@@ -442,7 +453,7 @@ export function createSession(o: {
       }
       if (!target.id) throw new Error("No reply received");
       if (plan.truncated) {
-        const limit = d.action === "rewrite" || d.action === "translate" ? "5,000" : "20,000";
+        const limit = action === "rewrite" || action === "translate" ? "5,000" : "20,000";
         update(target.id, (m) => ({ ...m, content: m.content + `\n\n(I read the first ${limit} characters.)` }));
       }
       feed?.("", true);
@@ -460,6 +471,34 @@ export function createSession(o: {
     }
   }
 
+  async function runDocument(d: { name: string; text: string; action: DocAction }): Promise<boolean> {
+    if (phase !== "idle") await stop();
+    engine = null;
+    mood("reading");
+    // A dropped picture arrives as the text Windows OCR read from it.
+    const image = d.name.split(", ").every((n) => /\.(png|jpe?g|bmp)$/i.test(n));
+    const sheet = !image && /\.(xlsx|csv)$/i.test(d.name);
+    const plan = planDocumentTurns(d.action, d.text, image ? "image" : sheet ? "sheet" : "text");
+    if (plan.mode === "attach") {
+      const count = attach(d.text, image ? "snip" : "file");
+      const next = image ? "Ask me about it and I'll quote the matching lines." : "Ask me about it, or for a summary.";
+      push({ ...msg("assistant", `I read ${d.name} (${count} passages${plan.truncated ? ", first 50,000 characters" : ""}). ${next}`), canRegenerate: false });
+      emit();
+      mood("idle");
+      return true;
+    }
+    const id = ++turnId;
+    error = null;
+    push(msg("user", plan.mode === "literal" ? `Extract text from ${d.name}` : `${ACTION_LABEL[d.action]} ${d.name}`));
+    pendingUser = true;
+    phase = "thinking";
+    emit();
+    const quiet = await beginTurn();
+    if (id !== turnId) return false;
+    if (plan.mode === "literal") return finishLiteral(id, fenced(d.text.slice(0, LITERAL_CHARS)) + (plan.truncated ? `\n\n(Showing the first ${LITERAL_CHARS.toLocaleString("en-US")} characters.)` : ""), true, false);
+    return streamPlan(id, quiet, plan, d.name, d.action);
+  }
+
   function reset() {
     messages = [];
     conversationId = o.conversations.newId();
@@ -469,6 +508,7 @@ export function createSession(o: {
     seeded = false;
     convIncognito = null;
     index = null;
+    source = null;
     error = null;
     think = "";
     engine = null;
@@ -481,7 +521,7 @@ export function createSession(o: {
     stop,
     regenerate,
     attach,
-    detach() { index = null; emit(); },
+    detach() { index = null; source = null; emit(); },
     runDocument,
     newConversation() {
       if (phase !== "idle") void stop();
@@ -503,6 +543,19 @@ export function createSession(o: {
     },
     /** A persona or personality swap: the thread stays on screen, the model starts from what comes next. */
     resetContext() { contextStart = messages.length; seed = []; emit(); },
+    /**
+     * Deletes the open conversation from the store and starts a new one. A reply still streaming is stopped first: stop()
+     * saves the partial thread, and that save must land before the removal, not after it. False when the store kept the chat.
+     */
+    async deleteOpen(): Promise<boolean> {
+      if (phase !== "idle") await stop();
+      await saving;
+      const stored = await o.conversations.load(conversationId);
+      if (stored && !(await o.conversations.remove(conversationId))) return false;
+      reset();
+      emit();
+      return true;
+    },
     setThinking(v: boolean | null) { thinking = v; emit(); },
   };
 }

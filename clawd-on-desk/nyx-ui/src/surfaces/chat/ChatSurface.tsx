@@ -1,6 +1,8 @@
 import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { NyxBridge } from "@/lib/bridge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LangProvider } from "@/i18n";
 import { ATTACH_CHARS } from "@/lib/chat/documents";
 import type { Intent } from "@/lib/chat/ports";
@@ -80,6 +82,9 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
   const [incognito, setIncognito] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  // A chat waiting for its confirmation: null id is the open conversation (the header's button).
+  const [pendingDelete, setPendingDelete] = useState<string | null | undefined>(undefined);
+  const [deleting, setDeleting] = useState(false);
   const draftRef = useRef(draft);
   draftRef.current = draft;
   const attachedRef = useRef(0);
@@ -220,6 +225,17 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
       setNotice(err instanceof Error ? err.message : String(err));
     }
   };
+  const confirmDelete = async () => {
+    if (pendingDelete === undefined || deleting) return;
+    setDeleting(true);
+    const open = rt.conversations.resolve(s.conversationId);
+    const isOpen = pendingDelete === null || pendingDelete === open || pendingDelete === s.conversationId;
+    const ok = isOpen ? await rt.session.deleteOpen() : await rt.conversations.remove(pendingDelete);
+    setDeleting(false);
+    setPendingDelete(undefined);
+    setNotice(ok ? S.chatDeleted : S.deleteFailed);
+    if (ok) setRefreshKey((k) => k + 1);
+  };
   const onSpeak = (m: ChatMessage) => {
     if (speakingId === m.id) { rt.speaker.stop(); setSpeakingId(null); return; }
     setSpeakingId(m.id);
@@ -255,6 +271,8 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
         onToggleHistory={() => setHistoryOpen((v) => !v)}
         onNew={() => rt.session.newConversation()}
         onClose={close}
+        canDelete={s.messages.length > 0}
+        onDelete={() => setPendingDelete(null)}
         engineSlot={engineSlot}
         engine={s.engine}
         canFind={canFind}
@@ -293,6 +311,7 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
             onIncognito={setIncognitoPref}
             onOpen={(id) => { void rt.session.openConversation(id); }}
             onNew={() => rt.session.newConversation()}
+            onDelete={(id) => setPendingDelete(id)}
             className="nyx-history absolute inset-y-0 left-0 z-20 w-64 border-r border-border shadow-xl @min-[1100px]:static @min-[1100px]:w-60 @min-[1100px]:shrink-0 @min-[1100px]:shadow-none"
           />
         ) : null}
@@ -344,6 +363,23 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
           <WorkspaceSidebar tasks={rt.tasks} chat={rt.ports.chat} session={rt.session} className="w-[300px] shrink-0 border-l border-border" />
         ) : null}
       </div>
+      {/* Keep chat comes first so it takes the focus: Enter or Space on a dialog that just opened never deletes. */}
+      <Dialog open={pendingDelete !== undefined} onOpenChange={(open) => { if (!open && !deleting) setPendingDelete(undefined); }}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>{S.deleteTitle}</DialogTitle>
+            <DialogDescription>{S.deleteBody}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" disabled={deleting} onClick={() => setPendingDelete(undefined)}>
+              {S.deleteCancel}
+            </Button>
+            <Button variant="destructive" disabled={deleting} onClick={() => void confirmDelete()}>
+              {S.deleteConfirm}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

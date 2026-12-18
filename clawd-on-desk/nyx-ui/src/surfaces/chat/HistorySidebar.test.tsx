@@ -25,6 +25,7 @@ function setup(o: { incognito?: boolean } = {}) {
     onIncognito: vi.fn(),
     onOpen: vi.fn(),
     onNew: vi.fn(),
+    onDelete: vi.fn(),
   };
   render(<HistorySidebar {...props} />);
   return { store, props };
@@ -71,5 +72,15 @@ describe("HistorySidebar", () => {
     await tick(10);
     fireEvent.click(screen.getByRole("switch", { name: "Incognito" }));
     expect(props.onIncognito).toHaveBeenCalledWith(true);
+  });
+});
+
+describe("HistorySidebar delete", () => {
+  it("each row offers a delete button that names the chat and asks the parent, without opening it", async () => {
+    const { props } = setup();
+    await tick(10);
+    fireEvent.click(screen.getByRole("button", { name: "Delete Tea plans" }));
+    expect(props.onDelete).toHaveBeenCalledWith("c3", "Tea plans");
+    expect(props.onOpen).not.toHaveBeenCalled();
   });
 });

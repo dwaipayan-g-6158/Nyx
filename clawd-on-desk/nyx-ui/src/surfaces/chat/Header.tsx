@@ -1,4 +1,4 @@
-import { Cloud, CloudOff, EyeOff, LayoutPanelLeft, MessageCircle, MessagesSquare, PanelLeft, PanelRight, Search, SquarePen, X } from "lucide-react";
+import { Cloud, CloudOff, EyeOff, LayoutPanelLeft, MessageCircle, MessagesSquare, PanelLeft, PanelRight, Search, SquarePen, Trash2, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { modelLabel, type EngineInfo } from "@/lib/chat/engine";
 import type { HealthState } from "@/lib/chat/health";
@@ -47,6 +47,8 @@ export function Header({
   canFind = false,
   findOpen = false,
   onFind,
+  canDelete = false,
+  onDelete,
 }: {
   mode: ChatMode;
   onMode: (m: ChatMode) => void;
@@ -63,6 +65,9 @@ export function Header({
   canFind?: boolean;
   findOpen?: boolean;
   onFind?: () => void;
+  /** Delete the open conversation: offered once there is one, in every window size (Compact has no history list). */
+  canDelete?: boolean;
+  onDelete?: () => void;
 }) {
   const S = useChatStrings();
   const status = statusOf(S)[health.kind];
@@ -121,6 +126,11 @@ export function Header({
       {canFind ? (
         <button type="button" className={iconBtn + " aria-pressed:bg-accent aria-pressed:text-foreground"} onClick={onFind} aria-label={S.find} aria-pressed={findOpen} title={S.find + " (Ctrl+F)"}>
           <Search aria-hidden />
+        </button>
+      ) : null}
+      {canDelete ? (
+        <button type="button" className={iconBtn} onClick={onDelete} aria-label={S.deleteChat} title={S.deleteChat}>
+          <Trash2 aria-hidden />
         </button>
       ) : null}
       <button type="button" className={iconBtn} onClick={onNew} aria-label={S.newChat} title={S.newChat}>

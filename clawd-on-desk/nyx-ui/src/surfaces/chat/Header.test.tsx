@@ -70,3 +70,23 @@ describe("Header engine chip", () => {
     expect(chip()).toBeNull();
   });
 });
+
+describe("Header delete", () => {
+  const renderDelete = (canDelete: boolean) => {
+    const onDelete = vi.fn();
+    const noop = vi.fn();
+    render(<Header mode="compact" onMode={noop} health={{ kind: "online" }} incognito={false} historyOpen={false} onToggleHistory={noop} onNew={noop} onClose={noop} canDelete={canDelete} onDelete={onDelete} />);
+    return onDelete;
+  };
+
+  it("offers Delete chat when there is a conversation to delete, and only then", () => {
+    const onDelete = renderDelete(true);
+    screen.getByRole("button", { name: "Delete chat" }).click();
+    expect(onDelete).toHaveBeenCalledTimes(1);
+  });
+
+  it("has no Delete chat button for an empty chat", () => {
+    renderDelete(false);
+    expect(screen.queryByRole("button", { name: "Delete chat" })).toBeNull();
+  });
+});
