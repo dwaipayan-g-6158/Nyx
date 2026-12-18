@@ -1,0 +1,211 @@
+"use strict";
+
+// The pet steps aside while the radial ring is open: the ring is centred on the pet, so the pet would sit
+// under its middle. It hops to the first free corner beside the ring (top right, top left, bottom right,
+// bottom left) and hops back when the ring closes.
+//
+// Positions are the pet's virtual bounds, moved the way a drag or a roam moves them (applyPosition, then the
+// hit window and the anchored surfaces), not the mini-mode animator, which works on real window bounds.
+// While the pet is away the surfaces that anchor to it (the host, the ring, the chat) are meant to read the
+// pet's HOME bounds, through boundsForSurfaces(), so a chat opened from the ring lands beside home and a ring
+// opened again centres on home, not on a pet that is moving.
+//
+// The pet is never moved back over the owner's own move: the return happens only if the pet is still where
+// the hop left it and is not hidden, in mini mode, in a mini transition or being dragged (isBlocked).
+
+const HOP_OUT_MS = 260;
+const HOP_BACK_MS = 220;
+const HOP_PEAK_PX = 28;
+const BACK_PEAK_PX = 18;
+const FRAME_MS = 16;
+// The ring's popover circle (312 px across in nyx-ui/src/surfaces/radial/Radial.tsx).
+const RING_RADIUS = 156;
+// Room kept between the pet and the circle, and between the pet and the screen edge.
+const RING_GAP = 4;
+const EDGE_MARGIN = 8;
+const MOVED_TOLERANCE_PX = 2;
+// Top right first: the ring's More pill and the quit question sit at the bottom.
+const QUADRANTS = Object.freeze([[1, -1], [-1, -1], [1, 1], [-1, 1]]);
+
+const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
+const isRect = (rect) => !!rect && isNumber(rect.x) && isNumber(rect.y) && isNumber(rect.width) && isNumber(rect.height) && rect.width > 0 && rect.height > 0;
+const easeOut = (t) => 1 - (1 - t) ** 3;
+const easeInOut = (t) => t * t * (3 - 2 * t);
+
+// Distance from a point to the nearest point of a rect (0 when it is inside).
+function gapToRect(point, rect) {
+  const dx = Math.max(rect.x - point.x, 0, point.x - (rect.x + rect.width));
+  const dy = Math.max(rect.y - point.y, 0, point.y - (rect.y + rect.height));
+  return Math.hypot(dx, dy);
+}
+
+function createPetHop(deps = {}) {
+  const getBounds = deps.getBounds;
+  const applyPosition = deps.applyPosition;
+  const syncHitWin = deps.syncHitWin || (() => {});
+  const repositionAnchoredSurfaces = deps.repositionAnchoredSurfaces || (() => {});
+  const getHitRect = deps.getHitRect;
+  const getWorkArea = deps.getWorkArea;
+  const isBlocked = deps.isBlocked || (() => false);
+  const reducedMotion = deps.reducedMotion || (() => false);
+  const schedule = deps.schedule || ((fn, ms) => setTimeout(fn, ms));
+  const cancel = deps.cancel || ((handle) => clearTimeout(handle));
+  const now = deps.now || Date.now;
+  const ringRadius = isNumber(deps.ringRadius) ? deps.ringRadius : RING_RADIUS;
+
+  let phase = "idle"; // idle | out | hopped | back
+  let home = null;    // the pet's bounds before the hop
+  let settled = null; // where the pet was last seen after we moved it
+  let timer = null;
+  let token = 0;
+  let disposed = false;
+
+  function liveBounds() {
+    try {
+      const bounds = getBounds();
+      return isRect(bounds) ? bounds : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function blocked() {
+    try { return !!isBlocked(); } catch { return true; }
+  }
+
+  function stopTimer() {
+    if (timer !== null) cancel(timer);
+    timer = null;
+  }
+
+  function forget() {
+    stopTimer();
+    token += 1;
+    phase = "idle";
+    home = null;
+    settled = null;
+  }
+
+  function movedAway(bounds) {
+    return !settled || Math.abs(bounds.x - settled.x) > MOVED_TOLERANCE_PX || Math.abs(bounds.y - settled.y) > MOVED_TOLERANCE_PX;
+  }
+
+  // One position, the way a drag or a roam moves the pet. False when the pet cannot be moved at all.
+  function place(x, y) {
+    try {
+      applyPosition(Math.round(x), Math.round(y));
+    } catch {
+      return false;
+    }
+    try { syncHitWin(); } catch { /* the next frame syncs again */ }
+    try { repositionAnchoredSurfaces(); } catch { /* the next frame repositions again */ }
+    const seen = liveBounds();
+    if (seen) settled = { x: seen.x, y: seen.y };
+    return true;
+  }
+
+  // The window position that puts the pet's visible part in the first free corner beside the ring, or null.
+  function pickTarget(ring, pet) {
+    let hit;
+    try { hit = getHitRect(pet); } catch { return null; }
+    if (!isRect(hit)) return null;
+    const centre = { x: ring.x + ring.width / 2, y: ring.y + ring.height / 2 };
+    if (gapToRect(centre, hit) >= ringRadius) return null; // already clear of the ring
+    // The rect's nearest corner goes on the diagonal, just outside the circle; the rest of it lies further out.
+    const d = Math.ceil((ringRadius + RING_GAP) / Math.SQRT2);
+    for (const [sx, sy] of QUADRANTS) {
+      const rect = {
+        x: sx > 0 ? centre.x + d : centre.x - d - hit.width,
+        y: sy > 0 ? centre.y + d : centre.y - d - hit.height,
+        width: hit.width,
+        height: hit.height,
+      };
+      let area;
+      try { area = getWorkArea(rect); } catch { area = null; }
+      if (!isRect(area)) continue;
+      if (rect.x < area.x + EDGE_MARGIN || rect.y < area.y + EDGE_MARGIN) continue;
+      if (rect.x + rect.width > area.x + area.width - EDGE_MARGIN || rect.y + rect.height > area.y + area.height - EDGE_MARGIN) continue;
+      if (gapToRect(centre, rect) < ringRadius) continue;
+      return { x: rect.x - (hit.x - pet.x), y: rect.y - (hit.y - pet.y) };
+    }
+    return null;
+  }
+
+  // An arc from `from` to `to`: eased along the line, and lifted by a parabola that is zero at both ends.
+  function animate(from, to, ms, peak, ease, done) {
+    stopTimer();
+    const mine = (token += 1);
+    const start = now();
+    const step = () => {
+      if (mine !== token) return;
+      timer = null;
+      const seen = liveBounds();
+      if (!seen || blocked() || (settled && movedAway(seen))) { forget(); return; }
+      const t = Math.min(1, Math.max(0, (now() - start) / ms));
+      const x = t >= 1 ? to.x : from.x + (to.x - from.x) * ease(t);
+      const y = t >= 1 ? to.y : from.y + (to.y - from.y) * ease(t) - peak * 4 * t * (1 - t);
+      if (!place(x, y)) { forget(); return; }
+      if (t < 1) timer = schedule(step, FRAME_MS);
+      else done();
+    };
+    step();
+  }
+
+  // Sends the pet out beside the ring (`ring` is the ring window's bounds). True when it started.
+  function hop(ring) {
+    if (disposed || phase === "out" || phase === "hopped" || !isRect(ring) || blocked()) return false;
+    const live = liveBounds();
+    if (!live) return false;
+    // The ring was centred on the pet as the surfaces saw it: home while the pet is still on its way back.
+    const target = pickTarget(ring, phase === "back" ? home : live);
+    if (!target) return false;
+    const origin = phase === "back" ? home : { x: live.x, y: live.y, width: live.width, height: live.height };
+    stopTimer();
+    token += 1;
+    home = origin;
+    settled = { x: live.x, y: live.y };
+    phase = "out";
+    if (reducedMotion()) {
+      if (!place(target.x, target.y)) { forget(); return false; }
+      phase = "hopped";
+      return true;
+    }
+    animate({ x: live.x, y: live.y }, target, HOP_OUT_MS, HOP_PEAK_PX, easeOut, () => { phase = "hopped"; });
+    return phase !== "idle";
+  }
+
+  // The ring closed: the pet goes home, unless it is not ours to move any more.
+  function back({ instant = false } = {}) {
+    if (phase === "idle") return false;
+    stopTimer();
+    token += 1;
+    const live = liveBounds();
+    if (!live || blocked() || movedAway(live)) { forget(); return false; }
+    const to = { x: home.x, y: home.y };
+    if (instant || reducedMotion()) {
+      place(to.x, to.y);
+      forget();
+      return true;
+    }
+    phase = "back";
+    animate({ x: live.x, y: live.y }, to, HOP_BACK_MS, BACK_PEAK_PX, easeInOut, forget);
+    return phase !== "idle";
+  }
+
+  return {
+    hop,
+    back,
+    // Before mini mode, hide, a move to another display and quit: the hop spot must never be remembered as the pet's place.
+    restoreNow: () => back({ instant: true }),
+    isHopped: () => phase !== "idle",
+    homeBounds: () => (phase !== "idle" && home ? { ...home } : null),
+    // Wraps a live-bounds reader for everything that anchors to the pet: home while the pet is away.
+    boundsForSurfaces: (live) => () => (phase !== "idle" && home ? { ...home } : live()),
+    dispose() {
+      disposed = true;
+      forget();
+    },
+  };
+}
+
+module.exports = { createPetHop, HOP_OUT_MS, HOP_BACK_MS, RING_RADIUS };

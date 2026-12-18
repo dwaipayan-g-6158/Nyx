@@ -281,3 +281,75 @@ test("create reads nothing from deps and wires the radial domain", () => {
   live.handlers.run({ id: "calls" });
   assert.deepEqual(opened, ["brief"], "Call briefs opens the brief viewer");
 });
+
+// ---- the pet steps aside (nyx-pet-hop.js is wired through these two hooks in main.js) ----
+
+test("onPlaced hears the ring's bounds as the window is placed, and a throwing hook does not stop the ring", () => {
+  const placed = [];
+  const host = makeHost();
+  const ctl = createRadialController({
+    host,
+    getPetBounds: () => ({ x: 900, y: 500, width: 100, height: 100 }),
+    screen: fakeScreen([primary]),
+    onPlaced: (bounds) => placed.push(bounds),
+  });
+  assert.equal(ctl.open(), "opened");
+  assert.deepEqual(placed, [{ x: 760, y: 360, width: 380, height: 380 }]);
+  assert.deepEqual(host.win.log[0][1], placed[0]);
+
+  const failing = createRadialController({
+    host: makeHost(),
+    getPetBounds: () => ({ x: 900, y: 500, width: 100, height: 100 }),
+    screen: fakeScreen([primary]),
+    onPlaced: () => { throw new Error("the pet is gone"); },
+  });
+  assert.equal(failing.open(), "opened");
+});
+
+test("create passes the placed ring to onRadialPlaced, and a click on mini, hide, a display or quit tells beforeRadialAction first", () => {
+  const setup = menuSetup({ displays: [primary, left] });
+  const placed = [];
+  const live = create({
+    host: makeHost(),
+    screen: fakeScreen([primary, left]),
+    getPetBounds: () => ({ x: 900, y: 500, width: 100, height: 100 }),
+    getMenu: () => setup.menu,
+    getMenuCtx: () => setup.ctx,
+    onRadialPlaced: (bounds) => placed.push(bounds),
+    beforeRadialAction: (id) => setup.calls.push("before:" + id),
+  });
+  live.open();
+  assert.equal(placed.length, 1);
+  live.handlers.getMore();
+  for (const id of ["mini", "hide", "display:1", "quit", "dnd", "login", "dashboard"]) live.handlers.run({ id });
+  assert.deepEqual(setup.calls, ["before:mini", "mini", "before:hide", "toggle-pet", "before:display:1", "display-2", "before:quit", "quit", "dnd-on", "dashboard"]);
+});
+
+test("a throwing beforeRadialAction does not stop the action", () => {
+  const setup = menuSetup();
+  const live = create({
+    host: makeHost(),
+    screen: fakeScreen([primary]),
+    getMenu: () => setup.menu,
+    getMenuCtx: () => setup.ctx,
+    beforeRadialAction: () => { throw new Error("nope"); },
+  });
+  live.handlers.getMore();
+  live.handlers.run({ id: "quit" });
+  assert.deepEqual(setup.calls, ["quit"]);
+});
+
+test("a disabled entry never reaches beforeRadialAction", () => {
+  const setup = menuSetup({ miniEnabled: false });
+  const before = [];
+  const live = create({
+    host: makeHost(),
+    screen: fakeScreen([primary]),
+    getMenu: () => setup.menu,
+    getMenuCtx: () => setup.ctx,
+    beforeRadialAction: (id) => before.push(id),
+  });
+  live.handlers.getMore();
+  assert.throws(() => live.handlers.run({ id: "mini" }), /disabled/);
+  assert.deepEqual(before, []);
+});

@@ -38,6 +38,8 @@ function createRadialController(options = {}) {
   const getPetBounds = options.getPetBounds || (() => null);
   const def = getSurface(SURFACE);
   const size = options.size || { width: def.width, height: def.height };
+  // Told where the ring went (the pet steps aside for it). A failing hook never stops the ring.
+  const onPlaced = typeof options.onPlaced === "function" ? options.onPlaced : null;
 
   let win = null;
   let blurGuard = null;
@@ -94,6 +96,9 @@ function createRadialController(options = {}) {
     // The host shows the window on ready-to-show, after this synchronous placement.
     next.setBounds(bounds);
     next.setSkipTaskbar(true);
+    if (onPlaced) {
+      try { onPlaced({ ...bounds }); } catch { /* the ring is open either way */ }
+    }
     disarm();
     blurGuard = armBlurClose(SURFACE, next, close);
     return "opened";
@@ -105,7 +110,7 @@ function createRadialController(options = {}) {
 // The entries of the native pet menu that the ring has no button for. list() returns plain
 // data for the page; the click closures of the latest list stay here, keyed by id, and
 // run(id) calls the stored one, so a click does what its label said when it was listed.
-function createMoreEntries({ getMenu, getMenuCtx, screen, openBriefs }) {
+function createMoreEntries({ getMenu, getMenuCtx, screen, openBriefs, beforeRun }) {
   let clicks = new Map();
 
   function build() {
@@ -155,11 +160,18 @@ function createMoreEntries({ getMenu, getMenuCtx, screen, openBriefs }) {
     if (!found) throw new Error("Unknown menu entry: " + id.slice(0, 40));
     if (!found.entry.enabled) throw new Error(found.entry.label + " is disabled");
     if (!found.run) throw new Error(found.entry.label + " is not an action; choose one of its options");
+    if (typeof beforeRun === "function") {
+      try { beforeRun(id); } catch { /* the action runs either way */ }
+    }
     found.run();
   }
 
   return { list, run };
 }
+
+// These entries move or remove the pet: it must be home first, so mini mode, a display change or a restart never
+// remembers the spot it hopped to. The other entries let it hop back while they run.
+const MOVES_THE_PET = /^(mini|hide|quit|display:\d+)$/;
 
 function create(deps) {
   // Late reads: main.js builds the host, the screen and the menu around registration.
@@ -177,12 +189,14 @@ function create(deps) {
     host: lateHost,
     screen: lateScreen,
     getPetBounds: () => (typeof deps.getPetBounds === "function" ? deps.getPetBounds() : null),
+    onPlaced: (bounds) => { if (typeof deps.onRadialPlaced === "function") deps.onRadialPlaced(bounds); },
   });
   const more = createMoreEntries({
     getMenu: () => (typeof deps.getMenu === "function" ? deps.getMenu() : null),
     getMenuCtx: () => (typeof deps.getMenuCtx === "function" ? deps.getMenuCtx() : null),
     screen: lateScreen,
     openBriefs: () => { lateHost.open("brief"); },
+    beforeRun: (id) => { if (MOVES_THE_PET.test(id) && typeof deps.beforeRadialAction === "function") deps.beforeRadialAction(id); },
   });
   return {
     handlers: {

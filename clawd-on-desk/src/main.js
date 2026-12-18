@@ -98,6 +98,7 @@ const { activeNyxChat, hasBuiltSurface, openSettingsRoute, toggleThinkingRoute }
 const { createHudChatGuard, isChatModuleOpen } = require("./nyx-hud-chat-guard");
 const nyxMood = require("./nyx-mood");
 const { createPetBehaviors, roamSvgFor } = require("./nyx-pet-behaviors");
+const { createPetHop } = require("./nyx-pet-hop");
 const { classifyDrop } = require("./nyx-drop-router");
 const { createPetActionRouter, voiceStateMood, createGateWatcher } = require("./nyx-pet-actions");
 const { applyEnvAtBoot: applyNyxRuntimeEnvAtBoot } = require("./nyx-runtime-apply");
@@ -347,6 +348,8 @@ let _minicpmOnboarding = null;
 // Nyx moods and pet behaviours (plan B R2); created after the roam module.
 let nyxMoodEngine = null;
 let nyxPetBehaviors = null;
+// The pet steps aside while the radial ring is open (created after the mini module, below).
+let petHop = null;
 let nyxPetGateWatcher = null;
 let nyxLastForegroundFullscreen = false; // recorded by the topmost watchdog's probe calls
 function refreshNyxPet() {
@@ -625,7 +628,7 @@ const nyxUiHost = createNyxUiHost({
   BrowserWindow,
   screen,
   nativeTheme,
-  getPetBounds: () => getPetWindowBounds(),
+  getPetBounds: () => petBoundsForSurfaces(),
   distDir: path.join(__dirname, "..", "ui-dist"),
   preloadPath: path.join(__dirname, "preload-nyx-ui.js"),
   fs,
@@ -656,7 +659,11 @@ const nyxUiDeps = {
   shell,
   screen,
   powerMonitor,
-  getPetBounds: () => getPetWindowBounds(),
+  getPetBounds: () => petBoundsForSurfaces(),
+  // The radial ring (nyx-ui-radial.js): the pet hops aside once the ring is placed and home before an action that
+  // moves or removes it. The hop back itself follows the ring's close (see petHop below).
+  onRadialPlaced: (bounds) => { if (petHop) petHop.hop(bounds); },
+  beforeRadialAction: () => { if (petHop) petHop.restoreNow(); },
   // Every pet theme on this PC (Settings > Appearance lists them).
   listPets: () => themeLoader.listThemesWithMetadata(),
   // (rect) -> work area of the display nearest the rect's centre (A1 R4).
@@ -691,6 +698,12 @@ const nyxUiDeps = {
   },
 };
 const nyxUi = registerNyxUiDomains(nyxUiIpc, nyxUiDeps);
+
+// Where the nyx-ui surfaces (the ring, the chat) place themselves: the pet's home while it has hopped aside for
+// the ring, so a window opened from the ring lands beside home and a reopened ring centres on home.
+function petBoundsForSurfaces() {
+  return (petHop && petHop.homeBounds()) || getPetWindowBounds();
+}
 
 // The new chat (nyxUi.modules.chat) when the nyxUiChat flag is on, else null
 // and the old minicpm-chat bubble stays in charge.
@@ -3786,6 +3799,15 @@ const _miniCtx = {
   },
 };
 const _mini = require("./mini")(_miniCtx);
+// Mini mode starts from where the pet is: a pet that has hopped aside goes home first, so the hop spot is never the
+// place mini mode remembers.
+for (const name of ["enterMiniMode", "enterMiniViaMenu"]) {
+  const original = _mini[name];
+  _mini[name] = (...args) => {
+    if (petHop) petHop.restoreNow();
+    return original(...args);
+  };
+}
 const { enterMiniMode, exitMiniMode, enterMiniViaMenu, miniPeekIn, miniPeekOut,
         checkMiniModeSnap, cancelMiniTransition, animateWindowX, animateWindowParabola } = _mini;
 
@@ -3814,6 +3836,21 @@ const _roamCtx = {
   },
 };
 const _roam = require("./roam")(_roamCtx);
+
+// ── Nyx pet hop: the pet steps aside while the radial ring is open ──
+petHop = createPetHop({
+  getBounds: () => getPetWindowBounds(),
+  applyPosition: (x, y) => applyPetWindowPosition(x, y),
+  syncHitWin: () => syncHitWin(),
+  repositionAnchoredSurfaces: () => repositionAnchoredFloatingSurfaces(),
+  getHitRect: (bounds) => getHitRectScreen(bounds),
+  getWorkArea: (rect) => getNearestWorkArea(rect.x + rect.width / 2, rect.y + rect.height / 2),
+  isBlocked: () => petWindowRuntime.isPetHidden() || _mini.getMiniMode() || _mini.getMiniTransitioning() || petWindowRuntime.isDragLocked(),
+  reducedMotion: () => _settingsController.get("nyxReducedMotion") === true,
+});
+// Every way the ring closes (blur, Escape, an item, the page crashing) ends here; the host reports it as the ring
+// starts to fade out.
+nyxUiHost.onSurfaceClosed((id) => { if (id === "radial") petHop.back(); });
 
 // ── Nyx moods and pet behaviours (plan B R2) ──
 function isNyxPetGateOpen() {
@@ -4111,6 +4148,8 @@ if (!gotTheLock) {
 
   app.on("before-quit", () => {
     isQuitting = true;
+    // Whatever way Nyx quits, the position it stores is home, not the spot the pet hopped to.
+    if (petHop) { petHop.restoreNow(); petHop.dispose(); }
     if (systemWakeRecovery) systemWakeRecovery.dispose();
     releasePowerSaveBlocker();
     flushRuntimeStateToPrefs();
