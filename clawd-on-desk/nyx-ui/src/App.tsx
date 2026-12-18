@@ -11,6 +11,10 @@ const LAZY_SURFACES: Record<string, LazySurface> = Object.fromEntries(
   Object.entries(SURFACE_REGISTRY).map(([id, load]) => [id, lazy(load)]),
 );
 
+// Surfaces that show nothing while their chunk loads: their window is transparent, so a "Loading..." card would be a
+// visible box that vanishes a moment later.
+const QUIET_WHILE_LOADING = new Set(["radial"]);
+
 // Surfaces where Escape must not close the window (a mid-download wizard).
 const ESCAPE_KEEPS_OPEN = new Set(["onboarding"]);
 
@@ -73,7 +77,7 @@ export function App({
 
   return (
     <TooltipProvider>
-      <Suspense fallback={<SurfaceLoading />}>
+      <Suspense fallback={QUIET_WHILE_LOADING.has(id) ? null : <SurfaceLoading />}>
         <div data-nyx-surface={id}>
           <Surface bridge={result.bridge} />
         </div>

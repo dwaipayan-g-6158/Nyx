@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fakeBridge, type Answer } from "@/lib/fake-bridge";
 import Radial from "./Radial";
 import { RADIAL_ITEMS } from "./items";
@@ -40,7 +40,7 @@ describe("RADIAL_ITEMS", () => {
     expect(RADIAL_ITEMS.map((item) => item.label)).toEqual(NAMES);
     const invokes = Object.fromEntries(RADIAL_ITEMS.map((item) => [item.id, item.invoke]));
     expect(invokes.voice).toEqual({ domain: "chat", method: "startVoice" });
-    expect(invokes.screen).toEqual({ domain: "palette", method: "explainSnip" });
+    expect(invokes.screen).toEqual({ domain: "chat", method: "snipAndOpen" });
     expect(invokes.reminders).toEqual({ domain: "chat", method: "open", payload: { mode: "workspace" } });
     expect(invokes.settings).toEqual({ domain: "palette", method: "openSettings" });
     expect(invokes.memory).toEqual({ domain: "palette", method: "openMemory" });
@@ -49,19 +49,22 @@ describe("RADIAL_ITEMS", () => {
 });
 
 describe("Radial ring", () => {
-  it("is a menu of six items in order, and a centre More button outside the menu", () => {
+  it("is a menu of six items in order, and a labelled More pill outside the menu", () => {
     const { bridge, storage } = setup();
     render(<Radial bridge={bridge} storage={storage} />);
     const menu = screen.getByRole("menu", { name: "Nyx quick actions" });
     expect(within(menu).getAllByRole("menuitem").map((el) => el.getAttribute("aria-label") ?? el.textContent)).toEqual(NAMES);
     expect(within(menu).queryByRole("button", { name: "More" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "More" })).toBeInTheDocument();
+    const more = screen.getByRole("button", { name: "More" });
+    expect(more).toHaveTextContent("More");
+    // The pill replaces the old corner toggle: the pet lands in the top-right corner of the ring window.
+    expect(screen.queryByRole("button", { name: "List view" })).not.toBeInTheDocument();
   });
 
   it("keeps one tab stop (roving tabindex) and focuses it on mount", () => {
     const { bridge, storage } = setup();
     render(<Radial bridge={bridge} storage={storage} />);
-    const items = screen.getAllByRole("menuitem");
+    const items = within(screen.getByRole("menu", { name: "Nyx quick actions" })).getAllByRole("menuitem");
     expect(items.map((el) => el.getAttribute("tabindex"))).toEqual(["0", "-1", "-1", "-1", "-1", "-1"]);
     expect(items[0]).toHaveFocus();
   });
@@ -116,15 +119,24 @@ describe("Radial ring", () => {
     expect(defaults).toEqual([true]);
   });
 
-  it("follows a { next } answer from Screen once, then closes", async () => {
+  it("Screen asks the host to snip and open the chat, then closes", async () => {
+    const user = userEvent.setup();
+    const { bridge, storage } = setup();
+    render(<Radial bridge={bridge} storage={storage} />);
+    await user.click(screen.getByRole("menuitem", { name: "Screen" }));
+    await waitFor(() => expect(calls(bridge)).toContain("app.closeSurface"));
+    expect(calls(bridge).filter((c) => c !== "radial.getMore")).toEqual(["chat.snipAndOpen", "app.closeSurface"]);
+  });
+
+  it("follows a { next } answer from Screen once (the host's fallback off Windows), then closes", async () => {
     const user = userEvent.setup();
     const { bridge, storage } = setup({
-      "palette.explainSnip": () => ({ next: { domain: "chat", method: "ask", payload: { source: "snip", text: "Explain this" } } }),
+      "chat.snipAndOpen": () => ({ next: { domain: "chat", method: "ask", payload: { source: "snip", text: "Explain this" } } }),
     });
     render(<Radial bridge={bridge} storage={storage} />);
     await user.click(screen.getByRole("menuitem", { name: "Screen" }));
     await waitFor(() => expect(calls(bridge)).toContain("app.closeSurface"));
-    expect(calls(bridge).filter((c) => c !== "radial.getMore")).toEqual(["palette.explainSnip", "chat.ask", "app.closeSurface"]);
+    expect(calls(bridge).filter((c) => c !== "radial.getMore")).toEqual(["chat.snipAndOpen", "chat.ask", "app.closeSurface"]);
     expect(bridge.payloads("chat", "ask")).toEqual([{ source: "snip", text: "Explain this" }]);
   });
 
@@ -141,7 +153,7 @@ describe("Radial ring", () => {
 
   it("shows a { message } answer in a status and stays open", async () => {
     const user = userEvent.setup();
-    const { bridge, storage } = setup({ "palette.explainSnip": () => ({ message: "No readable text found in the copied snip." }) });
+    const { bridge, storage } = setup({ "chat.snipAndOpen": () => ({ message: "No readable text found in the copied snip." }) });
     render(<Radial bridge={bridge} storage={storage} />);
     await user.click(screen.getByRole("menuitem", { name: "Screen" }));
     expect(await screen.findByRole("status")).toHaveTextContent("No readable text found in the copied snip.");
@@ -163,6 +175,8 @@ describe("Radial ring", () => {
     for (const el of [...screen.getAllByRole("menuitem"), screen.getByRole("button", { name: "More" })]) {
       expect(el.className).toContain("motion-reduce:transition-none");
     }
+    // The entrance animation is keyed off the same preference in radial.css, so the flag the CSS reads is on the root.
+    expect(document.querySelector("[data-nyx-ring]")).not.toBeNull();
   });
 });
 
@@ -180,14 +194,14 @@ describe("Radial list view", () => {
     expect(screen.queryByRole("button", { name: "More" })).not.toBeInTheDocument();
   });
 
-  it("the List view button does the same, and Ring view goes back", async () => {
+  it("Ring view goes back to the ring", async () => {
     const user = userEvent.setup();
     const { bridge, storage, setItems } = setup();
     render(<Radial bridge={bridge} storage={storage} />);
-    await user.click(screen.getByRole("button", { name: "List view" }));
-    expect(await screen.findByRole("menuitem", { name: "Quit" })).toBeInTheDocument();
+    await user.keyboard("l");
+    expect(await screen.findByRole("menuitem", { name: "Open Dashboard" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Ring view" }));
-    expect(screen.queryByRole("menuitem", { name: "Quit" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: "Open Dashboard" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "More" })).toBeInTheDocument();
     expect(setItems.map((s) => s[1])).toEqual(["list", "ring"]);
   });
@@ -205,7 +219,7 @@ describe("Radial list view", () => {
     expect(screen.getByRole("button", { name: "More" })).toBeInTheDocument();
   });
 
-  it("the centre More button shows the list without changing the saved layout, focused on the first More entry", async () => {
+  it("the More pill shows the list without changing the saved layout, focused on the first More entry", async () => {
     const user = userEvent.setup();
     const { bridge, storage, setItems } = setup();
     render(<Radial bridge={bridge} storage={storage} />);
@@ -294,7 +308,7 @@ describe("Radial list view", () => {
 
   it("dims the ring while a message is showing, so the message does not fight the items", async () => {
     const user = userEvent.setup();
-    const { bridge, storage } = setup({ "palette.explainSnip": () => ({ message: "No readable text found in the copied snip." }) });
+    const { bridge, storage } = setup({ "chat.snipAndOpen": () => ({ message: "No readable text found in the copied snip." }) });
     const view = render(<Radial bridge={bridge} storage={storage} />);
     expect(view.container.querySelector("[data-dimmed]")).toBeNull();
     await user.click(screen.getByRole("menuitem", { name: "Screen" }));
@@ -318,5 +332,162 @@ describe("Radial list view", () => {
     await screen.findByRole("menuitem", { name: "Quit" });
     await user.keyboard("{Escape}");
     await waitFor(() => expect(calls(bridge)).toContain("app.closeSurface"));
+  });
+});
+
+describe("Radial system dial", () => {
+  const dial = () => screen.getByRole("menu", { name: "Nyx system actions" });
+  const wedge = (name: string) => within(dial()).getByRole("menuitem", { name });
+
+  it("holds Mini mode, Sleep, Hide and Quit, named by the host's labels", async () => {
+    const { bridge, storage } = setup();
+    render(<Radial bridge={bridge} storage={storage} />);
+    await screen.findByRole("menuitem", { name: "Quit" });
+    expect(within(dial()).getAllByRole("menuitem").map((el) => el.getAttribute("aria-label"))).toEqual(["Mini Mode", "Sleep (Do Not Disturb)", "Hide Pet", "Quit"]);
+    for (const el of within(dial()).getAllByRole("menuitem")) expect(el.querySelector("svg")).not.toBeNull();
+  });
+
+  it("is there before the labels arrive, with every wedge switched off", () => {
+    const { bridge, storage } = setup({ "radial.getMore": () => new Promise(() => {}) });
+    render(<Radial bridge={bridge} storage={storage} />);
+    const items = within(dial()).getAllByRole("menuitem");
+    expect(items).toHaveLength(4);
+    for (const el of items) expect(el).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("stays off when the labels cannot be loaded", async () => {
+    const { bridge, storage } = setup({ "radial.getMore": () => Promise.reject(new Error("The menu is not ready yet")) });
+    render(<Radial bridge={bridge} storage={storage} />);
+    await act(async () => {});
+    for (const el of within(dial()).getAllByRole("menuitem")) expect(el).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("runs an enabled wedge by its id and closes", async () => {
+    const user = userEvent.setup();
+    const { bridge, storage } = setup();
+    render(<Radial bridge={bridge} storage={storage} />);
+    await screen.findByRole("menuitem", { name: "Quit" });
+    await user.click(wedge("Sleep (Do Not Disturb)"));
+    await waitFor(() => expect(bridge.payloads("radial", "run")).toEqual([{ id: "dnd" }]));
+    await waitFor(() => expect(calls(bridge)).toContain("app.closeSurface"));
+  });
+
+  it("never runs a disabled wedge (mini mode off, or a pet that is already hidden)", async () => {
+    const user = userEvent.setup();
+    const { bridge, storage } = setup();
+    render(<Radial bridge={bridge} storage={storage} />);
+    await screen.findByRole("menuitem", { name: "Quit" });
+    const hide = wedge("Hide Pet");
+    expect(hide).toHaveAttribute("aria-disabled", "true");
+    await user.click(hide);
+    hide.focus();
+    await user.keyboard("{Enter}");
+    expect(calls(bridge)).not.toContain("radial.run");
+    expect(calls(bridge)).not.toContain("app.closeSurface");
+  });
+
+  it("shows the label of the wedge under the pointer or the keyboard, and hides it again", async () => {
+    const user = userEvent.setup();
+    const { bridge, storage } = setup();
+    const view = render(<Radial bridge={bridge} storage={storage} />);
+    await screen.findByRole("menuitem", { name: "Quit" });
+    const caption = () => view.container.querySelector("[data-dial-caption]") as HTMLElement;
+    expect(caption()).toHaveTextContent("");
+    await user.hover(wedge("Mini Mode"));
+    expect(caption()).toHaveTextContent("Mini Mode");
+    await user.unhover(wedge("Mini Mode"));
+    expect(caption()).toHaveTextContent("");
+    act(() => wedge("Sleep (Do Not Disturb)").focus());
+    expect(caption()).toHaveTextContent("Sleep (Do Not Disturb)");
+  });
+
+  it("Quit asks first: nothing runs until the second click, which quits", async () => {
+    const user = userEvent.setup();
+    const { bridge, storage } = setup();
+    render(<Radial bridge={bridge} storage={storage} />);
+    await screen.findByRole("menuitem", { name: "Quit" });
+    await user.click(wedge("Quit"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Quit Nyx? Click Quit again");
+    expect(wedge("Quit")).toHaveAttribute("data-confirm");
+    expect(calls(bridge)).not.toContain("radial.run");
+    expect(calls(bridge)).not.toContain("app.closeSurface");
+    await user.click(wedge("Quit"));
+    await waitFor(() => expect(bridge.payloads("radial", "run")).toEqual([{ id: "quit" }]));
+  });
+
+  it("the question goes away by itself after three seconds", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      const { bridge, storage } = setup();
+      render(<Radial bridge={bridge} storage={storage} />);
+      await screen.findByRole("menuitem", { name: "Quit" });
+      await user.click(wedge("Quit"));
+      expect(screen.getByRole("alert")).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(3100); });
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      expect(wedge("Quit")).not.toHaveAttribute("data-confirm");
+      await user.click(wedge("Quit"));
+      expect(calls(bridge)).not.toContain("radial.run");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("any other action takes the question back", async () => {
+    const user = userEvent.setup();
+    const { bridge, storage } = setup();
+    render(<Radial bridge={bridge} storage={storage} />);
+    await screen.findByRole("menuitem", { name: "Quit" });
+    await user.click(wedge("Quit"));
+    await user.click(wedge("Mini Mode"));
+    await waitFor(() => expect(bridge.payloads("radial", "run")).toEqual([{ id: "mini" }]));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("is the second tab stop after the ring; the arrows walk the four wedges and wrap", async () => {
+    const user = userEvent.setup();
+    const { bridge, storage } = setup();
+    render(<Radial bridge={bridge} storage={storage} />);
+    await screen.findByRole("menuitem", { name: "Quit" });
+    expect(screen.getByRole("menuitem", { name: "Voice" })).toHaveFocus();
+    await user.tab();
+    expect(wedge("Mini Mode")).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(wedge("Sleep (Do Not Disturb)")).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(wedge("Quit")).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(wedge("Mini Mode")).toHaveFocus();
+    await user.keyboard("{ArrowLeft}");
+    expect(wedge("Quit")).toHaveFocus();
+    // Arrows in the dial never move the ring.
+    expect(screen.getByRole("menuitem", { name: "Voice" })).toHaveAttribute("tabindex", "0");
+    await user.tab();
+    expect(screen.getByRole("button", { name: "More" })).toHaveFocus();
+  });
+
+  it("Escape closes from the dial too", async () => {
+    const user = userEvent.setup();
+    const { bridge, storage } = setup();
+    render(<Radial bridge={bridge} storage={storage} />);
+    await screen.findByRole("menuitem", { name: "Quit" });
+    wedge("Mini Mode").focus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(calls(bridge)).toContain("app.closeSurface"));
+  });
+
+  it("is not drawn in the list view (the list has the same entries)", async () => {
+    const { bridge, storage } = setup({}, "list");
+    render(<Radial bridge={bridge} storage={storage} />);
+    await screen.findByRole("menuitem", { name: "Quit" });
+    expect(screen.queryByRole("menu", { name: "Nyx system actions" })).not.toBeInTheDocument();
+  });
+
+  it("has no transitions when the owner asks for reduced motion", async () => {
+    const { bridge, storage } = setup();
+    render(<Radial bridge={bridge} storage={storage} />);
+    await screen.findByRole("menuitem", { name: "Quit" });
+    for (const el of within(dial()).getAllByRole("menuitem")) expect(el.className).toContain("motion-reduce:transition-none");
   });
 });

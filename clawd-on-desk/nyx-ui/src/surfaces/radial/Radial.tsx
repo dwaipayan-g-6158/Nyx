@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Check, Ellipsis, LayoutList, Orbit, type LucideIcon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { Check, LayoutList, Orbit, type LucideIcon } from "lucide-react";
 import type { NyxBridge } from "@/lib/bridge";
 import { createRadialApi, type MoreEntry } from "@/lib/bridge/radial";
 import { invokeWithNext, type RunResult } from "@/lib/bridge/run";
 import { cn } from "@/lib/utils";
+import { Dial } from "./Dial";
 import { itemPosition } from "./geometry";
-import { moreIconFor, RADIAL_ITEMS } from "./items";
+import { moreIconFor, RADIAL_ITEMS, type DialWedge } from "./items";
 import "./radial.css";
 
 type Store = { getItem(key: string): string | null; setItem(key: string, value: string): void };
@@ -14,7 +15,9 @@ type Row = { key: string; label: string; enabled: boolean; checked?: boolean; ic
 type ListPart = { heading: string } | { row: Row; index: number };
 
 const LAYOUT_KEY = "nyx.radial.layout";
-const RING_RADIUS = 98;
+const RING_RADIUS = 118;
+// How long "Quit Nyx? Click Quit again" stays up before it takes itself back.
+const QUIT_CONFIRM_MS = 3000;
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 function defaultStorage(): Store {
@@ -55,6 +58,18 @@ export default function Radial({ bridge, storage }: { bridge: NyxBridge; storage
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const wanted = useRef<number | null>(0);
   const running = useRef(false);
+  const [confirming, setConfirming] = useState(false);
+  const confirmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function cancelConfirm() {
+    if (confirmTimer.current) clearTimeout(confirmTimer.current);
+    confirmTimer.current = null;
+    setConfirming(false);
+  }
+
+  useEffect(() => () => {
+    if (confirmTimer.current) clearTimeout(confirmTimer.current);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -124,6 +139,7 @@ export default function Radial({ bridge, storage }: { bridge: NyxBridge; storage
   });
 
   function show(layout: Layout, persist: boolean, focus: number) {
+    cancelConfirm();
     setView(layout);
     setMessage(null);
     setError(null);
@@ -139,6 +155,7 @@ export default function Radial({ bridge, storage }: { bridge: NyxBridge; storage
 
   async function activate(row: Row) {
     if (!row.enabled || running.current) return;
+    cancelConfirm();
     running.current = true;
     setMessage(null);
     setError(null);
@@ -151,6 +168,27 @@ export default function Radial({ bridge, storage }: { bridge: NyxBridge; storage
     } finally {
       running.current = false;
     }
+  }
+
+  // The dial: Quit asks once, so a stray click in the middle of the ring never ends the app.
+  function runDial(id: DialWedge["id"], entry: MoreEntry) {
+    if (id === "quit" && !confirming) {
+      if (running.current) return;
+      setMessage(null);
+      setError(null);
+      confirmTimer.current = setTimeout(cancelConfirm, QUIT_CONFIRM_MS);
+      setConfirming(true);
+      return;
+    }
+    void activate({
+      key: id,
+      label: entry.label,
+      enabled: entry.enabled,
+      run: async () => {
+        await api.run(id);
+        return {};
+      },
+    });
   }
 
   function moveTo(index: number) {
@@ -173,6 +211,8 @@ export default function Radial({ bridge, storage }: { bridge: NyxBridge; storage
       return;
     }
     const target = event.target as HTMLElement;
+    // The dial walks its own four wedges (Dial.tsx); Escape and L above are shared.
+    if (target.closest?.("[data-dial]")) return;
     if (!target.closest?.('[role^="menuitem"]')) return;
     const forward = view === "ring" ? ["ArrowRight", "ArrowDown"] : ["ArrowDown"];
     const back = view === "ring" ? ["ArrowLeft", "ArrowUp"] : ["ArrowUp"];
@@ -237,7 +277,7 @@ export default function Radial({ bridge, storage }: { bridge: NyxBridge; storage
   }
 
   return (
-    <div className="relative h-screen w-screen overflow-hidden" onKeyDown={onKeyDown}>
+    <div data-nyx-ring="" className="nyx-ring relative h-screen w-screen overflow-hidden" onKeyDown={onKeyDown}>
       <div aria-hidden className="absolute left-1/2 top-1/2 size-[312px] -translate-x-1/2 -translate-y-1/2 rounded-full border bg-popover shadow-[0_4px_12px_-3px_rgba(0,0,0,0.3)]" />
       <div role="menu" aria-label={MENU_LABEL} data-dimmed={notice ? "" : undefined} className="absolute inset-0 transition-opacity data-[dimmed]:opacity-30 motion-reduce:transition-none">
         {RADIAL_ITEMS.map((item, index) => {
@@ -255,13 +295,13 @@ export default function Radial({ bridge, storage }: { bridge: NyxBridge; storage
               tabIndex={index === active ? 0 : -1}
               onFocus={() => setActive(index)}
               onClick={() => void activate(itemRows[index])}
-              style={{ left: "calc(50% + " + x + "px)", top: "calc(50% + " + y + "px)" }}
+              style={{ left: "calc(50% + " + x + "px)", top: "calc(50% + " + y + "px)", "--i": index, "--tx": x + "px", "--ty": y + "px" } as CSSProperties}
               className={cn(
-                "absolute flex size-[70px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-medium text-foreground transition-colors hover:bg-primary/10 focus-visible:bg-primary/10 motion-reduce:transition-none",
+                "nyx-tile absolute flex h-[60px] w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-medium text-foreground transition-colors hover:bg-primary/10 focus-visible:bg-primary/10 motion-reduce:transition-none",
                 focusRing,
               )}
             >
-              <span className="grid size-9 place-items-center rounded-full bg-foreground/5 text-[var(--nyx-primary-soft)]">
+              <span className="grid size-8 place-items-center rounded-full bg-foreground/5 text-[var(--nyx-primary-soft)]">
                 <Icon className="size-[18px]" aria-hidden />
               </span>
               {item.label}
@@ -269,29 +309,18 @@ export default function Radial({ bridge, storage }: { bridge: NyxBridge; storage
           );
         })}
       </div>
+      <Dial more={more} confirming={confirming} onRun={runDial} />
       <button
         type="button"
-        aria-label="More"
-        title="More"
+        title="More actions (L)"
         onClick={() => show("list", false, firstMore)}
         className={cn(
-          "absolute left-1/2 top-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border bg-background text-muted-foreground shadow-sm transition-colors hover:bg-primary/10 hover:text-foreground motion-reduce:transition-none",
+          "nyx-pill absolute bottom-2 left-2 flex h-8 items-center gap-1.5 rounded-full border bg-popover px-3 text-xs font-medium text-muted-foreground shadow-[0_4px_12px_-3px_rgba(0,0,0,0.3)] transition-colors hover:text-foreground motion-reduce:transition-none",
           focusRing,
         )}
       >
-        <Ellipsis className="size-5" aria-hidden />
-      </button>
-      <button
-        type="button"
-        aria-label="List view"
-        title="List view (L)"
-        onClick={toggleLayout}
-        className={cn(
-          "absolute right-2 top-2 grid size-8 place-items-center rounded-full border bg-popover text-muted-foreground shadow-[0_4px_12px_-3px_rgba(0,0,0,0.3)] transition-colors hover:text-foreground motion-reduce:transition-none",
-          focusRing,
-        )}
-      >
-        <LayoutList className="size-4" aria-hidden />
+        <LayoutList className="size-3.5" aria-hidden />
+        More
       </button>
       {notice && <div className="absolute inset-x-4 bottom-4">{notice}</div>}
     </div>

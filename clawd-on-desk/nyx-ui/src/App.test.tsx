@@ -44,6 +44,17 @@ describe("App", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("shows nothing while a quiet surface (the radial ring, a transparent window) loads, and the label for any other", async () => {
+    const never = lazy(() => new Promise<never>(() => {}));
+    const { raw } = rawNyx("radial");
+    const { unmount } = render(<App search="?surface=radial" win={{ nyx: raw }} surfaces={{ radial: never }} />);
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(/Loading/)).toBeNull();
+    unmount();
+    render(<App search="?surface=demo" win={{ nyx: rawNyx("demo").raw }} surfaces={{ demo: never }} />);
+    expect(screen.getByRole("status").textContent).toMatch(/Loading/);
+  });
+
   it("shows an alert for an unknown surface or a missing bridge", () => {
     const { unmount } = render(<App search="?surface=nope" win={{}} />);
     expect(screen.getByRole("alert").textContent).toMatch(/No surface named "nope"/);

@@ -1,0 +1,7 @@
+/* Surfaces whose window is transparent. This sits in the entry stylesheet (not the surface's own chunk) so the page is
+   clear from the first frame; markSurface() puts the id on <html> before React renders. globals.css paints body and the
+   tokens set a color-scheme on :root, so the background is cleared here for these surfaces only. */
+html[data-nyx-surface="radial"],
+html[data-nyx-surface="radial"] body {
+  background: transparent;
+}
