@@ -188,6 +188,7 @@ describe("Radial list view", () => {
     await user.keyboard("l");
     expect(setItems).toContainEqual(["nyx.radial.layout", "list"]);
     for (const name of NAMES) expect(await screen.findByRole("menuitem", { name })).toBeInTheDocument();
+    await screen.findByRole("menuitem", { name: "Open Dashboard" }); // the More entries come from the host, a moment after the six
     for (const name of ["Mini Mode", "Sleep (Do Not Disturb)", "Hide Pet", "Display 2", "Open Dashboard", "Quit"]) expect(screen.getByRole("menuitem", { name })).toBeInTheDocument();
     expect(screen.getByRole("menuitemcheckbox", { name: "Start on Login" })).toBeInTheDocument();
     expect(screen.getByText("Send to Display")).toBeInTheDocument();
@@ -336,13 +337,15 @@ describe("Radial list view", () => {
 });
 
 describe("Radial system dial", () => {
+  // The dial names its wedges "Mini mode", "Sleep", "Hide" and "Quit" until the host's labels arrive, and "Quit" is also the host's word, so only a label the host alone sends proves they are in.
+  const loaded = () => screen.findByRole("menuitem", { name: "Sleep (Do Not Disturb)" });
   const dial = () => screen.getByRole("menu", { name: "Nyx system actions" });
   const wedge = (name: string) => within(dial()).getByRole("menuitem", { name });
 
   it("holds Mini mode, Sleep, Hide and Quit, named by the host's labels", async () => {
     const { bridge, storage } = setup();
     render(<Radial bridge={bridge} storage={storage} />);
-    await screen.findByRole("menuitem", { name: "Quit" });
+    await loaded();
     expect(within(dial()).getAllByRole("menuitem").map((el) => el.getAttribute("aria-label"))).toEqual(["Mini Mode", "Sleep (Do Not Disturb)", "Hide Pet", "Quit"]);
     for (const el of within(dial()).getAllByRole("menuitem")) expect(el.querySelector("svg")).not.toBeNull();
   });
@@ -366,7 +369,7 @@ describe("Radial system dial", () => {
     const user = userEvent.setup();
     const { bridge, storage } = setup();
     render(<Radial bridge={bridge} storage={storage} />);
-    await screen.findByRole("menuitem", { name: "Quit" });
+    await loaded();
     await user.click(wedge("Sleep (Do Not Disturb)"));
     await waitFor(() => expect(bridge.payloads("radial", "run")).toEqual([{ id: "dnd" }]));
     await waitFor(() => expect(calls(bridge)).toContain("app.closeSurface"));
@@ -376,7 +379,7 @@ describe("Radial system dial", () => {
     const user = userEvent.setup();
     const { bridge, storage } = setup();
     render(<Radial bridge={bridge} storage={storage} />);
-    await screen.findByRole("menuitem", { name: "Quit" });
+    await loaded();
     const hide = wedge("Hide Pet");
     expect(hide).toHaveAttribute("aria-disabled", "true");
     await user.click(hide);
@@ -390,7 +393,7 @@ describe("Radial system dial", () => {
     const user = userEvent.setup();
     const { bridge, storage } = setup();
     const view = render(<Radial bridge={bridge} storage={storage} />);
-    await screen.findByRole("menuitem", { name: "Quit" });
+    await loaded();
     const caption = () => view.container.querySelector("[data-dial-caption]") as HTMLElement;
     expect(caption()).toHaveTextContent("");
     await user.hover(wedge("Mini Mode"));
@@ -405,7 +408,7 @@ describe("Radial system dial", () => {
     const user = userEvent.setup();
     const { bridge, storage } = setup();
     render(<Radial bridge={bridge} storage={storage} />);
-    await screen.findByRole("menuitem", { name: "Quit" });
+    await loaded();
     await user.click(wedge("Quit"));
     expect(screen.getByRole("alert")).toHaveTextContent("Quit Nyx? Click again");
     expect(wedge("Quit")).toHaveAttribute("data-confirm");
@@ -421,7 +424,7 @@ describe("Radial system dial", () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
       const { bridge, storage } = setup();
       render(<Radial bridge={bridge} storage={storage} />);
-      await screen.findByRole("menuitem", { name: "Quit" });
+      await loaded();
       await user.click(wedge("Quit"));
       expect(screen.getByRole("alert")).toBeInTheDocument();
       act(() => { vi.advanceTimersByTime(3100); });
@@ -438,7 +441,7 @@ describe("Radial system dial", () => {
     const user = userEvent.setup();
     const { bridge, storage } = setup();
     render(<Radial bridge={bridge} storage={storage} />);
-    await screen.findByRole("menuitem", { name: "Quit" });
+    await loaded();
     await user.click(wedge("Quit"));
     await user.click(wedge("Mini Mode"));
     await waitFor(() => expect(bridge.payloads("radial", "run")).toEqual([{ id: "mini" }]));
@@ -449,7 +452,7 @@ describe("Radial system dial", () => {
     const user = userEvent.setup();
     const { bridge, storage } = setup();
     render(<Radial bridge={bridge} storage={storage} />);
-    await screen.findByRole("menuitem", { name: "Quit" });
+    await loaded();
     expect(screen.getByRole("menuitem", { name: "Voice" })).toHaveFocus();
     await user.tab();
     expect(wedge("Mini Mode")).toHaveFocus();
@@ -471,7 +474,7 @@ describe("Radial system dial", () => {
     const user = userEvent.setup();
     const { bridge, storage } = setup();
     render(<Radial bridge={bridge} storage={storage} />);
-    await screen.findByRole("menuitem", { name: "Quit" });
+    await loaded();
     wedge("Mini Mode").focus();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(calls(bridge)).toContain("app.closeSurface"));
@@ -480,14 +483,14 @@ describe("Radial system dial", () => {
   it("is not drawn in the list view (the list has the same entries)", async () => {
     const { bridge, storage } = setup({}, "list");
     render(<Radial bridge={bridge} storage={storage} />);
-    await screen.findByRole("menuitem", { name: "Quit" });
+    await loaded();
     expect(screen.queryByRole("menu", { name: "Nyx system actions" })).not.toBeInTheDocument();
   });
 
   it("has no transitions when the owner asks for reduced motion", async () => {
     const { bridge, storage } = setup();
     render(<Radial bridge={bridge} storage={storage} />);
-    await screen.findByRole("menuitem", { name: "Quit" });
+    await loaded();
     for (const el of within(dial()).getAllByRole("menuitem")) expect(el.className).toContain("motion-reduce:transition-none");
   });
 });
