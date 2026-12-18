@@ -39,7 +39,7 @@ describe("ports", () => {
       ["chat", "ask", { text: "Explain this" }],
     ]);
   });
-  it("snip calls chat.snip and returns the host's result as it came", async () => {
+  it("snip calls chat.snip", async () => {
     const result = { ok: true, text: "Build failed", thumb: "data:image/png;base64,AAAA" };
     const invoke = vi.fn(async () => result);
     expect(await createChatApi(fakeBridge(invoke)).snip()).toBe(result);

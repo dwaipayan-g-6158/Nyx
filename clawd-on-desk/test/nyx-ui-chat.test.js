@@ -514,16 +514,18 @@ test("snip holds the chat window while running and releases the hold on success,
   }
 });
 
-test("snip refocuses the chat window after it finishes, whatever the outcome", async () => {
+test("snip refocuses the chat window after it finishes", async () => {
   const order = [];
   const harness = snipHarness(async () => { order.push("run"); return { ok: false, reason: "cancelled" }; });
   harness.win.focus = () => { order.push("focus"); };
   await harness.call("snip");
   assert.deepEqual(order, ["run", "focus"]);
+});
+
+test("snip refocuses the chat window after a throw and leaves a closed window alone", async () => {
   const failing = snipHarness(async () => { throw new Error("x"); });
   await failing.call("snip");
   assert.equal(failing.win.focused, 1);
-  // a window closed meanwhile is simply not focused
   const closing = snipHarness(async () => { closing.win.destroyed = true; return { ok: false, reason: "cancelled" }; });
   await closing.call("snip");
   assert.equal(closing.win.focused, 0);

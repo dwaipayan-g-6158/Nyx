@@ -18,8 +18,11 @@ describe("snipSystemBlock", () => {
     expect(block).toMatch(/cut after 3,000 characters/i);
   });
 
-  it("short text is not marked cut, and exactly 3,000 characters is not cut", () => {
+  it("short text is not marked cut", () => {
     expect(snipSystemBlock("short")).not.toMatch(/cut/i);
+  });
+
+  it("exactly 3,000 characters is not cut", () => {
     const block = snipSystemBlock("b".repeat(3000));
     expect(block).toContain("b".repeat(3000));
     expect(block).not.toMatch(/cut/i);
