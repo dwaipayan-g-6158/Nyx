@@ -11,6 +11,7 @@ const { pickSide, computeBubbleBoundsForSide, EDGE_MARGIN } = require("./nyx-bub
 
 const SURFACE = "chat";
 const SAVE_DELAY_MS = 400;
+const NOTE_MAX_CHARS = 500;
 const FALLBACK_WORK_AREA = Object.freeze({ x: 0, y: 0, width: 1280, height: 800 });
 
 const MODES = Object.freeze({
@@ -28,6 +29,13 @@ function assertMode(value) {
     throw new Error("Unknown chat mode: " + String(value).slice(0, 32));
   }
   return value;
+}
+
+// The text a toast hands to the chat (intent.note) is untrusted: one line of plain text,
+// at most 500 characters. Anything that is not a string gives "".
+function normalizeNote(text) {
+  if (typeof text !== "string") return "";
+  return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim().slice(0, NOTE_MAX_CHARS);
 }
 
 function clampInto(bounds, workArea) {
@@ -230,7 +238,13 @@ function createChatWindow(options = {}) {
     flushSave();
     mode = next;
     applyMode(mode);
-    pushIntent({ ...wanted, mode });
+    const sent = { ...wanted, mode };
+    if ("note" in sent) {
+      const note = normalizeNote(sent.note);
+      if (note) sent.note = note;
+      else delete sent.note;
+    }
+    pushIntent(sent);
   }
 
   // A chat window the host opened without us (--nyx-open=ui:chat, app.openSurface):
@@ -323,4 +337,4 @@ function createChatWindow(options = {}) {
   return { open, adopt, close, toggle, setMode, reposition, setPetDragging, hold, pause, pushIntent, takeIntent, isOpen, dispose };
 }
 
-module.exports = { createChatWindow, MODES, SURFACE };
+module.exports = { createChatWindow, normalizeNote, MODES, SURFACE };

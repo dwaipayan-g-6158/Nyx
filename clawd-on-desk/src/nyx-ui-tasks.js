@@ -12,6 +12,7 @@ const tools = require("./nyx-tools");
 
 const TEXT_MAX = 180;
 const FLOOD = 3;
+const KEEP_TOASTS = 10;
 
 const taskId = () => "t-" + crypto.randomUUID();
 
@@ -109,10 +110,28 @@ function createTaskScheduler({ store, notify, now = Date.now, log = () => {} }) 
   return { tick };
 }
 
-// silent while a call is recorded: the loopback track would record the chime.
-function defaultNotify(text, opts) {
-  const { Notification } = require("electron");
-  new Notification({ title: "Nyx reminder", body: text, silent: !!(opts && opts.silent), icon: require("./nyx-brand-icon").nyxBrandIcon() }).show();
+// The reminder toast. Silent while a call is recorded: the loopback track would record the chime.
+// A click calls onClick(text). Electron drops a notification that nothing references before its
+// click arrives, so shown toasts stay in a set until click, close or failed (at most KEEP_TOASTS).
+// `live` is the size of that set.
+function createDefaultNotify({ Notification, onClick, icon }) {
+  const toasts = new Set();
+  const notify = (text, opts) => {
+    const toast = new Notification({ title: "Nyx reminder", body: text, silent: !!(opts && opts.silent), icon });
+    toasts.add(toast);
+    if (toasts.size > KEEP_TOASTS) toasts.delete(toasts.values().next().value);
+    const done = () => toasts.delete(toast);
+    toast.on("click", () => {
+      done();
+      // An exception out of a main-process event handler opens Electron's error dialog.
+      try { if (typeof onClick === "function") onClick(text); } catch { /* the window could not open */ }
+    });
+    toast.on("close", done);
+    toast.on("failed", done);
+    toast.show();
+  };
+  Object.defineProperty(notify, "live", { get: () => toasts.size });
+  return notify;
 }
 
 const idOf = payload => (payload && typeof payload === "object" ? payload.id : payload);
@@ -128,7 +147,20 @@ function create(deps) {
       if (send) send("tasks", event, payload);
     },
   });
-  const scheduler = createTaskScheduler({ store, notify: text => (deps.notify || defaultNotify)(text, { silent: typeof deps.isQuiet === "function" && deps.isQuiet() === true }), log });
+  // Built on first use, once: the toast set must outlive a single call.
+  let fallbackNotify = null;
+  const notify = (text, opts) => {
+    if (deps.notify) return deps.notify(text, opts);
+    if (!fallbackNotify) {
+      fallbackNotify = createDefaultNotify({
+        Notification: require("electron").Notification,
+        onClick: deps.onNotifyClick,
+        icon: require("./nyx-brand-icon").nyxBrandIcon(),
+      });
+    }
+    return fallbackNotify(text, opts);
+  };
+  const scheduler = createTaskScheduler({ store, notify: text => notify(text, { silent: typeof deps.isQuiet === "function" && deps.isQuiet() === true }), log });
   return {
     // C11: toggle and remove take the task id (an { id } object is accepted too).
     handlers: {
@@ -158,4 +190,4 @@ function create(deps) {
   };
 }
 
-module.exports = { create, createTasksService, createTaskScheduler };
+module.exports = { create, createTasksService, createTaskScheduler, createDefaultNotify };

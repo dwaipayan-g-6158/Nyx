@@ -665,6 +665,25 @@ test("narration while the chat is closed is a quiet notification, never a window
   assert.deepEqual(log.filter(([n]) => n.startsWith("legacy")), []);
 });
 
+test("clicking the narration toast, with the chat window closed, opens compact chat with the narration line as the note", async () => {
+  const { mod, host, toasts, call } = narrationSetup();
+  assert.equal(mod.narrate({ text: "  Claude  needs\nyour answer  " }), true);
+  toasts[0].onClick();
+  assert.equal(host.opened, 1);
+  assert.deepEqual(await call("takeIntent"), { mode: "compact", note: "Claude needs your answer" });
+});
+
+test("a narration toast clicked after the chat was opened and closed again still carries its note", async () => {
+  const { mod, host, toasts, call } = narrationSetup();
+  mod.toggle();
+  await call("takeIntent");
+  host.win.destroy();
+  assert.equal(mod.narrate({ text: "Claude finished" }), true);
+  toasts[0].onClick();
+  assert.equal(host.opened, 2, "a fresh window");
+  assert.deepEqual(await call("takeIntent"), { mode: "compact", note: "Claude finished" });
+});
+
 test("closed-chat narration is throttled, de-duplicated, bounded and ignored when empty or with the flag off", () => {
   const { mod, toasts, clock } = narrationSetup();
   assert.equal(mod.narrate({ text: "one" }), true);

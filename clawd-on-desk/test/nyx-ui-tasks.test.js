@@ -6,7 +6,9 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { createStore } = require("../src/nyx-store");
-const { create, createTasksService, createTaskScheduler } = require("../src/nyx-ui-tasks");
+const { EventEmitter } = require("node:events");
+const { create, createTasksService, createTaskScheduler, createDefaultNotify } = require("../src/nyx-ui-tasks");
+const { resetNyxBrandIcon } = require("../src/nyx-brand-icon");
 const tools = require("../src/nyx-tools");
 
 const NOW = 1_800_000_000_000;
@@ -304,4 +306,135 @@ test("reminders fire silently while a call is recorded (deps.isQuiet)", t => {
   real.update(doc => { doc.tasks.push({ id: "q2", text: "call Bo", due, done: false, source: "manual", createdAt: 2 }); return doc; });
   mod.scheduler.tick();
   assert.deepEqual(got, [["call Ana", { silent: true }], ["call Bo", { silent: false }]]);
+});
+
+// ---- the default reminder toast ----
+
+// A stand-in for Electron's Notification: an EventEmitter with show().
+function fakeNotifications() {
+  const shown = [];
+  class FakeNotification extends EventEmitter {
+    constructor(options) {
+      super();
+      this.options = options;
+      this.shows = 0;
+      shown.push(this);
+    }
+    show() { this.shows += 1; }
+  }
+  return { Notification: FakeNotification, shown };
+}
+
+test("the reminder toast shows the task text", () => {
+  const { Notification, shown } = fakeNotifications();
+  const icon = { image: true };
+  const notify = createDefaultNotify({ Notification, icon });
+  notify("Call Ana");
+  assert.equal(shown.length, 1);
+  assert.deepEqual(shown[0].options, { title: "Nyx reminder", body: "Call Ana", silent: false, icon });
+  assert.equal(shown[0].shows, 1);
+});
+
+test("clicking it calls onClick with the text", () => {
+  const { Notification, shown } = fakeNotifications();
+  const clicks = [];
+  const notify = createDefaultNotify({ Notification, onClick: text => clicks.push(text) });
+  notify("Call Ana");
+  notify("Pay rent");
+  shown[1].emit("click");
+  assert.deepEqual(clicks, ["Pay rent"]);
+  shown[0].emit("click");
+  assert.deepEqual(clicks, ["Pay rent", "Call Ana"]);
+});
+
+test("it keeps a reference to a shown toast until click, close or failed", () => {
+  const { Notification, shown } = fakeNotifications();
+  const notify = createDefaultNotify({ Notification, onClick: () => {} });
+  assert.equal(notify.live, 0);
+  notify("a");
+  notify("b");
+  notify("c");
+  notify("d");
+  assert.equal(notify.live, 4);
+  shown[0].emit("click");
+  assert.equal(notify.live, 3);
+  shown[1].emit("close");
+  assert.equal(notify.live, 2);
+  shown[2].emit("failed");
+  assert.equal(notify.live, 1);
+  shown[0].emit("close");
+  assert.equal(notify.live, 1, "a second event for the same toast releases nothing else");
+  assert.throws(() => { notify.live = 9; }, TypeError, "live is read-only");
+});
+
+test("it keeps at most ten live toasts, dropping the oldest", () => {
+  const { Notification, shown } = fakeNotifications();
+  const clicks = [];
+  const notify = createDefaultNotify({ Notification, onClick: text => clicks.push(text) });
+  for (let i = 0; i < 12; i += 1) notify("t" + i);
+  assert.equal(notify.live, 10);
+  shown[11].emit("click");
+  assert.equal(notify.live, 9);
+  assert.deepEqual(clicks, ["t11"]);
+});
+
+test("a toast that fails while it is being shown is released", () => {
+  const { Notification, shown } = fakeNotifications();
+  Notification.prototype.show = function show() { this.emit("failed", {}, "no toast support"); };
+  const notify = createDefaultNotify({ Notification });
+  notify("a");
+  assert.equal(shown.length, 1);
+  assert.equal(notify.live, 0);
+});
+
+test("it works without onClick", () => {
+  const { Notification, shown } = fakeNotifications();
+  const notify = createDefaultNotify({ Notification });
+  notify("Call Ana");
+  assert.doesNotThrow(() => shown[0].emit("click"));
+  assert.equal(notify.live, 0);
+});
+
+test("a throwing onClick does not escape the click event", () => {
+  const { Notification, shown } = fakeNotifications();
+  const notify = createDefaultNotify({ Notification, onClick: () => { throw new Error("no window"); } });
+  notify("Call Ana");
+  assert.doesNotThrow(() => shown[0].emit("click"));
+  assert.equal(notify.live, 0);
+});
+
+test("it is silent when opts.silent", () => {
+  const { Notification, shown } = fakeNotifications();
+  const notify = createDefaultNotify({ Notification });
+  notify("loud");
+  notify("quiet", { silent: true });
+  notify("loud again", { silent: false });
+  assert.deepEqual(shown.map(toast => toast.options.silent), [false, true, false]);
+});
+
+test("without an injected notifier a due task shows the Electron toast and a click goes to deps.onNotifyClick", t => {
+  const key = require.resolve("electron");
+  const had = require.cache[key];
+  const { Notification, shown } = fakeNotifications();
+  let reads = 0;
+  const exports = { get Notification() { reads += 1; return Notification; }, nativeImage: { createFromPath: () => ({ isEmpty: () => false }) } };
+  require.cache[key] = { id: key, filename: key, loaded: true, exports };
+  resetNyxBrandIcon();
+  t.after(() => {
+    if (had) require.cache[key] = had;
+    else delete require.cache[key];
+    resetNyxBrandIcon();
+  });
+  const clicks = [];
+  const { real, mod } = moduleSetup(t, { deps: { notify: undefined, onNotifyClick: text => clicks.push(text) } });
+  const due = Date.now() - 1000;
+  real.update(doc => { doc.tasks.push({ id: "w1", text: "call Ana", due, done: false, source: "manual", createdAt: 1 }); return doc; });
+  mod.scheduler.tick();
+  real.update(doc => { doc.tasks.push({ id: "w2", text: "pay rent", due, done: false, source: "manual", createdAt: 2 }); return doc; });
+  mod.scheduler.tick();
+  assert.deepEqual(shown.map(toast => [toast.options.title, toast.options.body]), [["Nyx reminder", "call Ana"], ["Nyx reminder", "pay rent"]]);
+  assert.equal(reads, 1, "one notifier is built and reused, so its toast references outlive a single tick");
+  shown[1].emit("click");
+  shown[0].emit("click");
+  assert.deepEqual(clicks, ["pay rent", "call Ana"]);
 });

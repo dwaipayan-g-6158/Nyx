@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createChatWindow, MODES } = require("../src/nyx-ui-chat-window");
+const { createChatWindow, MODES, normalizeNote } = require("../src/nyx-ui-chat-window");
 
 const workArea = { x: 0, y: 0, width: 1920, height: 1040 };
 const pet = { x: 1000, y: 300, width: 200, height: 200 };
@@ -233,6 +233,45 @@ test("open without an intent still reports the mode", () => {
   const { ctl } = setup();
   ctl.open();
   assert.deepEqual(ctl.takeIntent(), { mode: "compact" });
+});
+
+test("normalizeNote gives plain one-line text of at most 500 characters", () => {
+  assert.equal(normalizeNote("  Call Ana  "), "Call Ana");
+  assert.equal(normalizeNote("a\u0000b\u0007c\u001bd\u007fe\u009ff"), "a b c d e f");
+  assert.equal(normalizeNote("one\r\ntwo\n\n\tthree   four"), "one two three four");
+  assert.equal(normalizeNote("x".repeat(2000)), "x".repeat(500));
+  assert.equal(normalizeNote("[x](https://evil.example) **b**"), "[x](https://evil.example) **b**", "markdown and links are the renderer's to show as text");
+  for (const bad of [undefined, null, 42, true, ["a"], { text: "x" }, "", "   ", "\u0000\n\t"]) assert.equal(normalizeNote(bad), "", String(bad));
+});
+
+test("open() delivers intent.note normalized", () => {
+  const { ctl } = setup();
+  const wanted = { mode: "compact", note: "  Reminder:\tcall\u0000 Ana\r\nat   noon  " };
+  ctl.open(wanted);
+  assert.deepEqual(ctl.takeIntent(), { mode: "compact", note: "Reminder: call Ana at noon" });
+  assert.equal(wanted.note, "  Reminder:\tcall\u0000 Ana\r\nat   noon  ", "the caller's intent is not changed");
+  const huge = setup();
+  huge.ctl.open({ mode: "compact", note: "x".repeat(2000) });
+  assert.deepEqual(huge.ctl.takeIntent(), { mode: "compact", note: "x".repeat(500) });
+});
+
+test("a note is delivered the same way once the renderer has loaded", () => {
+  const { ctl, sent } = setup();
+  ctl.open({ mode: "compact" });
+  ctl.takeIntent();
+  ctl.open({ mode: "compact", note: "Claude\nneeds you" });
+  assert.deepEqual(sent, [["intent", { mode: "compact", note: "Claude needs you" }]]);
+});
+
+test("open() drops a note that is empty or not a string and leaves other intents alone", () => {
+  for (const bad of ["", "  \n ", "\u0000", undefined, null, 7, { text: "x" }, ["x"]]) {
+    const { ctl } = setup();
+    ctl.open({ mode: "compact", ask: "Explain", note: bad });
+    assert.deepEqual(ctl.takeIntent(), { mode: "compact", ask: "Explain" }, String(bad));
+  }
+  const { ctl } = setup();
+  ctl.open({ mode: "conversation", voice: true });
+  assert.deepEqual(ctl.takeIntent(), { mode: "conversation", voice: true });
 });
 
 test("a manual move stops pet-follow, through later opens too, until the window is reopened", () => {

@@ -677,6 +677,13 @@ const nyxUiDeps = {
   getPrefs: () => _settingsController.getSnapshot(),
   // Called as the chat window opens (nyx-ui-chat.js); late-bound, the HUD is created further down.
   onChatOpen: () => { if (hudChatGuard) hudChatGuard.onChatOpen(); },
+  // A clicked reminder toast (nyx-ui-tasks.js): the new chat opens on the task's text.
+  // With the nyxUiChat flag off the old chat opens, without the text.
+  onNotifyClick: (text) => {
+    const chat = nyxChat();
+    if (chat) chat.open({ mode: "compact", note: "Reminder: " + text });
+    else openMinicpmChat();
+  },
   // True while a call is recorded (plan C2 request 9): reminders and voice replies stay silent.
   isQuiet: () => {
     const brief = nyxUi.modules.brief;

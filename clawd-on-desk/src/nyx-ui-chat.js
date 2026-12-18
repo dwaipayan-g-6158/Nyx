@@ -352,7 +352,7 @@ function create(deps) {
       (typeof deps.notify === "function" ? deps.notify : defaultNotify)({
         title: "Nyx",
         body: text,
-        onClick: () => { try { open({ mode: "compact" }); } catch { /* the window could not open */ } },
+        onClick: () => { try { open({ mode: "compact", note: text }); } catch { /* the window could not open */ } },
       });
     } catch (err) {
       if (typeof deps.log === "function") deps.log("Nyx chat: narration notification failed:", err && err.message);
