@@ -29,6 +29,14 @@ const QUADRANTS = Object.freeze([[1, -1], [-1, -1], [1, 1], [-1, 1]]);
 
 const isNumber = (value) => typeof value === "number" && Number.isFinite(value);
 const isRect = (rect) => !!rect && isNumber(rect.x) && isNumber(rect.y) && isNumber(rect.width) && isNumber(rect.height) && rect.width > 0 && rect.height > 0;
+// The pet's visible rect as { x, y, width, height }. The host answers { left, top, right, bottom } (hit-geometry.js);
+// both shapes are read, anything else is null.
+function toRect(value) {
+  if (isRect(value)) return value;
+  if (!value || ![value.left, value.top, value.right, value.bottom].every(isNumber)) return null;
+  const rect = { x: value.left, y: value.top, width: value.right - value.left, height: value.bottom - value.top };
+  return isRect(rect) ? rect : null;
+}
 const easeOut = (t) => 1 - (1 - t) ** 3;
 const easeInOut = (t) => t * t * (3 - 2 * t);
 
@@ -107,8 +115,8 @@ function createPetHop(deps = {}) {
   // The window position that puts the pet's visible part in the first free corner beside the ring, or null.
   function pickTarget(ring, pet) {
     let hit;
-    try { hit = getHitRect(pet); } catch { return null; }
-    if (!isRect(hit)) return null;
+    try { hit = toRect(getHitRect(pet)); } catch { return null; }
+    if (!hit) return null;
     const centre = { x: ring.x + ring.width / 2, y: ring.y + ring.height / 2 };
     if (gapToRect(centre, hit) >= ringRadius) return null; // already clear of the ring
     // The rect's nearest corner goes on the diagonal, just outside the circle; the rest of it lies further out.

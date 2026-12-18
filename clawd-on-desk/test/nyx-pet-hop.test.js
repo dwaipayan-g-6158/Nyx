@@ -313,3 +313,21 @@ test("dispose stops a running animation without moving the pet again", () => {
   assert.equal(world.frames.length, count);
   assert.equal(world.timers.length, 0);
 });
+
+// petWindowRuntime.getHitRectScreen answers { left, top, right, bottom }, not { x, y, width, height }. Every other
+// test here uses the second shape, which hid that the real one made the hop a silent no-op.
+test("the pet's visible rect as the host really reports it (edges) hops the same as one given as x, y, width, height", () => {
+  const edges = (b) => ({ left: b.x + 50, top: b.y + 40, right: b.x + 150, bottom: b.y + 160 });
+  const { world, hop } = makeWorld({ getHitRect: edges });
+  const ring = ringOn(world.hitOf());
+  assert.equal(hop.hop(ring), true);
+  world.run(HOP_OUT_MS + 50);
+  assert.ok(gapBetween(centre(ring), world.hitOf()) >= RING_RADIUS, "clear of the ring's circle");
+  assert.equal(hop.isHopped(), true);
+});
+
+test("a hit rect that is neither shape does not hop and does not throw", () => {
+  const { world, hop } = makeWorld({ getHitRect: () => ({ left: 1, top: "x" }) });
+  assert.equal(hop.hop(ringOn(world.hitOf())), false);
+  assert.equal(hop.isHopped(), false);
+});
