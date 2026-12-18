@@ -35,7 +35,7 @@ export type SessionState = {
   attached: number;
   /** The thumbnail of the attached screen snip, null when none. */
   snipThumb: string | null;
-  /** True while the attachment stays for the whole chat (a file); a screen snip is used up by one question. */
+  /** True while the attachment stays for the whole chat (a file); a copied snip or a picture's text is used up by one question. */
   attachedKept: boolean;
   /** Session override of the thinking mode; null follows chat.getParams().thinking. */
   thinking: boolean | null;
@@ -452,10 +452,11 @@ export function createSession(o: {
     return index.count;
   }
 
-  /** A snip and a file never stay attached together: the file path answers with quotes and no model call. */
+  /** A snip and an attached text never stay together: the composer shows one chip, and one turn reads one source. The latest wins. */
   function attachSnip(s: SnipAttachment) {
     snip = s;
     index = null;
+    source = null;
     emit();
   }
 
@@ -625,7 +626,8 @@ export function sessionSubmit(session: Pick<Session, "send" | "stop" | "getState
 
 /**
  * Whether a transcript may be sent on its own: not while a draft waits in the composer, and not while a single-use
- * source (a screen snip) is attached, which a misheard question would use up. A file stays attached, so it never blocks.
+ * source (a copied snip or a picture's text) is attached, which a misheard question would use up. A file stays attached,
+ * so it never blocks, and neither does a screen snip from the snip button (attachSnip), which is not counted in attached.
  */
 export function voiceMaySend(draft: string, state: Pick<SessionState, "attached" | "attachedKept">): boolean {
   return !draft.trim() && (state.attached === 0 || state.attachedKept);

@@ -822,22 +822,72 @@ describe("a screen snip attached to the chat", () => {
     expect(side.requests[0].system).not.toContain("Build failed");
   });
 
-  it("attaching a file clears the snip and attaching a snip clears a file", async () => {
-    const { s, side, last } = setup();
+  it("attaching a file clears the snip: the next question goes to the model with the file's passages and no snip block", async () => {
+    const { s, side } = setup();
     s.attachSnip(SNIP);
     s.attach("Lunch limit: $20.", "file");
-    expect(s.getState()).toMatchObject({ snipThumb: null, attached: 1 });
+    expect(s.getState()).toMatchObject({ snipThumb: null, attached: 1, attachedKept: true });
     await s.send("What is the lunch limit?");
-    // the file path still answers with quotes and no model call
-    expect(side.requests).toHaveLength(0);
-    expect(last().content).toContain("Lunch limit");
+    expect(side.requests).toHaveLength(1);
+    expect(side.requests[0].system).not.toContain("Build failed");
+    expect(side.requests[0].messages.at(-1)!.content).toContain("Lunch limit: $20.");
+    // The kept file is still attached after the question.
+    expect(s.getState()).toMatchObject({ snipThumb: null, attached: 1, attachedKept: true });
+  });
+
+  it("taking a snip detaches a kept file: the next question carries the snip block and none of the file", async () => {
+    const { s, side } = setup();
     s.attach("Lunch limit: $20.", "file");
     s.attachSnip(SNIP);
-    expect(s.getState()).toMatchObject({ snipThumb: SNIP.thumb, attached: 0 });
-    // the quote-only path must not capture a snip question
+    expect(s.getState()).toMatchObject({ snipThumb: SNIP.thumb, attached: 0, attachedKept: false });
     await s.send("what does this mean?");
     expect(side.requests).toHaveLength(1);
     expect(side.requests[0].system).toContain(snipSystemBlock(SNIP.text));
+    expect(side.requests[0].messages).toEqual([{ role: "user", content: "what does this mean?" }]);
+    expect(JSON.stringify(side.requests[0])).not.toContain("Lunch limit");
+    // Asking for a summary now reads the snip question path, not the detached file.
+    await s.send("give me a summary");
+    expect(side.requests).toHaveLength(2);
+    expect(JSON.stringify(side.requests[1])).not.toContain("Lunch limit");
+    expect(s.getState().snipThumb).toBe(SNIP.thumb);
+  });
+
+  it("a single-use source (a dropped picture's text) and a snip replace each other", async () => {
+    const { s, side, last } = setup();
+    s.attachSnip(SNIP);
+    await s.runDocument({ name: "shot.png", text: "Disk full on drive C", action: "ask" });
+    expect(s.getState()).toMatchObject({ snipThumb: null, attached: 1, attachedKept: false });
+    await s.send("which drive is full");
+    // The single-use source answers with quotes and no model call, and is used up.
+    expect(side.requests).toHaveLength(0);
+    expect(last().content).toContain("Disk full on drive C");
+    expect(s.getState().attached).toBe(0);
+    s.attach("Disk full on drive C", "snip");
+    s.attachSnip(SNIP);
+    expect(s.getState()).toMatchObject({ snipThumb: SNIP.thumb, attached: 0 });
+    await s.send("what does this mean?");
+    expect(side.requests).toHaveLength(1);
+    expect(side.requests[0].system).toContain(snipSystemBlock(SNIP.text));
+  });
+
+  it("opening a saved conversation and deleting the open one drop the snip and the file", async () => {
+    const saved = { id: "old", title: "Old", pinned: false, createdAt: 1, updatedAt: 1, messages: [{ role: "user" as const, content: "earlier", at: 1 }] };
+    const { s, side } = setup({ init: (d) => { d.conversations.push(saved); } });
+    s.attachSnip(SNIP);
+    expect(await s.openConversation("old")).toBe(true);
+    expect(s.getState()).toMatchObject({ snipThumb: null, attached: 0, attachedKept: false });
+    s.attach("Lunch limit: $20.", "file");
+    expect(await s.openConversation("old")).toBe(true);
+    expect(s.getState()).toMatchObject({ snipThumb: null, attached: 0, attachedKept: false });
+    s.attachSnip(SNIP);
+    expect(await s.deleteOpen()).toBe(true);
+    expect(s.getState()).toMatchObject({ snipThumb: null, attached: 0, attachedKept: false });
+    s.attach("Lunch limit: $20.", "file");
+    s.newConversation();
+    expect(s.getState()).toMatchObject({ snipThumb: null, attached: 0, attachedKept: false });
+    await s.send("hello");
+    expect(side.requests).toHaveLength(1);
+    expect(JSON.stringify(side.requests[0])).not.toMatch(/Build failed|Lunch limit/);
   });
 
   it("memory.observe is not called for a turn that used a snip and is called for one that did not", async () => {
