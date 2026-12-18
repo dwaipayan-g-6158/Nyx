@@ -177,8 +177,9 @@ export function CloudGroup({ bridge, t, onSettingsChanged }: {
     return isOk(result) || next?.configured === true;
   }
 
-  async function change(call: () => Promise<unknown>) {
-    if (busy || changing.current) return;
+  // Resolves false when another change is still running and this one did nothing.
+  async function change(call: () => Promise<unknown>): Promise<boolean> {
+    if (busy || changing.current) return false;
     changing.current = true;
     setBusy("change");
     setNotice(null);
@@ -193,13 +194,18 @@ export function CloudGroup({ bridge, t, onSettingsChanged }: {
     changing.current = false;
     setBusy(null);
     void onSettingsChanged();
+    return true;
+  }
+
+  // The ref, not `busy`, says a call is running: a click or Escape in the task of the confirming click still sees busy as null.
+  function setRemoveDialog(open: boolean) {
+    if (!changing.current) setConfirmingRemove(open);
   }
 
   // The dialog stays open while the call runs and closes when it ends, whatever it answered: a refusal's
-  // message shows in the group below, which the open dialog would hide.
+  // message shows in the group below, which the open dialog would hide. A click that did nothing closes nothing.
   async function remove() {
-    await change(() => api.disconnect());
-    setConfirmingRemove(false);
+    if (await change(() => api.disconnect())) setConfirmingRemove(false);
   }
 
   const title = t("settings.cloud.title");
@@ -258,14 +264,14 @@ export function CloudGroup({ bridge, t, onSettingsChanged }: {
         </Row>
       )}
       {notice ? <Notice>{notice}</Notice> : null}
-      <Dialog open={confirmingRemove} onOpenChange={(open) => { if (busy === null) setConfirmingRemove(open); }}>
+      <Dialog open={confirmingRemove} onOpenChange={setRemoveDialog}>
         <DialogContent showCloseButton={false}>
           <DialogHeader>
             <DialogTitle>{t("settings.cloud.removeConfirmTitle")}</DialogTitle>
             <DialogDescription>{t("settings.cloud.removeConfirmBody")}</DialogDescription>
           </DialogHeader>
           <DialogFooter>
-            <Button variant="outline" disabled={busy !== null} onClick={() => setConfirmingRemove(false)}>
+            <Button variant="outline" disabled={busy !== null} onClick={() => setRemoveDialog(false)}>
               {t("settings.cloud.removeCancel")}
             </Button>
             <Button variant="destructive" disabled={busy !== null} onClick={() => void remove()}>

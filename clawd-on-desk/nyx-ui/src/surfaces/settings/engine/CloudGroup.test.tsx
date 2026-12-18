@@ -327,10 +327,30 @@ describe("CloudGroup Remove key confirmation", () => {
     confirm.click();
     confirm.click();
     await waitFor(() => expect(bridge.payloads("cloud", "disconnect")).toHaveLength(1));
+    // The second click must not close the dialog under the call that is still running.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByRole("dialog", { name: "Remove your Anthropic key?" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Keep key" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Remove key" })).toBeDisabled();
     await user.dblClick(confirm);
     finish();
     expect(await screen.findByLabelText("Anthropic API key")).toBeInTheDocument();
     expect(bridge.payloads("cloud", "disconnect")).toHaveLength(1);
+  });
+
+  it("cannot be dismissed in the same task as the confirming click (Escape, Keep key)", async () => {
+    const { answers, finish } = holdDisconnect();
+    const { bridge, user } = mount(answers);
+    const dialog = await askToRemove(user);
+    within(dialog).getByRole("button", { name: "Remove key" }).click();
+    within(dialog).getByRole("button", { name: "Keep key" }).click();
+    dialog.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await waitFor(() => expect(bridge.payloads("cloud", "disconnect")).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByRole("dialog", { name: "Remove your Anthropic key?" })).toBeInTheDocument();
+    finish();
+    expect(await screen.findByLabelText("Anthropic API key")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("cannot be dismissed while disconnect is in flight, and closes when it ends", async () => {
