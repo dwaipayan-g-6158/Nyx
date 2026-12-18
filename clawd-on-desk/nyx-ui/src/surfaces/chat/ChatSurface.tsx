@@ -276,7 +276,6 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
     shown = lastUser > 0 ? s.messages.slice(lastUser) : s.messages;
   }
   const empty = !s.messages.length && !generating;
-  const banner = s.error || notice;
 
   return (
     <div className="nyx-chat flex h-screen flex-col overflow-hidden bg-background text-foreground" data-mode={mode}>
@@ -330,35 +329,42 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
             className="nyx-history absolute inset-y-0 left-0 z-20 w-64 border-r border-border shadow-xl @min-[1100px]:static @min-[1100px]:w-60 @min-[1100px]:shrink-0 @min-[1100px]:shadow-none"
           />
         ) : null}
-        <main ref={mainRef} className="relative isolate flex min-w-0 flex-1 flex-col">
-          {/* Banners float over the top of the thread, so it keeps its height when one comes or goes. */}
-          <div className="absolute inset-x-0 top-0 z-10 flex flex-col">
-            <OfflineBanner health={health} onRetry={() => void rt.health.retry()} />
-            <NarrationToast text={narration} />
-            {banner ? (
-              <div role={s.error ? "alert" : "status"} className="mx-3 mt-2 flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground shadow-sm">
-                <span className="min-w-0 flex-1">{banner}</span>
-                {notice ? (
+        <main ref={mainRef} className="flex min-w-0 flex-1 flex-col">
+          {/* The offline banner and a failed turn's error change only with the engine's health or a turn, so they
+              keep a row in the column. The transient notice and the narration toast float over the top of the
+              thread's own box, so the thread keeps its height when one comes or goes and a banner is never covered. */}
+          <OfflineBanner health={health} onRetry={() => void rt.health.retry()} />
+          <div className="relative isolate flex min-h-0 flex-1 flex-col">
+            <div className="absolute inset-x-0 top-0 z-10 flex flex-col">
+              <NarrationToast text={narration} />
+              {notice ? (
+                <div role="status" className="mx-3 mt-2 flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground shadow-sm">
+                  <span className="min-w-0 flex-1">{notice}</span>
                   <button type="button" aria-label={S.dismiss} onClick={() => setNotice("")} className="inline-flex size-5 items-center justify-center rounded hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
                     <X aria-hidden className="size-3" />
                   </button>
-                ) : null}
-              </div>
-            ) : null}
+                </div>
+              ) : null}
+            </div>
+            {empty ? (
+              <EmptyState compact={compact} onPick={setDraft} />
+            ) : (
+              <MessageList
+                className="flex-1"
+                messages={shown}
+                phase={s.phase}
+                progress={s.progress}
+                onRegenerate={(id) => void rt.session.regenerate(id)}
+                onSpeak={onSpeak}
+                speakingId={speakingId}
+              />
+            )}
           </div>
-          {empty ? (
-            <EmptyState compact={compact} onPick={setDraft} />
-          ) : (
-            <MessageList
-              className="flex-1"
-              messages={shown}
-              phase={s.phase}
-              progress={s.progress}
-              onRegenerate={(id) => void rt.session.regenerate(id)}
-              onSpeak={onSpeak}
-              speakingId={speakingId}
-            />
-          )}
+          {s.error ? (
+            <div role="alert" className="mx-3 mb-2 flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground shadow-sm">
+              <span className="min-w-0 flex-1">{s.error}</span>
+            </div>
+          ) : null}
           {voiceOpen ? (
             <VoicePanel loop={rt.loop} speaker={rt.speaker} prefs={rt.prefs} onClose={() => setVoiceOpen(false)} />
           ) : null}
