@@ -49,6 +49,16 @@ describe("MessageList", () => {
     expect(container.querySelector("a, strong")).toBeNull();
   });
 
+  it("a note after a reply leaves Regenerate and the streaming mark on the real reply", () => {
+    const onRegenerate = vi.fn();
+    const messages = [m("1", "user", "hi"), m("2", "assistant", "Hello"), m("3", "assistant", "Reminder", { note: true, canRegenerate: false })];
+    const { container, rerender } = list({ messages, onRegenerate });
+    fireEvent.click(screen.getByRole("button", { name: "Regenerate" }));
+    expect(onRegenerate).toHaveBeenCalledWith("2");
+    rerender(<MessageList messages={messages} phase="streaming" onRegenerate={onRegenerate} onSpeak={noop} speakingId={null} />);
+    expect(container.querySelector(".nyx-streaming")).toHaveTextContent("Hello");
+  });
+
   it("marks a stopped message", () => {
     list({ messages: [m("1", "user", "hi"), m("2", "assistant", "Hel", { stopped: true })] });
     expect(screen.getByText("Stopped")).toBeInTheDocument();

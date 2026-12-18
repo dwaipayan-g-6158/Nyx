@@ -275,7 +275,7 @@ export function createSession(o: {
     o.speaker?.stop();
     feed = null;
     progress = "";
-    const last = messages.at(-1);
+    const last = [...messages].reverse().find((m) => !m.note);
     if (phase === "streaming" && last?.role === "assistant") {
       update(last.id, (m) => ({ ...m, stopped: true }));
       pendingUser = false;
@@ -285,7 +285,7 @@ export function createSession(o: {
       await persist();
       return;
     }
-    if (pendingUser && last?.role === "user") messages = messages.slice(0, -1);
+    if (pendingUser && last?.role === "user") messages = messages.filter((m) => m !== last);
     pendingUser = false;
     phase = "idle";
     emit();

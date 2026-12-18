@@ -146,6 +146,37 @@ describe("createSession", () => {
     expect(store.patch).not.toHaveBeenCalled();
   });
 
+  it("stop while a reply streams and a note has landed flags the reply, not the note, and the next turn starts clean", async () => {
+    const { s, side } = setup();
+    side.manual();
+    const first = s.send("one");
+    await vi.waitFor(() => expect(side.replies).toHaveLength(1));
+    side.replies[0].push("Par");
+    await vi.waitFor(() => expect(s.getState().phase).toBe("streaming"));
+    s.say("Reminder: call Rahul");
+    await s.stop();
+    await first;
+    const [, partial, note] = s.getState().messages;
+    expect(partial).toMatchObject({ role: "assistant", content: "Par", stopped: true });
+    expect(note).toMatchObject({ content: "Reminder: call Rahul", note: true });
+    expect(note.stopped).toBeUndefined();
+    side.reply(["ok"]);
+    expect(await s.send("two")).toBe(true);
+    expect(side.requests[1].messages).toEqual([{ role: "user", content: "two" }]);
+  });
+
+  it("stop while thinking drops the orphan user turn even with a note after it", async () => {
+    const { s, side, store } = setup();
+    side.manual();
+    const sending = s.send("hi");
+    await vi.waitFor(() => expect(side.replies).toHaveLength(1));
+    s.say("Reminder: call Rahul");
+    await s.stop();
+    await sending;
+    expect(s.getState().messages.map((m) => m.content)).toEqual(["Reminder: call Rahul"]);
+    expect(store.patch).not.toHaveBeenCalled();
+  });
+
   it("stores an 8,100-character reply as 8,000, one patch per completed turn", async () => {
     const { s, store, side } = setup();
     side.reply(["r".repeat(8100)]);

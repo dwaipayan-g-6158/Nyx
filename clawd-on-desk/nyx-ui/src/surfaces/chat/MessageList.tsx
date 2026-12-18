@@ -63,7 +63,7 @@ export function MessageList({
     setShowLatest(false);
   };
 
-  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+  const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant" && !m.note);
   const waiting = phase === "thinking" || (phase !== "idle" && messages.at(-1)?.role === "user");
 
   return (
