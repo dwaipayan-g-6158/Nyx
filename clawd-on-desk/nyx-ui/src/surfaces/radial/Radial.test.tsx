@@ -407,7 +407,7 @@ describe("Radial system dial", () => {
     render(<Radial bridge={bridge} storage={storage} />);
     await screen.findByRole("menuitem", { name: "Quit" });
     await user.click(wedge("Quit"));
-    expect(screen.getByRole("alert")).toHaveTextContent("Quit Nyx? Click Quit again");
+    expect(screen.getByRole("alert")).toHaveTextContent("Quit Nyx? Click again");
     expect(wedge("Quit")).toHaveAttribute("data-confirm");
     expect(calls(bridge)).not.toContain("radial.run");
     expect(calls(bridge)).not.toContain("app.closeSurface");

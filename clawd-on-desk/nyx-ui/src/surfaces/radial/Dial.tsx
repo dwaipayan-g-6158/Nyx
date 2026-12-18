@@ -100,7 +100,7 @@ export function Dial({ more, confirming, onRun }: { more: MoreEntry[] | "unavail
       </div>
       {confirming ? (
         <p role="alert" className="absolute left-1/2 top-[calc(50%+66px)] -translate-x-1/2 whitespace-nowrap rounded-full border border-destructive/40 bg-popover px-2.5 py-0.5 text-[11px] font-medium text-destructive shadow-[0_4px_12px_-3px_rgba(0,0,0,0.3)]">
-          Quit Nyx? Click Quit again
+          Quit Nyx? Click again
         </p>
       ) : (
         <p
