@@ -3,7 +3,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
-  MIN_SELECTION_DIP, MAX_LONG_EDGE, SNIP_TIMEOUT_MS, CAPTURE_TIMEOUT_MS, HIDE_SETTLE_MS, THUMB_HEIGHT, THUMB_MAX_WIDTH,
+  MIN_SELECTION_DIP, MAX_LONG_EDGE, SNIP_TIMEOUT_MS, CAPTURE_TIMEOUT_MS, HIDE_SETTLE_MS, THUMB_HEIGHT, THUMB_MAX_WIDTH, UNLINK_RETRY_MS,
   normalizeSelection, cropRect, fitLongEdge, fitThumb, createSnip,
 } = require("../src/nyx-snip");
 
@@ -113,6 +113,7 @@ const left = { id: 2, bounds: { x: -1920, y: -200, width: 1920, height: 1080 }, 
 function setup(over = {}) {
   const log = [];
   const files = new Map();
+  let unlinkFails = over.unlinkFails || 0;
   const wins = over.wins || [new FakeWin("chat", log), new FakeWin("pet", log, { opacity: 0.8 })];
   let selections = 0;
   const deps = {
@@ -131,7 +132,15 @@ function setup(over = {}) {
     ocr: over.ocr || (async (file) => { log.push(["ocr", file, files.has(file)]); return "Build failed\nexit 1"; }),
     fs: {
       writeFile: async (file, data) => { files.set(file, data); log.push(["write", file]); },
-      unlink: async (file) => { files.delete(file); log.push(["unlink", file]); },
+      unlink: async (file) => {
+        if (unlinkFails > 0) {
+          unlinkFails -= 1;
+          log.push(["unlink-failed", file]);
+          throw Object.assign(new Error("unlink failed"), { code: over.unlinkCode || "EBUSY" });
+        }
+        files.delete(file);
+        log.push(["unlink", file]);
+      },
     },
     tmpPath: () => "C:/tmp/nyx-snip-abc.png",
     delay: async (ms) => { log.push(["delay", ms]); },
@@ -258,6 +267,33 @@ test("the temp file is written then deleted on success", async () => {
     ["unlink", "C:/tmp/nyx-snip-abc.png"],
   ]);
   assert.equal(t.files.size, 0);
+});
+
+test("an unlink that fails is retried once after a short delay, and the file is gone", async () => {
+  const t = setup({ unlinkFails: 1 });
+  const out = await t.snip.run();
+  assert.equal(out.ok, true);
+  const steps = t.log.filter(e => ["unlink-failed", "unlink", "delay"].includes(e[0]));
+  assert.deepEqual(steps, [["delay", HIDE_SETTLE_MS], ["unlink-failed", "C:/tmp/nyx-snip-abc.png"], ["delay", UNLINK_RETRY_MS], ["unlink", "C:/tmp/nyx-snip-abc.png"]]);
+  assert.equal(t.files.size, 0);
+});
+
+test("an unlink that keeps failing is tried twice, then given up on without changing the result", async () => {
+  const t = setup({ unlinkFails: 5 });
+  const out = await t.snip.run();
+  assert.equal(out.ok, true);
+  assert.equal(out.text, "Build failed\nexit 1");
+  assert.equal(t.log.filter(e => e[0] === "unlink-failed").length, 2);
+  assert.equal(t.log.filter(e => e[0] === "unlink").length, 0);
+  // The next snip still runs.
+  assert.equal((await t.snip.run()).ok, true);
+});
+
+test("a temp file that is already gone is not retried", async () => {
+  const t = setup({ unlinkFails: 1, unlinkCode: "ENOENT" });
+  await t.snip.run();
+  assert.equal(t.log.filter(e => e[0] === "unlink-failed").length, 1);
+  assert.deepEqual(t.log.filter(e => e[0] === "delay"), [["delay", HIDE_SETTLE_MS]]);
 });
 
 test("a second run while one is active returns busy and calls selectRegion once", async () => {

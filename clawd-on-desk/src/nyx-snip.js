@@ -15,6 +15,7 @@ const MAX_LONG_EDGE = 2000;
 const SNIP_TIMEOUT_MS = 60000;
 const CAPTURE_TIMEOUT_MS = 10000;
 const HIDE_SETTLE_MS = 120;
+const UNLINK_RETRY_MS = 250;
 const THUMB_HEIGHT = 48;
 const THUMB_MAX_WIDTH = 256;
 
@@ -122,6 +123,19 @@ function createSnip(deps) {
     return Promise.race([walk, timeout]).finally(() => clearTimeoutFn(timer));
   }
 
+  // Windows can hold the file for a moment after OCR (a scanner, the OCR host): one more try, then leave it.
+  async function removeTemp(file) {
+    try {
+      await deps.fs.unlink(file);
+    } catch (err) {
+      if (err && err.code === "ENOENT") return;
+      try {
+        await deps.delay(UNLINK_RETRY_MS);
+        await deps.fs.unlink(file);
+      } catch { /* given up: the OS clears %TEMP% in the end */ }
+    }
+  }
+
   async function run() {
     if (busy) return { ok: false, reason: "busy" };
     busy = true;
@@ -171,9 +185,7 @@ function createSnip(deps) {
       return { ok: false, reason: "error", message: (err && err.message) || "The snip failed" };
     } finally {
       frames = null;
-      if (tmp) {
-        try { await deps.fs.unlink(tmp); } catch { /* already gone */ }
-      }
+      if (tmp) await removeTemp(tmp);
       restoreWindows(hidden);
       busy = false;
     }
@@ -188,6 +200,7 @@ module.exports = {
   SNIP_TIMEOUT_MS,
   CAPTURE_TIMEOUT_MS,
   HIDE_SETTLE_MS,
+  UNLINK_RETRY_MS,
   THUMB_HEIGHT,
   THUMB_MAX_WIDTH,
   normalizeSelection,
