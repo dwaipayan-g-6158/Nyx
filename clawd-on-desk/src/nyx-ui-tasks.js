@@ -128,7 +128,12 @@ function createDefaultNotify({ Notification, onClick, icon }) {
     });
     toast.on("close", done);
     toast.on("failed", done);
-    toast.show();
+    try {
+      toast.show();
+    } catch (err) {
+      done();
+      throw err;
+    }
   };
   Object.defineProperty(notify, "live", { get: () => toasts.size });
   return notify;

@@ -32,12 +32,18 @@ function assertMode(value) {
 }
 
 // The text a toast hands to the chat (intent.note) is untrusted: one line of plain text,
-// at most 500 characters. Anything that is not a string gives "". Format characters (direction
-// overrides, zero-width and joiner characters, the byte order mark) are removed without a gap;
-// control characters become spaces.
+// at most 500 characters (code points: the cut never splits a surrogate pair). Anything that is
+// not a string gives "". Format characters (direction overrides, zero-width space, the byte order
+// mark, tag characters) are removed without a gap, except the joiners that emoji sequences and
+// Indic and Persian scripts need (ZWJ, ZWNJ); control characters become spaces.
 function normalizeNote(text) {
   if (typeof text !== "string") return "";
-  return text.replace(/\p{Cf}/gu, "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").replace(/\s+/g, " ").trim().slice(0, NOTE_MAX_CHARS);
+  const clean = text
+    .replace(/\p{Cf}/gu, (c) => (c === "\u200C" || c === "\u200D" ? c : ""))
+    .replace(/[\u0000-\u001f\u007f-\u009f]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return Array.from(clean).slice(0, NOTE_MAX_CHARS).join("").trim();
 }
 
 function clampInto(bounds, workArea) {

@@ -387,6 +387,17 @@ test("a toast that fails while it is being shown is released", () => {
   assert.equal(notify.live, 0);
 });
 
+test("a toast whose show() throws is released before the error goes on", () => {
+  const { Notification, shown } = fakeNotifications();
+  const notify = createDefaultNotify({ Notification });
+  notify("kept");
+  assert.equal(notify.live, 1);
+  Notification.prototype.show = function show() { throw new Error("no toast support"); };
+  assert.throws(() => notify("broken"), /no toast support/);
+  assert.equal(shown.length, 2);
+  assert.equal(notify.live, 1, "only the toast that could not be shown is dropped");
+});
+
 test("it works without onClick", () => {
   const { Notification, shown } = fakeNotifications();
   const notify = createDefaultNotify({ Notification });

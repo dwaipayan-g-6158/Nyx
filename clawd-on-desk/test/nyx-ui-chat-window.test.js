@@ -242,10 +242,29 @@ test("normalizeNote gives plain one-line text of at most 500 characters", () => 
   assert.equal(normalizeNote("x".repeat(2000)), "x".repeat(500));
   assert.equal(normalizeNote("[x](https://evil.example) **b**"), "[x](https://evil.example) **b**", "markdown and links are the renderer's to show as text");
   assert.equal(normalizeNote("inv\u200Boice\u202Egnp.exe"), "invoicegnp.exe", "an override and a zero-width space inside a word vanish without a gap");
-  assert.equal(normalizeNote("\uFEFFa\u200Cb\u200Dc\u200Ed\u2066e\u2069f\u061Cg"), "abcdefg", "byte order mark, joiners, direction marks and isolates");
+  assert.equal(normalizeNote("\uFEFFa\u200Eb\u2066c\u2069d\u061Ce"), "abcde", "byte order mark, direction marks and isolates");
+  assert.equal(normalizeNote("a\u{E0041}b"), "ab", "tag characters");
   assert.equal(normalizeNote("a \u202E b"), "a b", "the spaces around a format character still collapse");
   assert.equal(normalizeNote("\u200B\u202E\uFEFF"), "");
   for (const bad of [undefined, null, 42, true, ["a"], { text: "x" }, "", "   ", "\u0000\n\t"]) assert.equal(normalizeNote(bad), "", String(bad));
+});
+
+test("normalizeNote keeps the joiners that emoji sequences and some scripts need", () => {
+  const family = "\u{1F468}\u200D\u{1F469}\u200D\u{1F467}";
+  const malayalam = "\u0D28\u0D4D\u200D";
+  const devanagari = "\u0915\u094D\u200D\u0937";
+  const persian = "\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645";
+  for (const joined of [family, malayalam, devanagari, persian]) assert.equal(normalizeNote(joined), joined);
+  assert.equal(normalizeNote("  " + family + "\u200B \u202E" + persian + "\uFEFF  "), family + " " + persian, "a joiner stays while a zero-width space, an override and a byte order mark go");
+});
+
+test("normalizeNote cuts at 500 code points, never inside a surrogate pair, and trims after the cut", () => {
+  const smile = "\u{1F600}";
+  assert.equal(normalizeNote("x".repeat(499) + smile + "yy"), "x".repeat(499) + smile, "an emoji that ends at the cut stays whole");
+  assert.equal(normalizeNote("x".repeat(500) + smile), "x".repeat(500), "an emoji past the cut goes");
+  assert.equal(normalizeNote(smile.repeat(600)), smile.repeat(500));
+  assert.equal(normalizeNote("x".repeat(499) + " yyyy"), "x".repeat(499), "a space left at the cut is trimmed");
+  assert.equal(normalizeNote("word ".repeat(400)), ("word ".repeat(100)).trim());
 });
 
 test("open() delivers intent.note normalized", () => {
