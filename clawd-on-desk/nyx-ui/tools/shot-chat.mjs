@@ -6,7 +6,9 @@
 // Scenarios: reply, streaming, draft, history, workspace, workspace-history,
 // sources, offline, voice, voice-settings, thinking, empty, narration (a coding-agent
 // toast above the Compact reply), image-text (a dropped picture's recognised text),
-// snip (Compact with a reply, a screen-snip chip and the voice row open).
+// snip (Compact with a reply, a screen-snip chip and the voice row open),
+// claude, claude-conversation (a reply the gateway says Claude wrote: the engine chip joins the header; --measure
+// reports whether the status word and the chip text fit, are clipped or are hidden for screen readers only).
 // --measure also prints the heights of the header, thread, voice row and composer as JSON,
 // taken again after a notice (snip) or a narration toast (narration) appears.
 // The fake sidecar lives at http://127.0.0.1:9 (discard port) and every request
@@ -21,6 +23,8 @@ const toolsDir = dirname(fileURLToPath(import.meta.url));
 const distDir = resolve(toolsDir, "..", "..", "ui-dist");
 const repoRoot = resolve(toolsDir, "..", "..", "..");
 const SIDECAR = "http://127.0.0.1:9";
+// The gateway's first event when Claude answers: the header then shows the engine chip.
+const CLAUDE_START = "data: " + JSON.stringify({ event: "start", engine: "claude", model: "claude-sonnet-5-5" }) + "\n\n";
 const MIME = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2" };
 
 const HOUR = 3_600_000;
@@ -100,7 +104,7 @@ function answers(scenario) {
     "store.read": doc,
     "store.patch": doc,
     "chat.takeIntent": scenario.startsWith("workspace") || scenario === "sources" ? { mode: "workspace" }
-      : scenario === "history" || scenario.startsWith("voice") || scenario === "streaming" ? { mode: "conversation" }
+      : scenario === "history" || scenario.startsWith("voice") || scenario === "streaming" || scenario === "claude-conversation" ? { mode: "conversation" }
       : scenario === "image-text" ? { mode: "conversation", document: { name: "invoice-0417.png", action: "extract", truncated: false, text: "ACME Supplies Ltd\nInvoice 0417\nDate: 14 Dec 2026\n\nUSB-C dock x2    $118.00\nHDMI cable x4    $36.00\nTotal due        $154.00\n\nPay within 14 days to avoid a late fee." } }
       : null,
     "chat.readContext": "Quarterly business review, Q3\n\nRevenue grew 12 percent to 4.1 million, led by the analytics add-on. Gross margin held at 71 percent.\n\nRisks: two enterprise renewals slip to Q4; hiring is paused until January.\n\nNext steps: finance to share the regional split by Friday.",
@@ -170,7 +174,7 @@ async function main() {
       if (url.endsWith("/api/recall")) return route.fulfill({ status: 503, body: "{}" });
       if (url.endsWith("/api/chat")) {
         if (o.scenario === "thinking") return; // never answers: the thinking dots stay
-        return route.fulfill({ contentType: "text/event-stream", body: sse(REPLY) });
+        return route.fulfill({ contentType: "text/event-stream", body: (o.scenario.startsWith("claude") ? CLAUDE_START : "") + sse(REPLY) });
       }
       return route.fulfill({ status: 404, body: "{}" });
     });
@@ -221,7 +225,14 @@ async function main() {
         const main = document.querySelector("main");
         const thread = main && [...main.children].find((c) => c.querySelector('[role="log"]') || c.querySelector("h1"));
         const card = document.querySelector(".nyx-composer");
-        return { label, window: innerHeight, header: h(document.querySelector("header")), thread: h(thread), voice: h(document.querySelector('section[aria-label="Voice"]')), composer: h(card?.parentElement), composerCard: h(card) };
+        const hd = document.querySelector("header");
+        // "hidden" is screen-reader-only text (about 1px wide); "clipped" is text cut off with an ellipsis; "fits" is whole.
+        const state = (el) => (!el ? null : el.clientWidth <= 1 ? "hidden" : el.scrollWidth > el.clientWidth + 1 ? "clipped" : "fits");
+        const statusEl = hd?.querySelector("span[title]:not([role]) > .truncate");
+        const chip = hd?.querySelector('[role="status"]');
+        const chipText = chip?.querySelector(".truncate");
+        const head = { statusWord: state(statusEl), statusW: statusEl ? Math.round(statusEl.getBoundingClientRect().width) : null, chipText: state(chipText), chipW: chip ? Math.round(chip.getBoundingClientRect().width) : null };
+        return { ...head, label, window: innerHeight, header: h(document.querySelector("header")), thread: h(thread), voice: h(document.querySelector('section[aria-label="Voice"]')), composer: h(card?.parentElement), composerCard: h(card) };
       }, label));
     };
     if (o.scenario === "streaming") {
@@ -248,7 +259,7 @@ async function main() {
       await measure("toast");
     }
     if (o.scenario === "image-text") await page.getByText("Extract text from invoice-0417.png").waitFor({ timeout: 8000 });
-    if (o.scenario === "reply" || o.scenario.startsWith("workspace") || o.scenario === "thinking" || o.scenario === "snip") {
+    if (o.scenario === "reply" || o.scenario.startsWith("workspace") || o.scenario === "thinking" || o.scenario === "snip" || o.scenario.startsWith("claude")) {
       await page.waitForFunction(() => !document.querySelector("textarea")?.disabled, null, { timeout: 5000 });
       await box.fill(QUESTION);
       await box.press("Enter");
@@ -271,6 +282,11 @@ async function main() {
         await page.getByRole("button", { name: "Dismiss" }).waitFor();
         await measure("notice");
       }
+    }
+    if (o.scenario.startsWith("claude")) {
+      await page.waitForFunction(() => !document.querySelector("textarea")?.disabled && !document.querySelector('[aria-label="Stop"]'), null, { timeout: 5000 });
+      await page.locator('header [role="status"]').waitFor({ timeout: 5000 });
+      await measure("base");
     }
     if (o.scenario === "empty") await measure("base");
     if (o.scenario === "workspace-history") await page.getByRole("button", { name: "Show chats" }).click();

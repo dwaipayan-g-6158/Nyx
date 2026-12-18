@@ -88,7 +88,8 @@ export function Header({
           <span className="text-[13px] font-semibold">{S.title}</span>
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={status.label}>
             <span aria-hidden className={"size-1.5 shrink-0 rounded-full " + status.tone} />
-            <span className="truncate [@media(max-width:400px)]:sr-only">{status.label}</span>
+            {/* With the engine chip the row is short of room up to about 620px: the dot keeps the state, the word steps aside (still read aloud, and in the tooltip). */}
+            <span className={"truncate " + (chip ? "[@media(max-width:625px)]:sr-only" : "[@media(max-width:400px)]:sr-only")}>{status.label}</span>
           </span>
         </div>
         {incognito ? (

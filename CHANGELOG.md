@@ -19,6 +19,9 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 - The logo is animated now and then: it blinks and twitches an ear while idle, scans while Nyx is thinking, and shakes when you click it in the classic About page. It stands still under Reduce motion.
 - About no longer shows a copyright line or the "Based on work by OpenBMB and contributors" footer. The licence, the source link and the clawd-on-desk credit in NOTICE.md stay.
 
+### Fixed
+- The engine chip in the chat header is no longer cut to "Cla…" once Claude has answered, in the Compact and the Conversation windows. While the window is too narrow for both, the chip keeps the room and the status shows as its coloured dot; the word (Ready, Offline) stays in the tooltip and is still read aloud.
+
 ## [2.0.0] - 2026-12-17
 
 Nyx 2.0 is a new front end, a new pet behaviour layer and a call-notes feature on top of the same local engine. The model is unchanged: MiniCPM5-1B is the only language model.

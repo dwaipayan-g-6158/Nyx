@@ -71,6 +71,30 @@ describe("Header engine chip", () => {
   });
 });
 
+// With a chip the row is short of room from 401px up to about 620px (measured with tools/shot-chat.mjs, scenarios claude
+// and claude-conversation): the status word and the chip text both got cut to "Re…" and "Cla…". The chip says which
+// engine answered, so it keeps the room and the word steps aside, up to the width where both fit. jsdom applies no media
+// query, so these pin the classes that the screenshot sweep checked.
+describe("Header status word beside the engine chip", () => {
+  const word = () => screen.getByText("Ready");
+
+  it.each([
+    ["Claude", { engine: "claude", model: "claude-sonnet-5-5" }],
+    ["a local fallback", { engine: "local", fallback: "timeout" }],
+  ] as [string, EngineInfo][])("leaves the word to screen readers up to 625px when the chip for %s shows, and keeps the dot and the tooltip", (_name, engine) => {
+    renderHeader(engine);
+    expect(word().className).toContain("[@media(max-width:625px)]:sr-only");
+    expect(word().parentElement).toHaveAttribute("title", "Ready");
+    expect(word().parentElement!.querySelector("span[aria-hidden]")).not.toBeNull();
+  });
+
+  it("keeps the word visible down to 400px when there is no chip", () => {
+    renderHeader(null);
+    expect(word().className).toContain("[@media(max-width:400px)]:sr-only");
+    expect(word().className).not.toContain("625px");
+  });
+});
+
 describe("Header delete", () => {
   const renderDelete = (canDelete: boolean) => {
     const onDelete = vi.fn();
