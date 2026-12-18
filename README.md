@@ -118,7 +118,7 @@ Chats, notes and memories are stored in an encrypted file on this PC (Windows da
 | api.github.com | Nyx checks for an update. This happens only when **Check for updates automatically** (Settings > Privacy) is on, which it is not by default, or when you choose Check for Updates. |
 | petdex.dev and assets.petdex.dev | You click **Load gallery** in the pet gallery, or install a pet from it. |
 | api.telegram.org | Only if you turned on Telegram permission approval in the classic settings. |
-| api.anthropic.com | Only if you added an Anthropic API key: Nyx checks the key when you choose **Connect** and when you open **Settings > AI Engine**, and while Claude is switched on it sends your chat messages and the text you ask it to work on. What is sent is listed in [Use Claude as the first engine](docs/USER-GUIDE.md#use-claude-as-the-first-engine). |
+| api.anthropic.com | Only if you added an Anthropic API key: Nyx checks the key when you choose **Connect**, and again when you open **Settings > AI Engine** only while Claude is switched on; while Claude is switched on it also sends your chat messages and the text you ask it to work on. What is sent is listed in [Use Claude as the first engine](docs/USER-GUIDE.md#use-claude-as-the-first-engine). |
 
 Everything else Nyx does talks to `127.0.0.1` on this PC. Recording starts only when you click Start, never in the background, and there is no wake word. Call audio is deleted after transcription.
 

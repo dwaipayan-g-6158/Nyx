@@ -60,7 +60,14 @@ const keyField = () => screen.getByLabelText("Anthropic API key") as HTMLInputEl
 describe("CloudGroup without a key", () => {
   it("says what leaves the PC, takes the key in a password field and keeps Connect off while it is empty", async () => {
     const { user } = mount(fakeHost(DISCONNECTED));
-    expect(await screen.findByText(/the conversation so far, the memories Nyx recalls for them, and text you ask Nyx to summarize, explain or rewrite \(files dropped on the pet, screen text\) are sent to Anthropic/)).toBeInTheDocument();
+    const sent = await screen.findByText(/are sent to Anthropic/);
+    for (const clause of [
+      "chat messages and the conversation so far",
+      "Nyx's personality instructions (a Custom persona is text you wrote)",
+      "the memories Nyx recalls for them",
+      "the end of your last chat (up to 12 messages) when Recall recent chats is on",
+      "text you ask Nyx to summarize, explain or rewrite (files dropped on the pet, screen text)",
+    ]) expect(sent).toHaveTextContent(clause);
     expect(screen.getByText(/Call briefs, pet narration and the classic chat window stay on this PC/)).toBeInTheDocument();
     expect(keyField()).toHaveAttribute("type", "password");
     expect(screen.getByRole("button", { name: "Connect" })).toBeDisabled();

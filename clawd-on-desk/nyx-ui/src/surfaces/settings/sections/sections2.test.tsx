@@ -620,7 +620,14 @@ describe("Privacy and Claude", () => {
   it("adds a row about replies leaving the PC only while Claude is on", async () => {
     const on = await show("privacy", "Privacy", {}, { nyxCloudEnabled: true });
     expect(screen.getByText(ROW)).toBeInTheDocument();
-    expect(screen.getByText(/sent to Anthropic over the internet/)).toBeInTheDocument();
+    const sent = screen.getByText(/sent to Anthropic over the internet/);
+    for (const clause of [
+      "chat messages and the conversation so far",
+      "Nyx's personality instructions (a Custom persona is text you wrote)",
+      "the memories Nyx recalls for them",
+      "the end of your last chat (up to 12 messages) when Recall recent chats is on",
+      "text you ask Nyx to summarize, explain or rewrite (files dropped on the pet, screen text)",
+    ]) expect(sent).toHaveTextContent(clause);
     expect(screen.getByText(/Call briefs, pet narration and the classic chat window stay on this PC/)).toBeInTheDocument();
     on.view.unmount();
     await show("privacy", "Privacy", {}, { nyxCloudEnabled: false });

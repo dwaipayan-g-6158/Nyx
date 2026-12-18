@@ -71,11 +71,11 @@ function setup(over = {}) {
       calls.push({ resolveProxy: url });
       return over.proxy === undefined ? "DIRECT" : over.proxy;
     },
-    // pid: what getSidecarPid answers; null while this host did not spawn the gateway.
+    // pid: what getSidecarPid answers (4242 unless a test says otherwise); null while this host did not spawn the gateway.
     minicpmChat: { getSidecarUrl: () => BASE, getGatewayToken: () => TOKEN, getSidecarPid: () => sidecar.pid },
     log: (...args) => logs.push(args.map(String).join(" ")),
   };
-  const sidecar = { pid: over.pid === undefined ? null : over.pid };
+  const sidecar = { pid: over.pid === undefined ? 4242 : over.pid };
   const mod = create(deps);
   const call = (method, payload) => mod.handlers[method](payload, { sender: SENDER });
   const config = () => calls.filter(c => c.route === "/api/cloud/config");
@@ -425,9 +425,10 @@ test("refresh gets the config to a gateway that lacks it, re-tests the stored ke
 });
 
 test("refresh keeps the old model list when the key test fails, and skips the test without a key", async () => {
-  const t = setup({ key: KEY, routes: { "POST /api/cloud/test": new Error("ECONNREFUSED") } });
+  const t = setup({ key: KEY, prefs: { nyxCloudEnabled: true }, routes: { "POST /api/cloud/test": new Error("ECONNREFUSED") } });
   assert.deepEqual((await t.call("refresh")).models, CURATED);
-  const none = setup();
+  assert.equal(t.calls.some(c => c.route === "/api/cloud/test"), true, "with Claude on the saved key is tested");
+  const none = setup({ prefs: { nyxCloudEnabled: true } });
   await none.call("refresh");
   assert.equal(none.calls.some(c => c.route === "/api/cloud/test"), false);
   assert.equal(none.config().length, 1);
@@ -511,12 +512,16 @@ test("a new sidecar pid posts again", async () => {
   assert.equal(t.config().length, 2);
 });
 
-test("an unknown pid always posts, because the gateway may be a different one", async () => {
-  const t = setup({ key: KEY, pid: null });
+test("an unknown pid never posts: the gateway on the port is not one this host started, so it has no token and must not get the key", async () => {
+  const t = setup({ key: KEY, prefs: { nyxCloudEnabled: true }, pid: null });
   const ready = readySignal(t);
   await ready();
   await ready();
-  assert.equal(t.config().length, 2);
+  assert.equal(await t.mod.push({ force: true }), false);
+  assert.equal(t.calls.some(c => c.method === "POST"), false);
+  assert.equal(t.logs.length, 3, "one log line per push attempt: " + t.logs.join(" | "));
+  assert.equal(t.logs.join("\n").includes("sk-ant-"), false);
+  assert.equal(t.logs.join("\n").includes(TOKEN), false);
 });
 
 // -- refresh and the gateway's failure state --------------------------------------------------
@@ -542,12 +547,7 @@ test("refresh with an unchanged config for the same sidecar makes no POST to the
   assert.equal(state.gateway.state, "ready");
 });
 
-test("refresh still pushes to a gateway that may not have the config: unknown pid, new pid, failed earlier push", async () => {
-  const unknown = setup({ key: KEY, prefs: ON, pid: null });
-  await unknown.mod.push();
-  await unknown.call("refresh");
-  assert.equal(unknown.config().length, 2);
-
+test("refresh still pushes to a gateway that may not have the config: new pid, failed earlier push", async () => {
   const moved = setup({ key: KEY, prefs: ON, pid: 4242 });
   await moved.mod.push();
   moved.sidecar.pid = 5151;
@@ -635,7 +635,7 @@ test("a saved key whose test fails with auth or billing is reported as invalid_k
 
 test("the invalid_key override also covers an off gateway, an unconfigured one and one that cannot be read", async () => {
   for (const status of [gatewayStatus("off"), gatewayStatus("unconfigured"), { status: 500, json: null }]) {
-    const t = setup({ key: KEY, pid: 4242, routes: { "GET /api/cloud/status": status, "POST /api/cloud/test": keyTestFails("auth") } });
+    const t = setup({ key: KEY, prefs: ON, pid: 4242, routes: { "GET /api/cloud/status": status, "POST /api/cloud/test": keyTestFails("auth") } });
     await t.mod.push();
     assert.deepEqual((await t.call("refresh")).gateway, { state: "invalid_key", reason: "auth", retryInS: 0 });
   }
@@ -662,6 +662,164 @@ test("refresh without a stored key tests nothing and overrides nothing", async (
   const out = await t.call("refresh");
   assert.equal(t.calls.some(c => c.route === "/api/cloud/test"), false);
   assert.equal(out.gateway.state, "unconfigured");
+});
+
+// -- refresh while Claude is off: nothing is sent anywhere -----------------------------------
+
+test("refresh while Claude is off tests no key and pushes no config, and only returns the state", async () => {
+  const t = setup({ key: KEY, prefs: { nyxCloudEnabled: false }, pid: 4242, routes: { "GET /api/cloud/status": gatewayStatus("off") } });
+  const state = await t.call("refresh");
+  assert.deepEqual(calledRoutes(t), ["GET /api/cloud/status"]);
+  assert.equal(t.calls.some(c => c.resolveProxy), false);
+  assert.equal(state.enabled, false);
+  assert.equal(state.configured, true);
+  assert.equal(state.keyHint, "wxyz");
+  assert.equal(state.gateway.state, "off");
+  assert.deepEqual(state.models, CURATED);
+  assert.equal(JSON.stringify(t.calls).includes("sk-ant-"), false);
+});
+
+test("refresh while Claude is off keeps the model list from the last key test", async () => {
+  const opus = { status: 200, json: { ok: true, models: [{ id: "claude-opus-5-5", display_name: "Claude Opus 5.5" }] } };
+  const t = setup({ routes: { "POST /api/cloud/test": opus } });
+  assert.equal((await t.call("connect", { apiKey: KEY })).ok, true);
+  assert.deepEqual(await t.call("setEnabled", { enabled: false }), { ok: true });
+  const before = calledRoutes(t).length;
+  const state = await t.call("refresh");
+  assert.deepEqual(calledRoutes(t).slice(before), ["GET /api/cloud/status"]);
+  assert.deepEqual(state.models.map(m => m.id), ["claude-sonnet-5-5", "claude-opus-5-5"]);
+});
+
+test("refresh tests the saved key again as soon as Claude is on", async () => {
+  const t = setup({ key: KEY, prefs: { nyxCloudEnabled: false } });
+  await t.call("refresh");
+  assert.equal(t.calls.some(c => c.route === "/api/cloud/test"), false);
+  assert.deepEqual(await t.call("setEnabled", { enabled: true }), { ok: true });
+  await t.call("refresh");
+  assert.equal(t.calls.filter(c => c.route === "/api/cloud/test").length, 1);
+});
+
+// -- a push the gateway did not take is reported, not hidden ---------------------------------
+
+const PUSH_REFUSALS = [
+  ["an HTTP 403", { status: 403, json: { error: "token required" } }],
+  ["an HTTP 500", { status: 500, json: null }],
+  ["a refused connection", new Error("connect ECONNREFUSED " + KEY)],
+  ["an answer that is not ok", { status: 200, json: { ok: false } }],
+];
+const UNCONFIRMED = {
+  connect: "The key was saved on this PC, but the chat engine did not confirm it yet. Restart Nyx if Claude does not start answering.",
+  disconnect: "The key was removed from this PC, but the chat engine did not confirm it yet. Restart Nyx if Claude keeps answering.",
+  setEnabled: "Claude was switched, but the chat engine did not confirm it yet. Restart Nyx if it keeps answering the other way.",
+  setModel: "The model was saved, but the chat engine did not confirm it yet. Replies may keep using the old model until it does; restart Nyx if they do.",
+};
+
+for (const [what, answer] of PUSH_REFUSALS) {
+  test(`${what} on the config push is reported by disconnect, setEnabled, setModel and connect; what was saved stays saved`, async () => {
+    const routes = { "POST /api/cloud/config": answer };
+    const seen = [];
+
+    let t = setup({ key: KEY, prefs: { nyxCloudEnabled: true }, routes });
+    seen.push(await t.call("disconnect"));
+    assert.deepEqual(seen[0], { ok: false, code: "gateway", message: UNCONFIRMED.disconnect });
+    assert.equal(t.store.key, null);
+    assert.deepEqual(t.writes, [["nyxCloudEnabled", false]]);
+    assert.equal(t.logs.join("\n").includes("sk-ant-"), false);
+
+    t = setup({ key: KEY, routes });
+    seen.push(await t.call("setEnabled", { enabled: true }));
+    assert.deepEqual(seen[1], { ok: false, code: "gateway", message: UNCONFIRMED.setEnabled });
+    assert.equal(t.prefs.nyxCloudEnabled, true);
+    assert.equal(t.logs.join("\n").includes("sk-ant-"), false);
+
+    t = setup({ key: KEY, prefs: { nyxCloudEnabled: true }, routes });
+    seen.push(await t.call("setModel", { model: "claude-opus-5-5" }));
+    assert.deepEqual(seen[2], { ok: false, code: "gateway", message: UNCONFIRMED.setModel });
+    assert.equal(t.prefs.nyxCloudModel, "claude-opus-5-5");
+    assert.equal(t.logs.join("\n").includes("sk-ant-"), false);
+
+    t = setup({ routes });
+    seen.push(await t.call("connect", { apiKey: KEY }));
+    assert.deepEqual(seen[3], { ok: false, code: "gateway", message: UNCONFIRMED.connect });
+    assert.equal(t.store.key, KEY);
+    assert.deepEqual(t.writes, [["nyxCloudEnabled", true]]);
+    assert.equal(t.logs.join("\n").includes("sk-ant-"), false);
+
+    assert.equal(JSON.stringify(seen).includes("sk-ant-"), false);
+  });
+}
+
+test("a failed push after Remove key is reported even when the switch could not be saved either", async () => {
+  const t = setup({ key: KEY, prefs: { nyxCloudEnabled: true }, rejectWrites: true, routes: { "POST /api/cloud/config": { status: 500, json: null } } });
+  assert.deepEqual(await t.call("disconnect"), { ok: false, code: "gateway", message: UNCONFIRMED.disconnect });
+  assert.equal(t.store.key, null);
+  const taken = setup({ key: KEY, prefs: { nyxCloudEnabled: true }, rejectWrites: true });
+  assert.deepEqual(await taken.call("disconnect"), { ok: false, code: "storage", message: "The key was removed, but the setting could not be saved." });
+});
+
+test("a connect whose switch could not be saved still says so first, and one whose push failed says the push failed", async () => {
+  const noSwitch = setup({ rejectWrites: true });
+  assert.equal((await noSwitch.call("connect", { apiKey: KEY })).code, "storage");
+  const noPush = setup({ routes: { "POST /api/cloud/config": { status: 500, json: null } } });
+  assert.equal((await noPush.call("connect", { apiKey: KEY })).code, "gateway");
+});
+
+test("a connect whose key test fails still stores and pushes nothing, whatever the push would do", async () => {
+  const t = setup({ routes: { "POST /api/cloud/test": keyTestFails("auth"), "POST /api/cloud/config": { status: 500, json: null } } });
+  const result = await t.call("connect", { apiKey: KEY });
+  assert.deepEqual(result, { ok: false, code: "auth", message: "Fixed sentence for auth." });
+  assert.equal(t.store.key, null);
+  assert.equal(t.config().length, 0);
+});
+
+// -- an unknown sidecar pid: the gateway on the port is not ours -------------------------------
+
+test("with an unknown sidecar pid no handler sends a body that holds a key, and the messages are the gateway ones", async () => {
+  const GATEWAY = "Nyx's engine could not check the key just now. Wait a moment, or restart Nyx, and try again.";
+  const results = [];
+
+  let t = setup({ prefs: { nyxCloudEnabled: true }, pid: null });
+  results.push(await t.call("connect", { apiKey: NEW_KEY }));
+  assert.deepEqual(results[0], { ok: false, code: "gateway", message: GATEWAY });
+  assert.equal(t.store.key, null, "a key that was never tested is not stored");
+  assert.deepEqual(t.writes, []);
+  const all = [t];
+
+  t = setup({ key: KEY, prefs: { nyxCloudEnabled: true }, pid: null });
+  results.push(await t.call("refresh"));
+  assert.equal(results[1].configured, true);
+  assert.equal(results[1].gateway.state, "ready");
+  results.push(await t.call("disconnect"));
+  assert.deepEqual(results[2], { ok: false, code: "gateway", message: UNCONFIRMED.disconnect });
+  all.push(t);
+
+  t = setup({ key: KEY, pid: null });
+  results.push(await t.call("setEnabled", { enabled: true }));
+  assert.deepEqual(results[3], { ok: false, code: "gateway", message: UNCONFIRMED.setEnabled });
+  results.push(await t.call("setModel", { model: "claude-opus-5-5" }));
+  assert.deepEqual(results[4], { ok: false, code: "gateway", message: UNCONFIRMED.setModel });
+  assert.equal(await t.mod.push(), false);
+  assert.equal(await t.mod.push({ force: true }), false);
+  all.push(t);
+
+  for (const each of all) {
+    assert.deepEqual(each.calls.filter(c => c.method === "POST"), [], "nothing is POSTed to a gateway this host did not start");
+    assert.deepEqual(each.calls.filter(c => c.route && c.body !== undefined), []);
+    const text = JSON.stringify(each.calls) + each.logs.join("\n");
+    assert.equal(text.includes("sk-ant-"), false);
+    assert.equal(text.includes(TOKEN), false);
+  }
+  assert.equal(JSON.stringify(results).includes("sk-ant-"), false);
+});
+
+test("an unknown pid still lets the status be read, which carries no key and no token", async () => {
+  const t = setup({ key: KEY, pid: null, routes: { "GET /api/cloud/status": gatewayStatus("cooldown", "network", 7) } });
+  const state = await t.call("getState");
+  assert.deepEqual(state.gateway, { state: "cooldown", reason: "network", retryInS: 7 });
+  const [read] = t.calls.filter(c => c.route);
+  assert.equal(read.method, "GET");
+  assert.equal(read.body, undefined);
+  assert.equal(header(read.headers, "x-nyx-token"), undefined);
 });
 
 test("connect, disconnect, setModel and setEnabled post even when nothing changed", async () => {
@@ -757,6 +915,7 @@ test("start subscribes to the chat's sidecar-ready signal and pushes when it fir
   t.deps.minicpmChat = {
     getSidecarUrl: () => BASE,
     getGatewayToken: () => TOKEN,
+    getSidecarPid: () => 4242,
     onSidecarReady: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
   };
   t.mod.start();

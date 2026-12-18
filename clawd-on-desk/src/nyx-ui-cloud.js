@@ -17,7 +17,17 @@
 // chat-window open), and CloudEngine.configure wipes the sticky failure and the cooldown even for an
 // unchanged config, so such a push is skipped when this host's sidecar (same pid) already has
 // exactly this config. Anything the owner does is pushed regardless. refresh pushes only what the
-// gateway lacks, so opening Settings never wipes a failure or a cooldown the gateway has recorded.
+// gateway lacks, so opening Settings never wipes a failure or a cooldown the gateway has recorded,
+// and while Claude is off it sends nothing at all.
+//
+// A key, saved or candidate, is only ever POSTed to the gateway this host started: getSidecarPid()
+// is null while it did not, and whatever answers on that port then does not hold this host's token
+// and could only refuse. So with no pid there is no push and no key test (both fail like an
+// unreachable gateway). The status read carries no key and no token and is unaffected.
+//
+// The handlers that change what the gateway should hold (connect, disconnect, setModel, setEnabled)
+// answer { ok: false, code: "gateway" } when the gateway did not take that change, saying what is
+// true: what was saved stays saved, and the owner is told to restart Nyx if it behaves the old way.
 
 const { createHash } = require("node:crypto");
 const { sidecarUrl } = require("./nyx-sidecar-url");
@@ -72,6 +82,13 @@ function proxyFromElectron(resolved) {
 const failure = (code, message) => ({ ok: false, code, message });
 const gatewayFailure = () => failure("gateway", "Nyx's engine could not check the key just now. Wait a moment, or restart Nyx, and try again.");
 const settingNotSaved = () => failure("storage", "The setting could not be saved.");
+// The change is saved on this PC but the forced push to the gateway did not land (see pushNow's log line).
+const unconfirmed = {
+  connect: () => failure("gateway", "The key was saved on this PC, but the chat engine did not confirm it yet. Restart Nyx if Claude does not start answering."),
+  disconnect: () => failure("gateway", "The key was removed from this PC, but the chat engine did not confirm it yet. Restart Nyx if Claude keeps answering."),
+  setEnabled: () => failure("gateway", "Claude was switched, but the chat engine did not confirm it yet. Restart Nyx if it keeps answering the other way."),
+  setModel: () => failure("gateway", "The model was saved, but the chat engine did not confirm it yet. Replies may keep using the old model until it does; restart Nyx if they do."),
+};
 const reasonOf = (err) => (err && (err.code || err.name) ? String(err.code || err.name).slice(0, 40) : "error");
 
 function create(deps) {
@@ -127,8 +144,20 @@ function create(deps) {
 
   // -- the gateway ------------------------------------------------------------
 
+  // The pid of the gateway this host started; null while it did not start the one on the port.
+  function sidecarPid() {
+    const host = chat();
+    return (host && typeof host.getSidecarPid === "function" && host.getSidecarPid()) || null;
+  }
+
   async function pushNow(force) {
     try {
+      const pid = sidecarPid();
+      if (pid === null) {
+        lastPush = null;
+        log("Nyx cloud: the Claude config was not sent: this host did not start the gateway on the port");
+        return false;
+      }
       const p = prefs();
       const body = {
         enabled: p.nyxCloudEnabled === true,
@@ -136,11 +165,8 @@ function create(deps) {
         model: savedModel(p),
         proxy: await proxy(),
       };
-      const host = chat();
-      // getSidecarPid is null while this host did not spawn the gateway: then nothing is skipped.
-      const pid = (host && typeof host.getSidecarPid === "function" && host.getSidecarPid()) || null;
       const digest = createHash("sha256").update(JSON.stringify(body)).digest("hex");
-      if (!force && pid !== null && lastPush && lastPush.pid === pid && lastPush.digest === digest) return true;
+      if (!force && lastPush && lastPush.pid === pid && lastPush.digest === digest) return true;
       lastPush = null;
       const res = await fetchJson("POST", gatewayUrl() + "/api/cloud/config", body, { headers: tokenHeaders(), timeoutMs: PUSH_TIMEOUT_MS });
       if (res.status === 200 && res.json && res.json.ok === true) {
@@ -164,6 +190,10 @@ function create(deps) {
 
   // The gateway's verdict on a key that is not saved yet: { ok: true, models } or { ok: false, code, message }.
   async function testKey(apiKey) {
+    if (sidecarPid() === null) {
+      log("Nyx cloud: the key test was not sent: this host did not start the gateway on the port");
+      return gatewayFailure();
+    }
     let res;
     try {
       res = await fetchJson("POST", gatewayUrl() + "/api/cloud/test", { api_key: apiKey, proxy: await proxy() }, { headers: tokenHeaders(), timeoutMs: TEST_TIMEOUT_MS });
@@ -245,10 +275,9 @@ function create(deps) {
     }
     testedModels = tested.models;
     const switchedOn = hadKey || (await writePref("nyxCloudEnabled", true));
-    await push({ force: true });
-    return switchedOn
-      ? { ok: true, models: modelList() }
-      : failure("storage", "The key was saved, but Claude could not be switched on. Use the switch in Settings.");
+    const pushed = await push({ force: true });
+    if (!switchedOn) return failure("storage", "The key was saved, but Claude could not be switched on. Use the switch in Settings.");
+    return pushed ? { ok: true, models: modelList() } : unconfirmed.connect();
   }
 
   async function disconnect() {
@@ -260,7 +289,8 @@ function create(deps) {
     }
     testedModels = null;
     const switchedOff = await writePref("nyxCloudEnabled", false);
-    await push({ force: true });
+    // A gateway that kept the key is the worse news, so it is reported before an unsaved switch.
+    if (!(await push({ force: true }))) return unconfirmed.disconnect();
     return switchedOff ? { ok: true } : failure("storage", "The key was removed, but the setting could not be saved.");
   }
 
@@ -268,8 +298,7 @@ function create(deps) {
     const model = payload && payload.model;
     if (!isModelId(model)) return failure("model", "That is not a Claude model id.");
     if (!(await writePref("nyxCloudModel", model))) return settingNotSaved();
-    await push({ force: true });
-    return { ok: true };
+    return (await push({ force: true })) ? { ok: true } : unconfirmed.setModel();
   }
 
   async function setEnabled(payload) {
@@ -277,11 +306,12 @@ function create(deps) {
     if (typeof enabled !== "boolean") return failure("invalid", "enabled must be true or false.");
     if (enabled && !keys().get()) return failure("nokey", "Add your Anthropic API key first.");
     if (!(await writePref("nyxCloudEnabled", enabled))) return settingNotSaved();
-    await push({ force: true });
-    return { ok: true };
+    return (await push({ force: true })) ? { ok: true } : unconfirmed.setEnabled();
   }
 
-  // The owner opened Settings or asked to check again. The push is never forced: CloudEngine.configure
+  // The owner opened Settings or asked to check again. While Claude is off nothing is sent: the saved
+  // key is not tested and no config is pushed, the state is only read (the model list is the last tested
+  // one, or the curated four). While it is on the push is never forced: CloudEngine.configure
   // wipes a sticky failure and the cooldown even for an unchanged config, so a gateway that has the
   // config is left alone. The saved key is tested for the model list, and its verdict corrects the
   // gateway block of the returned state in the two cases where the gateway is wrong or stale:
@@ -292,6 +322,7 @@ function create(deps) {
   // cooldown, bad_model and unavailable are neither cleared nor overridden; any other test failure
   // (network, timeout, rate_limit, ...) changes nothing.
   async function refresh() {
+    if (prefs().nyxCloudEnabled !== true) return getState();
     await push();
     const key = keys().get();
     const tested = key ? await testKey(key) : null;
