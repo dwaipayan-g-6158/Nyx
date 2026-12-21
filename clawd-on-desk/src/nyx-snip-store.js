@@ -84,6 +84,13 @@ function create({ dir, safeStorage, windows, fs = require("node:fs"), now = Date
     return removed;
   }
 
+  // The model reads about 3,000 characters of a snip, so a longer screen read is cut, not refused. A cut through a surrogate pair drops its first half.
+  function cutText(text) {
+    if (text.length <= MAX_TEXT_CHARS) return text;
+    const code = text.charCodeAt(MAX_TEXT_CHARS - 1);
+    return text.slice(0, code >= 0xd800 && code <= 0xdbff ? MAX_TEXT_CHARS - 1 : MAX_TEXT_CHARS);
+  }
+
   function liveSet() {
     if (typeof liveIds !== "function") return null;
     try {
@@ -98,12 +105,12 @@ function create({ dir, safeStorage, windows, fs = require("node:fs"), now = Date
     save(id, snip) {
       checkId(id);
       if (!snip || typeof snip !== "object") bad("snip");
-      if (typeof snip.text !== "string" || snip.text.length > MAX_TEXT_CHARS) bad("text");
+      if (typeof snip.text !== "string") bad("text");
       if (typeof snip.thumb !== "string" || snip.thumb.length > MAX_THUMB_CHARS) bad("thumb");
       const image = cleanImage(snip.image);
       const at = now();
       const capturedAt = Number.isFinite(snip.capturedAt) && snip.capturedAt <= at ? snip.capturedAt : at;
-      const record = { v: 1, text: snip.text, thumb: snip.thumb, capturedAt, ...(image ? { image } : {}) };
+      const record = { v: 1, text: cutText(snip.text), thumb: snip.thumb, capturedAt, ...(image ? { image } : {}) };
       fs.mkdirSync(dir, { recursive: true });
       const vault = vaultFor(id);
       vault("commit", PREFIX + vault("seal", JSON.stringify(record)));

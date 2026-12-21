@@ -94,6 +94,13 @@ describe("Composer", () => {
       expect(onDetach).toHaveBeenCalledTimes(1);
     });
 
+    it("in an Incognito chat the snip chip says the screenshot stays on this PC", () => {
+      const { container } = render(<Composer value="" onChange={vi.fn()} onSend={vi.fn()} onStop={vi.fn()} onAttach={vi.fn()} onMic={vi.fn()} busy={false} disabled={false} snipThumb={THUMB} snipLocal onDetach={vi.fn()} />);
+      expect(container.querySelector("img")).toHaveAttribute("src", THUMB);
+      expect(screen.getByText("Screenshot · read as text on this PC")).toBeInTheDocument();
+      expect(screen.queryByText("Screenshot · sent to Claude if connected")).toBeNull();
+    });
+
     it("the snip chip wins over the file chip", () => {
       const { container } = render(<Composer value="" onChange={vi.fn()} onSend={vi.fn()} onStop={vi.fn()} onAttach={vi.fn()} onMic={vi.fn()} busy={false} disabled={false} attached={3} snipThumb={THUMB} onDetach={vi.fn()} />);
       expect(screen.getByText("Screenshot · sent to Claude if connected")).toBeInTheDocument();

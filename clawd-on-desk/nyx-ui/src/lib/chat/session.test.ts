@@ -1527,6 +1527,36 @@ describe("a screen snip and the Claude engine", () => {
       expect(busy.getState().messages.map((m) => m.content)).toEqual(["something else", "Hello there."]);
     });
 
+    it("a message sent while the last chat is still being fetched is not wiped by the resume", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      t.s.attachSnip(SNIP);
+      await t.s.send("what does this mean?");
+      const fresh = twin(t);
+      let release!: () => void;
+      t.chat.snipLoad.mockImplementation(() => new Promise((r) => { release = () => r(null); }));
+      const resuming = fresh.resumeRecent(WINDOW);
+      await vi.waitFor(() => expect(t.chat.snipLoad).toHaveBeenCalled());
+      await fresh.send("typed meanwhile");
+      release();
+      expect(await resuming).toBe(false);
+      expect(fresh.getState().messages.map((m) => m.content)).toEqual(["typed meanwhile", "Hello there."]);
+    });
+
+    it("a snip attached while the last chat is still being fetched is not wiped by the resume", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      await t.s.send("earlier chat");
+      const fresh = twin(t);
+      let release!: () => void;
+      t.chat.snipLoad.mockImplementation(() => new Promise((r) => { release = () => r(null); }));
+      const resuming = fresh.resumeRecent(WINDOW);
+      await vi.waitFor(() => expect(t.chat.snipLoad).toHaveBeenCalled());
+      fresh.attachSnip(SNIP);
+      release();
+      expect(await resuming).toBe(false);
+      expect(fresh.getState().snipThumb).toBe(SNIP.thumb);
+      expect(fresh.getState().messages).toEqual([]);
+    });
+
     it("a conversation deleted since, or a host that cannot say, starts empty", async () => {
       const t = setup({ getToken: async () => TOKEN });
       t.active.id = "gone";

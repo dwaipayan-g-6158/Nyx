@@ -430,6 +430,7 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
             disabled={offline}
             attached={s.attached}
             snipThumb={s.snipThumb}
+            snipLocal={incognito || s.incognito}
             onDetach={() => rt.session.detach()}
             hint={!compact}
             compact={compact}

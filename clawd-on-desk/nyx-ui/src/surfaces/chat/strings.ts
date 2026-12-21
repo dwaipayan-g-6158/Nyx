@@ -32,6 +32,7 @@ const EN = {
   sourceLabel: (n: number) => `Source attached · ${n} passages`,
   snip: "Snip a screen area",
   snipLabel: "Screenshot · sent to Claude if connected",
+  snipLabelLocal: "Screenshot · read as text on this PC",
   snipRemove: "Remove screenshot ×",
   snipNoText: "No text found in that area. Nothing attached.",
   snipFailed: "Could not read that area.",

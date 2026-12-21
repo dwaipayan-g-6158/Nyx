@@ -167,11 +167,24 @@ test("ids that could leave the folder are refused", t => {
   assert.deepEqual(files(path.dirname(dir)), []);
 });
 
+test("text longer than the store's cap is cut, not refused: a full screen of code must still be kept", t => {
+  const { store } = open(t);
+  store.save("c-1", { ...SNIP, text: "line of code\n".repeat(5000) });
+  const loaded = store.load("c-1");
+  assert.equal(loaded.text.length, 20000);
+  assert.ok(loaded.text.startsWith("line of code\nline of code"));
+  assert.deepEqual(loaded.image, SNIP.image);
+  // A cut that would split a surrogate pair drops the half pair.
+  const emoji = String.fromCodePoint(0x1f600);
+  store.save("c-2", { ...SNIP, text: "a".repeat(19999) + emoji + "tail" });
+  const cut = store.load("c-2").text;
+  assert.equal(cut, "a".repeat(19999));
+});
+
 test("a malformed snip is refused", t => {
   const { store } = open(t);
   const bad = [
-    null, "text", { ...SNIP, text: 5 }, { ...SNIP, thumb: 5 }, { ...SNIP, text: "x".repeat(20001) },
-    { ...SNIP, image: { ...SNIP.image, mediaType: "image/gif" } },
+    null, "text", { ...SNIP, text: 5 }, { ...SNIP, thumb: 5 },     { ...SNIP, image: { ...SNIP.image, mediaType: "image/gif" } },
     { ...SNIP, image: { ...SNIP.image, data: "not base64!" } },
     { ...SNIP, image: { ...SNIP.image, data: "A".repeat(MAX_IMAGE_BASE64_CHARS + 4) } },
     { ...SNIP, image: { ...SNIP.image, width: 0 } },

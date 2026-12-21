@@ -61,6 +61,14 @@ describe("ChatSurface snip", () => {
     expect(document.activeElement).toBe(textbox());
   });
 
+  it("under Incognito the chip says the screenshot stays on this PC", async () => {
+    const { bridge } = chatBridge({ init: (d) => { d.settings.incognito = true; }, answers: { "chat.snip": OK } });
+    await openChat(bridge);
+    await snip();
+    expect(screen.getByText("Screenshot · read as text on this PC")).toBeInTheDocument();
+    expect(screen.queryByText(CHIP)).toBeNull();
+  });
+
   it("removing the chip detaches the snip", async () => {
     const { bridge } = snipBridge([OK]);
     await openChat(bridge);
@@ -293,6 +301,23 @@ describe("ChatSurface resumes the chat used a moment ago", () => {
     fireEvent.keyDown(textbox(), { key: "Enter" });
     await tick(20);
     expect(sidecar.chats[0].messages.at(-1)!.content).toBe(snipTurn("Disk full on drive C", "what now?"));
+  });
+
+  it("a snip pushed while the last chat is still being fetched lands in that chat, after it comes back", async () => {
+    let release!: () => void;
+    const slow = new Promise((r) => { release = () => r(used(5)); });
+    const { bridge } = chatBridge({ init: conv, answers: { "chat.getActive": () => slow, "chat.snipLoad": SAVED } });
+    render(<ChatSurface bridge={bridge} />);
+    await screen.findByRole("button", { name: "Attach a file" });
+    await tick(10);
+    const fresh: SnipResult = { ok: true, text: "Disk full on drive C", thumb: "data:image/png;base64,CCCC", image: { mediaType: "image/png", data: "DDDD", width: 10, height: 10 } };
+    bridge.emit("chat", "intent", { mode: "compact", snip: fresh });
+    await tick(10);
+    expect(screen.queryByText(CHIP)).toBeNull();
+    release();
+    expect(await screen.findByText("The build failed at deploy.")).toBeInTheDocument();
+    await tick(10);
+    expect(document.querySelector("img")).toHaveAttribute("src", "data:image/png;base64,CCCC");
   });
 
   it("a host with no resume support just opens an empty chat", async () => {

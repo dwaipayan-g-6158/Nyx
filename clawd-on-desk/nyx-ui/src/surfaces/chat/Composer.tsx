@@ -35,6 +35,7 @@ export function Composer({
   disabled,
   attached = 0,
   snipThumb = null,
+  snipLocal = false,
   snipping = false,
   onDetach,
   micActive = false,
@@ -55,6 +56,8 @@ export function Composer({
   attached?: number;
   /** The thumbnail of an attached screen snip; its chip stands in for the file chip. */
   snipThumb?: string | null;
+  /** The chat is Incognito: the screenshot is read as text on this PC and never sent to Claude. */
+  snipLocal?: boolean;
   /** A snip is being taken: the button waits. */
   snipping?: boolean;
   onDetach?: () => void;
@@ -90,10 +93,11 @@ export function Composer({
     send();
   };
 
+  const snipLabel = snipLocal ? S.snipLabelLocal : S.snipLabel;
   const chip = snipThumb ? (
-    <span className={"inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-secondary pr-1 pl-1 text-xs text-foreground " + (row ? "shrink-0 py-0.5" : "py-1")} title={row ? S.snipLabel : undefined}>
+    <span className={"inline-flex max-w-full items-center gap-1.5 rounded-md border border-border bg-secondary pr-1 pl-1 text-xs text-foreground " + (row ? "shrink-0 py-0.5" : "py-1")} title={row ? snipLabel : undefined}>
       <img src={snipThumb} alt="" className={row ? "h-5 max-w-12 shrink-0 rounded-sm object-contain" : "h-5 max-w-24 shrink-0 rounded-sm object-contain"} />
-      <span className={row ? "sr-only" : "truncate"}>{S.snipLabel}</span>
+      <span className={row ? "sr-only" : "truncate"}>{snipLabel}</span>
       <button
         type="button"
         aria-label={S.snipRemove}

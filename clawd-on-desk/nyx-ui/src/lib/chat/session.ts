@@ -610,6 +610,38 @@ export function createSession(o: {
     engine = null;
   }
 
+  /** Nothing has been typed, attached or sent in this window yet. */
+  function untouched() {
+    return phase === "idle" && !messages.length && !snip && !index && !source && !pendingUser;
+  }
+
+  /**
+   * Opens a saved conversation with the snip the host kept for it. With `ifUntouched` (a window resuming the last chat) it gives up,
+   * changing nothing, when the owner typed, sent or attached something while the chat and its snip were being fetched.
+   */
+  async function openSaved(id: string, ifUntouched: boolean): Promise<boolean> {
+    if (phase !== "idle" && !ifUntouched) await stop();
+    const c = await o.conversations.load(id);
+    if (!c) return false;
+    const kept = readSavedSnip(await hostCall(() => o.ports.chat.snipLoad(c.id), null));
+    if (ifUntouched && !untouched()) return false;
+    reset();
+    // The markers the store kept: an older Nyx kept this chat on the local model; a snip was read in it, so it stays out of long-term memory.
+    inheritedLocalOnly = c.localOnly === true;
+    snipUsed = c.localOnly === true || c.snipped === true;
+    // The snip the host kept for it, unless it has expired or was deleted. It is already saved: it is not saved again.
+    snip = kept;
+    savedSnip = kept;
+    messages = c.messages.map((m, i) => ({ id: `${m.at}-${i}`, role: m.role, content: m.content, at: m.at }));
+    conversationId = c.id;
+    createdAt = c.createdAt;
+    seeded = true;
+    convIncognito = false;
+    setActive(c.id);
+    emit();
+    return true;
+  }
+
   return {
     getState: () => snapshot,
     subscribe(cb: (s: SessionState) => void) { subs.add(cb); return () => { subs.delete(cb); }; },
@@ -633,37 +665,16 @@ export function createSession(o: {
       setActive(null);
       emit();
     },
-    async openConversation(id: string): Promise<boolean> {
-      if (phase !== "idle") await stop();
-      const c = await o.conversations.load(id);
-      if (!c) return false;
-      const kept = readSavedSnip(await hostCall(() => o.ports.chat.snipLoad(c.id), null));
-      reset();
-      // The markers the store kept: an older Nyx kept this chat on the local model; a snip was read in it, so it stays out of long-term memory.
-      inheritedLocalOnly = c.localOnly === true;
-      snipUsed = c.localOnly === true || c.snipped === true;
-      // The snip the host kept for it, unless it has expired or was deleted. It is already saved: it is not saved again.
-      snip = kept;
-      savedSnip = kept;
-      messages = c.messages.map((m, i) => ({ id: `${m.at}-${i}`, role: m.role, content: m.content, at: m.at }));
-      conversationId = c.id;
-      createdAt = c.createdAt;
-      seeded = true;
-      convIncognito = false;
-      setActive(c.id);
-      emit();
-      return true;
-    },
+    openConversation: (id: string) => openSaved(id, false),
     /**
      * A freshly opened chat window picks up where the owner left off: the saved chat used last, with its snip, when it was used
-     * within `windowMs`. False (and nothing changes) when the thread is not empty, none was used lately, or it was deleted.
+     * within `windowMs`. False (and nothing changes) when the window was already used, none was used lately, or it was deleted.
      */
     async resumeRecent(windowMs: number): Promise<boolean> {
-      if (phase !== "idle" || messages.length) return false;
+      if (!untouched()) return false;
       const active = await hostCall(() => o.ports.chat.getActive(), null);
       if (!active || typeof active.id !== "string" || !Number.isFinite(active.at) || now() - active.at > windowMs) return false;
-      if (phase !== "idle" || messages.length) return false;
-      return this.openConversation(active.id);
+      return openSaved(active.id, true);
     },
     /** A persona or personality swap: the thread stays on screen, the model starts from what comes next. */
     resetContext() { contextStart = messages.length; seed = []; emit(); },

@@ -154,8 +154,9 @@ export function useChat(bridge: NyxBridge, hooks: ChatHooks) {
       if (!startsNew) await rt.session.resumeRecent(RESUME_WINDOW_MS).catch(() => false);
       apply(queued);
     };
-    void first();
-    const off = bridge.on("chat", "intent", apply);
+    const ready = first();
+    // A push that lands while the last chat is still being fetched waits for it, so it joins that chat instead of being wiped by it.
+    const off = bridge.on("chat", "intent", (i) => { void ready.then(() => apply(i)); });
     return () => { live = false; off(); };
   }, [rt, bridge, setMode]);
 
