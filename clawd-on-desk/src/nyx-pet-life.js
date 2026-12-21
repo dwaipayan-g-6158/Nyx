@@ -28,6 +28,8 @@ const HOME_TOLERANCE_PX = 6;
 const MIN_STROLL_PX = 120;
 const JUMP_REACH_X = 700;
 const JUMP_REACH_Y = 520;
+// Look angles, clockwise from up (see nyx-pet-motion lookDirection).
+const LOOK_ANGLES = Object.freeze({ upRight: 45, upLeft: 315 });
 
 function clamp(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
@@ -68,7 +70,16 @@ function randomXOn(ledge, halfWidth, random) {
 
 // One trip: a list of legs from the feet position, ending with "home".
 // Each leg is { type: "walk"|"run"|"jump"|"fall"|"sit"|"wave", to?, ms?, ledge? }.
-function planTrip({ feet, ledges, halfWidth, random = Math.random, liveliness = "playful", reducedMotion = false, displayCount = 1 }) {
+// True when no other work area touches this side of wa: peeking there hides
+// the pet behind the screen edge instead of on a neighbouring monitor.
+function isOuterEdge(wa, side, workAreas) {
+  const x = side === "left" ? wa.x : wa.x + wa.width;
+  return !(workAreas || []).some((o) => o !== wa
+    && Math.abs((side === "left" ? o.x + o.width : o.x) - x) <= 2
+    && o.y < wa.y + wa.height && o.y + o.height > wa.y);
+}
+
+function planTrip({ feet, ledges, halfWidth, random = Math.random, liveliness = "playful", reducedMotion = false, displayCount = 1, workAreas = [] }) {
   const cfg = livelinessOf(liveliness);
   const legs = [];
   let at = { ...feet };
@@ -87,6 +98,13 @@ function planTrip({ feet, ledges, halfWidth, random = Math.random, liveliness = 
     if ((!ledge || ledge.kind === "window") && !reducedMotion && ledgeBelow(ledges, at.x, at.y)) options.push("drop");
     const otherFloors = ledges.filter((l) => l.kind === "floor" && ledge && l.displayIndex !== ledge.displayIndex);
     if (!reducedMotion && displayCount > 1 && otherFloors.length && random() < cfg.visitChance) options.push("visit");
+    // Sit in a corner of the ledge (a window top or the screen floor), looking out.
+    if (ledge && ledge.right - ledge.left > halfWidth * 2 + MIN_STROLL_PX) options.push("corner");
+    // Peek past an outer screen edge from the floor, then come back.
+    const wa = ledge && ledge.kind === "floor" ? workAreas[ledge.displayIndex] : null;
+    const peekSides = wa && !reducedMotion ? ["left", "right"].filter((side) => isOuterEdge(wa, side, workAreas)
+      && Math.abs((side === "left" ? ledge.left : ledge.right) - (side === "left" ? wa.x : wa.x + wa.width)) <= 2) : [];
+    if (peekSides.length) options.push("peek");
     const pick = pickRandom(options, random);
     if (!pick) break;
 
@@ -107,6 +125,23 @@ function planTrip({ feet, ledges, halfWidth, random = Math.random, liveliness = 
       at = { x: at.x, y: below.y };
       ledge = below;
       legs.push({ type: "fall", to: { ...at }, ledge: below });
+    } else if (pick === "corner") {
+      const side = Math.abs(ledge.left - at.x) < Math.abs(ledge.right - at.x) ? "left" : "right";
+      const x = side === "left" ? ledge.left + halfWidth : ledge.right - halfWidth;
+      if (Math.abs(x - at.x) >= MIN_STROLL_PX / 2) legs.push({ type: Math.abs(x - at.x) > 600 && !reducedMotion ? "run" : "walk", to: { x, y: ledge.y } });
+      at = { x, y: ledge.y };
+      legs.push({ type: "sit", ms: 3000 + Math.floor(random() * 4000), ledge, look: side === "left" ? "upLeft" : "upRight" });
+      continue;
+    } else if (pick === "peek") {
+      const side = pickRandom(peekSides, random);
+      const edgeX = side === "left" ? ledge.left : ledge.right;
+      const inX = side === "left" ? edgeX + halfWidth : edgeX - halfWidth;
+      // Center past the edge by a fifth of the pet: about 60 % stays on screen.
+      const outX = side === "left" ? edgeX + halfWidth * 0.2 : edgeX - halfWidth * 0.2;
+      if (Math.abs(inX - at.x) >= 2) legs.push({ type: "walk", to: { x: inX, y: ledge.y } });
+      legs.push({ type: "peek", to: { x: outX, y: ledge.y }, back: { x: inX, y: ledge.y }, ms: 1500 + Math.floor(random() * 2000) });
+      at = { x: inX, y: ledge.y };
+      continue;
     } else if (pick === "visit") {
       const target = pickRandom(otherFloors, random);
       at = { x: randomXOn(target, halfWidth, random), y: target.y };
@@ -262,6 +297,13 @@ function createPetLife(deps) {
     if (!b) return false;
     const feet = { x: b.x - f.offsetX, y: b.y - f.offsetY };
     if (leg.type === "sit") {
+      if (leg.look) {
+        const file = call("resolveFile", "look", { angle: LOOK_ANGLES[leg.look] });
+        if (file) {
+          call("showMotion", file);
+          if (!(await wait(token, 700))) return false;
+        }
+      }
       show("perch");
       // A pet on a window ledge falls when the window moves away under it.
       return wait(token, leg.ms, () => {
@@ -278,6 +320,17 @@ function createPetLife(deps) {
         }
         return false;
       });
+    }
+    if (leg.type === "peek") {
+      const out = windowForFeet(f, leg.to);
+      const back = windowForFeet(f, leg.back);
+      show("walk", { dx: out.x - b.x });
+      if (!(await glide(token, out, Math.max(300, (Math.abs(out.x - b.x) / WALK_PX_PER_S) * 1000), { guard: tripGuard }))) return false;
+      if (!(await lookToward(token, leg.to, leg.back))) return false;
+      show("perch");
+      if (!(await wait(token, leg.ms))) return false;
+      show("walk", { dx: back.x - out.x });
+      return glide(token, back, Math.max(300, (Math.abs(back.x - out.x) / WALK_PX_PER_S) * 1000), { guard: tripGuard });
     }
     if (leg.type === "wave") {
       show("wave");
@@ -354,6 +407,7 @@ function createPetLife(deps) {
       liveliness: call("liveliness"),
       reducedMotion: call("reducedMotion") === true,
       displayCount: (call("getWorkAreas") || []).length,
+      workAreas: call("getWorkAreas") || [],
     });
     const token = { cancelled: false, timer: null };
     trip = { token };
@@ -515,6 +569,7 @@ module.exports = {
   LIVELINESS,
   createPetLife,
   planTrip,
+  isOuterEdge,
   footFrame,
   windowForFeet,
   livelinessOf,

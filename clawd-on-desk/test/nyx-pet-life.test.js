@@ -5,7 +5,7 @@ const assert = require("node:assert");
 const { computeLedges, ledgeAt, ledgeBelow, subtractSpan } = require("../src/nyx-pet-world");
 const { classifyActivity } = require("../src/nyx-activity");
 const { resolveMotionFile, motionDuration, lookDirection } = require("../src/nyx-pet-motion");
-const { planTrip, footFrame, windowForFeet, createPetLife } = require("../src/nyx-pet-life");
+const { planTrip, isOuterEdge, footFrame, windowForFeet, createPetLife } = require("../src/nyx-pet-life");
 
 const WA = [{ x: 0, y: 0, width: 1920, height: 1040 }, { x: 1920, y: 0, width: 1920, height: 1040 }];
 
@@ -90,7 +90,7 @@ test("planTrip always ends at home and only uses reachable ledges", () => {
     assert.strictEqual(legs[legs.length - 1].type, "home");
     for (const leg of legs) {
       if (leg.type === "jump" && !leg.long) assert.ok(leg.to.y === 700, JSON.stringify(leg));
-      assert.ok(["walk", "run", "jump", "fall", "sit", "home"].includes(leg.type));
+      assert.ok(["walk", "run", "jump", "fall", "sit", "peek", "home"].includes(leg.type));
     }
   }
 });
@@ -271,3 +271,45 @@ test("sleep and idle flourishes wait for the owner's activity while life is on",
   assert.strictEqual(life.allowIdleFlourish(), false);
   life.dispose();
 });
+
+test("isOuterEdge: the seam between two monitors is not an outer edge", () => {
+  assert.strictEqual(isOuterEdge(WA[0], "left", WA), true);
+  assert.strictEqual(isOuterEdge(WA[0], "right", WA), false);
+  assert.strictEqual(isOuterEdge(WA[1], "left", WA), false);
+  assert.strictEqual(isOuterEdge(WA[1], "right", WA), true);
+});
+
+test("planTrip peeks only past outer screen edges and sits in corners looking out", () => {
+  const ledges = computeLedges({ workAreas: WA, windows: [], petHeight: 100 });
+  let peeks = 0;
+  let corners = 0;
+  for (let r = 0; r < 200; r++) {
+    const random = seq([(r % 40) / 40, ((r * 7) % 13) / 13, 0.35, 0.65, 0.15, 0.85]);
+    const feet = { x: r % 2 ? 900 : 2900, y: 1040 };
+    const legs = planTrip({ feet, ledges, halfWidth: 40, random, displayCount: 2, workAreas: WA });
+    for (const leg of legs) {
+      if (leg.type === "peek") {
+        peeks++;
+        // Outer edges are x=0 and x=3840; the pet's center sits a fifth past the edge.
+        const outer = leg.to.x < 1920 ? 0 : 3840;
+        assert.ok(Math.abs(leg.to.x - outer) <= 8 + 1e-9, JSON.stringify(leg));
+        assert.ok(Math.abs(leg.back.x - outer) === 40, JSON.stringify(leg));
+      }
+      if (leg.type === "sit" && leg.look) {
+        corners++;
+        assert.ok(["upLeft", "upRight"].includes(leg.look));
+      }
+    }
+  }
+  assert.ok(peeks > 0, "some trip peeked");
+  assert.ok(corners > 0, "some trip sat in a corner");
+});
+
+test("planTrip with reduced motion never peeks", () => {
+  const ledges = computeLedges({ workAreas: WA, windows: [], petHeight: 100 });
+  for (let r = 0; r < 40; r++) {
+    const legs = planTrip({ feet: { x: 100, y: 1040 }, ledges, halfWidth: 40, random: seq([r / 40, 0.5, 0.9]), reducedMotion: true, displayCount: 2, workAreas: WA });
+    assert.ok(!legs.some((leg) => leg.type === "peek"));
+  }
+});
+
