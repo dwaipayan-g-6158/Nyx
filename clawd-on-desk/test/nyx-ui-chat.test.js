@@ -729,31 +729,27 @@ test("narration while the chat is closed is a quiet notification, never a window
   assert.equal(toasts[0].title, "Nyx");
   assert.equal(toasts[0].body, "Claude needs your answer");
   assert.deepEqual(host.broadcasts, []);
-  // Clicking the notification is the owner's own action, so only then does the chat open.
-  toasts[0].onClick();
-  assert.equal(host.opened, 1);
-  assert.equal(mod.isOpen(), true);
   assert.deepEqual(log.filter(([n]) => n.startsWith("legacy")), []);
 });
 
-test("clicking the narration toast, with the chat window closed, opens compact chat with the narration line as the note", async () => {
-  const { mod, host, toasts, call } = narrationSetup();
-  assert.equal(mod.narrate({ text: "  Claude  needs\nyour answer  " }), true);
+test("clicking the narration toast runs the caller's onClick and never opens the chat", () => {
+  const { mod, host, toasts } = narrationSetup();
+  let clicks = 0;
+  assert.equal(mod.narrate({ text: "Claude finished", onClick: () => { clicks += 1; } }), true);
   toasts[0].onClick();
-  assert.equal(host.opened, 1);
-  assert.deepEqual(await call("takeIntent"), { mode: "compact", note: "Claude needs your answer" });
+  assert.equal(clicks, 1, "the caller's target (the agent's terminal) is used");
+  assert.equal(host.opened, 0, "no chat window repeating the line");
+  assert.deepEqual(host.broadcasts, []);
 });
 
-test("clicking the narration toast after the chat was opened in a larger mode keeps that mode and carries the note", async () => {
-  const { mod, host, toasts, call } = narrationSetup();
-  assert.equal(mod.narrate({ text: "Claude finished" }), true);
-  mod.open({ mode: "workspace" });
-  await call("takeIntent");
-  assert.equal(host.win.bounds.width, 960, "workspace size");
+test("a narration toast without onClick, or whose onClick throws, opens nothing and does not throw", () => {
+  const { mod, host, toasts, clock } = narrationSetup();
+  assert.equal(mod.narrate({ text: "one" }), true);
+  clock.at += 10_000;
+  assert.equal(mod.narrate({ text: "two", onClick: () => { throw new Error("terminal gone"); } }), true);
   toasts[0].onClick();
-  assert.equal(host.opened, 1, "the open window is reused");
-  assert.deepEqual(host.broadcasts.at(-1), ["chat", "intent", { mode: "workspace", note: "Claude finished" }]);
-  assert.equal(host.win.bounds.width, 960, "not shrunk to compact");
+  toasts[1].onClick();
+  assert.equal(host.opened, 0);
 });
 
 test("openWithNote opens a closed chat in compact mode with the note", async () => {
@@ -777,17 +773,6 @@ test("openWithNote with the flag off hands over to the old chat", () => {
   mod.openWithNote("Reminder: call Ana");
   assert.equal(host.opened, 0);
   assert.deepEqual(log.filter(([n]) => n.startsWith("legacy")), [["legacy.open"]]);
-});
-
-test("a narration toast clicked after the chat was opened and closed again still carries its note", async () => {
-  const { mod, host, toasts, call } = narrationSetup();
-  mod.toggle();
-  await call("takeIntent");
-  host.win.destroy();
-  assert.equal(mod.narrate({ text: "Claude finished" }), true);
-  toasts[0].onClick();
-  assert.equal(host.opened, 2, "a fresh window");
-  assert.deepEqual(await call("takeIntent"), { mode: "compact", note: "Claude finished" });
 });
 
 test("closed-chat narration is throttled, de-duplicated, bounded and ignored when empty or with the flag off", () => {

@@ -21,8 +21,10 @@
 // window gets the push "narration" and shows a one-line toast in Compact mode. A closed
 // chat gets a quiet system notification instead. host.open() always activates the window it
 // shows, and "never steal focus" matters more than the old bubble opening itself, so the
-// notification is the whole path: nothing opens until the owner clicks it. Bursts are
-// throttled (one notification per 5 s, the same line at most once a minute).
+// notification is the whole path: nothing opens until the owner clicks it. A click runs the
+// caller's onClick (main.js jumps to the agent's terminal); it never opens the chat, which
+// would only repeat the line. Bursts are throttled (one notification per 5 s, the same line
+// at most once a minute).
 //
 // Reads nothing from deps in create(); the chat host comes from
 // deps.chatHost or, late, deps.minicpmChat.getNyxUiChatDeps().
@@ -429,7 +431,7 @@ function create(deps) {
       (typeof deps.notify === "function" ? deps.notify : defaultNotify)({
         title: "Nyx",
         body: text,
-        onClick: () => { try { openWithNote(text); } catch { /* the window could not open */ } },
+        onClick: () => { if (typeof payload.onClick === "function") { try { payload.onClick(); } catch { /* the target is gone */ } } },
       });
     } catch (err) {
       if (typeof deps.log === "function") deps.log("Nyx chat: narration notification failed:", err && err.message);

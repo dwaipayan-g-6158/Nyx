@@ -1878,9 +1878,18 @@ _minicpmChat = require("./minicpm-chat")({
     },
     // Coding-agent narration as a one-line toast in the new chat.
     // chat.narrate shows the toast in an open chat and a quiet notification when it is closed.
-    narrate: ({ text }) => {
+    // Clicking the notification jumps to the agent's terminal (or Codex thread), like a Session HUD
+    // row; a session that is gone or cannot be focused opens the Sessions Dashboard instead.
+    narrate: ({ text, sessionId }) => {
       const chat = nyxChat();
-      return chat ? chat.narrate({ text }) : false;
+      if (!chat) return false;
+      const id = typeof sessionId === "string" && sessionId ? sessionId : null;
+      return chat.narrate({
+        text,
+        onClick: () => {
+          if (!id || !focusDashboardSession(id, { requestSource: "narration-toast" })) showDashboard();
+        },
+      });
     },
     // A persona swap reaches the open chat: a notice, and a fresh model context.
     personaChanged: (info) => {

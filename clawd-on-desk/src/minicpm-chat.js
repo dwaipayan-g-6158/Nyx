@@ -2072,7 +2072,7 @@ module.exports = function initMinicpmChat(ctx) {
       // The new chat shows the line itself; a buffered event can also land
       // here after it is switched on.
       if (ctx.nyxUiChat && ctx.nyxUiChat.enabled()) {
-        if (typeof ctx.nyxUiChat.narrate === "function") ctx.nyxUiChat.narrate({ text, kind: data.event, agent: data.agent_id });
+        if (typeof ctx.nyxUiChat.narrate === "function") ctx.nyxUiChat.narrate({ text, kind: data.event, agent: data.agent_id, sessionId: data.session_id });
         return;
       }
       ensureBubble();
