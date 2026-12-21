@@ -26,6 +26,8 @@ export type NyxBridge = RawNyx & {
     openExternal(url: string): Promise<void>;
     /** Minimizes the calling surface's window. */
     minimize(): Promise<void>;
+    /** Hides the calling surface's window; the host shows it again when the surface is opened. */
+    hide(): Promise<void>;
     /** Resizes the calling surface's window (the call pill grows and shrinks); each side is rounded and clamped to 200..1200. */
     setSize(size: { width: number; height: number }): Promise<void>;
   };
@@ -75,6 +77,7 @@ export function createBridge(raw: RawNyx): NyxBridge {
         call("app", "openSurface", options?.section ? { id, section: options.section } : { id }) as Promise<void>,
       openExternal: (url) => call("app", "openExternal", { url }) as Promise<void>,
       minimize: () => call("app", "minimize") as Promise<void>,
+      hide: () => call("app", "hide") as Promise<void>,
       setSize: (size) => call("app", "setSize", { width: size.width, height: size.height }) as Promise<void>,
     },
     settings: {

@@ -184,6 +184,24 @@ test("recording start and stop broadcast chat quiet once each; isQuiet follows",
   r.mod.dispose();
 });
 
+test("the tray menu is rebuilt when a recording starts and ends, and showRecording opens the call window", () => {
+  let rebuilt = 0;
+  const r = rig({ deps: { getMenu: () => ({ buildTrayMenu: () => { rebuilt += 1; } }) } });
+  r.mod.start();
+  r.mod.handlers.offer();
+  r.mod.handlers.begin({ type: "click", isTrusted: true, mode: "local-only" }, { sender: r.callWc });
+  assert.equal(rebuilt, 1, "arming shows the tray item");
+  r.mod.handlers.started({ echoCancellation: true }, { sender: r.callWc });
+  assert.equal(rebuilt, 1, "arming to recording changes nothing in the tray");
+  r.mod.handlers.pcm({ track: "you", seq: 0, data: new Float32Array(160).fill(0.1) }, { sender: r.callWc });
+  const before = r.opened.length;
+  r.mod.showRecording();
+  assert.deepEqual(r.opened.slice(before), [["call", undefined]]);
+  r.mod.handlers.stop(undefined, { sender: r.callWc });
+  assert.equal(rebuilt, 2, "stopping removes it");
+  r.mod.dispose();
+});
+
 test("closing or crashing the call window stops the recording as stalled; closing an offer forgets it", () => {
   const r = rig();
   r.mod.start();

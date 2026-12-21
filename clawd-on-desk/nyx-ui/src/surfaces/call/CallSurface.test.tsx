@@ -25,6 +25,15 @@ describe("CallSurface", () => {
     expect(off.invoke.mock.calls.filter(([d, m]) => d === "app" && m === "setSize")).toEqual([]);
   });
 
+  it("hides the recording pill to the tray from its Hide button, without stopping the call", async () => {
+    const { bridge, invoke } = bridgeWith(recording);
+    render(<CallSurface bridge={bridge} />);
+    expect(await screen.findByText("12:34")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Hide to tray" }));
+    expect(invoke).toHaveBeenCalledWith("app", "hide", undefined);
+    expect(invoke.mock.calls.filter(([d, m]) => d === "brief" && m === "stop")).toEqual([]);
+  });
+
   it("never touches media on mount, even in the recording state", async () => {
     const getDisplayMedia = vi.fn();
     vi.stubGlobal("navigator", { ...navigator, mediaDevices: { getDisplayMedia, getUserMedia: getDisplayMedia } });

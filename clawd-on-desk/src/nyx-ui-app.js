@@ -40,6 +40,10 @@ function register(registry, { host, app, shell, platform = process.platform, get
     minimize: (_payload, { sender }) => {
       host.minimizeForSender(sender);
     },
+    // Hides the calling window; host.open(id) shows it again (the call pill's hide to tray).
+    hide: (_payload, { sender }) => {
+      host.hideForSender(sender);
+    },
     // { width, height } in DIP, rounded and clamped (width 200..1200, height 64..1200), for the calling window.
     setSize: (payload, { sender }) => {
       if (!payload || typeof payload !== "object") throw new Error("app.setSize needs { width, height }");

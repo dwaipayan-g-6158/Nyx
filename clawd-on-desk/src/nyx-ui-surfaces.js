@@ -8,7 +8,7 @@
 // "mica" | "acrylic"), and optional resizable, minWidth, minHeight (passed to
 // BrowserWindow only when set; Electron's default is resizable) and partition
 // (webPreferences.partition, an isolated in-memory session when it has no
-// "persist:" prefix) and fadeOutMs (the window fades out that long before it
+// "persist:" prefix), backgroundThrottling (webPreferences, when set) and fadeOutMs (the window fades out that long before it
 // is destroyed; the host drops it from its open surfaces at once). An entry with
 // external: true has no nyx-ui window: the host calls the opener registered
 // with host.registerOpener(id, fn) instead.
@@ -129,7 +129,8 @@ const SURFACES = Object.freeze({
   }),
   // Plan C2 Task 2 (request 2): the recording pill. It shrinks and grows itself
   // through app.setSize, so resizable stays false for the user; the isolated
-  // partition keeps its media permissions apart from the other surfaces.
+  // partition keeps its media permissions apart from the other surfaces. The pill
+  // can hide to the tray mid-call, so a hidden page must keep full speed.
   call: surface({
     width: 360,
     height: 320,
@@ -141,6 +142,7 @@ const SURFACES = Object.freeze({
     material: "none",
     resizable: false,
     partition: "nyx-call",
+    backgroundThrottling: false,
   }),
   // Plan C2 Task 6 (request 2): the call-brief window.
   brief: surface({

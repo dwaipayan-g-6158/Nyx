@@ -28,6 +28,7 @@ function fakeHost({ open = [] } = {}) {
     isOpen: (id) => openIds.has(id),
     send: (...args) => { calls.push(["send", ...args]); return true; },
     minimizeForSender: (sender) => { calls.push(["minimize", sender]); return true; },
+    hideForSender: (sender) => { calls.push(["hide", sender]); return true; },
     resizeForSender: (sender, width, height) => { calls.push(["resize", sender, width, height]); return true; },
     closeForSender: () => true,
     getSurfaceForSender: () => "settings",
@@ -98,6 +99,13 @@ test("app.minimize minimizes the calling window", () => {
   assert.deepEqual(host.calls, [["minimize", sender]]);
 });
 
+test("app.hide hides the calling window", () => {
+  const host = fakeHost();
+  const sender = {};
+  appHandlers(host).hide(undefined, { sender });
+  assert.deepEqual(host.calls, [["hide", sender]]);
+});
+
 test("app.setSize resizes the calling window, rounding and clamping the width to 200..1200 and the height to 64..1200", () => {
   const host = fakeHost();
   const sender = {};
@@ -130,7 +138,9 @@ test("app.setSize refuses a payload that is not two finite numbers", () => {
 // --- host: send and minimizeForSender
 
 class FakeWindow {
-  constructor() {
+  constructor(options) {
+    this.options = options;
+    this.hidden = 0;
     this.handlers = {};
     this.sent = [];
     this.minimized = 0;
@@ -145,6 +155,7 @@ class FakeWindow {
   show() {}
   isVisible() { return true; }
   minimize() { this.minimized += 1; }
+  hide() { this.hidden += 1; }
   setSize(width, height) { this.size = [width, height]; if (this.resizable === false) this.ignoredResize = true; }
   isResizable() { return this.resizable !== false; }
   setResizable(value) { this.resizable = value; }
@@ -202,6 +213,20 @@ test("host.minimizeForSender minimizes the sender's window only", () => {
   assert.equal(host.minimizeForSender(win.webContents), true);
   assert.equal(win.minimized, 1);
   assert.equal(host.minimizeForSender({}), false);
+});
+
+test("host.hideForSender hides the sender's window only", () => {
+  const host = realHost();
+  const win = host.open("settings");
+  assert.equal(host.hideForSender(win.webContents), true);
+  assert.equal(win.hidden, 1);
+  assert.equal(host.hideForSender({}), false);
+});
+
+test("the call window keeps full speed while hidden to the tray; other surfaces keep the default", () => {
+  const host = realHost();
+  assert.equal(host.open("call").options.webPreferences.backgroundThrottling, false);
+  assert.equal("backgroundThrottling" in host.open("settings").options.webPreferences, false);
 });
 
 // --- settings.resetToDefaults

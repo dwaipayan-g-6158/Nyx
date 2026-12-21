@@ -438,7 +438,7 @@ test("every surface definition is complete and matches its team plan", () => {
   assert.equal(SURFACES.dropcard.anchor, "pet");
   assert.equal(SURFACES.gallery.material, "mica");
   assert.equal(SURFACES["classic-settings"].external, true);
-  assert.deepEqual(SURFACES.call, { width: 360, height: 320, frame: false, transparent: false, alwaysOnTop: true, anchor: "pet", idleCloseMs: 120000, material: "none", resizable: false, partition: "nyx-call" });
+  assert.deepEqual(SURFACES.call, { width: 360, height: 320, frame: false, transparent: false, alwaysOnTop: true, anchor: "pet", idleCloseMs: 120000, material: "none", resizable: false, partition: "nyx-call", backgroundThrottling: false });
   assert.deepEqual(SURFACES.brief, { width: 960, height: 680, frame: true, transparent: false, alwaysOnTop: false, anchor: "center", idleCloseMs: 600000, material: "mica", resizable: true, minWidth: 760, minHeight: 520 });
 });
 

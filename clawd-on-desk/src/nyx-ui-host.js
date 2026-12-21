@@ -263,6 +263,7 @@ function createNyxUiHost(options = {}) {
         contextIsolation: true,
         nodeIntegration: false,
         ...(def.partition !== undefined ? { partition: def.partition } : {}),
+        ...(def.backgroundThrottling !== undefined ? { backgroundThrottling: def.backgroundThrottling } : {}),
       },
     };
     const material = pickMaterial(def.material, osRelease, platform);
@@ -351,6 +352,14 @@ function createNyxUiHost(options = {}) {
     return true;
   }
 
+  // Hides the sender's window (the call pill goes to the tray; host.open shows it again); false when it is not ours.
+  function hideForSender(webContents) {
+    const record = recordFor(webContents);
+    if (!record) return false;
+    record.win.hide();
+    return true;
+  }
+
   // Resizes the sender's window (the call pill grows and shrinks itself); false when it is not ours.
   function resizeForSender(webContents, width, height) {
     const record = recordFor(webContents);
@@ -419,7 +428,7 @@ function createNyxUiHost(options = {}) {
     for (const record of [...fading.values()]) finishFade(record);
   }
 
-  return { open, close, isOpen, onSurfaceClosed, closeForSender, minimizeForSender, resizeForSender, ownsWebContents, getSurfaceForSender, send, broadcast, closeIdle, hold, registerOpener, dispose };
+  return { open, close, isOpen, onSurfaceClosed, closeForSender, minimizeForSender, hideForSender, resizeForSender, ownsWebContents, getSurfaceForSender, send, broadcast, closeIdle, hold, registerOpener, dispose };
 }
 
 module.exports = { createNyxUiHost, pickMaterial, placeNextToPet, computeBounds };

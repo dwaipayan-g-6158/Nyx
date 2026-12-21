@@ -258,8 +258,18 @@ function create(deps) {
     if (typeof deps.broadcast === "function") deps.broadcast("chat", "quiet", { on });
   }
 
+  // The tray carries "Show call recording" while a call is recorded, so a pill hidden to the tray can come back.
+  function refreshTray() {
+    try {
+      const menu = typeof deps.getMenu === "function" ? deps.getMenu() : null;
+      if (menu && typeof menu.buildTrayMenu === "function") menu.buildTrayMenu();
+    } catch { log("tray menu refresh failed"); }
+  }
+
   function onRecorderState(state) {
+    const wasQuiet = quiet;
     setQuiet(state === "arming" || state === "recording");
+    if (quiet !== wasQuiet) refreshTray();
     if (state === "recording") {
       setMood("listening");
       if (tickTimer === null) tickTimer = setIntervalFn(() => recorder && recorder.tick(), 1000);
@@ -574,6 +584,10 @@ function create(deps) {
       tickTimer = null;
     },
     isRecording: () => !!recorder && (recorder.state === "arming" || recorder.state === "recording"),
+    // The tray's "Show call recording": shows the pill again after it was hidden to the tray.
+    showRecording() {
+      try { deps.host.open(SURFACE); } catch (err) { log("call surface failed to open", err && err.message); }
+    },
     // Plan C2 request 9: reminders and voice replies stay silent while a call is recorded.
     isQuiet: () => quiet,
     // Nyx pet life: a Teams or Zoho Meeting window is up (detection only, nothing recorded).

@@ -148,7 +148,11 @@ module.exports = function initMenu(ctx) {
 
   function buildTrayMenu() {
     if (!ctx.tray) return;
-    const items = [
+    const items = [];
+    if (typeof ctx.isCallRecording === "function" && ctx.isCallRecording()) {
+      items.push({ label: t("showCallRecording"), click: () => ctx.showCallRecording() }, { type: "separator" });
+    }
+    items.push(
       {
         label: ctx.doNotDisturb ? t("wake") : t("sleep"),
         click: () => ctx.doNotDisturb ? ctx.disableDoNotDisturb() : ctx.enableDoNotDisturb(),
@@ -181,8 +185,8 @@ module.exports = function initMenu(ctx) {
         // checkbox updates without explicit buildTrayMenu/buildContextMenu().
         checked: ctx.openAtLogin,
         click: (menuItem) => { ctx.openAtLogin = menuItem.checked; },
-      },
-    ];
+      }
+    );
     // macOS: Dock and Menu Bar visibility toggles
     if (isMac) {
       items.push(

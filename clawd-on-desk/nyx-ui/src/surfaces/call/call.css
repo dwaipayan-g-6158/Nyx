@@ -64,3 +64,11 @@
   [data-nyx-surface="call"] .call-live-dot { animation: none; }
   [data-nyx-surface="call"] .call-meter-fill { transition: none; }
 }
+
+/* The frameless pill moves by dragging anywhere on it; buttons opt out so they still click. */
+.call-pill {
+  -webkit-app-region: drag;
+}
+.call-pill button {
+  -webkit-app-region: no-drag;
+}

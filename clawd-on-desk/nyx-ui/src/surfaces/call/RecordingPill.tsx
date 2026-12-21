@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { LoaderCircle, Square } from "lucide-react";
+import { LoaderCircle, Minus, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { CallState, TrackName } from "@/lib/bridge/brief";
 
@@ -30,10 +30,12 @@ type Props = {
   state: CallState;
   levels: Record<TrackName, number>;
   onStop: () => void;
+  /** Hides the window to the tray; recording goes on and the tray's "Show call recording" brings it back. */
+  onHide: () => void;
   stopping?: boolean;
 };
 
-export default function RecordingPill({ state, levels, onStop, stopping = false }: Props) {
+export default function RecordingPill({ state, levels, onStop, onHide, stopping = false }: Props) {
   // Elapsed time counts on from the host's reading, so the pill and the record agree.
   const [base] = useState(() => ({ ms: state.elapsedMs ?? 0, at: Date.now() }));
   const [now, setNow] = useState(() => Date.now());
@@ -53,6 +55,7 @@ export default function RecordingPill({ state, levels, onStop, stopping = false 
 
   const armed = state.armed === true;
   return (
+    // The whole pill drags the window (call.css); its buttons stay clickable.
     <section className="call-pill flex h-full flex-col justify-center gap-3 px-4 py-3" aria-label="Call recording">
       <div className="flex items-center gap-2.5">
         <span className="call-live-dot" aria-hidden="true" />
@@ -62,7 +65,10 @@ export default function RecordingPill({ state, levels, onStop, stopping = false 
         <span className="ml-auto text-sm text-muted-foreground tabular-nums" aria-label="Elapsed time">
           {armed ? "--:--" : formatElapsed(base.ms + (now - base.at))}
         </span>
-        <Button variant="outline" size="sm" className="call-stop ml-1" disabled={stopping || armed} onClick={onStop}>
+        <Button variant="ghost" size="icon-sm" className="call-hide" aria-label="Hide to tray" title="Hide to tray (recording continues)" onClick={onHide}>
+          <Minus aria-hidden="true" />
+        </Button>
+        <Button variant="outline" size="sm" className="call-stop" disabled={stopping || armed} onClick={onStop}>
           {stopping ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : <Square className="size-3 fill-current" aria-hidden="true" />}
           Stop
         </Button>

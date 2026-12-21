@@ -3202,6 +3202,15 @@ const _menuCtx = {
   ensureUserThemesDir: () => themeLoader.ensureUserThemesDir(),
   openSettingsWindow: () => openSettings(),
   openMinicpmChat: () => openMinicpmChat(),
+  // The call pill can hide to the tray; while a call is recorded the tray offers to show it again.
+  isCallRecording: () => {
+    const brief = nyxUi.modules.brief;
+    return !!(brief && typeof brief.isRecording === "function" && brief.isRecording());
+  },
+  showCallRecording: () => {
+    const brief = nyxUi.modules.brief;
+    if (brief && typeof brief.showRecording === "function") brief.showRecording();
+  },
 };
 const _menu = require("./menu")(_menuCtx);
 const { t, buildContextMenu, buildTrayMenu, rebuildAllMenus, createTray,

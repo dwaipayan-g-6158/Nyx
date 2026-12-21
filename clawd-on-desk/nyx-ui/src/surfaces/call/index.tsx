@@ -127,7 +127,7 @@ export default function CallSurface({ bridge }: { bridge: NyxBridge }) {
   if (loadError) return <Notice title="Nyx is not answering" text="The call recorder could not be reached." onClose={close} />;
   if (!state) return null;
   if (state.phase === "recording" || state.phase === "saving") {
-    return <RecordingPill state={state} levels={capture.current ? levels : (state.levels ?? levels)} onStop={() => void stop()} stopping={stopping || state.phase === "saving"} />;
+    return <RecordingPill state={state} levels={capture.current ? levels : (state.levels ?? levels)} onStop={() => void stop()} onHide={() => void bridge.app.hide().catch(() => {})} stopping={stopping || state.phase === "saving"} />;
   }
   if (state.phase === "offer") {
     return <OfferCard state={state} bridge={bridge} onStart={(r) => void start(r)} busy={busy} error={error} />;

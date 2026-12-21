@@ -211,3 +211,28 @@ describe("auto-pilot menu toggle", () => {
     assert.ok(findAutoApproveItem(trayTemplate), "auto-pilot item present in tray menu");
   });
 });
+
+// The call pill can hide to the tray; while a call is recorded the tray offers it back first.
+describe("tray: Show call recording", () => {
+  function trayFor(overrides) {
+    const menu = loadMenuWithElectron(makeFakeElectron(0));
+    let trayTemplate = null;
+    const ctx = makeCtx({ tray: { setContextMenu(menuObj) { trayTemplate = menuObj.template; } }, ...overrides });
+    menu(ctx).buildTrayMenu();
+    return trayTemplate;
+  }
+
+  it("leads the tray menu while a call is recorded and shows the pill when clicked", () => {
+    let shown = 0;
+    const tray = trayFor({ isCallRecording: () => true, showCallRecording: () => { shown += 1; } });
+    assert.strictEqual(tray[0].label, "Show call recording");
+    assert.strictEqual(tray[1].type, "separator");
+    tray[0].click();
+    assert.strictEqual(shown, 1);
+  });
+
+  it("is absent when no call is recorded", () => {
+    const tray = trayFor({ isCallRecording: () => false, showCallRecording: () => {} });
+    assert.ok(!tray.some((item) => item.label === "Show call recording"));
+  });
+});
