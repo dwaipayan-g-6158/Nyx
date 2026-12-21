@@ -136,7 +136,50 @@
     }
   },
   "miniMode": {
-    "supported": false
+    "supported": true,
+    "flipAssets": true,
+    "offsetRatio": 0.45,
+    "states": {
+      "mini-idle": [
+        "codex-pet-idle-loop.svg"
+      ],
+      "mini-enter": [
+        "codex-pet-jumping-once.svg"
+      ],
+      "mini-enter-sleep": [
+        "codex-pet-idle-static.svg"
+      ],
+      "mini-crabwalk": [
+        "codex-pet-running-right-loop.svg"
+      ],
+      "mini-peek": [
+        "codex-pet-waving-loop.svg"
+      ],
+      "mini-alert": [
+        "codex-pet-waiting-loop.svg"
+      ],
+      "mini-happy": [
+        "codex-pet-jumping-loop.svg"
+      ],
+      "mini-sleep": [
+        "codex-pet-idle-static.svg"
+      ],
+      "mini-working": [
+        "codex-pet-review-loop.svg"
+      ]
+    },
+    "timings": {
+      "minDisplay": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      },
+      "autoReturn": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      }
+    }
   },
   "moods": {
     "idle": "codex-pet-idle-loop.svg",

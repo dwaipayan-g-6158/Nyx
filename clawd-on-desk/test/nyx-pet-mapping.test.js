@@ -87,3 +87,12 @@ test("agent states, idle flourishes and the annoyed reaction get their own petde
   assert.ok(!flourishes.includes(json.states.idle[0]));
   for (const entry of json.idleAnimations) assert.ok(entry.duration > 0);
 });
+
+test("mini mode peeks with petdex rows and passes the schema's eight-state check", () => {
+  const json = adapter.buildThemeJson({ ...INFO, image: { height: adapter.ATLAS.height } }, "codex-pet-pet");
+  assert.strictEqual(json.miniMode.supported, true);
+  for (const state of ["mini-idle", "mini-enter", "mini-enter-sleep", "mini-crabwalk", "mini-peek", "mini-alert", "mini-happy", "mini-sleep"]) {
+    assert.ok(adapter.WRAPPER_SPECS.some((s) => s.filename === json.miniMode.states[state][0]), state);
+  }
+  assert.deepStrictEqual(schema.validateTheme(json), []);
+});
