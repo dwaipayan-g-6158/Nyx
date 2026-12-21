@@ -3,13 +3,15 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const {
-  MIN_SELECTION_DIP, MAX_LONG_EDGE, SNIP_TIMEOUT_MS, CAPTURE_TIMEOUT_MS, HIDE_SETTLE_MS, THUMB_HEIGHT, THUMB_MAX_WIDTH, UNLINK_RETRY_MS,
+  MIN_SELECTION_DIP, MAX_LONG_EDGE, CLAUDE_LONG_EDGE, MAX_CLAUDE_IMAGE_BYTES, SNIP_TIMEOUT_MS, CAPTURE_TIMEOUT_MS, HIDE_SETTLE_MS, THUMB_HEIGHT, THUMB_MAX_WIDTH, UNLINK_RETRY_MS,
   normalizeSelection, cropRect, fitLongEdge, fitThumb, createSnip,
 } = require("../src/nyx-snip");
 
 test("constants match the plan", () => {
   assert.equal(MIN_SELECTION_DIP, 8);
   assert.equal(MAX_LONG_EDGE, 2000);
+  assert.equal(CLAUDE_LONG_EDGE, 1568);
+  assert.equal(MAX_CLAUDE_IMAGE_BYTES, 4_500_000);
   assert.equal(SNIP_TIMEOUT_MS, 60000);
   assert.equal(CAPTURE_TIMEOUT_MS, 10000);
   assert.equal(HIDE_SETTLE_MS, 120);
@@ -152,20 +154,22 @@ function setup(over = {}) {
   return { snip, log, files, wins, selections: () => selections };
 }
 
-test("happy path returns text, thumb and a PNG capped at 2000 px", async () => {
+test("happy path returns text, thumb and a PNG for Claude capped at 1568 px, read from the 2000 px copy", async () => {
   const big = { id: 1, bounds: { x: 0, y: 0, width: 3000, height: 2000 }, scaleFactor: 2 };
   const t = setup({ displays: [big], selection: { displayId: 1, rect: { x: 0, y: 0, width: 2500, height: 500 } } });
   const out = await t.snip.run();
   assert.equal(out.ok, true);
   assert.equal(out.text, "Build failed\nexit 1");
-  // 2500x500 points at scale 2 = 5000x1000 px, capped to 2000x400
+  // 2500x500 points at scale 2 = 5000x1000 px, capped to 2000x400 for the text reader and to 1568x314 for Claude
   assert.deepEqual(t.log.find(e => e[0] === "crop"), ["crop", "frame1", { x: 0, y: 0, width: 5000, height: 1000 }]);
   assert.deepEqual(out.image, {
     mediaType: "image/png",
-    data: Buffer.from("png:2000x400").toString("base64"),
-    width: 2000,
-    height: 400,
+    data: Buffer.from("png:1568x314").toString("base64"),
+    width: 1568,
+    height: 314,
   });
+  assert.equal(t.files.size, 0, "the OCR temp file is gone");
+  assert.ok(t.log.some(e => e[0] === "write"), "the OCR still read a file");
   assert.equal(out.thumb, "data:image/png;base64,thumb:240x48");
 });
 
@@ -174,8 +178,33 @@ test("a very wide crop gets a thumbnail inside 256x48, not a 6000 px one", async
   const t = setup({ displays: [wide], selection: { displayId: 1, rect: { x: 0, y: 0, width: 2000, height: 16 } } });
   const out = await t.snip.run();
   assert.equal(out.ok, true);
-  assert.deepEqual([out.image.width, out.image.height], [2000, 16]);
+  assert.deepEqual([out.image.width, out.image.height], [1568, 13]);
   assert.equal(out.thumb, "data:image/png;base64,thumb:256x2");
+});
+
+class HeavyImage extends FakeImage {
+  crop(rect) { return new HeavyImage(rect.width, rect.height, this.log, "crop"); }
+  resize(opts) {
+    const width = opts.width || Math.round(this.width * opts.height / this.height);
+    const height = opts.height || Math.round(this.height * opts.width / this.width);
+    return new HeavyImage(width, height, this.log, "resized");
+  }
+  // A busy screen: a PNG too big for the Claude API's 5 MB limit, a JPEG of the same picture far smaller.
+  toPNG() { return Buffer.alloc(MAX_CLAUDE_IMAGE_BYTES + 1); }
+  toJPEG(quality) { this.log.push(["jpeg", this.width, this.height, quality]); return Buffer.from(`jpeg:${this.width}x${this.height}`); }
+}
+
+test("a PNG over the Claude limit is sent as a JPEG instead", async () => {
+  const t = setup({ captureDisplay: async (display) => new HeavyImage(display.bounds.width, display.bounds.height, [], "frame") });
+  const out = await t.snip.run();
+  assert.equal(out.ok, true);
+  assert.deepEqual(out.image, { mediaType: "image/jpeg", data: Buffer.from("jpeg:100x60").toString("base64"), width: 100, height: 60 });
+});
+
+test("a PNG within the Claude limit stays a PNG", async () => {
+  const t = setup();
+  const out = await t.snip.run();
+  assert.equal(out.image.mediaType, "image/png");
 });
 
 test("a small crop is not resized before encoding", async () => {

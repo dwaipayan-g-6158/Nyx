@@ -1,5 +1,7 @@
 # Snip to ask, a calmer compact chat and hands-free voice: Implementation Plan
 
+> **Superseded in part, 2026-12-21.** The rules below that a snip stays on this PC, that its picture is kept in memory only, and that a conversation which read a snip stays on the local model were replaced on purpose: with Claude connected and the chat not Incognito, the picture and its text go to Claude with each question, and Nyx keeps them encrypted beside the conversation for 3 days. See the 2026-12-21 entries in `CHANGELOG.md` and "Snip a screen area" in `docs/USER-GUIDE.md`. The rest of this document is unchanged.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A region snip beside Attach that reads the selected screen area into the chat, a hover strip that closes when chat opens, toasts that land on their text, hands-free voice that stops when nobody talks, and a more compact chat.

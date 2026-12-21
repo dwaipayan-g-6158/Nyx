@@ -290,6 +290,8 @@ function ChatWindow({ bridge, engineSlot }: { bridge: NyxBridge; engineSlot?: Re
     const open = rt.conversations.resolve(s.conversationId);
     const isOpen = pendingDelete === null || pendingDelete === open || pendingDelete === s.conversationId;
     const ok = isOpen ? await rt.session.deleteOpen() : await rt.conversations.remove(pendingDelete);
+    // The snip kept for a chat goes with it; the host's sweep would catch a miss, but not for up to six hours.
+    if (ok && !isOpen) void Promise.resolve(rt.ports.chat.snipRemove(pendingDelete)).catch(() => {});
     setDeleting(false);
     setPendingDelete(undefined);
     setNotice(ok ? S.chatDeleted : S.deleteFailed);

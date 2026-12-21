@@ -19,6 +19,8 @@ import { createVoice } from "./voice/useVoice";
 
 export const DEFAULT_SIDECAR_URL = "http://127.0.0.1:18765";
 export const HOLD_RELEASE_MS = 800;
+/** A chat window opened within this long of the last chat activity picks that conversation up again, with its snip. */
+export const RESUME_WINDOW_MS = 30 * 60 * 1000;
 
 export type ChatRuntime = {
   url: string;
@@ -135,7 +137,8 @@ export function useChat(bridge: NyxBridge, hooks: ChatHooks) {
     try { await bridge.invoke("chat", "setMode", { mode: m }); } catch { /* the window keeps its size */ }
   }, [bridge]);
 
-  // Intents: the one queued before this page loaded, then pushes while open.
+  // Intents: the one queued before this page loaded, then pushes while open. A fresh window first picks up the chat used a
+  // moment ago, so the intent (a ring snip, a voice press) lands in it; a question or a document asked from outside starts a chat of its own.
   useEffect(() => {
     if (!rt) return;
     let live = true;
@@ -145,7 +148,13 @@ export function useChat(bridge: NyxBridge, hooks: ChatHooks) {
       if (i.mode === "compact" || i.mode === "conversation" || i.mode === "workspace") void setMode(i.mode);
       hooksRef.current.onIntent(i, rt);
     };
-    rt.ports.chat.takeIntent().then(apply, () => {});
+    const first = async () => {
+      const queued = await rt.ports.chat.takeIntent().then((i) => i, () => null);
+      const startsNew = !!queued && (!!queued.document || (typeof queued.ask === "string" && queued.ask.trim() !== ""));
+      if (!startsNew) await rt.session.resumeRecent(RESUME_WINDOW_MS).catch(() => false);
+      apply(queued);
+    };
+    void first();
     const off = bridge.on("chat", "intent", apply);
     return () => { live = false; off(); };
   }, [rt, bridge, setMode]);

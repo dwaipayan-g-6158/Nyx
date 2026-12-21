@@ -13,6 +13,11 @@
 
 const MIN_SELECTION_DIP = 8;
 const MAX_LONG_EDGE = 2000;
+// The picture Claude gets: the API's recommended long edge (a larger one is resized by the server anyway), and under
+// the 5 MB the API accepts for one picture. A busy screen that still exceeds it is sent as a JPEG instead.
+const CLAUDE_LONG_EDGE = 1568;
+const MAX_CLAUDE_IMAGE_BYTES = 4_500_000;
+const CLAUDE_JPEG_QUALITY = 85;
 const SNIP_TIMEOUT_MS = 60000;
 const CAPTURE_TIMEOUT_MS = 10000;
 const HIDE_SETTLE_MS = 120;
@@ -177,11 +182,21 @@ function createSnip(deps) {
       if (!text) return { ok: false, reason: "no-text" };
 
       const thumb = image.resize(fitThumb(capped)).toDataURL();
+      // The text was read from the larger copy; Claude gets the one that fits its limits.
+      const forClaude = fitLongEdge(capped, CLAUDE_LONG_EDGE);
+      const smaller = forClaude.width !== capped.width || forClaude.height !== capped.height;
+      const picture = smaller ? image.resize(forClaude) : image;
+      let sent = smaller ? picture.toPNG() : png;
+      let mediaType = "image/png";
+      if (sent.length > MAX_CLAUDE_IMAGE_BYTES) {
+        sent = picture.toJPEG(CLAUDE_JPEG_QUALITY);
+        mediaType = "image/jpeg";
+      }
       return {
         ok: true,
         text,
         thumb,
-        image: { mediaType: "image/png", data: png.toString("base64"), width: capped.width, height: capped.height },
+        image: { mediaType, data: sent.toString("base64"), width: forClaude.width, height: forClaude.height },
       };
     } catch (err) {
       return { ok: false, reason: "error", message: (err && err.message) || "The snip failed" };
@@ -199,6 +214,8 @@ function createSnip(deps) {
 module.exports = {
   MIN_SELECTION_DIP,
   MAX_LONG_EDGE,
+  CLAUDE_LONG_EDGE,
+  MAX_CLAUDE_IMAGE_BYTES,
   SNIP_TIMEOUT_MS,
   CAPTURE_TIMEOUT_MS,
   HIDE_SETTLE_MS,

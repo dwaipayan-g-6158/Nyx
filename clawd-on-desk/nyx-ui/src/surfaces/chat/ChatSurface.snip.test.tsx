@@ -21,7 +21,7 @@ const THUMB = "data:image/png;base64,AAAA";
 const OK: SnipResult = { ok: true, text: "Build failed: exit 1", thumb: THUMB, image: { mediaType: "image/png", data: "BBBB", width: 120, height: 40 } };
 const textbox = () => screen.getByRole("textbox", { name: "Ask Nyx" });
 const snipButton = () => screen.getByRole("button", { name: "Snip a screen area" });
-const CHIP = "Screenshot · read as text (local)";
+const CHIP = "Screenshot · sent to Claude if connected";
 const NO_TEXT = "No text found in that area. Nothing attached.";
 const FAILED = "Could not read that area.";
 
@@ -227,5 +227,78 @@ describe("ChatSurface snip from the ring (Intent.snip)", () => {
     await openChat(bridge);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText(CHIP)).toBeNull();
+  });
+});
+
+
+describe("ChatSurface resumes the chat used a moment ago", () => {
+  const SAVED = { text: "Build failed: exit 1", thumb: THUMB, image: { mediaType: "image/png", data: "BBBB", width: 120, height: 40 }, capturedAt: 1 };
+  const earlier = [{ role: "user" as const, content: "what does this mean?", at: 1 }, { role: "assistant" as const, content: "The build failed at deploy.", at: 2 }];
+  const conv = (d: { conversations: unknown[] }) => { d.conversations.push({ id: "c1", title: "Build", pinned: false, createdAt: 1, updatedAt: 1, messages: earlier }); };
+  const used = (minutesAgo: number) => ({ id: "c1", at: Date.now() - minutesAgo * 60_000 });
+  const resumed = (o: { at?: { id: string; at: number } | null; intent?: unknown } = {}) =>
+    chatBridge({ init: conv, answers: { "chat.getActive": o.at === undefined ? used(5) : o.at, "chat.snipLoad": SAVED, "chat.takeIntent": o.intent ?? null } });
+
+  it("a window opened soon after shows the thread and the snip chip again, and asks the host for that chat's snip", async () => {
+    const { bridge } = resumed();
+    await openChat(bridge);
+    expect(await screen.findByText("The build failed at deploy.")).toBeInTheDocument();
+    expect(screen.getByText(CHIP)).toBeInTheDocument();
+    expect(bridge.payloads("chat", "snipLoad")).toEqual([{ id: "c1" }]);
+  });
+
+  it("the question asked next carries the restored snip text, and nothing but the thread before it", async () => {
+    const { bridge } = resumed();
+    await openChat(bridge);
+    await screen.findByText("The build failed at deploy.");
+    fireEvent.change(textbox(), { target: { value: "and how do I fix it?" } });
+    fireEvent.keyDown(textbox(), { key: "Enter" });
+    await tick(20);
+    expect(sidecar.chats).toHaveLength(1);
+    expect(sidecar.chats[0].messages.at(-1)!.content).toBe(snipTurn(SAVED.text, "and how do I fix it?"));
+    expect(sidecar.chats[0].messages[0]).toEqual({ role: "user", content: "what does this mean?" });
+  });
+
+  it("a window opened after the half hour, or after New chat, or with nothing used, starts empty", async () => {
+    for (const at of [used(31), null]) {
+      const { bridge } = resumed({ at });
+      const view = render(<ChatSurface bridge={bridge} />);
+      await screen.findByRole("button", { name: "Attach a file" });
+      await tick(10);
+      expect(screen.queryByText("The build failed at deploy.")).toBeNull();
+      expect(screen.queryByText(CHIP)).toBeNull();
+      expect(bridge.payloads("chat", "snipLoad")).toEqual([]);
+      view.unmount();
+    }
+  });
+
+  it("a question or a document asked from outside starts a chat of its own", async () => {
+    const { bridge } = resumed({ intent: { mode: "compact", ask: "what time is it?" } });
+    await openChat(bridge);
+    await tick(20);
+    expect(screen.queryByText("The build failed at deploy.")).toBeNull();
+    expect(screen.queryByText(CHIP)).toBeNull();
+    expect(bridge.payloads("chat", "snipLoad")).toEqual([]);
+    expect(sidecar.chats).toHaveLength(1);
+    expect(sidecar.chats[0].messages).toEqual([{ role: "user", content: "what time is it?" }]);
+  });
+
+  it("a snip from the ring lands in the resumed chat, in place of the one it had", async () => {
+    const fresh: SnipResult = { ok: true, text: "Disk full on drive C", thumb: "data:image/png;base64,CCCC", image: { mediaType: "image/png", data: "DDDD", width: 10, height: 10 } };
+    const { bridge } = resumed({ intent: { mode: "compact", snip: fresh } });
+    await openChat(bridge);
+    expect(await screen.findByText("The build failed at deploy.")).toBeInTheDocument();
+    expect(document.querySelector("img")).toHaveAttribute("src", "data:image/png;base64,CCCC");
+    fireEvent.change(textbox(), { target: { value: "what now?" } });
+    fireEvent.keyDown(textbox(), { key: "Enter" });
+    await tick(20);
+    expect(sidecar.chats[0].messages.at(-1)!.content).toBe(snipTurn("Disk full on drive C", "what now?"));
+  });
+
+  it("a host with no resume support just opens an empty chat", async () => {
+    const { bridge } = chatBridge({ init: conv });
+    await openChat(bridge);
+    expect(screen.queryByText("The build failed at deploy.")).toBeNull();
+    expect(textbox()).toBeEnabled();
   });
 });

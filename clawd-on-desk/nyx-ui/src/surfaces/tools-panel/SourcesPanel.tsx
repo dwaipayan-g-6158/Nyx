@@ -46,7 +46,7 @@ export function SourcesPanel({ chat, session }: { chat: { readContext(kind: "fil
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-3 pt-1 pb-3">
-      <p className="text-xs text-muted-foreground">Give Nyx a document to answer from. With Claude on, a file's matching passages are sent with each question; screen snips stay on this PC.</p>
+      <p className="text-xs text-muted-foreground">Give Nyx a document to answer from. With Claude on, a file's matching passages are sent with each question, and a screen snip goes with its picture (not in Incognito).</p>
       <div className="flex gap-2">
         <Button type="button" variant="outline" size="sm" className="h-8 flex-1 text-xs" onClick={() => void read("file")} disabled={busy}>
           <FileText aria-hidden />

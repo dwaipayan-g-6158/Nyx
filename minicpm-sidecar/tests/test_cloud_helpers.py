@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 
@@ -86,6 +87,55 @@ def test_to_anthropic_leaves_its_input_alone():
     messages = [_turn("user", "a"), _turn("user", "b")]
     to_anthropic("S", messages)
     assert messages == [_turn("user", "a"), _turn("user", "b")]
+
+
+PNG = "iVBORw0KGgo="
+
+
+def _image(media_type: str = "image/png", data: str = PNG) -> dict:
+    return {"media_type": media_type, "data": data}
+
+
+def _image_block(media_type: str = "image/png", data: str = PNG) -> dict:
+    return {"type": "image", "source": {"type": "base64", "media_type": media_type, "data": data}}
+
+
+def test_to_anthropic_turns_a_user_image_into_blocks():
+    messages = [{**_turn("user", "What does this say?"), "images": [_image()]}]
+    assert to_anthropic("S", messages) == (
+        "S",
+        [{"role": "user", "content": [_image_block(), {"type": "text", "text": "What does this say?"}]}],
+    )
+
+
+def test_to_anthropic_keeps_a_jpeg_media_type():
+    messages = [{**_turn("user", "q"), "images": [_image("image/jpeg", "/9j/4AA=")]}]
+    (turn,) = to_anthropic("", messages)[1]
+    assert turn["content"][0] == _image_block("image/jpeg", "/9j/4AA=")
+
+
+def test_to_anthropic_merges_an_image_turn_with_its_neighbour():
+    messages = [_turn("user", "a"), {**_turn("user", "b"), "images": [_image()]}]
+    assert to_anthropic("", messages)[1] == [
+        {"role": "user", "content": [_image_block(), {"type": "text", "text": "a\n\nb"}]},
+    ]
+
+
+def test_to_anthropic_keeps_an_image_with_no_text():
+    messages = [{**_turn("user", " "), "images": [_image()]}]
+    assert to_anthropic("", messages)[1] == [{"role": "user", "content": [_image_block()]}]
+
+
+def test_to_anthropic_ignores_images_on_other_roles():
+    messages = [_turn("user", "a"), {**_turn("assistant", "b"), "images": [_image()]}, _turn("user", "c")]
+    assert to_anthropic("", messages)[1] == [_turn("user", "a"), _turn("assistant", "b"), _turn("user", "c")]
+
+
+def test_to_anthropic_leaves_image_input_alone():
+    messages = [{**_turn("user", "a"), "images": [_image()]}, _turn("user", "b")]
+    before = json.loads(json.dumps(messages))
+    to_anthropic("S", messages)
+    assert messages == before
 
 
 @pytest.mark.parametrize(

@@ -7,7 +7,9 @@
 // so they open the new chat window whatever the nyxUiChat flag says. Callable
 // only from the chat window itself: takeIntent,
 // setMode, hold, ensureSidecar, getParams, getI18n, voices, speak, stopSpeech,
-// neural, installVoice, readContext, snip, loadAdapter, getGatewayToken.
+// neural, installVoice, readContext, snip, loadAdapter, getGatewayToken, and snipSave, snipLoad and snipRemove (a
+// conversation's screen snip, kept encrypted for three days by deps.snips, src/nyx-snip-store.js), and setActive and
+// getActive (the saved chat used last, so a chat window opened soon after resumes it).
 //
 // Pushes to the renderer (nyx.on("chat", <event>)): "intent" (an Intent for a
 // window that already loaded), "pause" (suspend and lock-screen), and
@@ -43,6 +45,8 @@ const NARRATION_MAX_CHARS = 200;
 const KEEP_TOASTS = 10;
 // The radial ring fades out in 140 ms (nyx-ui-surfaces.js); the snip freezes the screen, so it starts after that.
 const SNIP_AFTER_RING_MS = 200;
+// Expired snips are deleted at start and then this often, so a Nyx that runs for weeks keeps none past three days.
+const SNIP_SWEEP_MS = 6 * 60 * 60 * 1000;
 
 function create(deps) {
   let controller = null;
@@ -51,6 +55,10 @@ function create(deps) {
   let unsubscribers = [];
   let selfSwaps = 0;
   let snipRunner = null;
+  let sweepTimer = null;
+  // The saved chat used last and when (this run only): the chat window resumes it when it opens again soon after.
+  // New chat and deleting a chat clear it. Nothing about it is written to disk.
+  let activeChat = null;
   let lastToast = { text: "", at: -Infinity };
   const toasts = new Set();
 
@@ -309,6 +317,26 @@ function create(deps) {
     }
   }
 
+  function snips() {
+    if (!deps.snips) throw new Error("Saved screenshots are not available");
+    return deps.snips;
+  }
+
+  function setActive(payload) {
+    const id = payload ? payload.id : undefined;
+    if (id === null) {
+      activeChat = null;
+      return { ok: true };
+    }
+    if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(id)) throw new Error("invalid conversation id");
+    activeChat = { id, at: (deps.nowFn || Date.now)() };
+    return { ok: true };
+  }
+
+  function sweepSnips() {
+    try { if (deps.snips) deps.snips.sweep(); } catch { /* the next sweep tries again */ }
+  }
+
   async function ensureSidecar() {
     const host = chatHost();
     if (typeof host.ensureSidecar === "function") return host.ensureSidecar();
@@ -368,6 +396,18 @@ function create(deps) {
     ensureSidecar: fromChat(ensureSidecar),
     getParams: fromChat(getParams),
     getGatewayToken: fromChat(getGatewayToken),
+    snipSave: fromChat((payload) => {
+      const { id, snip: kept } = payload || {};
+      snips().save(id, kept);
+      return { ok: true };
+    }),
+    snipLoad: fromChat((payload) => snips().load(payload && payload.id)),
+    setActive: fromChat(setActive),
+    getActive: fromChat(() => (activeChat ? { ...activeChat } : null)),
+    snipRemove: fromChat((payload) => {
+      snips().remove(payload && payload.id);
+      return { ok: true };
+    }),
     getI18n: fromChat(() => chatHost().getI18n()),
     voices: fromChat(() => voice().speech.voices()),
     speak: fromChat((payload) => {
@@ -467,6 +507,12 @@ function create(deps) {
     handlers,
     start() {
       subscribeSettings();
+      if (!sweepTimer) {
+        sweepSnips();
+        const setEvery = deps.setIntervalFn || setInterval;
+        sweepTimer = setEvery(sweepSnips, SNIP_SWEEP_MS);
+        if (sweepTimer && typeof sweepTimer.unref === "function") sweepTimer.unref();
+      }
       const monitor = deps.powerMonitor;
       if (!monitor || monitorListener) return;
       monitorListener = pause;
@@ -474,6 +520,8 @@ function create(deps) {
       monitor.on("lock-screen", monitorListener);
     },
     dispose() {
+      if (sweepTimer) (deps.clearIntervalFn || clearInterval)(sweepTimer);
+      sweepTimer = null;
       for (const off of unsubscribers) { try { off(); } catch { /* already gone */ } }
       unsubscribers = [];
       const monitor = deps.powerMonitor;

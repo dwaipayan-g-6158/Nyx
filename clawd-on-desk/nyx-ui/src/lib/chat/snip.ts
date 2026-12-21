@@ -1,10 +1,34 @@
 // A region snip handed over by the host's chat.snip (src/nyx-snip.js).
 // The host reads the text with Windows OCR; thumb is a small data URL for the chip and image is the
-// cropped PNG, kept in memory for a later stage that sends it to a model that can see images.
+// cropped picture (PNG, or JPEG when the PNG is too big for Claude). While Claude is connected the picture goes to it
+// with each question, beside the text; the local model only ever gets the text.
+import type { Msg } from "./types";
 
-export type SnipImage = { mediaType: "image/png"; data: string; width: number; height: number };
+export type SnipImage = { mediaType: "image/png" | "image/jpeg"; data: string; width: number; height: number };
 
-export type SnipAttachment = { text: string; thumb: string; image?: SnipImage };
+/** `capturedAt` is when the region was taken: the host keeps the snip with its conversation for three days from then. */
+export type SnipAttachment = { text: string; thumb: string; image?: SnipImage; capturedAt?: number };
+
+/** A snip the host handed back from its saved copy, or null when it is not a snip this page understands. */
+export function readSavedSnip(v: unknown): SnipAttachment | null {
+  if (!v || typeof v !== "object") return null;
+  const s = v as Record<string, unknown>;
+  if (typeof s.text !== "string" || typeof s.thumb !== "string") return null;
+  const out: SnipAttachment = { text: s.text, thumb: s.thumb };
+  const im = s.image as Record<string, unknown> | undefined;
+  if (im && typeof im.data === "string" && (im.mediaType === "image/png" || im.mediaType === "image/jpeg") && Number.isFinite(im.width) && Number.isFinite(im.height)) {
+    out.image = { mediaType: im.mediaType, data: im.data, width: im.width as number, height: im.height as number };
+  }
+  if (typeof s.capturedAt === "number" && Number.isFinite(s.capturedAt)) out.capturedAt = s.capturedAt;
+  return out;
+}
+
+/** The turns with the picture on the last one when it is the user's. The earlier turns never carry one. */
+export function withSnipPicture(turns: Msg[], image: SnipImage): Msg[] {
+  const last = turns.length - 1;
+  if (last < 0 || turns[last].role !== "user") return turns;
+  return turns.map((t, i) => (i === last ? { ...t, images: [{ media_type: image.mediaType, data: image.data }] } : t));
+}
 
 export type SnipResult =
   | ({ ok: true } & SnipAttachment)

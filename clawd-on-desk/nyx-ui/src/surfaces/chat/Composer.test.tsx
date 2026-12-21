@@ -89,14 +89,14 @@ describe("Composer", () => {
       const onDetach = vi.fn();
       const { container } = render(<Composer value="" onChange={vi.fn()} onSend={vi.fn()} onStop={vi.fn()} onAttach={vi.fn()} onMic={vi.fn()} busy={false} disabled={false} snipThumb={THUMB} onDetach={onDetach} />);
       expect(container.querySelector("img")).toHaveAttribute("src", THUMB);
-      expect(screen.getByText("Screenshot · read as text (local)")).toBeInTheDocument();
+      expect(screen.getByText("Screenshot · sent to Claude if connected")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Remove screenshot ×" }));
       expect(onDetach).toHaveBeenCalledTimes(1);
     });
 
     it("the snip chip wins over the file chip", () => {
       const { container } = render(<Composer value="" onChange={vi.fn()} onSend={vi.fn()} onStop={vi.fn()} onAttach={vi.fn()} onMic={vi.fn()} busy={false} disabled={false} attached={3} snipThumb={THUMB} onDetach={vi.fn()} />);
-      expect(screen.getByText("Screenshot · read as text (local)")).toBeInTheDocument();
+      expect(screen.getByText("Screenshot · sent to Claude if connected")).toBeInTheDocument();
       expect(container.querySelector("img")).toHaveAttribute("src", THUMB);
       expect(screen.queryByText("Source attached · 3 passages")).toBeNull();
       expect(screen.queryByRole("button", { name: "Remove source (3 passages) ×" })).toBeNull();
@@ -105,7 +105,7 @@ describe("Composer", () => {
     it("no snip chip without a thumbnail", () => {
       const { container } = render(<Composer value="" onChange={vi.fn()} onSend={vi.fn()} onStop={vi.fn()} onAttach={vi.fn()} onMic={vi.fn()} busy={false} disabled={false} snipThumb={null} />);
       expect(container.querySelector("img")).toBeNull();
-      expect(screen.queryByText("Screenshot · read as text (local)")).toBeNull();
+      expect(screen.queryByText("Screenshot · sent to Claude if connected")).toBeNull();
     });
   });
   describe("compact", () => {
@@ -143,7 +143,7 @@ describe("Composer", () => {
       const row = box().parentElement!;
       expect(row.querySelector("img")).not.toBeNull();
       expect(row).toContainElement(screen.getByRole("button", { name: "Remove screenshot ×" }));
-      expect(screen.getByText("Screenshot · read as text (local)")).toHaveClass("sr-only");
+      expect(screen.getByText("Screenshot · sent to Claude if connected")).toHaveClass("sr-only");
     });
 
     it("outside compact the composer keeps its two rows and sizes", () => {

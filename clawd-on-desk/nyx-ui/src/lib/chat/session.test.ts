@@ -17,7 +17,7 @@ const ev = (o: object) => enc.encode("data: " + JSON.stringify(o) + "\n\n");
 
 /** A sidecar whose replies the test drives chunk by chunk. */
 function sidecar() {
-  const requests: { messages: { role: string; content: string }[]; system: string }[] = [];
+  const requests: { messages: { role: string; content: string; images?: { media_type: string; data: string }[] }[]; system: string }[] = [];
   const tokens: (string | null)[] = [];
   let lead: object[] = [];
   const replies: { push(t: string): void; end(): void; fail(m: string): void }[] = [];
@@ -52,8 +52,18 @@ function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: 
     observe: vi.fn(async () => []),
     ...o.memory,
   };
+  const snips = new Map<string, unknown>();
+  const active: { id: string | null; at: number } = { id: null, at: 0 };
+  const chat = {
+    getParams: async () => o.params ?? {},
+    snipSave: vi.fn(async (id: string, snip: unknown) => { snips.set(id, snip); }),
+    snipLoad: vi.fn(async (id: string) => snips.get(id) ?? null),
+    snipRemove: vi.fn(async (id: string) => { snips.delete(id); }),
+    setActive: vi.fn(async (id: string | null) => { active.id = id; active.at = store.now(); }),
+    getActive: vi.fn(async () => (active.id ? { id: active.id, at: active.at } : null)),
+  };
   const ports = {
-    chat: { getParams: async () => o.params ?? {} },
+    chat,
     store,
     tasks: {},
     memory,
@@ -67,7 +77,7 @@ function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: 
   const s = createSession({ ports, url: "http://x", conversations: conv, speaker, mood, commands: o.commands ?? null, fetchImpl: side.fetchImpl, now: store.now, getToken: o.getToken });
   const last = () => s.getState().messages.at(-1)!;
   const lastAssistantId = () => [...s.getState().messages].reverse().find((m) => m.role === "assistant")!.id;
-  return { store, side, moods, memory, ports, conv, speaker, s, last, lastAssistantId };
+  return { store, side, moods, memory, ports, conv, speaker, s, last, lastAssistantId, chat, snips, active };
 }
 
 describe("createSession", () => {
@@ -1203,8 +1213,11 @@ describe("an attached file", () => {
 });
 
 describe("a screen snip and the Claude engine", () => {
-  const SNIP = { text: "Build failed: exit 1\nat step deploy", thumb: "data:image/png;base64,THUMB" };
+  const IMAGE = { mediaType: "image/png" as const, data: "iVBORw0KGgo=", width: 40, height: 20 };
+  const SNIP = { text: "Build failed: exit 1\nat step deploy", thumb: "data:image/png;base64,THUMB", image: IMAGE };
+  const WIRE_IMAGE = { media_type: "image/png", data: IMAGE.data };
   const TOKEN = "0123456789abcdef0123456789abcdef";
+  const CLAUDE = { engine: "claude", model: "claude-sonnet-5-5" };
   /** Answers like the gateway: a request with the token is announced as Claude, one without it as the local model. */
   function gatewayLike(side: ReturnType<typeof setup>["side"]) {
     const real = side.fetchImpl.getMockImplementation()!;
@@ -1214,182 +1227,74 @@ describe("a screen snip and the Claude engine", () => {
       return real(url, init);
     });
   }
+  const savedId = (t: ReturnType<typeof setup>) => t.store.doc.conversations[0].id;
 
-  it("with Claude on, a question about a snip sends no token and the engine says local", async () => {
+  it("with Claude on, a question about a snip sends the token, the text and the picture, and Claude answers", async () => {
     const { s, side } = setup({ getToken: async () => TOKEN });
     gatewayLike(side);
     await s.send("hi");
-    expect(s.getState().engine).toEqual({ engine: "claude", model: "claude-sonnet-5-5" });
     s.attachSnip(SNIP);
     await s.send("what does this mean?");
-    expect(side.tokens).toEqual([TOKEN, null]);
-    expect(side.requests[1].messages.at(-1)!.content).toBe(snipTurn(SNIP.text, "what does this mean?"));
-    expect(s.getState().engine).toEqual({ engine: "local" });
+    expect(side.tokens).toEqual([TOKEN, TOKEN]);
+    const asked = side.requests[1].messages.at(-1)!;
+    expect(asked.content).toBe(snipTurn(SNIP.text, "what does this mean?"));
+    expect(asked.images).toEqual([WIRE_IMAGE]);
+    expect(side.requests[1].messages.slice(0, -1).some((m) => "images" in m)).toBe(false);
+    expect(s.getState().engine).toEqual(CLAUDE);
   });
 
-  it("after a snip turn, removing the snip keeps the rest of the conversation local", async () => {
+  it("the picture goes with every question while the snip is attached, and stops when it is removed", async () => {
     const { s, side } = setup({ getToken: async () => TOKEN });
     gatewayLike(side);
     s.attachSnip(SNIP);
     await s.send("what does this mean?");
+    await s.send("and how do I fix it?");
     s.detach();
     await s.send("thanks");
-    expect(side.tokens).toEqual([null, null]);
-    expect(JSON.stringify(side.requests[1])).not.toContain("Build failed");
-    expect(s.getState().engine).toEqual({ engine: "local" });
-  });
-
-  it("a later turn's regenerate, a kept file and a summary in that conversation stay local too", async () => {
-    const { s, side, lastAssistantId } = setup({ getToken: async () => TOKEN });
-    gatewayLike(side);
-    s.attachSnip(SNIP);
-    await s.send("what does this mean?");
-    s.detach();
-    await s.send("thanks");
-    await s.regenerate(lastAssistantId());
-    s.attach("Lunch limit: $20.", "file");
-    await s.send("What is the lunch limit?");
-    await s.send("give me a summary");
-    expect(side.tokens).toEqual([null, null, null, null, null]);
-  });
-
-  it("a snip attached and removed without a question does not make the conversation local", async () => {
-    const { s, side } = setup({ getToken: async () => TOKEN });
-    gatewayLike(side);
-    s.attachSnip(SNIP);
-    s.detach();
-    await s.send("hi");
-    expect(side.tokens).toEqual([TOKEN]);
-  });
-
-  it("a new conversation can use Claude again", async () => {
-    const { s, side } = setup({ getToken: async () => TOKEN });
-    gatewayLike(side);
-    s.attachSnip(SNIP);
-    await s.send("what does this mean?");
-    s.newConversation();
-    await s.send("hi");
-    expect(side.tokens).toEqual([null, TOKEN]);
-    expect(s.getState().engine).toEqual({ engine: "claude", model: "claude-sonnet-5-5" });
-  });
-
-  it("opening a saved conversation, or deleting the open one, can use Claude again", async () => {
-    const saved = { id: "old", title: "Old", pinned: false, createdAt: 1, updatedAt: 1, messages: [{ role: "user" as const, content: "earlier", at: 1 }] };
-    const { s, side } = setup({ getToken: async () => TOKEN, init: (d) => { d.conversations.push(saved); } });
-    gatewayLike(side);
-    s.attachSnip(SNIP);
-    await s.send("what does this mean?");
-    expect(await s.openConversation("old")).toBe(true);
-    await s.send("hi");
-    s.attachSnip(SNIP);
-    await s.send("and this?");
-    expect(await s.deleteOpen()).toBe(true);
-    await s.send("hello");
-    expect(side.tokens).toEqual([null, TOKEN, null, TOKEN]);
-  });
-
-  it("a conversation that never had a snip sends the token on every turn", async () => {
-    const { s, side, lastAssistantId } = setup({ getToken: async () => TOKEN });
-    gatewayLike(side);
-    await s.send("hi");
-    await s.send("and again");
-    await s.regenerate(lastAssistantId());
+    expect(side.requests.map((r) => r.messages.at(-1)!.images)).toEqual([[WIRE_IMAGE], [WIRE_IMAGE], undefined]);
+    expect(side.requests[1].messages.filter((m) => m.images).length).toBe(1);
     expect(side.tokens).toEqual([TOKEN, TOKEN, TOKEN]);
   });
 
-  it("a snip turn marks the saved conversation local-only, and a plain one is not marked", async () => {
-    const { s, store, side } = setup({ getToken: async () => TOKEN });
-    await s.send("hi");
-    expect(store.doc.conversations[0].localOnly).toBeUndefined();
-    s.attachSnip(SNIP);
-    await s.send("what does this mean?");
-    expect(store.doc.conversations[0].localOnly).toBe(true);
-    s.detach();
-    await s.send("thanks");
-    expect(store.doc.conversations[0].localOnly).toBe(true);
-    // Round trip: saved, then opened again after another chat, it is local again.
-    side.tokens.length = 0;
-    s.newConversation();
-    await s.send("other chat");
-    expect(await s.openConversation(store.doc.conversations[0].id)).toBe(true);
-    await s.send("back here");
-    expect(side.tokens).toEqual([TOKEN, null]);
-  });
-
-  it("with Recall recent chats on, a new chat seeded from a snip chat stays local on every turn", async () => {
-    const { s, side } = setup({ getToken: async () => TOKEN, init: (d) => { d.settings.recall = true; } });
-    gatewayLike(side);
-    s.attachSnip(SNIP);
-    await s.send("what does this mean?");
-    s.newConversation();
-    await s.send("hi again");
-    await s.send("and more");
-    expect(side.tokens).toEqual([null, null, null]);
-    // The seed reached the request, on the local model only.
-    expect(side.requests[1].messages[0]).toEqual({ role: "user", content: "what does this mean?" });
-    expect(s.getState().engine).toEqual({ engine: "local" });
-  });
-
-  it("with Recall recent chats on, a new chat seeded from a plain chat still uses Claude", async () => {
-    const { s, side } = setup({ getToken: async () => TOKEN, init: (d) => { d.settings.recall = true; } });
-    gatewayLike(side);
-    await s.send("hi");
-    s.newConversation();
-    await s.send("hi again");
-    expect(side.tokens).toEqual([TOKEN, TOKEN]);
-    expect(side.requests[1].messages[0]).toEqual({ role: "user", content: "hi" });
-  });
-
-  it("opening a saved snip chat restores the latch, opening a plain one clears it", async () => {
-    const msgs = [{ role: "user" as const, content: "earlier", at: 1 }, { role: "assistant" as const, content: "reply", at: 2 }];
-    const { s, side } = setup({
-      getToken: async () => TOKEN,
-      init: (d) => {
-        d.conversations.push({ id: "snipped", title: "Snipped", pinned: false, createdAt: 1, updatedAt: 1, messages: msgs, localOnly: true });
-        d.conversations.push({ id: "plain", title: "Plain", pinned: false, createdAt: 1, updatedAt: 1, messages: msgs });
-      },
-    });
-    gatewayLike(side);
-    expect(await s.openConversation("snipped")).toBe(true);
-    await s.send("more");
-    expect(await s.openConversation("plain")).toBe(true);
-    await s.send("more");
-    expect(side.tokens).toEqual([null, TOKEN]);
-  });
-
-  it("Incognito with a snip stays local and saves nothing, as before", async () => {
-    const { s, side, store } = setup({ getToken: async () => TOKEN, incognito: true });
-    gatewayLike(side);
-    s.attachSnip(SNIP);
-    await s.send("what does this mean?");
-    s.detach();
-    await s.send("thanks");
-    expect(side.tokens).toEqual([null, null]);
-    expect(store.patch).not.toHaveBeenCalled();
-  });
-
-  it("with Claude on, a kept file still sends the token with its passages", async () => {
+  it("a snip with no picture (the host could not keep one) still sends its text to Claude", async () => {
     const { s, side } = setup({ getToken: async () => TOKEN });
     gatewayLike(side);
-    s.attach("Lunch limit: $20.", "file");
-    await s.send("What is the lunch limit?");
-    expect(side.tokens).toEqual([TOKEN]);
-    expect(side.requests[0].messages.at(-1)!.content).toContain("Lunch limit: $20.");
-    expect(s.getState().engine).toEqual({ engine: "claude", model: "claude-sonnet-5-5" });
-  });
-
-  it("regenerate on a snip turn stays local", async () => {
-    const { s, side, lastAssistantId } = setup({ getToken: async () => TOKEN });
-    gatewayLike(side);
-    s.attachSnip(SNIP);
+    s.attachSnip({ text: SNIP.text, thumb: SNIP.thumb });
     await s.send("what does this mean?");
-    await s.regenerate(lastAssistantId());
-    expect(side.tokens).toEqual([null, null]);
-    expect(side.requests[1].messages.at(-1)!.content).toBe(snipTurn(SNIP.text, "what does this mean?"));
-    expect(s.getState().engine).toEqual({ engine: "local" });
+    expect(side.tokens).toEqual([TOKEN]);
+    expect(side.requests[0].messages.at(-1)).toEqual({ role: "user", content: snipTurn(SNIP.text, "what does this mean?") });
   });
 
-  it("a snip removed while its reply waits for the token still keeps that turn local", async () => {
+  it("the picture never leaves the page on a request that carries no token", async () => {
+    const noToken = setup();
+    noToken.s.attachSnip(SNIP);
+    await noToken.s.send("what does this mean?");
+    expect(noToken.side.requests[0].messages.at(-1)).toEqual({ role: "user", content: snipTurn(SNIP.text, "what does this mean?") });
+    expect(JSON.stringify(noToken.side.requests[0])).not.toContain(IMAGE.data);
+
+    const incognito = setup({ getToken: async () => TOKEN, incognito: true });
+    gatewayLike(incognito.side);
+    incognito.s.attachSnip(SNIP);
+    await incognito.s.send("what does this mean?");
+    expect(incognito.side.tokens).toEqual([null]);
+    expect(JSON.stringify(incognito.side.requests[0])).not.toContain(IMAGE.data);
+    expect(incognito.store.patch).not.toHaveBeenCalled();
+    expect(incognito.chat.snipSave).not.toHaveBeenCalled();
+  });
+
+  it("a snip attached and removed without a question sends nothing and saves nothing", async () => {
+    const t = setup({ getToken: async () => TOKEN });
+    gatewayLike(t.side);
+    t.s.attachSnip(SNIP);
+    t.s.detach();
+    await t.s.send("hi");
+    expect(t.side.tokens).toEqual([TOKEN]);
+    expect(t.side.requests[0].messages.at(-1)!.images).toBeUndefined();
+    expect(t.chat.snipSave).not.toHaveBeenCalled();
+    expect(t.chat.snipRemove).not.toHaveBeenCalled();
+  });
+
+  it("a snip removed while its reply waits for the token is still sent for that question, as it was read", async () => {
     let release!: (t: string) => void;
     const { s, side } = setup({ getToken: () => new Promise<string>((r) => { release = r; }) });
     gatewayLike(side);
@@ -1399,10 +1304,246 @@ describe("a screen snip and the Claude engine", () => {
     s.detach();
     release?.(TOKEN);
     await sending;
-    expect(side.tokens).toEqual([null]);
-    expect(side.requests[0].messages.at(-1)!.content).toBe(snipTurn(SNIP.text, "what does this mean?"));
+    expect(side.tokens).toEqual([TOKEN]);
+    expect(side.requests[0].messages.at(-1)!.images).toEqual([WIRE_IMAGE]);
+  });
+
+  it("the thread and the store keep the plain question, and the snip text and picture are not in either", async () => {
+    const t = setup({ getToken: async () => TOKEN });
+    t.s.attachSnip(SNIP);
+    await t.s.send("what does this mean?");
+    expect(t.s.getState().messages.map((m) => m.content)).toEqual(["what does this mean?", "Hello there."]);
+    expect(JSON.stringify(t.store.doc)).not.toContain("Build failed");
+    expect(JSON.stringify(t.store.doc)).not.toContain(IMAGE.data);
+    expect(JSON.stringify(t.s.getState())).not.toContain(IMAGE.data);
+  });
+
+  it("a snip turn marks the saved conversation as snipped, not local-only, and a plain one is not marked", async () => {
+    const { s, store } = setup({ getToken: async () => TOKEN });
+    await s.send("hi");
+    expect(store.doc.conversations[0].snipped).toBeUndefined();
+    s.attachSnip(SNIP);
+    await s.send("what does this mean?");
+    expect(store.doc.conversations[0].snipped).toBe(true);
+    expect(store.doc.conversations[0].localOnly).toBeUndefined();
+    s.detach();
+    await s.send("thanks");
+    expect(store.doc.conversations[0].snipped).toBe(true);
+  });
+
+  describe("kept with its conversation", () => {
+    it("is saved once the reply is saved, under the conversation's store id, and not again on the next question", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      t.s.attachSnip(SNIP);
+      await t.s.send("what does this mean?");
+      expect(t.chat.snipSave).toHaveBeenCalledTimes(1);
+      expect(t.chat.snipSave).toHaveBeenCalledWith(savedId(t), expect.objectContaining({ text: SNIP.text, thumb: SNIP.thumb, image: IMAGE, capturedAt: expect.any(Number) }));
+      await t.s.send("and how do I fix it?");
+      expect(t.chat.snipSave).toHaveBeenCalledTimes(1);
+    });
+
+    it("replacing the snip saves the new one under the same conversation", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      t.s.attachSnip(SNIP);
+      await t.s.send("what does this mean?");
+      t.s.attachSnip({ ...SNIP, text: "Second screen" });
+      await t.s.send("and this one?");
+      expect(t.chat.snipSave).toHaveBeenCalledTimes(2);
+      expect(t.chat.snipSave).toHaveBeenLastCalledWith(savedId(t), expect.objectContaining({ text: "Second screen" }));
+    });
+
+    it("keeps the time the snip was taken, so reopening the chat does not extend its three days", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      t.s.attachSnip(SNIP);
+      const taken = t.store.now() + 1;
+      await t.s.send("what does this mean?");
+      const saved = t.chat.snipSave.mock.calls[0][1] as { capturedAt: number };
+      expect(saved.capturedAt).toBeGreaterThanOrEqual(taken - 5);
+      expect(saved.capturedAt).toBeLessThan(taken + 50);
+      expect(await t.s.openConversation(savedId(t))).toBe(true);
+      await t.s.send("again");
+      expect(t.chat.snipSave).toHaveBeenCalledTimes(1);
+    });
+
+    it("reopening the conversation brings the snip back, and the next question sends its picture to Claude", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      gatewayLike(t.side);
+      t.s.attachSnip(SNIP);
+      await t.s.send("what does this mean?");
+      const id = savedId(t);
+      t.s.newConversation();
+      expect(t.s.getState().snipThumb).toBeNull();
+      expect(t.chat.snipRemove).not.toHaveBeenCalled();
+      expect(await t.s.openConversation(id)).toBe(true);
+      expect(t.s.getState().snipThumb).toBe(SNIP.thumb);
+      await t.s.send("one more question");
+      const asked = t.side.requests.at(-1)!.messages.at(-1)!;
+      expect(asked.content).toBe(snipTurn(SNIP.text, "one more question"));
+      expect(asked.images).toEqual([WIRE_IMAGE]);
+      expect(t.side.tokens.at(-1)).toBe(TOKEN);
+    });
+
+    it("a snip that expired or was deleted is simply not there, and the chat still works", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      t.s.attachSnip(SNIP);
+      await t.s.send("what does this mean?");
+      const id = savedId(t);
+      t.snips.delete(id);
+      expect(await t.s.openConversation(id)).toBe(true);
+      expect(t.s.getState().snipThumb).toBeNull();
+      await t.s.send("hello?");
+      expect(t.side.requests.at(-1)!.messages.at(-1)!.images).toBeUndefined();
+    });
+
+    it("a conversation that once had a snip stays out of long-term memory after the snip expired", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      t.s.attachSnip(SNIP);
+      await t.s.send("what does this mean?");
+      const id = savedId(t);
+      t.snips.delete(id);
+      expect(await t.s.openConversation(id)).toBe(true);
+      await t.s.send("thanks");
+      expect(t.memory.observe).not.toHaveBeenCalled();
+    });
+
+    it("removing the chip removes the kept snip; so does attaching a file", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      t.s.attachSnip(SNIP);
+      await t.s.send("what does this mean?");
+      const id = savedId(t);
+      t.s.detach();
+      expect(t.chat.snipRemove).toHaveBeenCalledWith(id);
+      expect(t.snips.has(id)).toBe(false);
+
+      t.s.attachSnip(SNIP);
+      await t.s.send("again");
+      t.s.attach("Lunch limit: $20.", "file");
+      expect(t.chat.snipRemove).toHaveBeenCalledTimes(2);
+    });
+
+    it("deleting the open conversation removes its snip; a new conversation leaves it with the old one", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      t.s.attachSnip(SNIP);
+      await t.s.send("what does this mean?");
+      const id = savedId(t);
+      t.s.newConversation();
+      expect(t.chat.snipRemove).not.toHaveBeenCalled();
+      expect(await t.s.openConversation(id)).toBe(true);
+      expect(await t.s.deleteOpen()).toBe(true);
+      expect(t.chat.snipRemove).toHaveBeenCalledWith(id);
+    });
+
+    it("a host that cannot save the snip does not break the chat", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      t.chat.snipSave.mockRejectedValue(new Error("disk full"));
+      t.s.attachSnip(SNIP);
+      await t.s.send("what does this mean?");
+      expect(t.s.getState().phase).toBe("idle");
+      expect(t.s.getState().error).toBeNull();
+      expect(t.s.getState().messages.at(-1)!.content).toBe("Hello there.");
+    });
+
+    it("an old chat marked local-only, and a chat seeded from one, still stay on the local model", async () => {
+      const msgs = [{ role: "user" as const, content: "earlier", at: 1 }, { role: "assistant" as const, content: "reply", at: 2 }];
+      const t = setup({ getToken: async () => TOKEN, init: (d) => { d.conversations.push({ id: "old", title: "Old", pinned: false, createdAt: 1, updatedAt: 1, messages: msgs, localOnly: true }); } });
+      gatewayLike(t.side);
+      expect(await t.s.openConversation("old")).toBe(true);
+      await t.s.send("more");
+      expect(t.side.tokens).toEqual([null]);
+      expect(t.store.doc.conversations.find((c) => c.id === "old")!.localOnly).toBe(true);
+
+      const seeded = setup({ getToken: async () => TOKEN, init: (d) => { d.settings.recall = true; d.conversations.push({ id: "old", title: "Old", pinned: false, createdAt: 1, updatedAt: 1, messages: msgs, localOnly: true }); } });
+      gatewayLike(seeded.side);
+      await seeded.s.send("hi again");
+      await seeded.s.send("and more");
+      expect(seeded.side.tokens).toEqual([null, null]);
+    });
+
+    it("a new chat seeded from a snip chat made today can use Claude, and stays out of long-term memory", async () => {
+      const msgs = [{ role: "user" as const, content: "earlier", at: 1 }, { role: "assistant" as const, content: "reply", at: 2 }];
+      const t = setup({ getToken: async () => TOKEN, init: (d) => { d.settings.recall = true; d.conversations.push({ id: "snipped", title: "Snipped", pinned: false, createdAt: 1, updatedAt: 1, messages: msgs, snipped: true }); } });
+      gatewayLike(t.side);
+      await t.s.send("hi again");
+      expect(t.side.tokens).toEqual([TOKEN]);
+      expect(t.side.requests[0].messages[0]).toEqual({ role: "user", content: "earlier" });
+      expect(t.memory.observe).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("reopening the chat window", () => {
+    const WINDOW = 30 * 60_000;
+    const twin = (t: ReturnType<typeof setup>) => createSession({ ports: t.ports, url: "http://x", conversations: t.conv, fetchImpl: t.side.fetchImpl, now: t.store.now, getToken: async () => TOKEN });
+
+    it("resumes the conversation used a moment ago, with its snip", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      gatewayLike(t.side);
+      t.s.attachSnip(SNIP);
+      await t.s.send("what does this mean?");
+      expect(t.chat.setActive).toHaveBeenLastCalledWith(savedId(t));
+      const fresh = twin(t);
+      expect(await fresh.resumeRecent(WINDOW)).toBe(true);
+      expect(fresh.getState().messages.map((m) => m.content)).toEqual(["what does this mean?", "Hello there."]);
+      expect(fresh.getState().snipThumb).toBe(SNIP.thumb);
+      await fresh.send("and the next step?");
+      expect(t.side.requests.at(-1)!.messages.at(-1)!.images).toEqual([WIRE_IMAGE]);
+    });
+
+    it("starts empty once the last conversation is older than the window", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      await t.s.send("hi");
+      t.active.at = t.store.now() - WINDOW - 1000;
+      const fresh = twin(t);
+      expect(await fresh.resumeRecent(WINDOW)).toBe(false);
+      expect(fresh.getState().messages).toEqual([]);
+    });
+
+    it("starts empty after New chat, after deleting the open chat, and when nothing was used", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      expect(await twin(t).resumeRecent(WINDOW)).toBe(false);
+      await t.s.send("hi");
+      t.s.newConversation();
+      expect(t.chat.setActive).toHaveBeenLastCalledWith(null);
+      expect(await twin(t).resumeRecent(WINDOW)).toBe(false);
+
+      await t.s.send("another");
+      expect(await twin(t).resumeRecent(WINDOW)).toBe(true);
+      expect(await t.s.deleteOpen()).toBe(true);
+      expect(t.chat.setActive).toHaveBeenLastCalledWith(null);
+      expect(await twin(t).resumeRecent(WINDOW)).toBe(false);
+    });
+
+    it("opening a chat from the history makes it the one to resume", async () => {
+      const t = setup({ getToken: async () => TOKEN, init: (d) => { d.conversations.push({ id: "old", title: "Old", pinned: false, createdAt: 1, updatedAt: 1, messages: [{ role: "user", content: "earlier", at: 1 }] }); } });
+      expect(await t.s.openConversation("old")).toBe(true);
+      expect(t.chat.setActive).toHaveBeenLastCalledWith("old");
+    });
+
+    it("never replaces a chat that already has messages or is mid-reply", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      await t.s.send("hi");
+      const busy = twin(t);
+      await busy.send("something else");
+      expect(await busy.resumeRecent(WINDOW)).toBe(false);
+      expect(busy.getState().messages.map((m) => m.content)).toEqual(["something else", "Hello there."]);
+    });
+
+    it("a conversation deleted since, or a host that cannot say, starts empty", async () => {
+      const t = setup({ getToken: async () => TOKEN });
+      t.active.id = "gone";
+      t.active.at = t.store.now();
+      expect(await twin(t).resumeRecent(WINDOW)).toBe(false);
+      t.chat.getActive.mockRejectedValue(new Error("no host"));
+      expect(await twin(t).resumeRecent(WINDOW)).toBe(false);
+    });
+
+    it("an incognito chat is never remembered as the one to resume", async () => {
+      const t = setup({ getToken: async () => TOKEN, incognito: true });
+      await t.s.send("hi");
+      expect(t.chat.setActive).not.toHaveBeenCalledWith(expect.stringMatching(/./));
+    });
   });
 });
+
 
 describe("deleting the open conversation", () => {
   it("removes it from the store, keeps the others and starts a new one", async () => {

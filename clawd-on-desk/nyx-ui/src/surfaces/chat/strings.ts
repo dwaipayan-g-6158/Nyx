@@ -31,7 +31,7 @@ const EN = {
   sourceChip: (n: number) => `Remove source (${n} passages) ×`,
   sourceLabel: (n: number) => `Source attached · ${n} passages`,
   snip: "Snip a screen area",
-  snipLabel: "Screenshot · read as text (local)",
+  snipLabel: "Screenshot · sent to Claude if connected",
   snipRemove: "Remove screenshot ×",
   snipNoText: "No text found in that area. Nothing attached.",
   snipFailed: "Could not read that area.",

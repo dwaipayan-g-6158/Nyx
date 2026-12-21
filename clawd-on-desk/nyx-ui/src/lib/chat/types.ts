@@ -1,7 +1,9 @@
 // Shared chat types. The store shapes mirror src/nyx-store-ops.js (vault v3, contract C6).
 
 export type Role = "user" | "assistant" | "system";
-export type Msg = { role: Role; content: string };
+/** A picture for Claude on a user turn, as /api/chat takes it. The local model never gets it. */
+export type MsgImage = { media_type: "image/png" | "image/jpeg"; data: string };
+export type Msg = { role: Role; content: string; images?: MsgImage[] };
 
 /**
  * A message in the session. `id` is `${at}-${index}`; `stopped` and `canRegenerate` are session-only.
@@ -32,7 +34,11 @@ export type ChatParams = {
 
 export type Note = { id: string; text: string; category: string; tags: string[]; pinned: boolean; createdAt: number };
 export type Task = { id: string; text: string; due: number | null; done: boolean; source: "manual" | "brief"; createdAt: number };
-export type Conversation = { id: string; title: string; pinned: boolean; createdAt: number; updatedAt: number; messages: StoredMessage[]; localOnly?: boolean };
+/**
+ * `localOnly`: set by an older Nyx once a turn read a snip; such a chat stays on the local model for good. `snipped`: a turn of this
+ * chat read a screen snip, so it stays out of long-term memory; it can still use Claude.
+ */
+export type Conversation = { id: string; title: string; pinned: boolean; createdAt: number; updatedAt: number; messages: StoredMessage[]; localOnly?: boolean; snipped?: boolean };
 export type ConvSummary = { id: string; title: string; pinned: boolean; updatedAt: number; preview: string };
 
 export type StoreDoc = {

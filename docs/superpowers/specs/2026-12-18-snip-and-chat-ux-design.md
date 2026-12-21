@@ -1,5 +1,7 @@
 # Snip to ask, a calmer chat and hands-free voice
 
+> **Superseded in part, 2026-12-21.** The rules below that a snip stays on this PC, that its picture is kept in memory only, and that a conversation which read a snip stays on the local model were replaced on purpose: with Claude connected and the chat not Incognito, the picture and its text go to Claude with each question, and Nyx keeps them encrypted beside the conversation for 3 days. See the 2026-12-21 entries in `CHANGELOG.md` and "Snip a screen area" in `docs/USER-GUIDE.md`. The rest of this document is unchanged.
+
 Date: 2026-12-18. Status: draft for the owner's approval. Branch: `feat/snip-and-chat-ux` (worktree `.claude/worktrees/snip-and-chat-ux`), cut from `main` at 02b8e54.
 
 ## Intent

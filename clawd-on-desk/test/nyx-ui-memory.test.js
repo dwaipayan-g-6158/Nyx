@@ -250,6 +250,19 @@ test("clearAll removes every note and saved chat, pinned ones too, and keeps tas
   assert.deepEqual(svc.getState(), { incognito: false, recall: true, historyDays: 90, noteCount: 0 });
 });
 
+test("clearAll also deletes the saved screenshots, and a failing delete does not undo it", t => {
+  let cleared = 0;
+  const { store } = setup(t);
+  const svc = createMemoryService({ store, now: () => NOW, onCleared: () => { cleared += 1; } });
+  store.update(d => { d.conversations.push(conversation("c1", NOW)); return d; });
+  svc.clearAll();
+  assert.equal(cleared, 1);
+  store.update(d => { d.conversations.push(conversation("c2", NOW)); return d; });
+  const failing = createMemoryService({ store, now: () => NOW, onCleared: () => { throw new Error("disk"); } });
+  assert.doesNotThrow(() => failing.clearAll());
+  assert.deepEqual(store.read().conversations, []);
+});
+
 test("clearAll still works while incognito, and an empty memory is not rewritten", t => {
   const { svc, store, events } = setup(t);
   svc.add({ text: "Prefers tea" });

@@ -94,6 +94,7 @@ const { registerNyxUiIpc } = require("./nyx-ui-ipc");
 const { registerAll: registerNyxUiDomains } = require("./nyx-ui-domains");
 const { getSurface: getNyxUiSurface } = require("./nyx-ui-surfaces");
 const { createStore: createNyxStore } = require("./nyx-store");
+const { createSnipStore: createNyxSnipStore, liveConversationIds: nyxLiveConversationIds } = require("./nyx-snip-store");
 const { activeNyxChat, hasBuiltSurface, openSettingsRoute, toggleThinkingRoute } = require("./nyx-host-routing");
 const { createHudChatGuard, isChatModuleOpen } = require("./nyx-hud-chat-guard");
 const nyxMood = require("./nyx-mood");
@@ -642,6 +643,18 @@ function getNyxStore() {
   }
   return _nyxStore;
 }
+// The screen snip kept with a saved chat, encrypted, deleted three days after it was taken (nyx-snip-store.js).
+let _nyxSnips = null;
+function getNyxSnips() {
+  if (!_nyxSnips) {
+    _nyxSnips = createNyxSnipStore({
+      dir: path.join(app.getPath("userData"), "nyx-snips"),
+      safeStorage: require("electron").safeStorage,
+      liveIds: nyxLiveConversationIds({ read: () => getNyxStore().read() }),
+    });
+  }
+  return _nyxSnips;
+}
 // The vanilla settings window as surface "classic-settings" (A2 Request 4).
 nyxUiHost.registerOpener("classic-settings", () => { settingsWindowRuntime.open(); });
 // Set once the session HUD exists (below): opening the chat closes the hover strip.
@@ -655,6 +668,13 @@ const nyxUiDeps = {
   settingsController: _settingsController,
   settingsWindowRuntime,
   store: { read: () => getNyxStore().read(), update: (mutator) => getNyxStore().update(mutator) },
+  snips: {
+    save: (id, snip) => getNyxSnips().save(id, snip),
+    load: (id) => getNyxSnips().load(id),
+    remove: (id) => getNyxSnips().remove(id),
+    sweep: () => getNyxSnips().sweep(),
+    clear: () => getNyxSnips().clear(),
+  },
   app,
   shell,
   screen,
