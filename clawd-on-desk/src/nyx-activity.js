@@ -37,16 +37,81 @@ function createInputIdleProbe(options = {}) {
   };
 }
 
+// Keyboard-only activity for "only typing counts as busy". The pet's own window
+// registers for keyboard Raw Input with RIDEV_INPUTSINK, so WM_INPUT arrives
+// while another app has focus. Each message only stamps the time: the key is
+// never read (GetRawInputData is not called). Re-registers when the window is
+// recreated. Returns null from typingIdleMs() when it cannot listen, so the
+// caller falls back to all input.
+const WM_INPUT = 0x00ff;
+const RIDEV_INPUTSINK = 0x00000100;
+const HID_USAGE_PAGE_GENERIC = 0x01;
+const HID_USAGE_GENERIC_KEYBOARD = 0x06;
+
+function createTypingProbe(options = {}) {
+  const isWin = options.isWin != null ? !!options.isWin : process.platform === "win32";
+  const getWindow = typeof options.getWindow === "function" ? options.getWindow : () => null;
+  const now = typeof options.now === "function" ? options.now : Date.now;
+  const onError = typeof options.onError === "function" ? options.onError : () => {};
+  let register = null;
+  let attached = null; // the BrowserWindow we hooked
+  let lastKeyAt = now();
+  let failed = !isWin;
+
+  function load() {
+    const koffi = options.koffi || require("koffi");
+    const user32 = koffi.load("user32.dll");
+    let device;
+    try {
+      device = koffi.struct("NyxRAWINPUTDEVICE", { usUsagePage: "uint16", usUsage: "uint16", dwFlags: "uint32", hwndTarget: "uintptr_t" });
+    } catch {
+      device = "NyxRAWINPUTDEVICE"; // declared already
+    }
+    const fn = user32.func("bool __stdcall RegisterRawInputDevices(NyxRAWINPUTDEVICE* devices, uint32 count, uint32 size)");
+    const size = koffi.sizeof(device);
+    return (hwnd) => fn([{ usUsagePage: HID_USAGE_PAGE_GENERIC, usUsage: HID_USAGE_GENERIC_KEYBOARD, dwFlags: RIDEV_INPUTSINK, hwndTarget: hwnd }], 1, size);
+  }
+
+  function attach() {
+    const win = getWindow();
+    if (!win || (typeof win.isDestroyed === "function" && win.isDestroyed())) return false;
+    if (win === attached) return true;
+    try {
+      if (!register) register = load();
+      const handle = win.getNativeWindowHandle();
+      const hwnd = handle.length >= 8 ? handle.readBigUInt64LE(0) : BigInt(handle.readUInt32LE(0));
+      if (!register(hwnd)) throw new Error("RegisterRawInputDevices failed");
+      win.hookWindowMessage(WM_INPUT, () => { lastKeyAt = now(); });
+      attached = win;
+      return true;
+    } catch (err) {
+      failed = true;
+      onError(err);
+      return false;
+    }
+  }
+
+  return {
+    // ms since the last key press anywhere in the session, or null when unknown.
+    typingIdleMs() {
+      if (failed || !attach()) return null;
+      return Math.max(0, now() - lastKeyAt);
+    },
+  };
+}
+
 const AGENT_BUSY_STATES = new Set(["thinking", "working", "juggling", "sweeping", "carrying", "notification", "attention", "error"]);
 
-// signals: { inputIdleMs, agentState, inCall, fullscreen }
+// signals: { inputIdleMs, typingIdleMs, agentState, inCall, fullscreen }
+// Busy is typing (any input when typingIdleMs is unknown); away is no input at all.
 function classifyActivity(signals = {}) {
   const idle = Number.isFinite(signals.inputIdleMs) ? signals.inputIdleMs : 0;
+  const busyIdle = Number.isFinite(signals.typingIdleMs) ? signals.typingIdleMs : idle;
   if (signals.inCall || signals.fullscreen) return "busy";
   if (AGENT_BUSY_STATES.has(signals.agentState)) return "busy";
-  if (idle < BUSY_INPUT_MS) return "busy";
+  if (busyIdle < BUSY_INPUT_MS) return "busy";
   if (idle >= AWAY_INPUT_MS) return "away";
   return "present";
 }
 
-module.exports = { createInputIdleProbe, classifyActivity, BUSY_INPUT_MS, AWAY_INPUT_MS, AGENT_BUSY_STATES };
+module.exports = { createInputIdleProbe, createTypingProbe, classifyActivity, BUSY_INPUT_MS, AWAY_INPUT_MS, AGENT_BUSY_STATES };

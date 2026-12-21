@@ -49,7 +49,7 @@ export const en = {
   "settings.appearance.petSize": "Pet size",
   "settings.appearance.petSizeDesc": "How large Nyx appears on your desktop.",
   "settings.appearance.petLife": "Pet life",
-  "settings.appearance.petLifeDesc": "While you are quiet, Nyx walks, runs, jumps onto window tops and visits your other monitors, then comes back to where you last dropped it. It goes home as soon as you type, join a call or an agent starts working.",
+  "settings.appearance.petLifeDesc": "While you are quiet, Nyx walks, runs, jumps onto window tops and visits your other monitors, then comes back to where you last dropped it. It goes home as soon as you type, join a call or an agent starts working; using the mouse does not send it home.",
   "settings.appearance.petLiveliness": "Liveliness",
   "settings.appearance.petLivelinessDesc": "How often Nyx goes on a trip while you are quiet.",
   "settings.appearance.petLivelinessCalm": "Calm (every 3-6 min)",

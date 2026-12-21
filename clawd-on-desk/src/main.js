@@ -100,7 +100,7 @@ const nyxMood = require("./nyx-mood");
 const { createPetBehaviors, roamSvgFor } = require("./nyx-pet-behaviors");
 const { createPetLife } = require("./nyx-pet-life");
 const { createWindowRectProbe } = require("./nyx-pet-world");
-const { createInputIdleProbe, classifyActivity } = require("./nyx-activity");
+const { createInputIdleProbe, createTypingProbe, classifyActivity } = require("./nyx-activity");
 const { resolveMotionFile, motionDuration } = require("./nyx-pet-motion");
 const { createPetHop } = require("./nyx-pet-hop");
 const { classifyDrop } = require("./nyx-drop-router");
@@ -3922,6 +3922,11 @@ const nyxInputIdleMs = createInputIdleProbe({
   fallback: () => null,
   onError: (err) => console.warn("Nyx: input idle probe unavailable:", err && err.message),
 });
+// Only typing sends the pet home; the mouse alone does not (owner's choice, 2026-12-22).
+const nyxTyping = createTypingProbe({
+  getWindow: () => win,
+  onError: (err) => console.warn("Nyx: keyboard activity unavailable, any input counts as busy:", err && err.message),
+});
 function isNyxPetHopAway() {
   return !!(petHop && petHop.homeBounds());
 }
@@ -3963,10 +3968,14 @@ nyxPetLife = createPetLife({
   listWindows: () => nyxWindowRects.list(),
   getActivity: () => {
     const idleMs = nyxInputIdleMs();
+    const typingIdleMs = nyxTyping.typingIdleMs();
+    const anyIdle = Number.isFinite(idleMs) ? idleMs : 0;
     return {
-      idleMs: Number.isFinite(idleMs) ? idleMs : 0,
+      // Trips wait for quiet typing, not a still mouse.
+      idleMs: Number.isFinite(typingIdleMs) ? typingIdleMs : anyIdle,
       level: classifyActivity({
-        inputIdleMs: Number.isFinite(idleMs) ? idleMs : 0,
+        inputIdleMs: anyIdle,
+        typingIdleMs,
         agentState: _state.getCurrentState(),
         inCall: nyxUiDeps.isQuiet() || !!(nyxUi.modules.brief && typeof nyxUi.modules.brief.isInMeeting === "function" && nyxUi.modules.brief.isInMeeting()),
         fullscreen: nyxLastForegroundFullscreen,
