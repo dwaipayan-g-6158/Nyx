@@ -84,7 +84,7 @@ function startRetention({ store, settingsController, now = Date.now, log = () =>
   return settingsController.subscribeKey("nyxHistoryDays", value => sync(historyDaysOrDefault(value)));
 }
 
-function createMemoryService({ store, settingsController, now = Date.now, newId = kind => kind + "-" + crypto.randomUUID(), emit = () => {} }) {
+function createMemoryService({ store, settingsController, now = Date.now, newId = kind => kind + "-" + crypto.randomUUID(), emit = () => {}, onCleared = () => {} }) {
   // Reads the document; an unreadable store is an error the manager can show.
   function readDoc() {
     const doc = store.read();
@@ -224,6 +224,8 @@ function createMemoryService({ store, settingsController, now = Date.now, newId 
       delete d.meta.dismissed;
       return d;
     });
+    // The screenshots kept with those chats go too; a failure here must not undo the clear.
+    try { onCleared(); } catch { /* the sweep removes what is left, as its chats are gone */ }
     emit("changed");
     emit("cleared");
     return counts;
@@ -334,6 +336,7 @@ function create(deps) {
       const send = deps.broadcast || (deps.host && deps.host.broadcast);
       if (send) send("memory", event, payload);
     },
+    onCleared: () => { if (deps.snips) deps.snips.clear(); },
   });
   const handlers = {};
   for (const name of METHODS) handlers[name] = payload => service[name](payload);

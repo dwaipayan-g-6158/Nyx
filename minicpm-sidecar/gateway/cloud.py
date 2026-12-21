@@ -119,6 +119,10 @@ def classify(exc: BaseException) -> CloudUnavailable:
     return CloudUnavailable("request")
 
 
+def _image_block(image: dict) -> dict:
+    return {"type": "image", "source": {"type": "base64", "media_type": image["media_type"], "data": image["data"]}}
+
+
 def to_anthropic(system: str, messages: list[dict]) -> tuple[str, list[dict]]:
     """Shape llama-style chat messages into an Anthropic payload: `(system, turns)`.
 
@@ -126,23 +130,39 @@ def to_anthropic(system: str, messages: list[dict]) -> tuple[str, list[dict]]:
     dropped, consecutive turns of one role are merged, and leading assistant turns
     are skipped so the first turn is the user's. A trailing assistant turn is dropped too:
     it would be a prefill, which the API rejects. Raises ValueError without a user turn.
+
+    A user message may carry `images` (`{"media_type", "data"}`, base64): its turn becomes the image
+    blocks followed by one text block, and a turn with no image stays a plain string. Images on any other
+    role are ignored, and a user turn with an image and no text is kept.
     """
     system_parts = [system] if system else []
     turns: list[dict] = []
+    pictures: list[list[dict]] = []  # the images of each turn in `turns`, same index
     for message in messages:
         role, text = message.get("role"), message.get("content") or ""
+        images = list(message.get("images") or []) if role == "user" else []
         if role == "system":
             if text:
                 system_parts.append(text)
-        elif role in ("user", "assistant") and text.strip():
+        elif role in ("user", "assistant") and (text.strip() or images):
             if turns and turns[-1]["role"] == role:
-                turns[-1]["content"] += "\n\n" + text
+                if text.strip():
+                    turns[-1]["content"] = (turns[-1]["content"] + "\n\n" + text) if turns[-1]["content"] else text
+                pictures[-1].extend(images)
             elif turns or role == "user":
-                turns.append({"role": role, "content": text})
+                turns.append({"role": role, "content": text if text.strip() else ""})
+                pictures.append(images)
     if turns and turns[-1]["role"] == "assistant":
         turns.pop()
+        pictures.pop()
     if not turns:
         raise ValueError("no user turn to send to Claude")
+    for turn, images in zip(turns, pictures):
+        if images:
+            blocks = [_image_block(image) for image in images]
+            if turn["content"]:
+                blocks.append({"type": "text", "text": turn["content"]})
+            turn["content"] = blocks
     return "\n\n".join(system_parts), turns
 
 

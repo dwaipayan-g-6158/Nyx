@@ -231,6 +231,78 @@ def test_history_with_no_user_turn_falls_back_without_cooldown(world):
     assert world.state() == "ready"
 
 
+# --- a screen snip's image -------------------------------------------------------
+
+PNG = "iVBORw0KGgo="
+
+
+def snip_message(question: str = "What does this say?", *, media_type: str = "image/png", data: str = PNG) -> dict:
+    return {"role": "user", "content": question, "images": [{"media_type": media_type, "data": data}]}
+
+
+def test_a_snip_image_goes_to_claude_beside_the_text(world):
+    response = world.post(messages=[snip_message()])
+
+    assert events(response) == [CLAUDE_START, {"event": "delta", "content": "Four."}, {"event": "end"}]
+    (request,) = world.client.requests
+    assert request["messages"] == [
+        {
+            "role": "user",
+            "content": [
+                {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": PNG}},
+                {"type": "text", "text": "What does this say?"},
+            ],
+        }
+    ]
+
+
+def test_a_snip_image_never_reaches_the_local_model(world):
+    # No token, so Claude is not the route: the local model gets the text and nothing else.
+    response = world.post(headers=None, messages=[snip_message()])
+
+    assert events(response) == [LOCAL_START, *LOCAL_REPLY]
+    assert world.client.requests == []
+    (call,) = world.llama.calls
+    assert all(set(m) == {"role", "content"} for m in call["messages"])
+    assert PNG not in json.dumps(call["messages"])
+
+
+def test_a_snip_falls_back_to_the_text_alone_when_claude_fails_first(make_world, monkeypatch):
+    monkeypatch.setattr(cloud, "FIRST_EVENT_TIMEOUT_S", 0.05)
+    world = make_world(FakeClient([HANG]))
+
+    response = world.post(messages=[snip_message("What is the meeting room?")])
+
+    assert events(response) == [{**LOCAL_START, "fallback": "timeout"}, *LOCAL_REPLY]
+    (call,) = world.llama.calls
+    assert call["messages"][-1] == {"role": "user", "content": "What is the meeting room?"}
+    assert PNG not in json.dumps(call["messages"])
+
+
+def test_the_image_is_not_logged(world, gateway_logs):
+    events(world.post(messages=[snip_message()]))
+    assert all(PNG not in record.getMessage() for record in gateway_logs)
+
+
+BAD_IMAGE_BODIES = {
+    "a gif": [snip_message(media_type="image/gif")],
+    "not base64": [snip_message(data="not base64!")],
+    "an empty image": [snip_message(data="")],
+    "too large": [snip_message(data="A" * (server_mod.MAX_IMAGE_BASE64_CHARS + 4))],
+    "on an assistant turn": [{"role": "assistant", "content": "hi", "images": snip_message()["images"]}, snip_message()],
+    "two in one message": [{**snip_message(), "images": snip_message()["images"] * 2}],
+    "too many in a request": [snip_message(), snip_message(), snip_message()],
+}
+
+
+@pytest.mark.parametrize("messages", BAD_IMAGE_BODIES.values(), ids=BAD_IMAGE_BODIES.keys())
+def test_a_bad_image_is_refused_before_anything_is_sent(world, messages):
+    response = world.post(messages=messages)
+
+    assert response.status_code == 422
+    assert world.client.requests == [] and world.llama.calls == []
+
+
 REFUSED_HEADERS = {
     "no token": {},
     "wrong token": {"X-Nyx-Token": "not-the-token"},

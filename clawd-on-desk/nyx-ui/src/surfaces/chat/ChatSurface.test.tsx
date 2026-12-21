@@ -456,7 +456,7 @@ describe("ChatSurface", () => {
       await tick(20);
       fireEvent.click(screen.getByRole("button", { name: "Snip a screen area" }));
       await tick(10);
-      expect(screen.getByText("Screenshot · read as text (local)")).toBeInTheDocument();
+      expect(screen.getByText("Screenshot · sent to Claude if connected")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "Voice" }));
       await tick(10);
       fireEvent.keyDown(window, chord);
@@ -465,7 +465,7 @@ describe("ChatSurface", () => {
       expect(sidecar.chats).toHaveLength(1);
       expect(sidecar.chats[0].messages.at(-1)!.content).toContain("Build failed: exit 1");
       expect(textbox()).toHaveValue("");
-      expect(screen.getByText("Screenshot · read as text (local)")).toBeInTheDocument();
+      expect(screen.getByText("Screenshot · sent to Claude if connected")).toBeInTheDocument();
     });
 
     it("with a non-empty draft the transcript is appended to the draft", async () => {
@@ -567,6 +567,39 @@ describe("ChatSurface delete", () => {
     await tick(30);
     expect(store.doc.conversations.map((c) => c.title)).toEqual(["hi"]);
     expect(screen.getAllByText("Hello there.").length).toBeGreaterThan(0);
+  });
+
+  it("deleting another chat from the history also removes the snip kept for it, and never the open chat's", async () => {
+    const { bridge, store } = chatBridge({ answers: { "chat.takeIntent": { mode: "conversation" }, "chat.snipRemove": { ok: true } }, init: (d) => { d.conversations.push(stored("old", "Old chat")); } });
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    await type("hi");
+    await tick(30);
+    fireEvent.click(screen.getByRole("button", { name: "Show chats" }));
+    await tick(20);
+    fireEvent.click(screen.getByRole("button", { name: "Delete Old chat" }));
+    await tick(10);
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Delete" }));
+    await tick(30);
+    expect(store.doc.conversations.map((c) => c.title)).toEqual(["hi"]);
+    expect(bridge.payloads("chat", "snipRemove")).toEqual([{ id: "old" }]);
+  });
+
+  it("a store that refuses to delete another chat leaves its snip alone", async () => {
+    const { bridge, store } = chatBridge({ answers: { "chat.takeIntent": { mode: "conversation" }, "chat.snipRemove": { ok: true } }, init: (d) => { d.conversations.push(stored("old", "Old chat")); } });
+    render(<ChatSurface bridge={bridge} />);
+    await tick(20);
+    await type("hi");
+    await tick(30);
+    fireEvent.click(screen.getByRole("button", { name: "Show chats" }));
+    await tick(20);
+    store.patch.mockRejectedValueOnce(new Error("disk"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete Old chat" }));
+    await tick(10);
+    fireEvent.click(within(dialog()).getByRole("button", { name: "Delete" }));
+    await tick(30);
+    expect(store.doc.conversations).toHaveLength(2);
+    expect(bridge.payloads("chat", "snipRemove")).toEqual([]);
   });
 
   it("deleting the open chat from the history starts a new one too", async () => {

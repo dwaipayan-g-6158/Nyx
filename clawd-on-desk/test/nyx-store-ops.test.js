@@ -157,3 +157,18 @@ test("a conversation keeps a localOnly marker through add, set and validation, a
     assert.equal(Object.prototype.hasOwnProperty.call(doc.conversations[0], "localOnly"), false);
   }
 });
+
+test("a conversation keeps a snipped marker through add, set and validation, and only a true one", () => {
+  const { validateDoc } = require("../src/nyx-store-ops");
+  const msg = { role: "user", content: "what does this mean?", at: 1 };
+  const added = applyOps(emptyDoc(), [{ op: "add", collection: "conversations", value: { title: "Snip", messages: [msg], snipped: true } }], ctx);
+  assert.equal(added.conversations[0].snipped, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(added.conversations[0], "localOnly"), false);
+  const renamed = applyOps(added, [{ op: "set", collection: "conversations", id: "n1", value: { title: "Renamed", messages: [msg, msg] } }], ctx);
+  assert.equal(renamed.conversations[0].snipped, true);
+  assert.equal(validateDoc(JSON.parse(JSON.stringify(renamed))).conversations[0].snipped, true);
+  for (const snipped of [false, "yes", 1, undefined]) {
+    const doc = applyOps(emptyDoc(), [{ op: "add", collection: "conversations", value: { title: "Plain", snipped } }], ctx);
+    assert.equal(Object.prototype.hasOwnProperty.call(doc.conversations[0], "snipped"), false);
+  }
+});

@@ -33,7 +33,7 @@ The chat is the default in 2.0. A single click on the pet opens it; `Ctrl+Shift+
 - Three sizes, switched in the header: **Compact**, **Conversation** and **Workspace** (Workspace adds a side panel with your tasks and your sources). The window is resizable and remembers each size.
 - A **Chats** sidebar with search, pinning and an **Incognito** switch (nothing is saved while it is on). In Conversation and Workspace sizes, **Find** (or `Ctrl+F`) searches inside the open conversation.
 - Replies are rendered as Markdown, with tables and highlighted code, and every message has **Copy**, **Read aloud** and, on the last reply, **Regenerate**.
-- **Attach a file** (PDF, Word, Excel, text, Markdown or CSV, up to 10 MB) and ask about it as often as you like, or for a summary, or take a **screen snip** (the snip button, the crop icon next to Attach: drag a region and Nyx reads the text in it, or copy a region with `Win+Shift+S`). Images are read as text only (Windows text recognition); Nyx does not understand pictures.
+- **Attach a file** (PDF, Word, Excel, text, Markdown or CSV, up to 10 MB) and ask about it as often as you like, or for a summary, or take a **screen snip** (the snip button, the crop icon next to Attach: drag a region and Nyx reads the text in it, or copy a region with `Win+Shift+S`). Dropped pictures are read as text only (Windows text recognition). With Claude connected, the picture of a snip you take with the snip button goes to Claude too, with no extra button, and Nyx keeps it encrypted on this PC with its chat for 3 days; Incognito or Claude off keeps it local.
 - **Voice**: the microphone button, a double-click on the pet or `Ctrl+Shift+Space` starts a hands-free conversation (a 1.0 second pause ends your turn, Nyx listens again after the reply and stops after about 30 seconds of silence), with a microphone picker, a microphone test and a speaker test.
 - If the classic chat is what you want, **Settings > Advanced** has the chat switch (labelled "Try the new chat"); turn it off to go back.
 
@@ -107,7 +107,7 @@ In the chat, `Enter` sends and `Shift+Enter` adds a line. `Esc` ends voice input
 
 ## Privacy and network use
 
-Chats, notes and memories are stored in an encrypted file on this PC (Windows data protection). Nyx runs its model on this PC, unless you add an Anthropic API key (last row). The only things that leave it are the requests below, and each happens only in the situation named.
+Chats, notes and memories are stored in an encrypted file on this PC (Windows data protection); the picture of a screen snip is kept in its own encrypted file beside its chat for 3 days. Nyx runs its model on this PC, unless you add an Anthropic API key (last row). The only things that leave it are the requests below, and each happens only in the situation named.
 
 | Host | When |
 | --- | --- |
@@ -118,7 +118,7 @@ Chats, notes and memories are stored in an encrypted file on this PC (Windows da
 | api.github.com | Nyx checks for an update. This happens only when **Check for updates automatically** (Settings > Privacy) is on, which it is not by default, or when you choose Check for Updates. |
 | petdex.dev and assets.petdex.dev | You click **Load gallery** in the pet gallery, or install a pet from it. |
 | api.telegram.org | Only if you turned on Telegram permission approval in the classic settings. |
-| api.anthropic.com | Only if you added an Anthropic API key: Nyx checks the key when you choose **Connect**, and again when you open **Settings > AI Engine** only while Claude is switched on; while Claude is switched on it also sends your chat messages and the text you ask it to work on. What is sent is listed in [Use Claude as the first engine](docs/USER-GUIDE.md#use-claude-as-the-first-engine). |
+| api.anthropic.com | Only if you added an Anthropic API key: Nyx checks the key when you choose **Connect**, and again when you open **Settings > AI Engine** only while Claude is switched on; while Claude is switched on it also sends your chat messages, the text you ask it to work on and the picture of a screen snip. What is sent is listed in [Use Claude as the first engine](docs/USER-GUIDE.md#use-claude-as-the-first-engine). |
 
 Everything else Nyx does talks to `127.0.0.1` on this PC. Recording starts only when you click Start, never in the background, and there is no wake word. Call audio is deleted after transcription.
 

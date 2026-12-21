@@ -17,12 +17,12 @@ import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, AsyncGenerator, List, Optional
+from typing import Any, AsyncGenerator, List, Literal, Optional
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, ValidationError, field_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
 from . import cloud as cloud_module
 from .brief_jobs import register_brief
@@ -52,9 +52,36 @@ IDENTITY_QUESTION = re.compile(
 # ── Request / response shapes ────────────────────────────────────────────────
 
 
+# A screen snip's picture rides on the user message that asks about it. Only Claude reads it: the local
+# model gets the text alone. 7,000,000 base64 characters is about 5 MB of image, the API's limit for one picture.
+MAX_IMAGE_BASE64_CHARS = 7_000_000
+MAX_IMAGES_PER_MESSAGE = 1
+MAX_IMAGES_PER_REQUEST = 2
+_BASE64 = re.compile(r"[A-Za-z0-9+/]+={0,2}")
+
+
+class ChatImage(BaseModel):
+    media_type: Literal["image/png", "image/jpeg"]
+    data: str = Field(..., min_length=4, max_length=MAX_IMAGE_BASE64_CHARS)
+
+    @field_validator("data")
+    @classmethod
+    def _base64_only(cls, value: str) -> str:
+        if not _BASE64.fullmatch(value):  # a fixed message: the submitted value is never echoed
+            raise ValueError("image data must be base64")
+        return value
+
+
 class ChatMessage(BaseModel):
     role: str = Field(..., description="'system' | 'user' | 'assistant'")
     content: str
+    images: Optional[List[ChatImage]] = Field(default=None, max_length=MAX_IMAGES_PER_MESSAGE)
+
+    @model_validator(mode="after")
+    def _images_belong_to_the_user(self) -> "ChatMessage":
+        if self.images and self.role != "user":
+            raise ValueError("only a user message can carry an image")
+        return self
 
 
 class ChatRequest(BaseModel):
@@ -75,6 +102,12 @@ class ChatRequest(BaseModel):
     # persona's stylistic bias. No-op when no adapter is currently
     # active.
     disable_adapter: bool = False
+
+    @model_validator(mode="after")
+    def _few_images(self) -> "ChatRequest":
+        if sum(len(m.images or []) for m in self.messages) > MAX_IMAGES_PER_REQUEST:
+            raise ValueError("too many images in one request")
+        return self
 
 
 def _check_proxy(value: Optional[str]) -> Optional[str]:
@@ -1028,7 +1061,7 @@ async def _route_chat(
     if claude is not None:
         stream = engine.stream_chat(
             system=_system_prompt(req, IDENTITY_CLOUD.format(label=claude.label)),
-            messages=[{"role": m.role, "content": m.content} for m in req.messages],
+            messages=[_claude_message(m) for m in req.messages],
             thinking=bool(req.thinking),
         )
         delivered = False
@@ -1194,6 +1227,14 @@ def _system_prompt(req: ChatRequest, identity: str) -> str:
     if not req.silent:
         system = (f"Your name is Nyx. When asked about your identity, answer exactly: {identity}\n" + system).strip()
     return system
+
+
+def _claude_message(m: ChatMessage) -> dict:
+    """A message as Claude gets it: the local route's `role` and `content`, plus the picture a snip carried."""
+    out: dict[str, Any] = {"role": m.role, "content": m.content}
+    if m.images:
+        out["images"] = [{"media_type": i.media_type, "data": i.data} for i in m.images]
+    return out
 
 
 def _build_messages(req: ChatRequest, identity: str = IDENTITY) -> list[dict]:

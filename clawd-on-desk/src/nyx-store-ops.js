@@ -65,8 +65,10 @@ const ITEMS = {
       createdAt: time(c.createdAt, "createdAt"),
       updatedAt: time(c.updatedAt ?? c.createdAt, "updatedAt"),
       messages: messages.map(message),
-      // Set once a turn of the chat read a screen snip: the chat stays on the local model. Absent otherwise.
+      // Older Nyx versions set this once a turn of the chat read a screen snip: the chat stays on the local model. Absent otherwise.
       ...(c.localOnly === true ? { localOnly: true } : {}),
+      // Set once a turn of the chat read a screen snip: the chat stays out of long-term memory. Absent otherwise.
+      ...(c.snipped === true ? { snipped: true } : {}),
     };
   },
 };

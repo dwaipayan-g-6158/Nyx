@@ -114,7 +114,7 @@ test("create touches nothing in deps and exposes the C14 and surface methods", (
   const names = [
     "open", "startVoice", "startWithDocument", "ask", "snipAndOpen",
     "takeIntent", "setMode", "hold", "ensureSidecar", "getParams", "getI18n", "voices", "speak", "stopSpeech",
-    "neural", "installVoice", "readContext", "snip", "loadAdapter", "getGatewayToken",
+    "neural", "installVoice", "readContext", "snip", "loadAdapter", "getGatewayToken", "snipSave", "snipLoad", "snipRemove", "setActive", "getActive",
   ];
   for (const name of names) assert.equal(typeof mod.handlers[name], "function", name);
   for (const name of ["enabled", "open", "openWithNote", "toggle", "startVoice", "reposition", "setPetDragging", "isOpen", "dismiss", "toggleThinking", "start", "dispose"]) {
@@ -475,6 +475,86 @@ test("readContext reads a file or a snip, holding the window during the dialog",
 test("a snip is Windows only", async () => {
   const { call } = setup({ deps: { platform: "linux", tools: { readSnip: async () => "x", readDocument: async () => null } } });
   await assert.rejects(call("readContext", { kind: "snip" }), /unsupported/i);
+});
+
+function fakeSnips() {
+  const kept = new Map();
+  const calls = [];
+  return {
+    calls,
+    save: (id, snip) => { calls.push(["save", id]); if (id === "bad") throw new Error("invalid conversation id"); kept.set(id, snip); },
+    load: (id) => { calls.push(["load", id]); return kept.get(id) || null; },
+    remove: (id) => { calls.push(["remove", id]); kept.delete(id); },
+    sweep: () => { calls.push(["sweep"]); return []; },
+  };
+}
+
+test("snipSave, snipLoad and snipRemove keep a conversation's snip through the host store", async () => {
+  const snips = fakeSnips();
+  const { call } = setup({ deps: { snips } });
+  const snip = { text: "t", thumb: "data:image/png;base64,AA==", image: { mediaType: "image/png", data: "AAAA", width: 1, height: 1 } };
+  assert.deepEqual(await call("snipSave", { id: "c-1", snip }), { ok: true });
+  assert.deepEqual(await call("snipLoad", { id: "c-1" }), snip);
+  assert.equal(await call("snipLoad", { id: "c-2" }), null);
+  assert.deepEqual(await call("snipRemove", { id: "c-1" }), { ok: true });
+  assert.equal(await call("snipLoad", { id: "c-1" }), null);
+});
+
+test("the snip methods are callable only from the chat window", async () => {
+  const snips = fakeSnips();
+  const { call } = setup({ deps: { snips } });
+  for (const method of ["snipSave", "snipLoad", "snipRemove"]) {
+    await assert.rejects(call(method, { id: "c-1", snip: {} }, PALETTE), /chat window/i, method);
+    await assert.rejects(call(method, { id: "c-1", snip: {} }, { id: "stranger" }), /chat window/i, method);
+  }
+  assert.deepEqual(snips.calls, []);
+});
+
+test("a snip the store refuses rejects, and without a snip store the methods say so", async () => {
+  await assert.rejects(setup({ deps: { snips: fakeSnips() } }).call("snipSave", { id: "bad", snip: {} }), /invalid conversation id/);
+  await assert.rejects(setup().call("snipLoad", { id: "c-1" }), /not available/i);
+});
+
+test("start sweeps expired snips once and then every six hours, and dispose stops it", () => {
+  const snips = fakeSnips();
+  const timers = [];
+  const { mod } = setup({ deps: { snips, setIntervalFn: (fn, ms) => { const t = { fn, ms, cleared: false, unref() {} }; timers.push(t); return t; }, clearIntervalFn: (t) => { t.cleared = true; } } });
+  mod.start();
+  assert.deepEqual(snips.calls, [["sweep"]]);
+  assert.equal(timers.length, 1);
+  assert.equal(timers[0].ms, 6 * 60 * 60 * 1000);
+  timers[0].fn();
+  assert.deepEqual(snips.calls, [["sweep"], ["sweep"]]);
+  mod.start();
+  assert.equal(timers.length, 1, "a second start adds no second timer");
+  mod.dispose();
+  assert.equal(timers[0].cleared, true);
+});
+
+test("getActive says which saved chat was used last and when, and a new chat or a delete clears it", async () => {
+  let at = 1_000_000;
+  const { call } = setup({ deps: { nowFn: () => at } });
+  assert.equal(await call("getActive"), null);
+  assert.deepEqual(await call("setActive", { id: "c-1" }), { ok: true });
+  assert.deepEqual(await call("getActive"), { id: "c-1", at: 1_000_000 });
+  at += 5000;
+  await call("setActive", { id: "c-2" });
+  assert.deepEqual(await call("getActive"), { id: "c-2", at: 1_005_000 });
+  await call("setActive", { id: null });
+  assert.equal(await call("getActive"), null);
+});
+
+test("setActive refuses anything that is not a conversation id or null, and both are chat-window only", async () => {
+  const { call } = setup();
+  for (const id of [undefined, 7, {}, "../x", "", "x".repeat(101)]) await assert.rejects(call("setActive", { id }), /invalid/i, String(id));
+  await assert.rejects(call("setActive", { id: "c-1" }, PALETTE), /chat window/i);
+  await assert.rejects(call("getActive", undefined, PALETTE), /chat window/i);
+});
+
+test("a sweep that throws never stops start", () => {
+  const snips = { ...fakeSnips(), sweep: () => { throw new Error("disk"); } };
+  const { mod } = setup({ deps: { snips, setIntervalFn: () => ({ unref() {} }), clearIntervalFn: () => {} } });
+  assert.doesNotThrow(() => mod.start());
 });
 
 function snipHarness(runSnip, over = {}) {
