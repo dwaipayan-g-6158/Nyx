@@ -98,6 +98,10 @@ const { activeNyxChat, hasBuiltSurface, openSettingsRoute, toggleThinkingRoute }
 const { createHudChatGuard, isChatModuleOpen } = require("./nyx-hud-chat-guard");
 const nyxMood = require("./nyx-mood");
 const { createPetBehaviors, roamSvgFor } = require("./nyx-pet-behaviors");
+const { createPetLife } = require("./nyx-pet-life");
+const { createWindowRectProbe } = require("./nyx-pet-world");
+const { createInputIdleProbe, classifyActivity } = require("./nyx-activity");
+const { resolveMotionFile, motionDuration } = require("./nyx-pet-motion");
 const { createPetHop } = require("./nyx-pet-hop");
 const { classifyDrop } = require("./nyx-drop-router");
 const { createPetActionRouter, voiceStateMood, createGateWatcher } = require("./nyx-pet-actions");
@@ -350,6 +354,7 @@ let nyxMoodEngine = null;
 let nyxPetBehaviors = null;
 // The pet steps aside while the radial ring is open (created after the mini module, below).
 let petHop = null;
+let nyxPetLife = null; // src/nyx-pet-life.js, created after the roam module
 let nyxPetGateWatcher = null;
 let nyxLastForegroundFullscreen = false; // recorded by the topmost watchdog's probe calls
 function refreshNyxPet() {
@@ -676,6 +681,9 @@ const nyxUiDeps = {
   get codexPetMain() { return codexPetMain; },
   // Assigned below (createShortcutRuntime), after the domains register.
   get shortcutRuntime() { return shortcutRuntime; },
+  // Assigned below (createSettingsSizePreviewSession): live pet size from the Appearance slider.
+  get sizePreview() { return settingsSizePreviewSession; },
+  isValidSizeKey: (value) => isValidSizePreviewKey(value),
   broadcast: (domain, event, payload) => nyxUiHost.broadcast(domain, event, payload),
   log: (...args) => console.warn("Nyx UI:", ...args),
   // Live pet state, read late (plan C2 request 1: the call offer stays quiet while the pet is hidden or in DND).
@@ -1741,6 +1749,7 @@ const _tickCtx = {
   getHitRectScreen,
   getAssetPointerPayload,
   get roam() { return _roam; },
+  get petLife() { return nyxPetLife; },
 };
 const _tick = require("./tick")(_tickCtx);
 requestFastTick = (maxDelay) => _tick.scheduleSoon(maxDelay);
@@ -3652,6 +3661,7 @@ function createWindow() {
     dropLog: (message) => console.log(`Clawd: ${message}`),
     onDragEnd: () => {
       try { if (nyxPetBehaviors) nyxPetBehaviors.onDragEnd(); } catch (err) { console.warn("Nyx: onDragEnd failed:", err && err.message); }
+      try { if (nyxPetLife) nyxPetLife.onDragEnd(nyxPetHomeAfterDrop()); } catch (err) { console.warn("Nyx: pet life onDragEnd failed:", err && err.message); }
     },
   });
 
@@ -3903,12 +3913,109 @@ try {
   console.warn("Nyx: pet pref subscriptions failed:", err && err.message);
 }
 
-// Free roam: initialize from prefs and react to toggle changes
-_roam.setEnabled(_settingsController.get("freeRoam") === true);
+// ── Nyx pet life: trips around the screen and back home (src/nyx-pet-life.js) ──
+const nyxWindowRects = createWindowRectProbe({
+  toDip: (rect) => (typeof screen.screenToDipRect === "function" ? screen.screenToDipRect(null, rect) : rect),
+  onError: (err) => console.warn("Nyx: window rects unavailable, the pet keeps to the floors:", err && err.message),
+});
+const nyxInputIdleMs = createInputIdleProbe({
+  fallback: () => null,
+  onError: (err) => console.warn("Nyx: input idle probe unavailable:", err && err.message),
+});
+function isNyxPetHopAway() {
+  return !!(petHop && petHop.homeBounds());
+}
+function isNyxPetLifeGateOpen() {
+  return isNyxPetGateOpen()
+    && !petWindowRuntime.isDragLocked()
+    && !_mini.getMiniTransitioning()
+    && !isNyxPetHopAway();
+}
+// With sit-on-taskbar on, the pet's home after a drop is the taskbar under it.
+function nyxPetHomeAfterDrop() {
+  if (_settingsController.get("nyxSitOnTaskbar") !== true) return null;
+  const b = getPetWindowBounds();
+  if (!b) return null;
+  const wa = getNearestWorkArea(b.x + b.width / 2, b.y + b.height / 2);
+  if (!wa) return null;
+  const margins = petWindowRuntime.getVisibleContentMargins(b);
+  return { x: b.x, y: wa.y + wa.height - b.height + ((margins && margins.bottom) || 0) };
+}
+nyxPetLife = createPetLife({
+  getBounds: () => getPetWindowBounds(),
+  getVisibleBox: (b) => {
+    const margins = petWindowRuntime.getVisibleContentMargins(b) || {};
+    const hit = getHitRectScreen(b);
+    return {
+      left: hit ? hit.left : b.x,
+      right: hit ? hit.right : b.x + b.width,
+      top: b.y + (margins.top || 0),
+      bottom: b.y + b.height - (margins.bottom || 0),
+    };
+  },
+  moveWindow: (x, y) => {
+    applyPetWindowPosition(x, y);
+    syncHitWin();
+    repositionAnchoredFloatingSurfaces();
+    if (bubbleFollowPet && pendingPermissions.length) repositionFloatingBubbles();
+  },
+  getWorkAreas: () => screen.getAllDisplays().map((d) => d.workArea),
+  listWindows: () => nyxWindowRects.list(),
+  getActivity: () => {
+    const idleMs = nyxInputIdleMs();
+    return {
+      idleMs: Number.isFinite(idleMs) ? idleMs : 0,
+      level: classifyActivity({
+        inputIdleMs: Number.isFinite(idleMs) ? idleMs : 0,
+        agentState: _state.getCurrentState(),
+        inCall: nyxUiDeps.isQuiet() || !!(nyxUi.modules.brief && typeof nyxUi.modules.brief.isInMeeting === "function" && nyxUi.modules.brief.isInMeeting()),
+        fullscreen: nyxLastForegroundFullscreen,
+      }),
+    };
+  },
+  getCurrentState: () => _state.getCurrentState(),
+  // No trips while the owner works in a Nyx window (chat, Settings) or a permission bubble waits:
+  // those surfaces are anchored to the pet and would be dragged along.
+  canAnimate: () => {
+    const s = _state.getCurrentState();
+    if (s !== "idle" && s !== "roam") return false;
+    if (pendingPermissions.length) return false;
+    const focused = BrowserWindow.getFocusedWindow();
+    if (focused && focused !== win && focused !== hitWin) return false;
+    return isNyxPetLifeGateOpen();
+  },
+  isGateOpen: () => isNyxPetLifeGateOpen(),
+  showMotion: (file) => _state.applyState("roam", file),
+  endMotion: () => _state.setState("idle"),
+  resolveFile: (kind, options) => resolveMotionFile(getActiveTheme(), kind, options),
+  motionDuration: (kind) => motionDuration(getActiveTheme(), kind),
+  getHome: () => _settingsController.get("nyxPetHome"),
+  setHome: (home) => { void _settingsController.applyUpdate("nyxPetHome", home); },
+  clampHome: (home) => {
+    const b = getPetWindowBounds();
+    if (!b) return home;
+    const c = clampToScreenVisual(home.x, home.y, b.width, b.height);
+    return { x: Math.round(c.x), y: Math.round(c.y) };
+  },
+  liveliness: () => _settingsController.get("nyxPetLiveliness"),
+  reducedMotion: () => _settingsController.get("nyxReducedMotion") === true,
+  log: (message) => console.log(`Nyx: ${message}`),
+});
+for (const event of ["display-removed", "display-added", "display-metrics-changed"]) {
+  screen.on(event, () => { try { nyxPetLife.onDisplaysChanged(); } catch {} });
+}
+
+// Free roam (upstream) stands down while pet life owns the pet's movement.
+function syncNyxPetMovement() {
+  const life = _settingsController.get("nyxPetLife") !== false;
+  nyxPetLife.setEnabled(life);
+  _roam.setEnabled(!life && _settingsController.get("freeRoam") === true);
+}
+syncNyxPetMovement();
 try {
-  _settingsController.subscribeKey("freeRoam", (value) => {
-    _roam.setEnabled(value === true);
-  });
+  for (const key of ["freeRoam", "nyxPetLife"]) {
+    _settingsController.subscribeKey(key, () => syncNyxPetMovement());
+  }
 } catch (err) {
   console.warn("Clawd: freeRoam subscribeKey failed:", err && err.message);
 }
@@ -4180,6 +4287,7 @@ if (!gotTheLock) {
     try { if (_minicpmChat && typeof _minicpmChat.shutdown === "function") _minicpmChat.shutdown(); } catch {}
     try { if (nyxMoodEngine) nyxMoodEngine.dispose(); } catch {}
     try { if (nyxPetBehaviors) nyxPetBehaviors.dispose(); } catch {}
+    try { if (nyxPetLife) nyxPetLife.dispose(); } catch {}
     try { nyxUi.dispose(); } catch {}
     try { nyxUiIpc.dispose(); } catch {}
     try { nyxUiHost.dispose(); } catch {}

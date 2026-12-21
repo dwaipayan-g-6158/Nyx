@@ -1,0 +1,521 @@
+"use strict";
+
+// Nyx pet life: the pet lives on the screen. It has a home (where the owner
+// last dropped it), takes short trips while the owner is quiet (walks, runs,
+// jumps onto window tops, sits, looks around, visits another monitor, waves)
+// and always comes back home. The moment the owner is busy (typing, a call,
+// a fullscreen app, an agent at work) it heads home and stays there.
+//
+// main.js wires it (deps below). Movement goes through deps.moveWindow, the
+// same path roam.js and the radial hop use; art goes through deps.showMotion
+// (the "roam" visual state with the movement file) and deps.endMotion.
+//
+// Pure planning helpers are exported for tests; createPetLife owns timers.
+
+const { computeLedges, ledgeAt, ledgeBelow } = require("./nyx-pet-world");
+
+const LIVELINESS = Object.freeze({
+  calm: { quietMs: 90000, tripMinMs: 180000, tripMaxMs: 360000, minLegs: 1, maxLegs: 2, visitChance: 0.1 },
+  playful: { quietMs: 30000, tripMinMs: 60000, tripMaxMs: 120000, minLegs: 1, maxLegs: 3, visitChance: 0.2 },
+  hyper: { quietMs: 8000, tripMinMs: 12000, tripMaxMs: 30000, minLegs: 2, maxLegs: 4, visitChance: 0.3 },
+});
+const WALK_PX_PER_S = 90;
+const RUN_PX_PER_S = 260;
+const FRAME_MS = 16;
+const BRAIN_MS = 500;
+const PERCH_CHECK_MS = 1500;
+const HOME_TOLERANCE_PX = 6;
+const MIN_STROLL_PX = 120;
+const JUMP_REACH_X = 700;
+const JUMP_REACH_Y = 520;
+
+function clamp(n, lo, hi) {
+  return Math.min(hi, Math.max(lo, n));
+}
+
+function livelinessOf(name) {
+  return LIVELINESS[name] || LIVELINESS.playful;
+}
+
+// Where the feet are, and the window offset that puts them there.
+// box is the visible pet rect in screen coords; without one the window is used.
+function footFrame(bounds, box) {
+  const b = box || { left: bounds.x, right: bounds.x + bounds.width, top: bounds.y, bottom: bounds.y + bounds.height };
+  const cx = (b.left + b.right) / 2;
+  return {
+    feet: { x: cx, y: b.bottom },
+    offsetX: bounds.x - cx,
+    offsetY: bounds.y - b.bottom,
+    halfWidth: Math.max(10, (b.right - b.left) / 2),
+    height: Math.max(10, b.bottom - b.top),
+  };
+}
+
+function windowForFeet(frame, feet) {
+  return { x: Math.round(feet.x + frame.offsetX), y: Math.round(feet.y + frame.offsetY) };
+}
+
+function pickRandom(list, random) {
+  return list.length ? list[Math.floor(random() * list.length) % list.length] : null;
+}
+
+function randomXOn(ledge, halfWidth, random) {
+  const lo = ledge.left + halfWidth;
+  const hi = ledge.right - halfWidth;
+  if (hi <= lo) return (ledge.left + ledge.right) / 2;
+  return lo + random() * (hi - lo);
+}
+
+// One trip: a list of legs from the feet position, ending with "home".
+// Each leg is { type: "walk"|"run"|"jump"|"fall"|"sit"|"wave", to?, ms?, ledge? }.
+function planTrip({ feet, ledges, halfWidth, random = Math.random, liveliness = "playful", reducedMotion = false, displayCount = 1 }) {
+  const cfg = livelinessOf(liveliness);
+  const legs = [];
+  let at = { ...feet };
+  let ledge = ledgeAt(ledges, at.x, at.y) || null;
+  const count = cfg.minLegs + Math.floor(random() * (cfg.maxLegs - cfg.minLegs + 1));
+
+  for (let i = 0; i < count; i++) {
+    const options = [];
+    if (ledge && ledge.right - ledge.left > halfWidth * 2 + MIN_STROLL_PX) options.push("stroll", "stroll");
+    if (ledge && !reducedMotion && ledge.right - ledge.left > halfWidth * 2 + 300) options.push("dash");
+    const reachable = reducedMotion ? [] : ledges.filter((l) => l !== ledge
+      && l.kind === "window"
+      && l.y < at.y - 20 && at.y - l.y <= JUMP_REACH_Y
+      && Math.min(Math.abs(l.left - at.x), Math.abs(l.right - at.x), (at.x >= l.left && at.x <= l.right) ? 0 : Infinity) <= JUMP_REACH_X);
+    if (reachable.length) options.push("climb", "climb");
+    if ((!ledge || ledge.kind === "window") && !reducedMotion && ledgeBelow(ledges, at.x, at.y)) options.push("drop");
+    const otherFloors = ledges.filter((l) => l.kind === "floor" && ledge && l.displayIndex !== ledge.displayIndex);
+    if (!reducedMotion && displayCount > 1 && otherFloors.length && random() < cfg.visitChance) options.push("visit");
+    const pick = pickRandom(options, random);
+    if (!pick) break;
+
+    if (pick === "stroll" || pick === "dash") {
+      let x = randomXOn(ledge, halfWidth, random);
+      if (pick === "dash") x = Math.abs(ledge.left + halfWidth - at.x) > Math.abs(ledge.right - halfWidth - at.x) ? ledge.left + halfWidth : ledge.right - halfWidth;
+      if (Math.abs(x - at.x) < MIN_STROLL_PX && pick === "stroll") continue;
+      at = { x, y: ledge.y };
+      legs.push({ type: pick === "dash" ? "run" : "walk", to: { ...at } });
+    } else if (pick === "climb") {
+      const target = pickRandom(reachable, random);
+      at = { x: randomXOn(target, halfWidth, random), y: target.y };
+      ledge = target;
+      legs.push({ type: "jump", to: { ...at }, ledge: target });
+    } else if (pick === "drop") {
+      const below = ledgeBelow(ledges, at.x, at.y);
+      if (!below) continue;
+      at = { x: at.x, y: below.y };
+      ledge = below;
+      legs.push({ type: "fall", to: { ...at }, ledge: below });
+    } else if (pick === "visit") {
+      const target = pickRandom(otherFloors, random);
+      at = { x: randomXOn(target, halfWidth, random), y: target.y };
+      ledge = target;
+      legs.push({ type: "jump", to: { ...at }, ledge: target, long: true });
+    }
+    legs.push({ type: "sit", ms: 1500 + Math.floor(random() * 4500), ledge });
+  }
+  legs.push({ type: "home" });
+  return legs;
+}
+
+function createPetLife(deps) {
+  const random = deps.random || Math.random;
+  const now = deps.now || Date.now;
+  const setTimeoutFn = deps.setTimeout || setTimeout;
+  const clearTimeoutFn = deps.clearTimeout || clearTimeout;
+  const setIntervalFn = deps.setInterval || setInterval;
+  const clearIntervalFn = deps.clearInterval || clearInterval;
+  const log = deps.log || (() => {});
+
+  let enabled = false;
+  let brainTimer = null;
+  let trip = null; // { token }
+  let homing = null; // { token }
+  let nextTripAt = 0;
+  let lastLevel = "present";
+  let waveOwed = false;
+  let moving = false;
+  let lastSeen = null; // where life last saw or put the window; any other position was a move by someone else
+
+  function call(name, ...args) {
+    try {
+      return typeof deps[name] === "function" ? deps[name](...args) : undefined;
+    } catch (err) {
+      log(`pet life: ${name} failed: ${err && err.message}`);
+      return undefined;
+    }
+  }
+
+  function cfg() {
+    return livelinessOf(call("liveliness"));
+  }
+
+  function frame() {
+    const bounds = call("getBounds");
+    if (!bounds) return null;
+    return footFrame(bounds, call("getVisibleBox", bounds));
+  }
+
+  function home() {
+    const h = call("getHome");
+    if (h && Number.isFinite(h.x) && Number.isFinite(h.y)) return h;
+    const b = call("getBounds");
+    return b ? { x: b.x, y: b.y } : null;
+  }
+
+  function atHome() {
+    const b = call("getBounds");
+    const h = home();
+    return !!(b && h && Math.abs(b.x - h.x) <= HOME_TOLERANCE_PX && Math.abs(b.y - h.y) <= HOME_TOLERANCE_PX);
+  }
+
+  function activity() {
+    const a = call("getActivity") || {};
+    return { level: a.level || "present", idleMs: Number.isFinite(a.idleMs) ? a.idleMs : 0 };
+  }
+
+  function ledges(f) {
+    return computeLedges({
+      workAreas: call("getWorkAreas") || [],
+      windows: call("listWindows") || [],
+      petHeight: f ? f.height : 100,
+      minWidth: f ? f.halfWidth * 2 : 80,
+    });
+  }
+
+  // Moves the window from where it is to (x, y) over ms. path(t) bends it
+  // (an arc for a jump, gravity for a fall). Resolves false when cancelled
+  // or when guard() turns false on a frame.
+  function moveWindow(x, y) {
+    call("moveWindow", x, y);
+    lastSeen = { x, y };
+  }
+
+  function glide(token, to, ms, { arc = 0, gravity = false, guard = null } = {}) {
+    return new Promise((resolve) => {
+      const start = call("getBounds");
+      if (!start || token.cancelled) return resolve(false);
+      const t0 = now();
+      const duration = Math.max(FRAME_MS, ms);
+      moving = true;
+      const done = (ok) => {
+        moving = false;
+        token.settle = null;
+        resolve(ok);
+      };
+      token.settle = done; // cancel() settles a glide whose next frame it cleared
+      const step = () => {
+        if (token.cancelled || (guard && !guard())) return done(false);
+        const t = clamp((now() - t0) / duration, 0, 1);
+        const e = gravity ? t * t : arc ? t : t * (2 - t);
+        const x = start.x + (to.x - start.x) * e;
+        const y = start.y + (to.y - start.y) * e - (arc ? 4 * arc * t * (1 - t) : 0);
+        moveWindow(Math.round(x), Math.round(y));
+        if (t >= 1) return done(true);
+        token.timer = setTimeoutFn(step, FRAME_MS);
+      };
+      step();
+    });
+  }
+
+  function wait(token, ms, check) {
+    return new Promise((resolve) => {
+      if (token.cancelled) return resolve(false);
+      const end = now() + ms;
+      const done = (ok) => {
+        token.settle = null;
+        resolve(ok);
+      };
+      token.settle = done;
+      const tickWait = () => {
+        if (token.cancelled) return done(false);
+        if (check && check() === false) return done(false);
+        if (now() >= end) return done(true);
+        token.timer = setTimeoutFn(tickWait, Math.min(PERCH_CHECK_MS, end - now()));
+      };
+      token.timer = setTimeoutFn(tickWait, Math.min(PERCH_CHECK_MS, ms));
+    });
+  }
+
+  function show(kind, options) {
+    const file = call("resolveFile", kind, options || {});
+    if (file) call("showMotion", file);
+    return !!file;
+  }
+
+  // A short look toward where the pet heads next, when the theme has look art.
+  async function lookToward(token, from, to) {
+    const angle = (Math.atan2(to.x - from.x, -(to.y - from.y)) * 180) / Math.PI;
+    const file = call("resolveFile", "look", { angle });
+    if (!file) return true;
+    call("showMotion", file);
+    return wait(token, 500);
+  }
+
+  function tripGuard() {
+    return enabled && call("canAnimate") !== false && activity().level !== "busy";
+  }
+
+  async function runLeg(token, leg, f) {
+    const b = call("getBounds");
+    if (!b) return false;
+    const feet = { x: b.x - f.offsetX, y: b.y - f.offsetY };
+    if (leg.type === "sit") {
+      show("perch");
+      // A pet on a window ledge falls when the window moves away under it.
+      return wait(token, leg.ms, () => {
+        if (!leg.ledge || leg.ledge.kind !== "window") return true;
+        const cur = call("getBounds");
+        if (!cur) return true;
+        const fx = cur.x - f.offsetX;
+        const fy = cur.y - f.offsetY;
+        const all = ledges(f);
+        if (ledgeAt(all, fx, fy)) return true;
+        const below = ledgeBelow(all, fx, fy);
+        if (below) {
+          token.fallTo = windowForFeet(f, { x: fx, y: below.y });
+        }
+        return false;
+      });
+    }
+    if (leg.type === "wave") {
+      show("wave");
+      return wait(token, call("motionDuration", "wave") || 700);
+    }
+    const to = windowForFeet(f, leg.to);
+    const dx = to.x - b.x;
+    const dist = Math.hypot(to.x - b.x, to.y - b.y);
+    if (leg.type === "walk" || leg.type === "run") {
+      if (!(await lookToward(token, feet, leg.to))) return false;
+      show(leg.type, { dx });
+      const speed = leg.type === "run" ? RUN_PX_PER_S : WALK_PX_PER_S;
+      return glide(token, to, (dist / speed) * 1000, { guard: tripGuard });
+    }
+    if (leg.type === "jump") {
+      if (!(await lookToward(token, feet, leg.to))) return false;
+      show("jump", { dx });
+      const rise = Math.max(0, b.y - to.y);
+      const arc = leg.long ? 160 + rise * 0.5 : 60 + rise * 0.6 + Math.abs(dx) * 0.1;
+      const ms = leg.long ? 1400 : clamp(450 + dist * 0.8, 450, 1100);
+      return glide(token, to, ms, { arc, guard: tripGuard });
+    }
+    if (leg.type === "fall") {
+      show("fall", { dx });
+      return glide(token, to, clamp(Math.sqrt(dist) * 40, 250, 900), { gravity: true, guard: tripGuard });
+    }
+    return true;
+  }
+
+  // Back home from wherever the pet is: walking art when it may animate,
+  // a quiet glide (the current state's art stays) when it may not.
+  async function goHome(token, { animate }) {
+    const h = home();
+    const b = call("getBounds");
+    if (!h || !b) return false;
+    const dist = Math.hypot(h.x - b.x, h.y - b.y);
+    if (dist <= HOME_TOLERANCE_PX) return true;
+    const gateGuard = () => enabled && call("isGateOpen") !== false;
+    if (!animate) return glide(token, h, clamp(dist * 0.8, 250, 700), { guard: gateGuard });
+    const dy = h.y - b.y;
+    const reduced = call("reducedMotion") === true;
+    if (Math.abs(dy) > 24 && !reduced) {
+      show(dy > 0 ? "fall" : "jump", { dx: h.x - b.x });
+      return glide(token, h, clamp(450 + dist * 0.6, 450, 1300), dy > 0 && Math.abs(h.x - b.x) < 40
+        ? { gravity: true, guard: gateGuard }
+        : { arc: 60 + Math.max(0, -dy) * 0.6, guard: gateGuard });
+    }
+    const kind = dist > 500 && !reduced ? "run" : "walk";
+    show(kind, { dx: h.x - b.x });
+    return glide(token, h, (dist / (kind === "run" ? RUN_PX_PER_S : WALK_PX_PER_S)) * 1000, { guard: gateGuard });
+  }
+
+  function cancel(handle) {
+    if (!handle) return;
+    const token = handle.token;
+    token.cancelled = true;
+    if (token.timer) clearTimeoutFn(token.timer);
+    if (typeof token.settle === "function") token.settle(false);
+  }
+
+  function finishMotion() {
+    if (call("getCurrentState") === "roam") call("endMotion");
+  }
+
+  async function startTrip() {
+    const f = frame();
+    if (!f) return;
+    const all = ledges(f);
+    const legs = planTrip({
+      feet: f.feet,
+      ledges: all,
+      halfWidth: f.halfWidth,
+      random,
+      liveliness: call("liveliness"),
+      reducedMotion: call("reducedMotion") === true,
+      displayCount: (call("getWorkAreas") || []).length,
+    });
+    const token = { cancelled: false, timer: null };
+    trip = { token };
+    log(`pet life: trip of ${legs.length} legs`);
+    for (const leg of legs) {
+      if (token.cancelled) break;
+      if (leg.type === "home") break;
+      const ok = await runLeg(token, leg, f);
+      if (!ok) {
+        if (token.fallTo && !token.cancelled) {
+          show("fall");
+          await glide(token, token.fallTo, 500, { gravity: true, guard: tripGuard });
+          token.fallTo = null;
+          continue;
+        }
+        break;
+      }
+    }
+    const completed = !token.cancelled && trip && trip.token === token;
+    if (completed) {
+      await goHome(token, { animate: tripGuard() });
+      if (!token.cancelled && random() < 0.35 && tripGuard()) {
+        show("wave");
+        await wait(token, call("motionDuration", "wave") || 700);
+      }
+    }
+    if (trip && trip.token === token) trip = null;
+    finishMotion();
+    nextTripAt = now() + cfg().tripMinMs + random() * (cfg().tripMaxMs - cfg().tripMinMs);
+  }
+
+  async function startHoming() {
+    const token = { cancelled: false, timer: null };
+    homing = { token };
+    const animate = call("canAnimate") !== false;
+    await goHome(token, { animate });
+    if (homing && homing.token === token) homing = null;
+    if (animate) finishMotion();
+  }
+
+  // Seeds a missing home, and moves home to where the window went when
+  // something other than pet life moved it (a resize, Send to display,
+  // sit-on-taskbar, mini mode coming back).
+  function syncHome() {
+    const b = call("getBounds");
+    if (!b) return;
+    const cur = { x: b.x, y: b.y };
+    if (!call("getHome")) call("setHome", cur);
+    else if (lastSeen && (Math.abs(lastSeen.x - cur.x) > HOME_TOLERANCE_PX || Math.abs(lastSeen.y - cur.y) > HOME_TOLERANCE_PX)) {
+      call("setHome", cur);
+    }
+    lastSeen = cur;
+  }
+
+  function brain() {
+    if (!enabled) return;
+    const gate = call("isGateOpen") !== false;
+    const { level, idleMs } = activity();
+    if (lastLevel === "away" && level !== "away") waveOwed = true;
+    lastLevel = level;
+
+    if (trip) {
+      if (!gate || level === "busy" || call("canAnimate") === false) {
+        cancel(trip);
+        trip = null;
+        finishMotion();
+      }
+      return;
+    }
+    if (homing) {
+      if (!gate) {
+        cancel(homing);
+        homing = null;
+      }
+      return;
+    }
+    if (!gate) return;
+    syncHome();
+    if (!atHome()) {
+      void startHoming();
+      return;
+    }
+    if (waveOwed && call("canAnimate") !== false && level !== "away") {
+      waveOwed = false;
+      const token = { cancelled: false, timer: null };
+      trip = { token };
+      show("wave");
+      void wait(token, call("motionDuration", "wave") || 700).then(() => {
+        if (trip && trip.token === token) trip = null;
+        finishMotion();
+      });
+      return;
+    }
+    if (level === "present" && idleMs >= cfg().quietMs && now() >= nextTripAt && call("canAnimate") !== false) {
+      void startTrip();
+    }
+  }
+
+  function setEnabled(value) {
+    const next = !!value;
+    if (next === enabled) return;
+    enabled = next;
+    if (enabled) {
+      nextTripAt = now() + cfg().quietMs;
+      lastSeen = null;
+      brainTimer = setIntervalFn(brain, BRAIN_MS);
+    } else {
+      if (brainTimer) clearIntervalFn(brainTimer);
+      brainTimer = null;
+      cancel(trip);
+      cancel(homing);
+      trip = null;
+      homing = null;
+      finishMotion();
+    }
+  }
+
+  // The owner grabbed the pet: stop everything; the drop sets the new home.
+  function onDragStart() {
+    cancel(trip);
+    cancel(homing);
+    trip = null;
+    homing = null;
+  }
+
+  function onDragEnd(homeOverride) {
+    const b = call("getBounds");
+    const target = homeOverride || (b && { x: b.x, y: b.y });
+    if (target) call("setHome", { x: target.x, y: target.y });
+    lastSeen = null;
+    nextTripAt = now() + cfg().quietMs;
+  }
+
+  // Displays changed: a home that is off every screen moves onto one.
+  function onDisplaysChanged() {
+    const h = call("getHome");
+    if (!h) return;
+    const fixed = call("clampHome", h);
+    if (fixed && (fixed.x !== h.x || fixed.y !== h.y)) call("setHome", fixed);
+  }
+
+  return {
+    setEnabled,
+    onDragStart,
+    onDragEnd,
+    onDisplaysChanged,
+    get enabled() { return enabled; },
+    // tick.js: sleep only once the owner is away and the pet is home and still.
+    allowSleep: () => !enabled || (activity().level === "away" && !trip && !homing && !moving),
+    // tick.js: an idle flourish only while the owner is quiet and the pet is home.
+    allowIdleFlourish: () => !enabled || (activity().level === "present" && !trip && !homing && !moving),
+    isBusyMoving: () => !!(trip || homing || moving),
+    dispose: () => setEnabled(false),
+    _brain: brain,
+  };
+}
+
+module.exports = {
+  LIVELINESS,
+  createPetLife,
+  planTrip,
+  footFrame,
+  windowForFeet,
+  livelinessOf,
+};

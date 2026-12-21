@@ -60,6 +60,9 @@
     ],
     "sleeping": [
       "codex-pet-idle-static.svg"
+    ],
+    "roam": [
+      "codex-pet-running-right-loop.svg"
     ]
   },
   "sleepSequence": {
@@ -128,10 +131,36 @@
     "error": "codex-pet-failed-loop.svg",
     "confused": "codex-pet-failed-loop.svg",
     "listening": "codex-pet-waiting-loop.svg",
-    "thinking": "codex-pet-running-loop.svg",
+    "thinking": "codex-pet-review-loop.svg",
     "reading": "codex-pet-review-loop.svg",
     "sleeping": "codex-pet-idle-loop.svg",
     "remembering": "codex-pet-idle-loop.svg",
     "speaking": "codex-pet-idle-loop.svg"
+  },
+  "movement": {
+    "walk": {
+      "file": "codex-pet-running-right-loop.svg",
+      "fileLeft": "codex-pet-running-left-loop.svg",
+      "fileRight": "codex-pet-running-right-loop.svg"
+    },
+    "run": {
+      "file": "codex-pet-running-right-loop.svg",
+      "fileLeft": "codex-pet-running-left-loop.svg",
+      "fileRight": "codex-pet-running-right-loop.svg"
+    },
+    "jump": {
+      "file": "codex-pet-jumping-once.svg",
+      "duration": 840
+    },
+    "fall": {
+      "file": "codex-pet-jumping-loop.svg"
+    },
+    "wave": {
+      "file": "codex-pet-waving-once.svg",
+      "duration": 700
+    },
+    "perch": {
+      "file": "codex-pet-idle-loop.svg"
+    }
   }
 }

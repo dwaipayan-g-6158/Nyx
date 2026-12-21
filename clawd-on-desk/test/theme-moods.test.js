@@ -81,7 +81,7 @@ test("(d) an external theme's mood file is sanitized in the cache", () => {
 });
 
 test("(e) Codex pets get the default atlas mood mapping", () => {
-  assert.strictEqual(adapter.ADAPTER_VERSION, 4);
+  assert.strictEqual(adapter.ADAPTER_VERSION, 5);
   const info = {
     id: "pet", displayName: "Pet", description: "", packageDir: "/x/pet",
     spritesheetPath: "spritesheet.webp", manifest: {},
@@ -94,13 +94,14 @@ test("(e) Codex pets get the default atlas mood mapping", () => {
     error: "codex-pet-failed-loop.svg",
     confused: "codex-pet-failed-loop.svg",
     listening: "codex-pet-waiting-loop.svg",
-    thinking: "codex-pet-running-loop.svg",
+    thinking: "codex-pet-review-loop.svg",
     reading: "codex-pet-review-loop.svg",
     sleeping: "codex-pet-idle-loop.svg",
     remembering: "codex-pet-idle-loop.svg",
     speaking: "codex-pet-idle-loop.svg",
   });
   assert.deepStrictEqual(json.states.thinking, ["codex-pet-review-loop.svg"]);
+  assert.deepStrictEqual(json.states.roam, ["codex-pet-running-right-loop.svg"]);
   assert.deepStrictEqual(schema.validateTheme(json), []);
 });
 

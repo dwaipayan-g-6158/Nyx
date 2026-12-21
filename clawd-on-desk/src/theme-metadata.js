@@ -108,6 +108,14 @@ function computePreviewContentOffsetPct(raw) {
   };
 }
 
+// A Codex pet's SVG wrappers pull spritesheet.webp through <image href>, which
+// Chromium never loads for an SVG shown in <img>. Previews crop the atlas instead.
+function buildCodexPetAtlasUrl(raw, themeDir) {
+  if (!raw || !isPlainObject(raw.source) || raw.source.type !== "codex-pet") return null;
+  const atlas = path.join(themeDir, "assets", "spritesheet.webp");
+  return fs.existsSync(atlas) ? fileUrl(atlas) : null;
+}
+
 function buildThemeMetadata(themeId, raw, isBuiltin, themeDir, options = {}) {
   if (!raw) return null;
   return {
@@ -115,6 +123,7 @@ function buildThemeMetadata(themeId, raw, isBuiltin, themeDir, options = {}) {
     name: raw.name || themeId,
     builtin: !!isBuiltin,
     previewFileUrl: buildPreviewUrl(raw, themeDir, isBuiltin, options),
+    codexPetAtlasUrl: buildCodexPetAtlasUrl(raw, themeDir),
     previewContentRatio: computePreviewContentRatio(raw),
     previewContentOffsetPct: computePreviewContentOffsetPct(raw),
     variants: buildVariantMetadata(raw, themeDir, isBuiltin, options),

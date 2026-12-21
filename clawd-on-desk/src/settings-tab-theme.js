@@ -118,10 +118,11 @@
   }
 
   function getCodexPetPreviewAtlasUrl(theme) {
-    return theme
-      && theme.codexPet
-      && typeof theme.codexPet.previewAtlasUrl === "string"
-      && theme.codexPet.previewAtlasUrl;
+    if (!theme) return null;
+    if (theme.codexPet && typeof theme.codexPet.previewAtlasUrl === "string" && theme.codexPet.previewAtlasUrl) {
+      return theme.codexPet.previewAtlasUrl;
+    }
+    return typeof theme.codexPetAtlasUrl === "string" && theme.codexPetAtlasUrl ? theme.codexPetAtlasUrl : null;
   }
 
   function buildCodexPetAtlasPreview(theme) {
@@ -139,7 +140,7 @@
   }
 
   function buildThemePreviewMedia(theme) {
-    if (theme.managedCodexPet && getCodexPetPreviewAtlasUrl(theme)) {
+    if (getCodexPetPreviewAtlasUrl(theme)) {
       return buildCodexPetAtlasPreview(theme);
     }
     const img = document.createElement("img");

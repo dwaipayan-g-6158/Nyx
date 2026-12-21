@@ -41,6 +41,9 @@ export type NyxBridge = RawNyx & {
     /** Suspends the action's global shortcut while this window records keys; exit (or closing the window) restores it. */
     enterShortcutRecording(actionId: string): Promise<ShortcutResult>;
     exitShortcutRecording(): Promise<ShortcutResult>;
+    /** Resizes the pet live while the size slider drags ("P:<n>"); endSizePreview(size) commits it. */
+    previewSize(size: string): Promise<ShortcutResult>;
+    endSizePreview(size: string | null): Promise<ShortcutResult>;
   };
   store: {
     read(): Promise<unknown>;
@@ -82,6 +85,8 @@ export function createBridge(raw: RawNyx): NyxBridge {
       getShortcutFailures: () => call("settings", "getShortcutFailures") as Promise<Record<string, string>>,
       enterShortcutRecording: (actionId) => call("settings", "enterShortcutRecording", { actionId }) as Promise<ShortcutResult>,
       exitShortcutRecording: () => call("settings", "exitShortcutRecording") as Promise<ShortcutResult>,
+      previewSize: (size) => call("settings", "previewSize", { size }) as Promise<ShortcutResult>,
+      endSizePreview: (size) => call("settings", "endSizePreview", { size }) as Promise<ShortcutResult>,
     },
     store: {
       read: () => call("store", "read"),

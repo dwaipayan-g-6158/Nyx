@@ -53,14 +53,14 @@ describe("Appearance", () => {
     expect(bridge.payloads("settings", "update")).toEqual([{ key: "nyxReducedMotion", value: true }]);
   });
 
-  it("pet size 30 resizes the pet with P:9 when the slider commits", async () => {
+  it("pet size 30 previews the pet live and commits P:9 when the slider commits", async () => {
     const { user, bridge } = await show("appearance", "Appearance", {}, { size: "P:8.7" });
     const slider = screen.getByRole("slider", { name: /pet size/i });
     expect(slider).toHaveAttribute("aria-valuenow", "29");
     slider.focus();
     await user.keyboard("{ArrowRight}");
-    await waitFor(() => expect(bridge.payloads("settings", "command")).toEqual([{ action: "resizePet", payload: "P:9" }]));
-    expect(screen.getByText("30%")).toBeInTheDocument();
+    await waitFor(() => expect(bridge.payloads("settings", "endSizePreview")).toEqual([{ size: "P:9" }]));
+    expect(bridge.payloads("settings", "previewSize")).toEqual([{ size: "P:9" }]);
   });
 });
 

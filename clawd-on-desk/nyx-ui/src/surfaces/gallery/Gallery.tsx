@@ -36,7 +36,10 @@ const SEARCH_DELAY_MS = 250;
 const ATLAS_COLUMNS = 8;
 
 type Notice = { kind: "ok" | "error" | "info"; text: string };
-type PreviewState = { status: "loading" } | { status: "ready"; dataUrl: string } | { status: "error" };
+// rowOnly: the data URL holds the idle row alone (cropped in cropIdleRow), not the whole atlas.
+type PreviewState = { status: "loading" } | { status: "ready"; dataUrl: string; rowOnly?: boolean } | { status: "error" };
+// Thumbnails load by themselves as a page opens, this many at a time.
+const PREVIEW_CONCURRENCY = 3;
 type InstallState = "pending" | "done" | "error";
 
 const NOTICE_STYLE: Record<Notice["kind"], { icon: LucideIcon; className: string }> = {
@@ -62,6 +65,29 @@ function tintFor(slug: string): string {
   return TILE_TINTS[sum % TILE_TINTS.length];
 }
 
+// Keeps only row 0 (the idle animation) of an atlas, so a page of thumbnails holds 30 strips
+// instead of 30 whole decoded sheets. Null when the browser cannot decode or draw it.
+async function cropIdleRow(dataUrl: string, atlasVersion: 1 | 2): Promise<string | null> {
+  try {
+    const img = new Image();
+    img.src = dataUrl;
+    await img.decode();
+    const rows = atlasVersion === 2 ? 11 : 9;
+    const width = img.naturalWidth;
+    const height = Math.round(img.naturalHeight / rows);
+    if (!width || !height) return null;
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, width, height, 0, 0, width, height);
+    return canvas.toDataURL("image/png");
+  } catch {
+    return null;
+  }
+}
+
 function PreviewTile({ pet, state, onPreview }: { pet: GalleryPet; state: PreviewState | undefined; onPreview: () => void }) {
   const tile = "relative aspect-[192/208] w-16 shrink-0 overflow-hidden rounded-lg";
   if (state?.status === "ready") {
@@ -72,7 +98,7 @@ function PreviewTile({ pet, state, onPreview }: { pet: GalleryPet; state: Previe
           alt=""
           draggable={false}
           className="gallery-sprite absolute top-0 left-0 max-w-none"
-          style={{ width: `${ATLAS_COLUMNS * 100}%`, height: `${(pet.atlasVersion === 2 ? 11 : 9) * 100}%` }}
+          style={{ width: `${ATLAS_COLUMNS * 100}%`, height: state.rowOnly ? "100%" : `${(pet.atlasVersion === 2 ? 11 : 9) * 100}%` }}
         />
       </div>
     );
@@ -273,20 +299,42 @@ export default function Gallery({ bridge }: { bridge: NyxBridge }) {
     search("");
   }
 
-  async function preview(pet: GalleryPet) {
+  // quiet: an automatic thumbnail load; a failure leaves the tile clickable instead of a notice.
+  async function preview(pet: GalleryPet, quiet = false) {
     const epoch = pageEpoch.current;
     setPreviews((state) => ({ ...state, [pet.slug]: { status: "loading" } }));
     try {
       const { dataUrl } = await galleryPreview(bridge, pet.slug);
       if (typeof dataUrl !== "string" || !dataUrl) throw new Error("The preview was empty");
       if (epoch !== pageEpoch.current) return;
-      setPreviews((state) => ({ ...state, [pet.slug]: { status: "ready", dataUrl } }));
+      const row = await cropIdleRow(dataUrl, pet.atlasVersion);
+      if (epoch !== pageEpoch.current) return;
+      const ready: PreviewState = row ? { status: "ready", dataUrl: row, rowOnly: true } : { status: "ready", dataUrl };
+      setPreviews((state) => ({ ...state, [pet.slug]: ready }));
     } catch (err) {
       if (epoch !== pageEpoch.current) return;
       setPreviews((state) => ({ ...state, [pet.slug]: { status: "error" } }));
-      setNotice({ kind: "error", text: `Could not load the preview of ${pet.displayName}: ${messageOf(err)}` });
+      if (!quiet) setNotice({ kind: "error", text: `Could not load the preview of ${pet.displayName}: ${messageOf(err)}` });
     }
   }
+
+  // Every page fetches its thumbnails on its own, a few at a time, so the owner sees the pets
+  // without clicking each one. A new page stops the queue of the old one.
+  const previewRef = useRef(preview);
+  previewRef.current = preview;
+  useEffect(() => {
+    if (!page) return;
+    const epoch = pageEpoch.current;
+    const queue = page.pets.filter((pet) => pet.spritesheetUrl);
+    let next = 0;
+    const worker = async () => {
+      while (next < queue.length && epoch === pageEpoch.current) {
+        const pet = queue[next++];
+        await previewRef.current(pet, true);
+      }
+    };
+    for (let i = 0; i < PREVIEW_CONCURRENCY; i++) void worker();
+  }, [page]);
 
   async function install(pet: GalleryPet) {
     setInstalls((state) => ({ ...state, [pet.slug]: "pending" }));

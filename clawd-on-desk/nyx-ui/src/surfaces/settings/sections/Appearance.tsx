@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { listInstalledPets, type InstalledPet } from "@/lib/bridge/pets";
 import { prefToPetSize, petSizeToPref } from "@/lib/settings";
@@ -32,14 +32,38 @@ export default function Appearance({ bridge, settings, t }: SectionProps) {
 
   const petOptions = pets.map((pet) => ({ value: pet.id, label: pet.name }));
   if (activePet && !petOptions.some((o) => o.value === activePet)) petOptions.unshift({ value: activePet, label: activePet });
+  const liveliness = (["calm", "playful", "hyper"] as const).find((v) => v === s.nyxPetLiveliness) ?? "playful";
   const theme: Theme = s.nyxTheme === "light" || s.nyxTheme === "dark" ? s.nyxTheme : "system";
   const [draft, setDraft] = useState<number | null>(null);
   const size = draft ?? prefToPetSize(typeof s.size === "string" ? s.size : undefined);
 
-  // The slider drags freely; the pet is resized once, when the thumb is released.
+  // The pet follows the thumb while it drags (one preview in flight, the latest value wins);
+  // the release commits the size.
+  const previewBusy = useRef(false);
+  const previewNext = useRef<number | null>(null);
+  function previewSize(ui: number) {
+    setDraft(ui);
+    previewNext.current = ui;
+    if (previewBusy.current) return;
+    previewBusy.current = true;
+    void (async () => {
+      while (previewNext.current !== null) {
+        const next = previewNext.current;
+        previewNext.current = null;
+        await bridge.settings.previewSize(petSizeToPref(next)).catch(() => undefined);
+      }
+      previewBusy.current = false;
+    })();
+  }
   async function commitSize(ui: number) {
     setDraft(ui);
-    await settings.command("resizePet", petSizeToPref(ui));
+    previewNext.current = null;
+    const result = (await bridge.settings.endSizePreview(petSizeToPref(ui)).catch((err: unknown) => ({
+      status: "error",
+      message: err instanceof Error ? err.message : String(err),
+    }))) as { status?: string; message?: string } | undefined;
+    if (result && result.status === "error") settings.setError(result.message || "The pet could not be resized");
+    await settings.reload();
     setDraft(null);
   }
 
@@ -96,9 +120,30 @@ export default function Appearance({ bridge, settings, t }: SectionProps) {
         <Row label={t("settings.appearance.petSize")} description={t("settings.appearance.petSizeDesc")}>
           {({ labelId }) => (
             <>
-              <RangeControl value={size} min={1} max={100} labelledBy={labelId} onChange={setDraft} onCommit={(v) => void commitSize(v)} />
+              <RangeControl value={size} min={1} max={100} labelledBy={labelId} onChange={previewSize} onCommit={(v) => void commitSize(v)} />
               <span className="w-10 text-right text-sm tabular-nums text-muted-foreground">{size}%</span>
             </>
+          )}
+        </Row>
+        <SwitchRow
+          label={t("settings.appearance.petLife")}
+          description={t("settings.appearance.petLifeDesc")}
+          checked={s.nyxPetLife !== false}
+          onChange={(next) => void settings.update("nyxPetLife", next)}
+        />
+        <Row label={t("settings.appearance.petLiveliness")} description={t("settings.appearance.petLivelinessDesc")}>
+          {({ labelId }) => (
+            <ChoiceSelect
+              value={liveliness}
+              labelledBy={labelId}
+              className="w-52"
+              options={[
+                { value: "calm", label: t("settings.appearance.petLivelinessCalm") },
+                { value: "playful", label: t("settings.appearance.petLivelinessPlayful") },
+                { value: "hyper", label: t("settings.appearance.petLivelinessHyper") },
+              ]}
+              onChange={(next) => void settings.update("nyxPetLiveliness", next)}
+            />
           )}
         </Row>
       </Group>

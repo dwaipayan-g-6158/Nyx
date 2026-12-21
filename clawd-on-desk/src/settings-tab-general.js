@@ -103,9 +103,16 @@
         descKey: "rowDisableMiniModeDesc",
       }),
       helpers.buildSwitchRow({
+        key: "nyxPetLife",
+        labelKey: "rowNyxPetLife",
+        descKey: "rowNyxPetLifeDesc",
+      }),
+      buildPetLivelinessRow(),
+      helpers.buildSwitchRow({
         key: "freeRoam",
         labelKey: "rowFreeRoam",
         descKey: "rowFreeRoamDesc",
+        disabled: !!(state.snapshot && state.snapshot.nyxPetLife !== false),
       }),
       helpers.buildSwitchRow({
         key: "keepSizeAcrossDisplays",
@@ -236,6 +243,38 @@
     "ko": "langKorean",
     "ja": "langJapanese",
   };
+
+  // How often pet life takes a trip (src/nyx-pet-life.js LIVELINESS).
+  function buildPetLivelinessRow() {
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML =
+      `<div class="row-text">` +
+        `<span class="row-label"></span>` +
+        `<span class="row-desc"></span>` +
+      `</div>` +
+      `<div class="row-control"><select class="nyx-pet-liveliness"></select></div>`;
+    row.querySelector(".row-label").textContent = t("rowNyxPetLiveliness");
+    row.querySelector(".row-desc").textContent = t("rowNyxPetLivelinessDesc");
+    const select = row.querySelector("select");
+    const snapshot = state.snapshot || {};
+    for (const value of ["calm", "playful", "hyper"]) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = t(`nyxPetLiveliness_${value}`);
+      select.appendChild(option);
+    }
+    select.value = snapshot.nyxPetLiveliness || "playful";
+    select.disabled = snapshot.nyxPetLife === false;
+    select.addEventListener("change", () => {
+      window.settingsAPI.update("nyxPetLiveliness", select.value).then((result) => {
+        if (result && result.status === "error") {
+          ops.showToast(t("toastSaveFailed") + (result.message || "unknown error"), { error: true });
+        }
+      });
+    });
+    return row;
+  }
 
   function buildLanguageRow() {
     const row = document.createElement("div");

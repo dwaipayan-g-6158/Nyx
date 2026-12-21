@@ -820,8 +820,22 @@
       case "clickRightReaction": return t("animReactionClickRight");
       case "annoyedReaction": return t("animReactionAnnoyed");
       case "doubleReaction": return t("animReactionDouble");
-      default: return card.triggerKind || card.stateKey || card.id;
+      default:
+        if (typeof card.triggerKind === "string" && card.triggerKind.startsWith("movement-")) {
+          return getMovementLabel(card.triggerKind.slice("movement-".length));
+        } return card.triggerKind || card.stateKey || card.id;
     }
+  }
+
+  function getMovementLabel(kind) {
+    const labels = {
+      "walk-left": "Walk left", "walk-right": "Walk right", walk: "Walk",
+      "run-left": "Run left", "run-right": "Run right", run: "Run",
+      jump: "Jump onto a ledge", fall: "Fall off a ledge", wave: "Wave (home again)", perch: "Sit on a ledge",
+    };
+    if (labels[kind]) return labels[kind];
+    if (kind.startsWith("look-")) return `Look ${kind.slice(5).replace(/([A-Z])/g, " $1").toLowerCase()}`;
+    return kind;
   }
 
   function getAnimOverrideSectionTitle(section) {
@@ -833,6 +847,7 @@
       case "sleep": return t("animOverridesSectionSleep");
       case "mini": return t("animOverridesSectionMini");
       case "reactions": return t("animOverridesSectionReactions");
+      case "movement": return t("animOverridesSectionMovement");
       default: return section.id;
     }
   }
@@ -848,6 +863,7 @@
       if (section.mode === "full") return t("animOverridesSectionSleepFull");
       if (section.mode === "direct") return t("animOverridesSectionSleepDirect");
     }
+    if (section.id === "movement") return t("animOverridesSectionMovementHint");
     return "";
   }
 
@@ -1285,7 +1301,41 @@
       && Object.prototype.hasOwnProperty.call(wideHitbox, card.currentFile));
   }
 
+  // A movement card has nothing to edit: the thumbnail plays it on the pet once.
+  function buildReadOnlyAnimRow(card) {
+    const row = document.createElement("div");
+    row.className = "anim-override-row anim-override-row-readonly";
+    row.dataset.rowId = card.id;
+    const summary = document.createElement("div");
+    summary.className = "anim-override-readonly-summary";
+    const thumb = document.createElement("div");
+    thumb.className = "anim-override-thumb";
+    thumb.title = t("animOverridesPreview");
+    if (!appendAnimationPreviewMedia(thumb, getCardPreviewUrl(card)) && (card.previewPosterPending || card.needsScriptedPreviewPoster)) {
+      appendAnimationPreviewPending(thumb);
+    }
+    thumb.addEventListener("click", () => {
+      window.settingsAPI.previewReaction({ file: card.currentFile, durationMs: getAnimationPreviewDuration(null, card) });
+    });
+    summary.appendChild(thumb);
+    const text = document.createElement("div");
+    text.className = "anim-override-summary-text";
+    const trigger = document.createElement("div");
+    trigger.className = "anim-override-trigger";
+    trigger.textContent = getAnimOverrideTriggerLabel(card);
+    text.appendChild(trigger);
+    const file = document.createElement("div");
+    file.className = "anim-override-file";
+    file.textContent = card.currentFile;
+    file.title = card.bindingLabel || "";
+    text.appendChild(file);
+    summary.appendChild(text);
+    row.appendChild(summary);
+    return row;
+  }
+
   function buildAnimOverrideRow(card) {
+    if (card && card.readOnly) return buildReadOnlyAnimRow(card);
     card = applyPendingAnimOverrideCard(card);
     const row = document.createElement("details");
     row.className = "anim-override-row";

@@ -200,6 +200,17 @@ const SCHEMA = {
   nyxIdleStretch: { type: "boolean", default: true },
   nyxSitOnTaskbar: { type: "boolean", default: false },
   nyxCursorFollow: { type: "boolean", default: false },
+  // Nyx pet life (src/nyx-pet-life.js): trips around the screen and back home.
+  nyxPetLife: { type: "boolean", default: true },
+  nyxPetLiveliness: { type: "string", default: "playful", enum: ["calm", "playful", "hyper"] },
+  // Where the pet lives: the pet window's x/y where the owner last dropped it.
+  nyxPetHome: {
+    type: "object",
+    defaultFactory: () => null,
+    normalize: (v) => (v && typeof v === "object" && Number.isFinite(v.x) && Number.isFinite(v.y)
+      ? { x: Math.round(v.x), y: Math.round(v.y) }
+      : null),
+  },
   nyxHistoryDays: { type: "number", default: 30, validate: (v) => Number.isInteger(v) && v >= 1 && v <= 365 },
   // Switches the whole chat to the nyx-ui surface (plan A1); off until parity.
   nyxUiChat: { type: "boolean", default: true },

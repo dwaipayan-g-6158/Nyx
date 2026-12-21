@@ -159,19 +159,26 @@ describe("Gallery", () => {
     expect(screen.getByText("Bravo")).toBeInTheDocument();
   });
 
-  it("previews one pet on request, cropped to the idle frame of its atlas", async () => {
-    const { bridge, invoke } = makeBridge();
+  it("previews every pet on the page by itself, three at a time, without a click", async () => {
+    let inFlight = 0;
+    let most = 0;
+    const { bridge, invoke } = makeBridge({
+      galleryPreview: async () => {
+        inFlight += 1;
+        most = Math.max(most, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        inFlight -= 1;
+        return { dataUrl: "data:image/webp;base64,AAAA" };
+      },
+    });
     await loaded(bridge);
-    expect(invoke.mock.calls.some((call) => call[1] === "galleryPreview")).toBe(false);
-    fireEvent.click(screen.getByRole("button", { name: "Preview Pet 1" }));
     const shown = await screen.findByRole("img", { name: "Preview of Pet 1" });
-    expect(invoke).toHaveBeenCalledWith("pets", "galleryPreview", { slug: "pet-1" });
-    expect(invoke.mock.calls.filter((call) => call[1] === "galleryPreview")).toHaveLength(1);
+    await waitFor(() => expect(invoke.mock.calls.filter((call) => call[1] === "galleryPreview")).toHaveLength(30));
+    expect(most).toBeLessThanOrEqual(3);
+    // jsdom cannot decode the sheet, so the tile keeps the whole atlas and crops it with CSS.
     const sheet = shown.querySelector("img") as HTMLImageElement;
     expect(sheet).toHaveAttribute("src", "data:image/webp;base64,AAAA");
     expect(sheet.style.height).toBe("900%");
-
-    fireEvent.click(screen.getByRole("button", { name: "Preview Pet 10" }));
     const v2 = await screen.findByRole("img", { name: "Preview of Pet 10" });
     expect((v2.querySelector("img") as HTMLImageElement).style.height).toBe("1100%");
   });
@@ -181,37 +188,40 @@ describe("Gallery", () => {
       galleryList: () => pageOf([pet(1, { spritesheetUrl: null }), pet(2)], 0, 30),
     });
     await loaded(bridge);
+    expect(await screen.findByRole("img", { name: "Preview of Pet 2" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Preview Pet 1" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Preview Pet 2" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Preview of Pet 1" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Install Pet 1" })).toBeEnabled();
-    expect(invoke.mock.calls.some((call) => call[1] === "galleryPreview")).toBe(false);
+    expect(invoke.mock.calls.filter((call) => call[1] === "galleryPreview").map((call) => call[2])).toEqual([{ slug: "pet-2" }]);
   });
 
-  it("drops loaded previews when another page loads, and ignores one still in flight", async () => {
+  it("ignores a preview from a page that is no longer on screen", async () => {
     let releaseSlow: (value: unknown) => void = () => {};
+    let pet2Calls = 0;
     const { bridge } = makeBridge({
-      galleryPreview: (p) =>
-        p.slug === "pet-2"
+      galleryPreview: (p) => {
+        if (p.slug !== "pet-2") return { dataUrl: "data:image/webp;base64,AAAA" };
+        pet2Calls += 1;
+        return pet2Calls === 1
           ? new Promise((resolve) => { releaseSlow = resolve; })
-          : { dataUrl: "data:image/webp;base64,AAAA" },
+          : { dataUrl: "data:image/webp;base64,CCCC" };
+      },
     });
     await loaded(bridge);
-    fireEvent.click(screen.getByRole("button", { name: "Preview Pet 1" }));
     await screen.findByRole("img", { name: "Preview of Pet 1" });
-    fireEvent.click(screen.getByRole("button", { name: "Preview Pet 2" }));
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     await screen.findByText("Pet 31");
     fireEvent.click(screen.getByRole("button", { name: "Previous" }));
     await screen.findByText("Pet 1");
+    const fresh = await screen.findByRole("img", { name: "Preview of Pet 2" });
     await act(async () => releaseSlow({ dataUrl: "data:image/webp;base64,BBBB" }));
-    expect(screen.queryByRole("img", { name: /Preview of/ })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Preview Pet 1" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Preview Pet 2" })).toBeEnabled();
+    expect(fresh.querySelector("img")).toHaveAttribute("src", "data:image/webp;base64,CCCC");
   });
 
-  it("lets the owner retry a preview that failed", async () => {
+  it("leaves a tile whose thumbnail failed clickable, quietly, and loads it on click", async () => {
     let attempts = 0;
     const { bridge } = makeBridge({
+      galleryList: () => pageOf([pet(1)], 0, 30),
       galleryPreview: () => {
         attempts += 1;
         if (attempts === 1) throw new Error("Pet preview timed out");
@@ -219,8 +229,9 @@ describe("Gallery", () => {
       },
     });
     await loaded(bridge);
-    fireEvent.click(screen.getByRole("button", { name: "Preview Pet 1" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("Pet preview timed out");
+    const retry = await screen.findByRole("button", { name: "Preview Pet 1" });
+    await waitFor(() => expect(retry).toBeEnabled());
+    expect(screen.queryByText(/Pet preview timed out/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Preview Pet 1" }));
     expect(await screen.findByRole("img", { name: "Preview of Pet 1" })).toBeInTheDocument();
   });

@@ -237,6 +237,15 @@ const updateRegistry = {
   nyxIdleStretch: requireBoolean("nyxIdleStretch"),
   nyxSitOnTaskbar: requireBoolean("nyxSitOnTaskbar"),
   nyxCursorFollow: requireBoolean("nyxCursorFollow"),
+  nyxPetLife: requireBoolean("nyxPetLife"),
+  nyxPetLiveliness: requireEnum("nyxPetLiveliness", ["calm", "playful", "hyper"]),
+  nyxPetHome: (value) => {
+    if (value === null) return { status: "ok" };
+    if (!value || typeof value !== "object" || !Number.isFinite(value.x) || !Number.isFinite(value.y)) {
+      return { status: "error", message: "nyxPetHome must be null or { x, y }" };
+    }
+    return { status: "ok" };
+  },
   nyxHistoryDays: requireIntegerInRange("nyxHistoryDays", 1, 365),
   nyxUiChat: requireBoolean("nyxUiChat"),
   nyxCallDetect: requireBoolean("nyxCallDetect"),

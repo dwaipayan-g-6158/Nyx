@@ -250,6 +250,10 @@ function validateTheme(cfg) {
     }
   }
 
+  if (cfg.movement !== undefined && !isPlainObject(cfg.movement)) {
+    errors.push("movement must be an object when present");
+  }
+
   if (cfg.layout) {
     const cb = cfg.layout.contentBox;
     if (!cb || cb.x == null || cb.y == null || cb.width == null || cb.height == null) {
@@ -403,6 +407,14 @@ function collectRequiredAssetFiles(theme) {
       if (typeof file === "string") addThemeAssetFile(files, file);
     }
   }
+  if (isPlainObject(theme && theme.movement)) {
+    for (const entry of Object.values(theme.movement)) {
+      if (!isPlainObject(entry)) continue;
+      for (const [key, file] of Object.entries(entry)) {
+        if (key !== "duration" && typeof file === "string") addThemeAssetFile(files, file);
+      }
+    }
+  }
   if (isPlainObject(theme && theme.displayHintMap)) {
     for (const file of Object.values(theme.displayHintMap)) {
       if (typeof file === "string") addThemeAssetFile(files, file);
@@ -412,6 +424,30 @@ function collectRequiredAssetFiles(theme) {
     addThemeAssetFile(files, theme.updateVisuals.checking);
   }
   return [...files];
+}
+
+// Nyx pet life movement slots (src/nyx-pet-life.js). Each is optional; the
+// resolver in src/nyx-pet-motion.js falls back to reactions and states.
+const MOVEMENT_KINDS = Object.freeze(["walk", "run", "jump", "fall", "wave", "perch", "look"]);
+const LOOK_DIRECTIONS = Object.freeze(["up", "upRight", "right", "downRight", "down", "downLeft", "left", "upLeft"]);
+
+// Known movement slots only, every file name basenamed.
+function normalizeMovementBindings(raw) {
+  const out = {};
+  if (!isPlainObject(raw)) return out;
+  for (const kind of MOVEMENT_KINDS) {
+    const entry = raw[kind];
+    if (!isPlainObject(entry)) continue;
+    const next = {};
+    const keys = kind === "look" ? LOOK_DIRECTIONS : ["file", "fileLeft", "fileRight"];
+    for (const key of keys) {
+      const safe = typeof entry[key] === "string" ? basenameOnly(entry[key]) : null;
+      if (safe) next[key] = safe;
+    }
+    if (kind !== "look" && Number.isFinite(entry.duration) && entry.duration > 0) next.duration = entry.duration;
+    if (Object.keys(next).some((key) => key !== "duration")) out[kind] = next;
+  }
+  return out;
 }
 
 // Keeps the known Nyx moods that name a file, basenamed against traversal.
@@ -665,6 +701,9 @@ function mergeDefaults(raw, themeId, isBuiltin) {
   // Nyx moods: known keys only, file names basenamed
   theme.moods = normalizeMoodBindings(raw.moods);
 
+  // Nyx movement slots: known kinds only, file names basenamed
+  theme.movement = normalizeMovementBindings(raw.movement);
+
   // workingTiers / jugglingTiers — auto sort descending by minSessions
   if (theme.workingTiers) {
     theme.workingTiers.sort((a, b) => b.minSessions - a.minSessions);
@@ -763,6 +802,9 @@ module.exports = {
   buildCapabilities,
   collectRequiredAssetFiles,
   normalizeMoodBindings,
+  normalizeMovementBindings,
+  MOVEMENT_KINDS,
+  LOOK_DIRECTIONS,
   deepMergeObject,
   basenameOnly,
   normalizeViewBox,

@@ -55,6 +55,7 @@ function register(registry, deps) {
   const shortcuts = () => deps.shortcutRuntime || null;
   // Senders whose recording ends when their window goes away.
   const watched = new WeakSet();
+  const watchedPreview = new WeakSet();
 
   registry.registerDomain("settings", {
     getSnapshot: () => settingsController.getSnapshot(),
@@ -85,6 +86,26 @@ function register(registry, deps) {
         sender.once("destroyed", () => runtime.resumeFromRecording(sender));
       }
       return result;
+    },
+    // Live pet size while the Appearance slider drags (the classic slider's
+    // settings:preview-size path); endSizePreview commits through resizePet.
+    previewSize: (payload, { sender } = {}) => {
+      const session = deps.sizePreview || null;
+      const size = payload && payload.size;
+      if (!session || !deps.isValidSizeKey || !deps.isValidSizeKey(size)) return { status: "error", message: "invalid size" };
+      // A Settings window that dies mid-drag must not leave the preview protection on.
+      if (sender && typeof sender.once === "function" && !watchedPreview.has(sender)) {
+        watchedPreview.add(sender);
+        sender.once("destroyed", () => { void session.cleanup(); });
+      }
+      return session.preview(size).then(() => ({ status: "ok" }));
+    },
+    endSizePreview: (payload) => {
+      const session = deps.sizePreview || null;
+      const size = payload && payload.size;
+      if (!session) return { status: "error", message: "size preview is not ready" };
+      if (size != null && !(deps.isValidSizeKey && deps.isValidSizeKey(size))) return { status: "error", message: "invalid size" };
+      return session.end(size || null);
     },
     exitShortcutRecording: (_payload, { sender } = {}) => {
       const runtime = shortcuts();

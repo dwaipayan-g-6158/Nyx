@@ -20,7 +20,7 @@ const zlib = require("zlib");
 
 const adapter = require("../src/codex-pet-adapter");
 
-const { ATLAS, ATLAS_ROWS, WRAPPER_SPECS } = adapter;
+const { ATLAS, ATLAS_ROWS } = adapter;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const FRAME_BYTES = ATLAS.frameWidth * ATLAS.frameHeight * 4;
 const MIN_OPAQUE_FRACTION = 0.01;
@@ -248,13 +248,8 @@ function writeBundledTheme(packageDir, { id, outDir }) {
   fs.rmSync(assetsDir, { recursive: true, force: true });
   fs.mkdirSync(assetsDir, { recursive: true });
   fs.copyFileSync(info.spritesheetAbsPath, path.join(assetsDir, info.spritesheetAssetName));
-  for (const spec of WRAPPER_SPECS) {
-    const svg = adapter.generateWrapperSvg({
-      rowKey: spec.rowKey,
-      mode: spec.mode,
-      spritesheetHref: info.spritesheetAssetName,
-      atlasHeight: info.image.height,
-    });
+  for (const spec of adapter.wrapperSpecsFor(info.image.height)) {
+    const svg = adapter.generateSpecSvg(spec, info.spritesheetAssetName, info.image.height);
     fs.writeFileSync(path.join(assetsDir, spec.filename), svg, "utf8");
   }
   fs.writeFileSync(path.join(themeDir, "theme.json"), `${JSON.stringify(buildBundledThemeJson(info), null, 2)}\n`, "utf8");

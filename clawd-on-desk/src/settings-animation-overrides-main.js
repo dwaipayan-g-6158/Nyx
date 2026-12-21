@@ -5,6 +5,18 @@ const defaultPath = require("path");
 const { pathToFileURL } = require("url");
 const defaultAnimationCycle = require("./animation-cycle");
 const { ANIMATION_OVERRIDES_EXPORT_VERSION } = require("./settings-actions");
+const { resolveMotionFile, motionDuration } = require("./nyx-pet-motion");
+
+// Nyx pet life movements shown in the Movement section (read-only cards).
+const MOVEMENT_ORDER = [
+  { kind: "walk", dx: 1 },
+  { kind: "run", dx: 1 },
+  { kind: "jump" },
+  { kind: "fall" },
+  { kind: "wave" },
+  { kind: "perch" },
+  { kind: "look" },
+];
 
 const ANIMATION_OVERRIDE_ASSET_EXTS = new Set([".svg", ".gif", ".apng", ".png", ".webp", ".jpg", ".jpeg"]);
 const ANIMATION_OVERRIDE_PREVIEW_POSTER_SIZE = { width: 176, height: 144 };
@@ -908,6 +920,62 @@ function createSettingsAnimationOverridesMain(options = {}) {
     return cards;
   }
 
+  // One card per pet life movement (and one per look direction), read-only:
+  // the file comes from the theme's movement block or its fallback
+  // (src/nyx-pet-motion.js), and a click on the thumbnail plays it once.
+  function buildMovementCards() {
+    const activeTheme = getActiveTheme();
+    if (!activeTheme) return [];
+    const movement = activeTheme.movement || {};
+    const cards = [];
+    const push = (id, triggerKind, file, bindingLabel, fromTheme, durationMs) => {
+      if (!file) return;
+      const timingHint = buildTimingHint(file, durationMs);
+      const preview = buildAnimationAssetPreview(file);
+      cards.push({
+        id: `movement:${id}`,
+        slotType: "movement",
+        readOnly: true,
+        sectionId: "movement",
+        triggerKind,
+        currentFile: file,
+        baseFile: file,
+        currentFileUrl: preview.fileUrl,
+        currentFilePreviewUrl: preview.previewImageUrl,
+        needsScriptedPreviewPoster: preview.needsScriptedPreviewPoster,
+        currentFilePreviewPosterCacheKey: preview.previewPosterCacheKey,
+        previewPosterPending: preview.previewPosterPending,
+        bindingLabel,
+        fallbackTargetState: fromTheme ? null : "fallback",
+        supportsAutoReturn: false,
+        supportsDuration: false,
+        autoReturnMs: null,
+        durationMs,
+        ...timingHint,
+        previewDurationMs: timingHint.previewDurationMs || durationMs,
+        displayHintWarning: false,
+        displayHintTarget: null,
+      });
+    };
+    for (const spec of MOVEMENT_ORDER) {
+      if (spec.kind === "look") {
+        for (const [dir, file] of Object.entries(movement.look || {})) {
+          push(`look-${dir}`, `movement-look-${dir}`, file, `movement.look.${dir}`, true, null);
+        }
+        continue;
+      }
+      const entry = movement[spec.kind];
+      if (spec.dx && entry && entry.fileLeft && entry.fileRight) {
+        push(`${spec.kind}-left`, `movement-${spec.kind}-left`, entry.fileLeft, `movement.${spec.kind}.fileLeft`, true, null);
+        push(`${spec.kind}-right`, `movement-${spec.kind}-right`, entry.fileRight, `movement.${spec.kind}.fileRight`, true, null);
+        continue;
+      }
+      const file = resolveMotionFile(activeTheme, spec.kind, { dx: spec.dx || 0 });
+      push(spec.kind, `movement-${spec.kind}`, file, entry ? `movement.${spec.kind}` : `movement.${spec.kind} (fallback)`, !!entry, motionDuration(activeTheme, spec.kind));
+    }
+    return cards;
+  }
+
   function pushSection(sections, id, mode, cards) {
     if (!Array.isArray(cards) || cards.length === 0) return;
     sections.push({ id, mode: mode || null, cards });
@@ -996,6 +1064,8 @@ function createSettingsAnimationOverridesMain(options = {}) {
     const reactionCards = buildReactionCards(themeOverrideMap);
     pushSection(sections, "reactions", null, reactionCards);
 
+    pushSection(sections, "movement", null, buildMovementCards());
+
     if (activeTheme.miniMode && activeTheme.miniMode.supported) {
       const miniCards = [];
       for (const stateKey of [
@@ -1020,7 +1090,7 @@ function createSettingsAnimationOverridesMain(options = {}) {
 
     for (const section of sections) {
       if (!section || !Array.isArray(section.cards)) continue;
-      if (section.id === "reactions") continue;
+      if (section.id === "reactions" || section.id === "movement") continue;
       for (const card of section.cards) {
         const {
           wideHitboxEnabled,

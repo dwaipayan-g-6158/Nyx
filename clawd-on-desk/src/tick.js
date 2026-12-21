@@ -291,8 +291,12 @@ function runMainTickOnce() {
         mouseStillSince = Date.now();
       }
 
+      // Nyx pet life: the pet sleeps once the owner is away (not after a
+      // minute without the mouse) and flourishes only while they are quiet.
+      const life = ctx.petLife && ctx.petLife.enabled ? ctx.petLife : null;
+
       // 60s no mouse movement → yawning → dozing
-      if (!hasTriggeredYawn && elapsed >= MOUSE_SLEEP_TIMEOUT) {
+      if (!hasTriggeredYawn && elapsed >= MOUSE_SLEEP_TIMEOUT && (!life || life.allowSleep())) {
         hasTriggeredYawn = true;
         if (!isMouseIdle && !shouldSuppressPassiveIpc()) ctx.sendToRenderer("eye-move", 0, 0);
         if (SLEEP_MODE === "direct") {
@@ -307,7 +311,8 @@ function runMainTickOnce() {
       }
 
       // 20s no mouse movement → random idle animation (play once, then return to idle-follow)
-      if (IDLE_ANIMS.length > 0 && !isMouseIdle && !hasTriggeredYawn && !idleLookPlayed && elapsed >= MOUSE_IDLE_TIMEOUT) {
+      if (IDLE_ANIMS.length > 0 && !isMouseIdle && !hasTriggeredYawn && !idleLookPlayed && elapsed >= MOUSE_IDLE_TIMEOUT
+        && (!life || life.allowIdleFlourish())) {
         isMouseIdle = true;
         idleLookPlayed = true;
         const pick = IDLE_ANIMS[Math.floor(Math.random() * IDLE_ANIMS.length)];

@@ -13,7 +13,8 @@
 // importFromUrl, read late from deps.codexPetMain (object or getter).
 
 const { createDropStore } = require("./nyx-drop-router");
-const { createPetGallery } = require("./nyx-pet-gallery");
+const path = require("path");
+const { createPetGallery, createSheetCache } = require("./nyx-pet-gallery");
 const { downloadHttpsBuffer } = require("./codex-pet-importer");
 
 function create(deps, options = {}) {
@@ -35,7 +36,12 @@ function create(deps, options = {}) {
 
   function getGallery() {
     if (!gallery) {
-      gallery = createPetGallery({ download: downloadHttpsBuffer, importFromUrl });
+      let sheetCache = null;
+      try {
+        const userData = deps && deps.app && typeof deps.app.getPath === "function" ? deps.app.getPath("userData") : null;
+        if (userData) sheetCache = createSheetCache({ dir: path.join(userData, "petdex-cache") });
+      } catch { sheetCache = null; }
+      gallery = createPetGallery({ download: downloadHttpsBuffer, importFromUrl, sheetCache });
     }
     return gallery;
   }

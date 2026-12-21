@@ -1,0 +1,79 @@
+"use strict";
+
+// Which file a pet plays for each movement of Nyx pet life (src/nyx-pet-life.js).
+// A theme's movement block (theme-schema normalizeMovementBindings) wins; then
+// the reactions and states every theme already has, so a theme without
+// movement art still walks with its drag or idle file.
+//
+//   resolveMotionFile(theme, "walk", { dx: -12 })   -> the left-facing walk file
+//   resolveMotionFile(theme, "look", { angle: 90 })  -> the look file facing right, or null
+
+const LOOK_ORDER = ["up", "upRight", "right", "downRight", "down", "downLeft", "left", "upLeft"];
+
+function firstFile(list) {
+  return Array.isArray(list) && typeof list[0] === "string" && list[0] ? list[0] : null;
+}
+
+function stateFile(theme, state) {
+  return firstFile(theme && theme.states && theme.states[state]);
+}
+
+function directional(entry, dx) {
+  if (!entry || typeof entry !== "object") return null;
+  if (dx < 0 && entry.fileLeft) return entry.fileLeft;
+  if (dx > 0 && entry.fileRight) return entry.fileRight;
+  return entry.file || entry.fileRight || entry.fileLeft || null;
+}
+
+function reactionFile(theme, key) {
+  const entry = theme && theme.reactions && theme.reactions[key];
+  if (!entry || typeof entry !== "object") return null;
+  return firstFile(entry.files) || (typeof entry.file === "string" && entry.file) || null;
+}
+
+// The look direction nearest an angle in degrees, clockwise from up.
+function lookDirection(angle) {
+  const a = ((Number(angle) % 360) + 360) % 360;
+  return LOOK_ORDER[Math.round(a / 45) % 8];
+}
+
+function resolveMotionFile(theme, kind, options = {}) {
+  if (!theme) return null;
+  const movement = theme.movement || {};
+  const dx = Number(options.dx) || 0;
+  switch (kind) {
+    case "walk":
+      return directional(movement.walk, dx)
+        || directional(theme.reactions && theme.reactions.drag, dx)
+        || stateFile(theme, "roam")
+        || stateFile(theme, "idle");
+    case "run":
+      return directional(movement.run, dx) || resolveMotionFile(theme, "walk", options);
+    case "jump":
+      return (movement.jump && movement.jump.file) || reactionFile(theme, "clickLeft") || stateFile(theme, "attention") || stateFile(theme, "idle");
+    case "fall":
+      return (movement.fall && movement.fall.file) || resolveMotionFile(theme, "jump", options);
+    case "wave":
+      return (movement.wave && movement.wave.file) || reactionFile(theme, "double") || stateFile(theme, "idle");
+    case "perch":
+      return (movement.perch && movement.perch.file) || stateFile(theme, "idle");
+    case "look": {
+      const look = movement.look;
+      if (!look) return null;
+      return look[lookDirection(options.angle)] || null;
+    }
+    default:
+      return null;
+  }
+}
+
+// How long a one-shot movement plays, in ms (jump, wave), or null.
+function motionDuration(theme, kind) {
+  const entry = theme && theme.movement && theme.movement[kind];
+  if (entry && Number.isFinite(entry.duration)) return entry.duration;
+  const reaction = kind === "jump" ? "clickLeft" : kind === "wave" ? "double" : null;
+  const r = reaction && theme && theme.reactions && theme.reactions[reaction];
+  return r && Number.isFinite(r.duration) ? r.duration : null;
+}
+
+module.exports = { resolveMotionFile, motionDuration, lookDirection, LOOK_ORDER };

@@ -1,0 +1,159 @@
+"use strict";
+
+// What Nyx pet life (src/nyx-pet-life.js) can stand on: the floor of every
+// display (the bottom of its work area, i.e. the taskbar line) and the top
+// edge of every visible window that nothing above it covers.
+//
+// Windows are read on Windows only, through koffi: EnumWindows walks the
+// top-level windows in z-order (topmost first), and each visible, not
+// minimised, not cloaked (another virtual desktop), not tool window gives its
+// DWM frame rect. Only rects are read: no titles, no process names. Our own
+// process's windows are skipped. Everything is best effort: without koffi or
+// off Windows the probe lists nothing and the pet keeps to the floors.
+
+const WS_EX_TOOLWINDOW = 0x80;
+const GWL_EXSTYLE = -20;
+const DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+const DWMWA_CLOAKED = 14;
+const MIN_WINDOW_PX = 120;
+
+let koffiTypes = null; // koffi type names are process-global: declare them once
+
+function createWindowRectProbe(options = {}) {
+  const isWin = options.isWin != null ? !!options.isWin : process.platform === "win32";
+  const none = { list: () => [] };
+  if (!isWin) return none;
+  let fn;
+  let koffi;
+  try {
+    koffi = options.koffi || require("koffi");
+    const user32 = koffi.load("user32.dll");
+    const dwm = koffi.load("dwmapi.dll");
+    if (!koffiTypes) {
+      koffiTypes = {
+        rect: koffi.struct("NyxWorldRECT", { left: "int32", top: "int32", right: "int32", bottom: "int32" }),
+        proc: koffi.proto("bool __stdcall NyxWorldEnumProc(void* hwnd, intptr lParam)"),
+      };
+    }
+    fn = {
+      EnumWindows: user32.func("bool __stdcall EnumWindows(NyxWorldEnumProc* cb, intptr lParam)"),
+      IsWindowVisible: user32.func("bool __stdcall IsWindowVisible(void* hWnd)"),
+      IsIconic: user32.func("bool __stdcall IsIconic(void* hWnd)"),
+      GetWindowLongW: user32.func("int32 __stdcall GetWindowLongW(void* hWnd, int nIndex)"),
+      GetWindowThreadProcessId: user32.func("uint32 __stdcall GetWindowThreadProcessId(void* hWnd, _Out_ uint32* pid)"),
+      DwmRect: dwm.func("int32 __stdcall DwmGetWindowAttribute(void* hwnd, uint32 attr, _Out_ NyxWorldRECT* pv, uint32 cb)"),
+      DwmInt: dwm.func("int32 __stdcall DwmGetWindowAttribute(void* hwnd, uint32 attr, _Out_ uint32* pv, uint32 cb)"),
+    };
+  } catch (err) {
+    if (typeof options.onError === "function") options.onError(err);
+    return none;
+  }
+  const ownPid = options.pid || process.pid;
+  const toDip = typeof options.toDip === "function" ? options.toDip : (r) => r;
+
+  // Window rects in DIP, topmost first, as { x, y, width, height }.
+  function list() {
+    const out = [];
+    let cb = null;
+    try {
+      cb = koffi.register((hwnd) => {
+        try {
+          if (!fn.IsWindowVisible(hwnd) || fn.IsIconic(hwnd)) return true;
+          if (fn.GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) return true;
+          const pid = [0];
+          fn.GetWindowThreadProcessId(hwnd, pid);
+          if (pid[0] === ownPid) return true;
+          const cloaked = [0];
+          fn.DwmInt(hwnd, DWMWA_CLOAKED, cloaked, 4);
+          if (cloaked[0]) return true;
+          const r = {};
+          if (fn.DwmRect(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, r, 16) !== 0) return true;
+          const physical = { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top };
+          if (physical.width < MIN_WINDOW_PX || physical.height < MIN_WINDOW_PX) return true;
+          out.push(toDip(physical));
+        } catch { /* skip this window */ }
+        return true;
+      }, koffi.pointer(koffiTypes.proc));
+      fn.EnumWindows(cb, 0);
+    } catch {
+      return [];
+    } finally {
+      if (cb) { try { koffi.unregister(cb); } catch {} }
+    }
+    return out;
+  }
+
+  return { list };
+}
+
+// Subtracts [a, b] from a list of disjoint [left, right] spans.
+function subtractSpan(spans, a, b) {
+  const out = [];
+  for (const [l, r] of spans) {
+    if (b <= l || a >= r) { out.push([l, r]); continue; }
+    if (a > l) out.push([l, a]);
+    if (b < r) out.push([b, r]);
+  }
+  return out;
+}
+
+function workAreaContaining(workAreas, x, y) {
+  return workAreas.find((wa) => x >= wa.x && x < wa.x + wa.width && y >= wa.y && y <= wa.y + wa.height) || null;
+}
+
+// Ledges a pet of petHeight (visible px) and minWidth can stand on, as
+// { left, right, y, kind: "floor" | "window", displayIndex }.
+// A window's top edge counts where no window above it in z-order covers the
+// band the pet stands in, it lies inside one work area, and the pet fits
+// between it and the work area's top.
+function computeLedges({ workAreas = [], windows = [], petHeight = 100, minWidth = 80 }) {
+  const ledges = [];
+  workAreas.forEach((wa, displayIndex) => {
+    ledges.push({ left: wa.x, right: wa.x + wa.width, y: wa.y + wa.height, kind: "floor", displayIndex });
+  });
+  windows.forEach((win, index) => {
+    const y = win.y;
+    const wa = workAreaContaining(workAreas, win.x + win.width / 2, y);
+    if (!wa) return;
+    if (y - petHeight < wa.y) return; // no room above (maximised windows)
+    if (y >= wa.y + wa.height - 8) return; // at the floor already
+    let spans = [[Math.max(win.x, wa.x), Math.min(win.x + win.width, wa.x + wa.width)]];
+    for (let i = 0; i < index && spans.length; i++) {
+      const above = windows[i];
+      // covers the band [y - petHeight, y + 2]
+      if (above.y < y + 2 && above.y + above.height > y - petHeight) {
+        spans = subtractSpan(spans, above.x, above.x + above.width);
+      }
+    }
+    for (const [left, right] of spans) {
+      if (right - left >= minWidth) {
+        ledges.push({ left, right, y, kind: "window", displayIndex: workAreas.indexOf(wa) });
+      }
+    }
+  });
+  return ledges;
+}
+
+// The ledge the pet stands on: one spanning x within tolerance of y.
+function ledgeAt(ledges, x, y, tolerance = 6) {
+  return ledges.find((l) => x >= l.left && x <= l.right && Math.abs(l.y - y) <= tolerance) || null;
+}
+
+// The nearest ledge below y that spans x (the floor at worst), or null.
+function ledgeBelow(ledges, x, y) {
+  let best = null;
+  for (const l of ledges) {
+    if (x < l.left || x > l.right || l.y <= y + 6) continue;
+    if (!best || l.y < best.y) best = l;
+  }
+  return best;
+}
+
+module.exports = {
+  createWindowRectProbe,
+  computeLedges,
+  ledgeAt,
+  ledgeBelow,
+  subtractSpan,
+  workAreaContaining,
+};

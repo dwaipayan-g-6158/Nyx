@@ -70,6 +70,8 @@ function createPetGallery(options = {}) {
   const now = options.now || Date.now;
   const setTimeoutFn = options.setTimeoutFn || setTimeout;
   const clearTimeoutFn = options.clearTimeoutFn || clearTimeout;
+  // Optional { get(url) -> Buffer|null, put(url, buffer) }: spritesheets seen before load from disk.
+  const sheetCache = options.sheetCache || null;
 
   let cache = null; // { at, manifest }
   let inflight = null;
@@ -142,7 +144,12 @@ function createPetGallery(options = {}) {
     const pet = await findPet(slug);
     const url = assetUrl(pet.spritesheetUrl);
     if (!url) throw new Error(`pet ${slug} has no previewable spritesheet`);
-    const buffer = await fetchCapped(url, MAX_PREVIEW_BYTES, "Pet preview");
+    let buffer = null;
+    try { buffer = sheetCache ? sheetCache.get(url) : null; } catch { buffer = null; }
+    if (!buffer) {
+      buffer = await fetchCapped(url, MAX_PREVIEW_BYTES, "Pet preview");
+      try { if (sheetCache) sheetCache.put(url, buffer); } catch { /* a cache miss next time */ }
+    }
     const mime = url.toLowerCase().endsWith(".png") ? "image/png" : "image/webp";
     return { dataUrl: `data:${mime};base64,${buffer.toString("base64")}` };
   }
@@ -167,7 +174,48 @@ function createPetGallery(options = {}) {
   return { list, preview, install };
 }
 
+// Spritesheets on disk under dir, keyed by a hash of their URL; at most maxFiles,
+// the oldest dropped first.
+function createSheetCache({ dir, maxFiles = 90, fs = require("fs"), path = require("path"), crypto = require("crypto") } = {}) {
+  if (!dir) return null;
+  const fileFor = (url) => path.join(dir, crypto.createHash("sha256").update(url).digest("hex").slice(0, 32) + ".bin");
+  function prune() {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir).filter((n) => n.endsWith(".bin")).map((n) => {
+        const full = path.join(dir, n);
+        return { full, at: fs.statSync(full).mtimeMs };
+      });
+    } catch {
+      return;
+    }
+    if (entries.length <= maxFiles) return;
+    entries.sort((a, b) => a.at - b.at);
+    for (const e of entries.slice(0, entries.length - maxFiles)) {
+      try { fs.unlinkSync(e.full); } catch {}
+    }
+  }
+  return {
+    get(url) {
+      const file = fileFor(url);
+      if (!fs.existsSync(file)) return null;
+      const buffer = fs.readFileSync(file);
+      if (!buffer.length || buffer.length > MAX_PREVIEW_BYTES) return null;
+      return buffer;
+    },
+    put(url, buffer) {
+      if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > MAX_PREVIEW_BYTES) return;
+      fs.mkdirSync(dir, { recursive: true });
+      const file = fileFor(url);
+      fs.writeFileSync(file + ".tmp", buffer);
+      fs.renameSync(file + ".tmp", file);
+      prune();
+    },
+  };
+}
+
 module.exports = {
+  createSheetCache,
   MANIFEST_URL,
   ASSET_HOST,
   MAX_MANIFEST_BYTES,

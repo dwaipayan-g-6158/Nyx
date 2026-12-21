@@ -1,0 +1,273 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert");
+const { computeLedges, ledgeAt, ledgeBelow, subtractSpan } = require("../src/nyx-pet-world");
+const { classifyActivity } = require("../src/nyx-activity");
+const { resolveMotionFile, motionDuration, lookDirection } = require("../src/nyx-pet-motion");
+const { planTrip, footFrame, windowForFeet, createPetLife } = require("../src/nyx-pet-life");
+
+const WA = [{ x: 0, y: 0, width: 1920, height: 1040 }, { x: 1920, y: 0, width: 1920, height: 1040 }];
+
+test("subtractSpan cuts covered parts out of a span", () => {
+  assert.deepStrictEqual(subtractSpan([[0, 100]], 20, 40), [[0, 20], [40, 100]]);
+  assert.deepStrictEqual(subtractSpan([[0, 100]], -10, 200), []);
+  assert.deepStrictEqual(subtractSpan([[0, 100]], 200, 300), [[0, 100]]);
+});
+
+test("computeLedges gives each floor and the uncovered top of each window", () => {
+  const windows = [
+    { x: 100, y: 300, width: 400, height: 300 }, // topmost
+    { x: 50, y: 400, width: 1000, height: 500 }, // its top edge is partly covered by the first
+    { x: 0, y: 0, width: 1920, height: 1040 }, // maximised: no room above it
+  ];
+  const ledges = computeLedges({ workAreas: WA, windows, petHeight: 100, minWidth: 80 });
+  const floors = ledges.filter((l) => l.kind === "floor");
+  assert.strictEqual(floors.length, 2);
+  assert.deepStrictEqual(floors[0], { left: 0, right: 1920, y: 1040, kind: "floor", displayIndex: 0 });
+  const tops = ledges.filter((l) => l.kind === "window");
+  assert.deepStrictEqual(tops.map((l) => [l.left, l.right, l.y]), [[100, 500, 300], [500, 1050, 400]]);
+});
+
+test("ledgeAt and ledgeBelow find where the pet stands and where it falls", () => {
+  const ledges = computeLedges({ workAreas: WA, windows: [{ x: 100, y: 500, width: 400, height: 300 }], petHeight: 100 });
+  assert.strictEqual(ledgeAt(ledges, 200, 502).kind, "window");
+  assert.strictEqual(ledgeAt(ledges, 800, 500), null);
+  assert.strictEqual(ledgeBelow(ledges, 200, 500).kind, "floor");
+  assert.strictEqual(ledgeBelow(ledges, 200, 100).y, 500);
+});
+
+test("classifyActivity: typing, calls, fullscreen and agent work are busy; 5 min idle is away", () => {
+  assert.strictEqual(classifyActivity({ inputIdleMs: 1000 }), "busy");
+  assert.strictEqual(classifyActivity({ inputIdleMs: 60000 }), "present");
+  assert.strictEqual(classifyActivity({ inputIdleMs: 60000, inCall: true }), "busy");
+  assert.strictEqual(classifyActivity({ inputIdleMs: 60000, fullscreen: true }), "busy");
+  assert.strictEqual(classifyActivity({ inputIdleMs: 60000, agentState: "working" }), "busy");
+  assert.strictEqual(classifyActivity({ inputIdleMs: 60000, agentState: "idle" }), "present");
+  assert.strictEqual(classifyActivity({ inputIdleMs: 6 * 60000 }), "away");
+});
+
+const CODEX_THEME = {
+  states: { idle: ["idle.svg"], attention: ["attn.svg"] },
+  reactions: { drag: { file: "run.svg", fileLeft: "run-l.svg", fileRight: "run-r.svg" }, double: { files: ["wave.svg"], duration: 700 } },
+  movement: { jump: { file: "jump.svg", duration: 840 }, look: { right: "look-r.svg", up: "look-u.svg" } },
+};
+
+test("resolveMotionFile uses the movement block, then reactions, then states", () => {
+  assert.strictEqual(resolveMotionFile(CODEX_THEME, "walk", { dx: -3 }), "run-l.svg");
+  assert.strictEqual(resolveMotionFile(CODEX_THEME, "run", { dx: 3 }), "run-r.svg");
+  assert.strictEqual(resolveMotionFile(CODEX_THEME, "jump"), "jump.svg");
+  assert.strictEqual(resolveMotionFile(CODEX_THEME, "fall"), "jump.svg");
+  assert.strictEqual(resolveMotionFile(CODEX_THEME, "wave"), "wave.svg");
+  assert.strictEqual(resolveMotionFile(CODEX_THEME, "perch"), "idle.svg");
+  assert.strictEqual(resolveMotionFile(CODEX_THEME, "look", { angle: 80 }), "look-r.svg");
+  assert.strictEqual(resolveMotionFile(CODEX_THEME, "look", { angle: 180 }), null);
+  assert.strictEqual(motionDuration(CODEX_THEME, "jump"), 840);
+  assert.strictEqual(motionDuration(CODEX_THEME, "wave"), 700);
+  // A theme with no movement art still walks with its idle file.
+  assert.strictEqual(resolveMotionFile({ states: { idle: ["i.svg"] } }, "walk", { dx: 1 }), "i.svg");
+  assert.strictEqual(lookDirection(-90), "left");
+  assert.strictEqual(lookDirection(359), "up");
+});
+
+test("footFrame and windowForFeet round-trip the window position", () => {
+  const bounds = { x: 100, y: 200, width: 200, height: 200 };
+  const f = footFrame(bounds, { left: 150, right: 250, top: 230, bottom: 380 });
+  assert.deepStrictEqual(f.feet, { x: 200, y: 380 });
+  assert.deepStrictEqual(windowForFeet(f, f.feet), { x: 100, y: 200 });
+});
+
+function seq(values) {
+  let i = 0;
+  return () => values[i++ % values.length];
+}
+
+test("planTrip always ends at home and only uses reachable ledges", () => {
+  const ledges = computeLedges({ workAreas: WA, windows: [{ x: 300, y: 700, width: 600, height: 300 }], petHeight: 100 });
+  for (let r = 0; r < 20; r++) {
+    const random = seq([r / 20, 0.3, 0.7, 0.1, 0.9, 0.5]);
+    const legs = planTrip({ feet: { x: 1000, y: 1040 }, ledges, halfWidth: 40, random, displayCount: 2 });
+    assert.strictEqual(legs[legs.length - 1].type, "home");
+    for (const leg of legs) {
+      if (leg.type === "jump" && !leg.long) assert.ok(leg.to.y === 700, JSON.stringify(leg));
+      assert.ok(["walk", "run", "jump", "fall", "sit", "home"].includes(leg.type));
+    }
+  }
+});
+
+test("planTrip with reduced motion only walks and sits", () => {
+  const ledges = computeLedges({ workAreas: WA, windows: [{ x: 300, y: 700, width: 600, height: 300 }], petHeight: 100 });
+  for (let r = 0; r < 10; r++) {
+    const legs = planTrip({ feet: { x: 1000, y: 1040 }, ledges, halfWidth: 40, random: seq([r / 10, 0.4, 0.8]), reducedMotion: true, displayCount: 2 });
+    for (const leg of legs) assert.ok(["walk", "sit", "home"].includes(leg.type), leg.type);
+  }
+});
+
+// A fake world for the engine: a clock, timers and a pet window.
+function fakeWorld(overrides = {}) {
+  let t = 0;
+  const timers = [];
+  const world = {
+    bounds: { x: 500, y: 840, width: 200, height: 200 },
+    home: { x: 500, y: 840 },
+    level: "present",
+    idleMs: 120000,
+    state: "idle",
+    shown: [],
+    canAnimate: true,
+    gate: true,
+  };
+  const schedule = (fn, ms, repeat) => {
+    const timer = { fn, at: t + ms, ms, repeat, alive: true };
+    timers.push(timer);
+    return timer;
+  };
+  const deps = {
+    now: () => t,
+    random: seq([0.5, 0.2, 0.8]),
+    setTimeout: (fn, ms) => schedule(fn, ms, false),
+    clearTimeout: (timer) => { if (timer) timer.alive = false; },
+    setInterval: (fn, ms) => schedule(fn, ms, true),
+    clearInterval: (timer) => { if (timer) timer.alive = false; },
+    getBounds: () => ({ ...world.bounds }),
+    getVisibleBox: (b) => ({ left: b.x + 50, right: b.x + 150, top: b.y + 50, bottom: b.y + 200 }),
+    moveWindow: (x, y) => { world.bounds.x = x; world.bounds.y = y; },
+    getWorkAreas: () => WA,
+    listWindows: () => [],
+    getActivity: () => ({ level: world.level, idleMs: world.idleMs }),
+    getCurrentState: () => world.state,
+    canAnimate: () => world.canAnimate,
+    isGateOpen: () => world.gate,
+    showMotion: (file) => { world.state = "roam"; world.shown.push(file); },
+    endMotion: () => { world.state = "idle"; },
+    resolveFile: (kind, options) => resolveMotionFile(CODEX_THEME, kind, options),
+    motionDuration: (kind) => motionDuration(CODEX_THEME, kind),
+    getHome: () => world.home,
+    setHome: (h) => { world.home = h; },
+    liveliness: () => "hyper",
+    reducedMotion: () => false,
+    ...overrides,
+  };
+  async function advance(ms) {
+    const end = t + ms;
+    for (;;) {
+      const due = timers.filter((x) => x.alive && x.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      t = due.at;
+      if (due.repeat) due.at += due.ms; else due.alive = false;
+      due.fn();
+      await Promise.resolve();
+      await Promise.resolve();
+    }
+    t = end;
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  }
+  return { world, deps, advance };
+}
+
+test("pet life takes a trip while the owner is quiet and comes back home", async () => {
+  const { world, deps, advance } = fakeWorld();
+  const life = createPetLife(deps);
+  life.setEnabled(true);
+  await advance(60000);
+  assert.ok(world.shown.length > 0, "showed movement art");
+  // Settle: the owner turns busy so any trip ends, and the pet goes home.
+  world.level = "busy";
+  await advance(30000);
+  assert.deepStrictEqual({ x: world.bounds.x, y: world.bounds.y }, world.home);
+  assert.strictEqual(world.state, "idle");
+  life.dispose();
+});
+
+test("busy owner: the pet stays home and takes no trip", async () => {
+  const { world, deps, advance } = fakeWorld();
+  world.level = "busy";
+  world.idleMs = 1000;
+  const life = createPetLife(deps);
+  life.setEnabled(true);
+  await advance(120000);
+  assert.deepStrictEqual(world.shown, []);
+  assert.deepStrictEqual({ x: world.bounds.x, y: world.bounds.y }, world.home);
+  life.dispose();
+});
+
+test("a pet away from home glides back quietly when it may not animate", async () => {
+  const { world, deps, advance } = fakeWorld();
+  world.level = "busy";
+  world.canAnimate = false; // e.g. an agent is working
+  world.bounds.x = 1200;
+  const life = createPetLife(deps);
+  life.setEnabled(true);
+  await advance(5000);
+  assert.deepStrictEqual({ x: world.bounds.x, y: world.bounds.y }, world.home);
+  assert.deepStrictEqual(world.shown, [], "kept the current state's art");
+  life.dispose();
+});
+
+test("the drop sets the new home; a closed gate stops the walk home", async () => {
+  const { world, deps, advance } = fakeWorld();
+  const life = createPetLife(deps);
+  life.setEnabled(true);
+  world.bounds.x = 900;
+  life.onDragEnd();
+  assert.deepStrictEqual(world.home, { x: 900, y: 840 });
+  world.bounds.x = 100;
+  world.gate = false;
+  await advance(5000);
+  assert.strictEqual(world.bounds.x, 100);
+  life.dispose();
+});
+
+test("a window moved by something else (resize, Send to display) becomes the new home", async () => {
+  const { world, deps, advance } = fakeWorld();
+  world.level = "busy";
+  const life = createPetLife(deps);
+  life.setEnabled(true);
+  await advance(1000);
+  world.bounds.x = 1500; // e.g. Send to display
+  await advance(1000);
+  assert.deepStrictEqual(world.home, { x: 1500, y: 840 });
+  assert.strictEqual(world.bounds.x, 1500);
+  life.dispose();
+});
+
+test("a home that is missing is seeded from the window on the first tick", async () => {
+  const { world, deps, advance } = fakeWorld();
+  world.home = null;
+  world.level = "busy";
+  const life = createPetLife(deps);
+  life.setEnabled(true);
+  await advance(1000);
+  assert.deepStrictEqual(world.home, { x: 500, y: 840 });
+  life.dispose();
+});
+
+test("cancelling a walk home mid-way settles it, so the pet is not left 'moving'", async () => {
+  const { world, deps, advance } = fakeWorld();
+  world.level = "away";
+  world.bounds.x = 1800;
+  const life = createPetLife(deps);
+  life.setEnabled(true);
+  await advance(700); // the walk home has started
+  assert.strictEqual(life.isBusyMoving(), true);
+  world.gate = false; // e.g. the owner grabs the pet
+  await advance(1000);
+  assert.strictEqual(life.isBusyMoving(), false);
+  assert.strictEqual(life.allowSleep(), true);
+  life.dispose();
+});
+
+test("sleep and idle flourishes wait for the owner's activity while life is on", async () => {
+  const { world, deps } = fakeWorld();
+  const life = createPetLife(deps);
+  assert.strictEqual(life.allowSleep(), true, "off: no change to sleep");
+  life.setEnabled(true);
+  world.level = "present";
+  assert.strictEqual(life.allowSleep(), false);
+  assert.strictEqual(life.allowIdleFlourish(), true);
+  world.level = "away";
+  assert.strictEqual(life.allowSleep(), true);
+  world.level = "busy";
+  assert.strictEqual(life.allowIdleFlourish(), false);
+  life.dispose();
+});
