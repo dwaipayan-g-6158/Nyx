@@ -260,26 +260,11 @@ describe("MemoryManager", () => {
     expect(listeners["memory:changed"]).toBeUndefined();
   });
 
-  it("has a Recall switch that follows the stored setting and writes it", async () => {
-    const user = userEvent.setup();
-    const { bridge, invoke } = makeBridge({ getState: () => ({ ...STATE, recall: false }) });
+  it("has no Recall switch: every new chat is a new conversation", async () => {
+    const { bridge } = makeBridge();
     render(<MemoryManager bridge={bridge} />);
-    const recall = await screen.findByRole("switch", { name: "Recall recent chats" });
-    expect(recall).not.toBeChecked();
-    expect(screen.getByText("A new chat starts knowing how your last one ended.")).toBeInTheDocument();
-    await user.click(recall);
-    expect(invoke).toHaveBeenCalledWith("memory", "setRecall", { on: true });
-    expect(recall).toBeChecked();
-  });
-
-  it("puts the Recall switch back when the host refuses it", async () => {
-    const user = userEvent.setup();
-    const { bridge } = makeBridge({ getState: () => ({ ...STATE, recall: false }), setRecall: () => { throw new Error("Memory is unavailable"); } });
-    render(<MemoryManager bridge={bridge} />);
-    const recall = await screen.findByRole("switch", { name: "Recall recent chats" });
-    await user.click(recall);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Memory is unavailable");
-    await waitFor(() => expect(recall).not.toBeChecked());
+    await screen.findByRole("switch", { name: "Incognito" });
+    expect(screen.queryByRole("switch", { name: "Recall recent chats" })).toBeNull();
   });
 
   it("Delete all memory asks first, says what goes and what stays, and Cancel changes nothing", async () => {

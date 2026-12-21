@@ -404,10 +404,10 @@ export const PARITY: ParityRow[] = [
     feature: "Recent chats, and a new chat that remembers the last one",
     old: ["#nyx-recent"],
     status: "changed",
-    now: "The Chats sidebar lists every saved conversation; with recall on a new conversation is seeded with the last 12 messages of the previous one",
+    now: "The Chats sidebar lists every saved conversation; a new conversation starts from nothing (the owner chose this on 2026-12-22), and an old one is reopened from the sidebar",
     tests: [
       "nyx-ui/src/surfaces/chat/HistorySidebar.test.tsx::lists pinned first, then newest",
-      "nyx-ui/src/lib/chat/session.test.ts::with recall on, a new conversation is seeded with the last 12 messages of the latest other one",
+      "nyx-ui/src/lib/chat/session.test.ts::a new conversation never carries turns from an earlier one, even with the old recall setting on",
     ],
   },
   {
@@ -415,14 +415,11 @@ export const PARITY: ParityRow[] = [
     area: "Memory",
     feature: "A switch for \"Recall last 6 chats\"",
     old: ["#nyx-recall"],
-    status: "changed",
-    now: "A \"Recall recent chats\" switch in the Memory manager (also Settings > Memory) over memory.setRecall; with it on a new conversation starts from the end of the last one",
+    status: "dropped",
+    now: "No switch: every new chat is a new conversation",
+    note: "Dropped on 2026-12-22 at the owner's request: a new chat must start from nothing, so there is nothing left to recall into it.",
     tests: [
-      "nyx-ui/src/surfaces/memory/MemoryManager.test.tsx::has a Recall switch that follows the stored setting and writes it",
-      "nyx-ui/src/surfaces/memory/MemoryManager.test.tsx::puts the Recall switch back when the host refuses it",
-      "nyx-ui/src/surfaces/settings/sections/Memory.test.tsx::has the Recall switch and writes it through the memory domain",
-      "test/nyx-ui-memory.test.js::setRecall flips the stored flag, emits changed and rejects non-booleans",
-      "nyx-ui/src/lib/chat/session.test.ts::with recall on, a new conversation is seeded with the last 12 messages of the latest other one",
+      "nyx-ui/src/lib/chat/session.test.ts::a new conversation never carries turns from an earlier one, even with the old recall setting on",
     ],
   },
   {

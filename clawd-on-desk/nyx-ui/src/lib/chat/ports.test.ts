@@ -45,23 +45,17 @@ describe("ports", () => {
     expect(await createChatApi(fakeBridge(invoke)).snip()).toBe(result);
     expect(invoke).toHaveBeenCalledWith("chat", "snip", undefined);
   });
-  it("the kept snip and the chat to resume use the payloads the host's chat module reads", async () => {
+  it("the kept snip uses the payloads the host's chat module reads", async () => {
     const saved = { text: "Build failed", thumb: "data:image/png;base64,AAAA", capturedAt: 5 };
-    const invoke = vi.fn(async (_d: string, m: string) => (m === "snipLoad" ? saved : m === "getActive" ? { id: "c1", at: 9 } : { ok: true }));
+    const invoke = vi.fn(async (_d: string, m: string) => (m === "snipLoad" ? saved : { ok: true }));
     const api = createChatApi(fakeBridge(invoke));
     await expect(api.snipSave("c1", saved)).resolves.toBeUndefined();
     await expect(api.snipLoad("c1")).resolves.toBe(saved);
     await expect(api.snipRemove("c1")).resolves.toBeUndefined();
-    await expect(api.setActive("c1")).resolves.toBeUndefined();
-    await expect(api.setActive(null)).resolves.toBeUndefined();
-    await expect(api.getActive()).resolves.toEqual({ id: "c1", at: 9 });
     expect(invoke.mock.calls).toEqual([
       ["chat", "snipSave", { id: "c1", snip: saved }],
       ["chat", "snipLoad", { id: "c1" }],
       ["chat", "snipRemove", { id: "c1" }],
-      ["chat", "setActive", { id: "c1" }],
-      ["chat", "setActive", { id: null }],
-      ["chat", "getActive", undefined],
     ]);
   });
   it("gatewayToken asks the chat domain for the token and hands back the string", async () => {

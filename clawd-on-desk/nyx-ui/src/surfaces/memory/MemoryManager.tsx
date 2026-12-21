@@ -236,7 +236,6 @@ export default function MemoryManager({ bridge }: { bridge: NyxBridge }) {
   const [actionError, setActionError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const incognitoId = useId();
-  const recallId = useId();
   const clearId = useId();
   const historyId = useId();
   const fileId = useId();
@@ -285,11 +284,6 @@ export default function MemoryManager({ bridge }: { bridge: NyxBridge }) {
   async function changeIncognito(on: boolean) {
     setData((d) => (d ? { ...d, state: { ...d.state, incognito: on } } : d));
     if (await act(() => api.setIncognito(on))) void load();
-  }
-
-  async function changeRecall(on: boolean) {
-    setData((d) => (d ? { ...d, state: { ...d.state, recall: on } } : d));
-    if (await act(() => bridge.invoke("memory", "setRecall", { on }))) void load();
   }
 
   async function clearAll() {
@@ -483,9 +477,6 @@ export default function MemoryManager({ bridge }: { bridge: NyxBridge }) {
         <div className="divide-y overflow-hidden rounded-xl border bg-card">
           <SettingRow title="Incognito" titleId={incognitoId} description="While on, Nyx keeps no chat history and suggests no new memories.">
             <Switch aria-labelledby={incognitoId} checked={state.incognito} onCheckedChange={(on) => void changeIncognito(on)} />
-          </SettingRow>
-          <SettingRow title="Recall recent chats" titleId={recallId} description="A new chat starts knowing how your last one ended.">
-            <Switch aria-labelledby={recallId} checked={state.recall} onCheckedChange={(on) => void changeRecall(on)} />
           </SettingRow>
           <SettingRow title="Keep chat history for" titleId={historyId} description="Older conversations are deleted from this computer.">
             <Select value={String(state.historyDays)} onValueChange={(value) => void changeHistory(Number(value))}>

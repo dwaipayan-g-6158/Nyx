@@ -114,7 +114,7 @@ test("create touches nothing in deps and exposes the C14 and surface methods", (
   const names = [
     "open", "startVoice", "startWithDocument", "ask", "snipAndOpen",
     "takeIntent", "setMode", "hold", "ensureSidecar", "getParams", "getI18n", "voices", "speak", "stopSpeech",
-    "neural", "installVoice", "readContext", "snip", "loadAdapter", "getGatewayToken", "snipSave", "snipLoad", "snipRemove", "setActive", "getActive",
+    "neural", "installVoice", "readContext", "snip", "loadAdapter", "getGatewayToken", "snipSave", "snipLoad", "snipRemove",
   ];
   for (const name of names) assert.equal(typeof mod.handlers[name], "function", name);
   for (const name of ["enabled", "open", "openWithNote", "toggle", "startVoice", "reposition", "setPetDragging", "isOpen", "dismiss", "toggleThinking", "start", "dispose"]) {
@@ -529,26 +529,6 @@ test("start sweeps expired snips once and then every six hours, and dispose stop
   assert.equal(timers.length, 1, "a second start adds no second timer");
   mod.dispose();
   assert.equal(timers[0].cleared, true);
-});
-
-test("getActive says which saved chat was used last and when, and a new chat or a delete clears it", async () => {
-  let at = 1_000_000;
-  const { call } = setup({ deps: { nowFn: () => at } });
-  assert.equal(await call("getActive"), null);
-  assert.deepEqual(await call("setActive", { id: "c-1" }), { ok: true });
-  assert.deepEqual(await call("getActive"), { id: "c-1", at: 1_000_000 });
-  at += 5000;
-  await call("setActive", { id: "c-2" });
-  assert.deepEqual(await call("getActive"), { id: "c-2", at: 1_005_000 });
-  await call("setActive", { id: null });
-  assert.equal(await call("getActive"), null);
-});
-
-test("setActive refuses anything that is not a conversation id or null, and both are chat-window only", async () => {
-  const { call } = setup();
-  for (const id of [undefined, 7, {}, "../x", "", "x".repeat(101)]) await assert.rejects(call("setActive", { id }), /invalid/i, String(id));
-  await assert.rejects(call("setActive", { id: "c-1" }, PALETTE), /chat window/i);
-  await assert.rejects(call("getActive", undefined, PALETTE), /chat window/i);
 });
 
 test("a sweep that throws never stops start", () => {

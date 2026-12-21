@@ -51,7 +51,6 @@ export const INCOGNITO_REMEMBER = "Incognito is on, so I won't save that.";
 export const REMEMBER_SAVED = "Saved on this device. Manage notes in Memory.";
 export const REMEMBER_FAILED = "I couldn't save that.";
 export const MODEL_UNREACHABLE = "I couldn’t reach the model, so I searched the file instead.";
-const SEED_MESSAGES = 12;
 const NOTE_CHARS = 500;
 const MERGE_PART_CHARS = 1200;
 const ACTION_LABEL: Record<DocAction, string> = {
@@ -113,15 +112,11 @@ export function createSession(o: {
   let snip: SnipAttachment | null = null;
   /** A turn of this conversation read a snip: its replies paraphrase screen text, so the chat stays out of long-term memory. */
   let snipUsed = false;
-  /** A chat an older Nyx marked local-only (a snip once kept the chat off Claude): it keeps that promise and stays on the local model. */
-  let inheritedLocalOnly = false;
   /** The snip the host holds for the open conversation: saved once, and removed when the chip goes. */
   let savedSnip: SnipAttachment | null = null;
   /** The attached text, kept beside its index: a file is asked about again and again, and a summary reads all of it. */
   let source: { text: string; kind: string } | null = null;
   let contextStart = 0;
-  let seed: Msg[] = [];
-  let seeded = false;
   /** Decided at a conversation's first turn: a conversation begun in incognito is never stored. */
   let convIncognito: boolean | null = null;
   let turnId = 0;
@@ -153,24 +148,12 @@ export function createSession(o: {
     try { return await o.ports.store.read(); } catch { return null; }
   }
 
-  /** Reads incognito fresh; at a conversation's first turn also fixes its incognito and its recall seed. */
+  /** Reads incognito fresh and fixes the conversation's incognito. A new conversation starts from nothing: no turns of an earlier chat. */
   async function beginTurn(): Promise<boolean> {
     const doc = await readDoc();
     incognito = doc ? !!doc.settings?.incognito : true;
     // Latched: once any turn runs under incognito, the conversation is never stored.
     convIncognito = convIncognito === true || incognito;
-    if (!seeded) {
-      seeded = true;
-      if (doc?.settings?.recall && !incognito) {
-        const mine = o.conversations.resolve(conversationId);
-        const latest = doc.conversations.filter((c) => c.id !== mine && c.messages.length).sort((a, b) => b.updatedAt - a.updatedAt)[0];
-        if (latest) seed = latest.messages.slice(-SEED_MESSAGES).map(({ role, content }) => ({ role, content }));
-        // A seed from a chat that read a screen snip carries that screen's text: this chat stays out of long-term memory too,
-        // and a chat an older Nyx kept off Claude keeps this one off it as well.
-        if (latest?.localOnly) inheritedLocalOnly = true;
-        if (latest?.localOnly || latest?.snipped) snipUsed = true;
-      }
-    }
     return incognito || convIncognito;
   }
 
@@ -182,7 +165,7 @@ export function createSession(o: {
     // Everything the follow-up needs is read now: a New chat may reset the session before the save lands.
     const cid = conversationId;
     const run = o.conversations
-      .save({ id: cid, createdAt, messages: messages.filter((m) => !m.note).map(({ role, content, at }) => ({ role, content, at })), localOnly: inheritedLocalOnly, snipped: snipUsed })
+      .save({ id: cid, createdAt, messages: messages.filter((m) => !m.note).map(({ role, content, at }) => ({ role, content, at })), snipped: snipUsed })
       .then(async (ok) => {
         if (ok) await afterSave(cid);
         return ok;
@@ -191,12 +174,10 @@ export function createSession(o: {
     return run;
   }
 
-  /** Once the thread is saved: remember it as the chat to resume, and keep its snip beside it. Never throws. */
+  /** Once the thread is saved: keep its snip beside it. Never throws. */
   async function afterSave(cid: string) {
     const id = o.conversations.resolve(cid);
-    const open = cid === conversationId;
-    if (open) { try { void Promise.resolve(o.ports.chat.setActive(id)).catch(() => {}); } catch { /* optional */ } }
-    const s = open ? snip : null;
+    const s = cid === conversationId ? snip : null;
     if (!s || s === savedSnip) return;
     try {
       await o.ports.chat.snipSave(id, s);
@@ -217,11 +198,6 @@ export function createSession(o: {
     if (!savedSnip) return;
     savedSnip = null;
     try { void Promise.resolve(o.ports.chat.snipRemove(id)).catch(() => {}); } catch { /* optional */ }
-  }
-
-  /** Tells the host which saved chat a window opened soon after should resume; null for none. Never throws. */
-  function setActive(id: string | null) {
-    try { void Promise.resolve(o.ports.chat.setActive(id)).catch(() => {}); } catch { /* optional */ }
   }
 
   /** Completed exchanges plus the current user turn: a stopped or failed turn never reaches the model. */
@@ -352,15 +328,15 @@ export function createSession(o: {
     const used = snip;
     if (used) snipUsed = true;
     // An incognito conversation stays on the local model: no token is asked for or sent. Decided per reply.
-    // So does a chat an older Nyx marked local-only. Any other chat, a snip chat included, uses Claude when it is connected.
-    tokenPromise = quiet || inheritedLocalOnly ? Promise.resolve("") : null;
+    // Every other chat, a snip chat or one an older Nyx marked local-only included, uses Claude when it is connected.
+    tokenPromise = quiet ? Promise.resolve("") : null;
     mood("thinking");
     const target = streamTarget(!grounded);
     try {
       const c = await prepare(userText, !grounded);
       if (id !== turnId) return false;
       const system = c.system;
-      const history = [...seed, ...contextMessages()];
+      const history = contextMessages();
       // The screen text goes in front of this question only; the thread and the store keep the plain question.
       if (used && history.at(-1)?.role === "user") history[history.length - 1] = { role: "user", content: snipTurn(used.text, history[history.length - 1].content) };
       if (grounded && history.at(-1)?.role === "user") history[history.length - 1] = { role: "user", content: groundedQuestion(grounded.pick(userText), userText) };
@@ -462,7 +438,7 @@ export function createSession(o: {
         if (r) {
           if (r.persona && r.persona !== "default" && thinking !== false) thinking = false;
           const done = await finishLiteral(id, r.text, r.ok);
-          if (r.resetHistory) { contextStart = messages.length; seed = []; }
+          if (r.resetHistory) contextStart = messages.length;
           return done;
         }
       } catch {
@@ -522,7 +498,7 @@ export function createSession(o: {
     const ctrl = new AbortController();
     current = ctrl;
     think = "";
-    tokenPromise = quiet || inheritedLocalOnly ? Promise.resolve("") : null;
+    tokenPromise = quiet ? Promise.resolve("") : null;
     const target = streamTarget(false);
     try {
       const c = await prepare(label, false);
@@ -596,13 +572,10 @@ export function createSession(o: {
     conversationId = o.conversations.newId();
     createdAt = now();
     contextStart = 0;
-    seed = [];
-    seeded = false;
     convIncognito = null;
     index = null;
     snip = null;
     snipUsed = false;
-    inheritedLocalOnly = false;
     savedSnip = null;
     source = null;
     error = null;
@@ -610,24 +583,14 @@ export function createSession(o: {
     engine = null;
   }
 
-  /** Nothing has been typed, attached or sent in this window yet. */
-  function untouched() {
-    return phase === "idle" && !messages.length && !snip && !index && !source && !pendingUser;
-  }
-
-  /**
-   * Opens a saved conversation with the snip the host kept for it. With `ifUntouched` (a window resuming the last chat) it gives up,
-   * changing nothing, when the owner typed, sent or attached something while the chat and its snip were being fetched.
-   */
-  async function openSaved(id: string, ifUntouched: boolean): Promise<boolean> {
-    if (phase !== "idle" && !ifUntouched) await stop();
+  /** Opens a saved conversation from the history, with the snip the host kept for it. */
+  async function openSaved(id: string): Promise<boolean> {
+    if (phase !== "idle") await stop();
     const c = await o.conversations.load(id);
     if (!c) return false;
     const kept = readSavedSnip(await hostCall(() => o.ports.chat.snipLoad(c.id), null));
-    if (ifUntouched && !untouched()) return false;
     reset();
-    // The markers the store kept: an older Nyx kept this chat on the local model; a snip was read in it, so it stays out of long-term memory.
-    inheritedLocalOnly = c.localOnly === true;
+    // A snip was read in it (localOnly is how an older Nyx marked that), so it stays out of long-term memory.
     snipUsed = c.localOnly === true || c.snipped === true;
     // The snip the host kept for it, unless it has expired or was deleted. It is already saved: it is not saved again.
     snip = kept;
@@ -635,9 +598,7 @@ export function createSession(o: {
     messages = c.messages.map((m, i) => ({ id: `${m.at}-${i}`, role: m.role, content: m.content, at: m.at }));
     conversationId = c.id;
     createdAt = c.createdAt;
-    seeded = true;
     convIncognito = false;
-    setActive(c.id);
     emit();
     return true;
   }
@@ -662,22 +623,11 @@ export function createSession(o: {
     newConversation() {
       if (phase !== "idle") void stop();
       reset();
-      setActive(null);
       emit();
     },
-    openConversation: (id: string) => openSaved(id, false),
-    /**
-     * A freshly opened chat window picks up where the owner left off: the saved chat used last, with its snip, when it was used
-     * within `windowMs`. False (and nothing changes) when the window was already used, none was used lately, or it was deleted.
-     */
-    async resumeRecent(windowMs: number): Promise<boolean> {
-      if (!untouched()) return false;
-      const active = await hostCall(() => o.ports.chat.getActive(), null);
-      if (!active || typeof active.id !== "string" || !Number.isFinite(active.at) || now() - active.at > windowMs) return false;
-      return openSaved(active.id, true);
-    },
+    openConversation: (id: string) => openSaved(id),
     /** A persona or personality swap: the thread stays on screen, the model starts from what comes next. */
-    resetContext() { contextStart = messages.length; seed = []; emit(); },
+    resetContext() { contextStart = messages.length; emit(); },
     /**
      * Deletes the open conversation from the store and starts a new one. A reply still streaming is stopped first: stop()
      * saves the partial thread, and that save must land before the removal, not after it. False when the store kept the chat.
@@ -690,7 +640,6 @@ export function createSession(o: {
       if (stored && !(await o.conversations.remove(conversationId))) return false;
       removeSaved(storeId);
       reset();
-      setActive(null);
       emit();
       return true;
     },

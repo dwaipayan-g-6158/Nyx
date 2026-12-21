@@ -34,12 +34,10 @@ async function show(answers: Record<string, unknown> = {}) {
 }
 
 describe("Settings > Memory", () => {
-  it("has the Recall switch and writes it through the memory domain", async () => {
-    const { user, bridge } = await show();
-    const recall = await screen.findByRole("switch", { name: "Recall recent chats" });
-    expect(recall).not.toBeChecked();
-    await user.click(recall);
-    expect(bridge.payloads("memory", "setRecall")).toEqual([{ on: true }]);
+  it("has no Recall switch", async () => {
+    await show();
+    await screen.findByRole("switch", { name: "Incognito" });
+    expect(screen.queryByRole("switch", { name: "Recall recent chats" })).toBeNull();
   });
 
   it("Delete all memory asks for confirmation, then clears everything in one call", async () => {

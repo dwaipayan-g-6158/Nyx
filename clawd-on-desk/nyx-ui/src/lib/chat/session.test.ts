@@ -53,14 +53,11 @@ function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: 
     ...o.memory,
   };
   const snips = new Map<string, unknown>();
-  const active: { id: string | null; at: number } = { id: null, at: 0 };
   const chat = {
     getParams: async () => o.params ?? {},
     snipSave: vi.fn(async (id: string, snip: unknown) => { snips.set(id, snip); }),
     snipLoad: vi.fn(async (id: string) => snips.get(id) ?? null),
     snipRemove: vi.fn(async (id: string) => { snips.delete(id); }),
-    setActive: vi.fn(async (id: string | null) => { active.id = id; active.at = store.now(); }),
-    getActive: vi.fn(async () => (active.id ? { id: active.id, at: active.at } : null)),
   };
   const ports = {
     chat,
@@ -77,7 +74,7 @@ function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: 
   const s = createSession({ ports, url: "http://x", conversations: conv, speaker, mood, commands: o.commands ?? null, fetchImpl: side.fetchImpl, now: store.now, getToken: o.getToken });
   const last = () => s.getState().messages.at(-1)!;
   const lastAssistantId = () => [...s.getState().messages].reverse().find((m) => m.role === "assistant")!.id;
-  return { store, side, moods, memory, ports, conv, speaker, s, last, lastAssistantId, chat, snips, active };
+  return { store, side, moods, memory, ports, conv, speaker, s, last, lastAssistantId, chat, snips };
 }
 
 describe("createSession", () => {
@@ -254,19 +251,15 @@ describe("createSession", () => {
     expect(s.getState().error).toBeNull();
   });
 
-  it("with recall on, a new conversation is seeded with the last 12 messages of the latest other one", async () => {
+  it("a new conversation never carries turns from an earlier one, even with the old recall setting on", async () => {
     const older = Array.from({ length: 20 }, (_, i) => ({ role: (i % 2 ? "assistant" : "user") as "user" | "assistant", content: "old" + i, at: 1 }));
     const { s, side, store } = setup({ init: (d) => {
       d.settings.recall = true;
       d.conversations.push({ id: "prev", title: "Prev", pinned: false, createdAt: 1, updatedAt: 9, messages: older });
-      d.conversations.push({ id: "older", title: "Older", pinned: false, createdAt: 1, updatedAt: 2, messages: [{ role: "user", content: "ancient", at: 1 }] });
     } });
     await s.send("hello again");
-    const sent = side.requests[0].messages.map((m) => m.content);
-    expect(sent.slice(0, 12)).toEqual(older.slice(-12).map((m) => m.content));
-    expect(sent.at(-1)).toBe("hello again");
-    expect(s.getState().messages).toHaveLength(2);
-    expect(store.doc.conversations.find((c) => c.id !== "prev" && c.id !== "older")?.messages).toHaveLength(2);
+    expect(side.requests[0].messages.map((m) => m.content)).toEqual(["hello again"]);
+    expect(store.doc.conversations.find((c) => c.id !== "prev")?.messages).toHaveLength(2);
   });
 
   it("answers from an attached text with quotes and no model call", async () => {
@@ -1443,134 +1436,38 @@ describe("a screen snip and the Claude engine", () => {
       expect(t.s.getState().messages.at(-1)!.content).toBe("Hello there.");
     });
 
-    it("an old chat marked local-only, and a chat seeded from one, still stay on the local model", async () => {
+    it("an old chat marked local-only, and a new chat after one, use Claude when it is connected", async () => {
       const msgs = [{ role: "user" as const, content: "earlier", at: 1 }, { role: "assistant" as const, content: "reply", at: 2 }];
       const t = setup({ getToken: async () => TOKEN, init: (d) => { d.conversations.push({ id: "old", title: "Old", pinned: false, createdAt: 1, updatedAt: 1, messages: msgs, localOnly: true }); } });
       gatewayLike(t.side);
       expect(await t.s.openConversation("old")).toBe(true);
       await t.s.send("more");
-      expect(t.side.tokens).toEqual([null]);
-      expect(t.store.doc.conversations.find((c) => c.id === "old")!.localOnly).toBe(true);
+      expect(t.side.tokens).toEqual([TOKEN]);
 
-      const seeded = setup({ getToken: async () => TOKEN, init: (d) => { d.settings.recall = true; d.conversations.push({ id: "old", title: "Old", pinned: false, createdAt: 1, updatedAt: 1, messages: msgs, localOnly: true }); } });
-      gatewayLike(seeded.side);
-      await seeded.s.send("hi again");
-      await seeded.s.send("and more");
-      expect(seeded.side.tokens).toEqual([null, null]);
+      const next = setup({ getToken: async () => TOKEN, init: (d) => { d.settings.recall = true; d.conversations.push({ id: "old", title: "Old", pinned: false, createdAt: 1, updatedAt: 1, messages: msgs, localOnly: true }); } });
+      gatewayLike(next.side);
+      await next.s.send("hi again");
+      await next.s.send("and more");
+      expect(next.side.tokens).toEqual([TOKEN, TOKEN]);
+      expect(next.side.requests[0].messages.map((m) => m.content)).toEqual(["hi again"]);
+      const saved = next.store.doc.conversations.find((c) => c.id !== "old")!;
+      expect(saved.localOnly).toBeUndefined();
     });
 
-    it("a new chat seeded from a snip chat made today can use Claude, and stays out of long-term memory", async () => {
+    it("a new chat after a snip chat uses Claude and carries nothing from it", async () => {
       const msgs = [{ role: "user" as const, content: "earlier", at: 1 }, { role: "assistant" as const, content: "reply", at: 2 }];
       const t = setup({ getToken: async () => TOKEN, init: (d) => { d.settings.recall = true; d.conversations.push({ id: "snipped", title: "Snipped", pinned: false, createdAt: 1, updatedAt: 1, messages: msgs, snipped: true }); } });
       gatewayLike(t.side);
       await t.s.send("hi again");
       expect(t.side.tokens).toEqual([TOKEN]);
-      expect(t.side.requests[0].messages[0]).toEqual({ role: "user", content: "earlier" });
-      expect(t.memory.observe).not.toHaveBeenCalled();
+      expect(t.side.requests[0].messages.map((m) => m.content)).toEqual(["hi again"]);
     });
   });
 
-  describe("reopening the chat window", () => {
-    const WINDOW = 30 * 60_000;
-    const twin = (t: ReturnType<typeof setup>) => createSession({ ports: t.ports, url: "http://x", conversations: t.conv, fetchImpl: t.side.fetchImpl, now: t.store.now, getToken: async () => TOKEN });
-
-    it("resumes the conversation used a moment ago, with its snip", async () => {
-      const t = setup({ getToken: async () => TOKEN });
-      gatewayLike(t.side);
-      t.s.attachSnip(SNIP);
-      await t.s.send("what does this mean?");
-      expect(t.chat.setActive).toHaveBeenLastCalledWith(savedId(t));
-      const fresh = twin(t);
-      expect(await fresh.resumeRecent(WINDOW)).toBe(true);
-      expect(fresh.getState().messages.map((m) => m.content)).toEqual(["what does this mean?", "Hello there."]);
-      expect(fresh.getState().snipThumb).toBe(SNIP.thumb);
-      await fresh.send("and the next step?");
-      expect(t.side.requests.at(-1)!.messages.at(-1)!.images).toEqual([WIRE_IMAGE]);
-    });
-
-    it("starts empty once the last conversation is older than the window", async () => {
-      const t = setup({ getToken: async () => TOKEN });
-      await t.s.send("hi");
-      t.active.at = t.store.now() - WINDOW - 1000;
-      const fresh = twin(t);
-      expect(await fresh.resumeRecent(WINDOW)).toBe(false);
-      expect(fresh.getState().messages).toEqual([]);
-    });
-
-    it("starts empty after New chat, after deleting the open chat, and when nothing was used", async () => {
-      const t = setup({ getToken: async () => TOKEN });
-      expect(await twin(t).resumeRecent(WINDOW)).toBe(false);
-      await t.s.send("hi");
-      t.s.newConversation();
-      expect(t.chat.setActive).toHaveBeenLastCalledWith(null);
-      expect(await twin(t).resumeRecent(WINDOW)).toBe(false);
-
-      await t.s.send("another");
-      expect(await twin(t).resumeRecent(WINDOW)).toBe(true);
-      expect(await t.s.deleteOpen()).toBe(true);
-      expect(t.chat.setActive).toHaveBeenLastCalledWith(null);
-      expect(await twin(t).resumeRecent(WINDOW)).toBe(false);
-    });
-
-    it("opening a chat from the history makes it the one to resume", async () => {
-      const t = setup({ getToken: async () => TOKEN, init: (d) => { d.conversations.push({ id: "old", title: "Old", pinned: false, createdAt: 1, updatedAt: 1, messages: [{ role: "user", content: "earlier", at: 1 }] }); } });
-      expect(await t.s.openConversation("old")).toBe(true);
-      expect(t.chat.setActive).toHaveBeenLastCalledWith("old");
-    });
-
-    it("never replaces a chat that already has messages or is mid-reply", async () => {
-      const t = setup({ getToken: async () => TOKEN });
-      await t.s.send("hi");
-      const busy = twin(t);
-      await busy.send("something else");
-      expect(await busy.resumeRecent(WINDOW)).toBe(false);
-      expect(busy.getState().messages.map((m) => m.content)).toEqual(["something else", "Hello there."]);
-    });
-
-    it("a message sent while the last chat is still being fetched is not wiped by the resume", async () => {
-      const t = setup({ getToken: async () => TOKEN });
-      t.s.attachSnip(SNIP);
-      await t.s.send("what does this mean?");
-      const fresh = twin(t);
-      let release!: () => void;
-      t.chat.snipLoad.mockImplementation(() => new Promise((r) => { release = () => r(null); }));
-      const resuming = fresh.resumeRecent(WINDOW);
-      await vi.waitFor(() => expect(t.chat.snipLoad).toHaveBeenCalled());
-      await fresh.send("typed meanwhile");
-      release();
-      expect(await resuming).toBe(false);
-      expect(fresh.getState().messages.map((m) => m.content)).toEqual(["typed meanwhile", "Hello there."]);
-    });
-
-    it("a snip attached while the last chat is still being fetched is not wiped by the resume", async () => {
-      const t = setup({ getToken: async () => TOKEN });
-      await t.s.send("earlier chat");
-      const fresh = twin(t);
-      let release!: () => void;
-      t.chat.snipLoad.mockImplementation(() => new Promise((r) => { release = () => r(null); }));
-      const resuming = fresh.resumeRecent(WINDOW);
-      await vi.waitFor(() => expect(t.chat.snipLoad).toHaveBeenCalled());
-      fresh.attachSnip(SNIP);
-      release();
-      expect(await resuming).toBe(false);
-      expect(fresh.getState().snipThumb).toBe(SNIP.thumb);
-      expect(fresh.getState().messages).toEqual([]);
-    });
-
-    it("a conversation deleted since, or a host that cannot say, starts empty", async () => {
-      const t = setup({ getToken: async () => TOKEN });
-      t.active.id = "gone";
-      t.active.at = t.store.now();
-      expect(await twin(t).resumeRecent(WINDOW)).toBe(false);
-      t.chat.getActive.mockRejectedValue(new Error("no host"));
-      expect(await twin(t).resumeRecent(WINDOW)).toBe(false);
-    });
-
-    it("an incognito chat is never remembered as the one to resume", async () => {
-      const t = setup({ getToken: async () => TOKEN, incognito: true });
-      await t.s.send("hi");
-      expect(t.chat.setActive).not.toHaveBeenCalledWith(expect.stringMatching(/./));
-    });
+  it("a session has no way to resume an earlier chat on its own: every new window starts empty", () => {
+    const t = setup({ getToken: async () => TOKEN });
+    expect("resumeRecent" in t.s).toBe(false);
+    expect(t.s.getState().messages).toEqual([]);
   });
 });
 

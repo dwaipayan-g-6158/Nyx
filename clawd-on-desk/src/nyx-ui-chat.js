@@ -8,8 +8,7 @@
 // only from the chat window itself: takeIntent,
 // setMode, hold, ensureSidecar, getParams, getI18n, voices, speak, stopSpeech,
 // neural, installVoice, readContext, snip, loadAdapter, getGatewayToken, and snipSave, snipLoad and snipRemove (a
-// conversation's screen snip, kept encrypted for three days by deps.snips, src/nyx-snip-store.js), and setActive and
-// getActive (the saved chat used last, so a chat window opened soon after resumes it).
+// conversation's screen snip, kept encrypted for three days by deps.snips, src/nyx-snip-store.js).
 //
 // Pushes to the renderer (nyx.on("chat", <event>)): "intent" (an Intent for a
 // window that already loaded), "pause" (suspend and lock-screen), and
@@ -60,7 +59,6 @@ function create(deps) {
   let sweepTimer = null;
   // The saved chat used last and when (this run only): the chat window resumes it when it opens again soon after.
   // New chat and deleting a chat clear it. Nothing about it is written to disk.
-  let activeChat = null;
   let lastToast = { text: "", at: -Infinity };
   const toasts = new Set();
 
@@ -324,17 +322,6 @@ function create(deps) {
     return deps.snips;
   }
 
-  function setActive(payload) {
-    const id = payload ? payload.id : undefined;
-    if (id === null) {
-      activeChat = null;
-      return { ok: true };
-    }
-    if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,100}$/.test(id)) throw new Error("invalid conversation id");
-    activeChat = { id, at: (deps.nowFn || Date.now)() };
-    return { ok: true };
-  }
-
   function sweepSnips() {
     try { if (deps.snips) deps.snips.sweep(); } catch { /* the next sweep tries again */ }
   }
@@ -404,8 +391,6 @@ function create(deps) {
       return { ok: true };
     }),
     snipLoad: fromChat((payload) => snips().load(payload && payload.id)),
-    setActive: fromChat(setActive),
-    getActive: fromChat(() => (activeChat ? { ...activeChat } : null)),
     snipRemove: fromChat((payload) => {
       snips().remove(payload && payload.id);
       return { ok: true };

@@ -46,9 +46,6 @@ export type ChatApi = {
   /** The snip kept for a conversation; null when none, or when it has expired. */
   snipLoad(id: string): Promise<unknown>;
   snipRemove(id: string): Promise<void>;
-  /** The saved chat used last and when: set after each save, cleared by New chat and by deleting the open chat. */
-  setActive(id: string | null): Promise<void>;
-  getActive(): Promise<{ id: string; at: number } | null>;
 };
 
 export function createChatApi(bridge: Pick<NyxBridge, "invoke">): ChatApi {
@@ -83,8 +80,6 @@ export function createChatApi(bridge: Pick<NyxBridge, "invoke">): ChatApi {
     snipSave: (id, snip) => call<unknown>("snipSave", { id, snip }).then(() => undefined),
     snipLoad: (id) => call("snipLoad", { id }),
     snipRemove: (id) => call<unknown>("snipRemove", { id }).then(() => undefined),
-    setActive: (id) => call<unknown>("setActive", { id }).then(() => undefined),
-    getActive: () => call("getActive"),
   };
 }
 

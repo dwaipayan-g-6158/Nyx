@@ -42,15 +42,12 @@ function rig() {
     bodies.push(JSON.parse(String(init?.body)));
     return new Response(new ReadableStream<Uint8Array>({ start(c) { c.enqueue(enc.encode('data: {"event":"delta","content":"ok"}\n\n')); c.close(); } }));
   });
-  let active: { id: string; at: number } | null = null;
   const chat = {
     getParams: async () => ({}),
     // The host's IPC hands the handler a payload and returns JSON: the same round trip, without Electron.
     snipSave: async (id: string, snip: unknown) => { snips.save(id, JSON.parse(JSON.stringify(snip))); },
     snipLoad: async (id: string) => JSON.parse(JSON.stringify(snips.load(id))),
     snipRemove: async (id: string) => { snips.remove(id); },
-    setActive: async (id: string | null) => { active = id ? { id, at: clock.at } : null; },
-    getActive: async () => active,
   };
   const ports = { chat, store, tasks: {}, memory: { recallCandidates: async () => [], add: async () => ({}), observe: async () => [] }, mood: { set: async () => {}, level: async () => {} }, personality: { getInstructions: async () => "" } } as unknown as ChatPorts;
   const conversations = createConversations({ store, now: () => clock.at });
@@ -60,7 +57,7 @@ function rig() {
 }
 
 describe("a snip through the real snip store", () => {
-  it("is saved when the first reply is, and a later window restores the chip and sends the picture again", async () => {
+  it("is saved when the first reply is, and reopening the chat from the history restores the chip and sends the picture again", async () => {
     const r = rig();
     const first = r.session();
     first.attachSnip(SNIP);
@@ -70,7 +67,8 @@ describe("a snip through the real snip store", () => {
     expect(fs.readFileSync(path.join(r.dir, "nyx-snips", id + ".dat"), "utf8")).not.toContain("Quarterly Sales Review");
 
     const later = r.session();
-    expect(await later.resumeRecent(30 * 60_000)).toBe(true);
+    expect(later.getState().messages).toEqual([]);
+    expect(await later.openConversation(id)).toBe(true);
     expect(later.getState().snipThumb).toBe(SNIP.thumb);
     await later.send("and the second quarter?");
     const asked = r.bodies.at(-1)!.messages.at(-1)!;
@@ -127,7 +125,7 @@ describe("a snip through the real snip store", () => {
     s.attachSnip({ ...SNIP, text: "const answer = 42;\n".repeat(3000) });
     await s.send("explain");
     const later = r.session();
-    expect(await later.resumeRecent(30 * 60_000)).toBe(true);
+    expect(await later.openConversation(r.store.doc.conversations[0].id)).toBe(true);
     expect(later.getState().snipThumb).toBe(SNIP.thumb);
   });
 });
