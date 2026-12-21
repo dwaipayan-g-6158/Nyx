@@ -1016,6 +1016,14 @@ function createSettingsAnimationOverridesMain(options = {}) {
     const idleMode = activeTheme._capabilities && activeTheme._capabilities.idleMode;
     const idleCards = [];
     if (idleMode === "animated") {
+      // Codex pets loop their own idle art between flourishes: keep that card too
+      // unless the idle file is itself one of the flourishes (Calico).
+      const idleFile = activeTheme.states && Array.isArray(activeTheme.states.idle) ? activeTheme.states.idle[0] : null;
+      const flourishFiles = new Set((activeTheme.idleAnimations || []).map((entry) => entry && entry.file));
+      if (idleFile && !flourishFiles.has(idleFile)) {
+        const idleCard = buildStateCard("idle", "idleStatic", themeOverrideMap, { sectionId: "idle" });
+        if (idleCard) idleCards.push(idleCard);
+      }
       idleCards.push(...buildIdleAnimationCards(themeOverrideMap));
     } else {
       const idleCard = buildStateCard("idle", idleMode === "tracked" ? "idleTracked" : "idleStatic", themeOverrideMap, {

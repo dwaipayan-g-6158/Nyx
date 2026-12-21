@@ -74,3 +74,16 @@ test("the bundled Codex pets in themes/ carry movement art", () => {
     assert.deepStrictEqual(json.states.roam, ["codex-pet-running-right-loop.svg"], id);
   }
 });
+
+test("agent states, idle flourishes and the annoyed reaction get their own petdex rows", () => {
+  const json = adapter.buildThemeJson({ ...INFO, image: { height: adapter.ATLAS.height } }, "codex-pet-pet");
+  const working = json.states.working[0];
+  assert.notStrictEqual(json.states.sweeping[0], working);
+  assert.notStrictEqual(json.states.carrying[0], working);
+  assert.notStrictEqual(json.states.sweeping[0], json.states.carrying[0]);
+  assert.strictEqual(json.reactions.annoyed.file, "codex-pet-failed-loop.svg");
+  const flourishes = json.idleAnimations.map((entry) => entry.file);
+  assert.strictEqual(new Set(flourishes).size, flourishes.length);
+  assert.ok(!flourishes.includes(json.states.idle[0]));
+  for (const entry of json.idleAnimations) assert.ok(entry.duration > 0);
+});

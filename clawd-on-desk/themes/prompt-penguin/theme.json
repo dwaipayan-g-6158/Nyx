@@ -44,10 +44,10 @@
       "codex-pet-running-loop.svg"
     ],
     "sweeping": [
-      "codex-pet-running-loop.svg"
+      "codex-pet-running-left-loop.svg"
     ],
     "carrying": [
-      "codex-pet-running-loop.svg"
+      "codex-pet-running-right-loop.svg"
     ],
     "notification": [
       "codex-pet-waiting-loop.svg"
@@ -68,6 +68,16 @@
   "sleepSequence": {
     "mode": "direct"
   },
+  "idleAnimations": [
+    {
+      "file": "codex-pet-waving-loop.svg",
+      "duration": 2600
+    },
+    {
+      "file": "codex-pet-review-loop.svg",
+      "duration": 3200
+    }
+  ],
   "workingTiers": [
     {
       "minSessions": 1,
@@ -119,6 +129,10 @@
         "codex-pet-waving-once.svg"
       ],
       "duration": 700
+    },
+    "annoyed": {
+      "file": "codex-pet-failed-loop.svg",
+      "duration": 1800
     }
   },
   "miniMode": {

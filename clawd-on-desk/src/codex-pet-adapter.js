@@ -6,7 +6,7 @@ const os = require("os");
 const path = require("path");
 const zlib = require("zlib");
 
-const ADAPTER_VERSION = 5;
+const ADAPTER_VERSION = 6;
 const MARKER_FILENAME = ".clawd-codex-pet.json";
 const THEME_ID_PREFIX = "codex-pet-";
 const PNG_ALPHA_VALIDATION_SCHEMA_VERSION = 1;
@@ -459,8 +459,8 @@ function buildThemeJson(packageInfo, themeId) {
       thinking: ["codex-pet-review-loop.svg"],
       working: ["codex-pet-running-loop.svg"],
       juggling: ["codex-pet-running-loop.svg"],
-      sweeping: ["codex-pet-running-loop.svg"],
-      carrying: ["codex-pet-running-loop.svg"],
+      sweeping: ["codex-pet-running-left-loop.svg"],
+      carrying: ["codex-pet-running-right-loop.svg"],
       notification: ["codex-pet-waiting-loop.svg"],
       attention: ["codex-pet-jumping-loop.svg"],
       error: ["codex-pet-failed-loop.svg"],
@@ -470,6 +470,11 @@ function buildThemeJson(packageInfo, themeId) {
     sleepSequence: {
       mode: "direct",
     },
+    // Played by tick.js only while the owner is quiet (Nyx pet life gates it).
+    idleAnimations: [
+      { file: "codex-pet-waving-loop.svg", duration: 2600 },
+      { file: "codex-pet-review-loop.svg", duration: 3200 },
+    ],
     workingTiers: [
       { minSessions: 1, file: "codex-pet-running-loop.svg" },
     ],
@@ -490,6 +495,7 @@ function buildThemeJson(packageInfo, themeId) {
       clickLeft: { file: "codex-pet-jumping-once.svg", duration: 840 },
       clickRight: { file: "codex-pet-jumping-once.svg", duration: 840 },
       double: { files: ["codex-pet-waving-once.svg"], duration: 700 },
+      annoyed: { file: "codex-pet-failed-loop.svg", duration: 1800 },
     },
     miniMode: {
       supported: false,
