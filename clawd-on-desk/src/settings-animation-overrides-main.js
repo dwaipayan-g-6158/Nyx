@@ -927,15 +927,19 @@ function createSettingsAnimationOverridesMain(options = {}) {
     const activeTheme = getActiveTheme();
     if (!activeTheme) return [];
     const movement = activeTheme.movement || {};
+    const movementOverrides = (readCurrentThemeOverrideMap() || {}).movement || {};
     const cards = [];
-    const push = (id, triggerKind, file, bindingLabel, fromTheme, durationMs) => {
+    const push = (id, triggerKind, file, bindingLabel, fromTheme, durationMs, movementSlot) => {
       if (!file) return;
       const timingHint = buildTimingHint(file, durationMs);
       const preview = buildAnimationAssetPreview(file);
       cards.push({
         id: `movement:${id}`,
         slotType: "movement",
-        readOnly: true,
+        // File swaps only: the row shows Change file / Reset, no timing drawer.
+        fileOnly: true,
+        movementSlot,
+        movementOverridden: !!movementOverrides[movementSlot],
         sectionId: "movement",
         triggerKind,
         currentFile: file,
@@ -960,18 +964,18 @@ function createSettingsAnimationOverridesMain(options = {}) {
     for (const spec of MOVEMENT_ORDER) {
       if (spec.kind === "look") {
         for (const [dir, file] of Object.entries(movement.look || {})) {
-          push(`look-${dir}`, `movement-look-${dir}`, file, `movement.look.${dir}`, true, null);
+          push(`look-${dir}`, `movement-look-${dir}`, file, `movement.look.${dir}`, true, null, `look.${dir}`);
         }
         continue;
       }
       const entry = movement[spec.kind];
       if (spec.dx && entry && entry.fileLeft && entry.fileRight) {
-        push(`${spec.kind}-left`, `movement-${spec.kind}-left`, entry.fileLeft, `movement.${spec.kind}.fileLeft`, true, null);
-        push(`${spec.kind}-right`, `movement-${spec.kind}-right`, entry.fileRight, `movement.${spec.kind}.fileRight`, true, null);
+        push(`${spec.kind}-left`, `movement-${spec.kind}-left`, entry.fileLeft, `movement.${spec.kind}.fileLeft`, true, null, `${spec.kind}.fileLeft`);
+        push(`${spec.kind}-right`, `movement-${spec.kind}-right`, entry.fileRight, `movement.${spec.kind}.fileRight`, true, null, `${spec.kind}.fileRight`);
         continue;
       }
       const file = resolveMotionFile(activeTheme, spec.kind, { dx: spec.dx || 0 });
-      push(spec.kind, `movement-${spec.kind}`, file, entry ? `movement.${spec.kind}` : `movement.${spec.kind} (fallback)`, !!entry, motionDuration(activeTheme, spec.kind));
+      push(spec.kind, `movement-${spec.kind}`, file, entry ? `movement.${spec.kind}` : `movement.${spec.kind} (fallback)`, !!entry, motionDuration(activeTheme, spec.kind), `${spec.kind}.file`);
     }
     return cards;
   }

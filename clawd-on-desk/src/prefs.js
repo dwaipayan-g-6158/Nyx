@@ -44,6 +44,7 @@ const {
   normalizeTextScaleByDisplay,
 } = require("./text-scale");
 const { DEFAULT_THEME_ID } = require("./default-theme");
+const { isMovementOverrideSlot } = require("./theme-schema");
 
 const CURRENT_VERSION = 12;
 // Nyx 1.0 enum ids (plan A2 Tasks 1 and 4). Inlined here so prefs.js keeps no
@@ -801,6 +802,17 @@ function normalizeReactionOverridesMap(value) {
   return Object.keys(out).length > 0 ? out : null;
 }
 
+// Nyx pet life: { "<kind>.<field>": { file } }, file swaps only.
+function normalizeMovementOverridesMap(value) {
+  if (!isPlainObject(value)) return null;
+  const out = {};
+  for (const [slot, entry] of Object.entries(value)) {
+    if (!isMovementOverrideSlot(slot) || !isPlainObject(entry)) continue;
+    if (typeof entry.file === "string" && entry.file) out[slot] = { file: entry.file };
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 function normalizeStateOverridesMap(value) {
   if (!isPlainObject(value)) return null;
   const out = {};
@@ -885,7 +897,7 @@ function normalizeThemeOverrides(value, defaultsValue) {
     // Back-compat: older prefs wrote state entries directly under themeId.
     const legacyStates = {};
     for (const [key, entry] of Object.entries(themeMap)) {
-      if (key === "states" || key === "tiers" || key === "timings" || key === "idleAnimations" || key === "reactions" || key === "hitbox" || key === "sounds") continue;
+      if (key === "states" || key === "tiers" || key === "timings" || key === "idleAnimations" || key === "reactions" || key === "hitbox" || key === "sounds" || key === "movement") continue;
       const cleanEntry = normalizeSlotOverride(entry, { allowDisabled: true });
       if (cleanEntry) legacyStates[key] = cleanEntry;
     }
@@ -923,6 +935,9 @@ function normalizeThemeOverrides(value, defaultsValue) {
 
     const sounds = normalizeSoundOverridesMap(themeMap.sounds);
     if (sounds) cleanThemeMap.sounds = sounds;
+
+    const movement = normalizeMovementOverridesMap(themeMap.movement);
+    if (movement) cleanThemeMap.movement = movement;
 
     if (Object.keys(cleanThemeMap).length > 0) {
       out[themeId] = cleanThemeMap;

@@ -432,6 +432,15 @@ const MOVEMENT_KINDS = Object.freeze(["walk", "run", "jump", "fall", "wave", "pe
 const LOOK_DIRECTIONS = Object.freeze(["up", "upRight", "right", "downRight", "down", "downLeft", "left", "upLeft"]);
 
 // Known movement slots only, every file name basenamed.
+// A movement override slot is "<kind>.<field>": file/fileLeft/fileRight for the
+// moves, a look direction for "look" (e.g. "walk.fileLeft", "look.upRight").
+function isMovementOverrideSlot(slot) {
+  if (typeof slot !== "string") return false;
+  const [kind, field, extra] = slot.split(".");
+  if (extra !== undefined || !MOVEMENT_KINDS.includes(kind)) return false;
+  return kind === "look" ? LOOK_DIRECTIONS.includes(field) : ["file", "fileLeft", "fileRight"].includes(field);
+}
+
 function normalizeMovementBindings(raw) {
   const out = {};
   if (!isPlainObject(raw)) return out;
@@ -804,6 +813,7 @@ module.exports = {
   normalizeMoodBindings,
   normalizeMovementBindings,
   MOVEMENT_KINDS,
+  isMovementOverrideSlot,
   LOOK_DIRECTIONS,
   deepMergeObject,
   basenameOnly,

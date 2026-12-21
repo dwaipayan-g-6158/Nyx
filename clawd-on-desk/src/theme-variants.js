@@ -8,6 +8,7 @@ const {
   basenameOnly,
   mergeFileHitBoxes,
   VISUAL_FALLBACK_STATES,
+  isMovementOverrideSlot,
 } = require("./theme-schema");
 
 // Allow-list of fields a variant may override. Anything else is ignored with a
@@ -277,6 +278,21 @@ function applyUserOverridesPatch(raw, overrides) {
       if (transitionTarget) applyTransitionOverride(patched, transitionTarget, entry.transition);
     }
     patched.reactions = nextReactions;
+  }
+
+  // Nyx pet life: "<kind>.<field>" slots swap one movement file, creating the
+  // entry when the theme had none (its cards showed a fallback file).
+  const movementOverrides = isPlainObject(overrides.movement) ? overrides.movement : null;
+  if (movementOverrides) {
+    const nextMovement = isPlainObject(raw.movement) ? { ...raw.movement } : {};
+    for (const [slot, entry] of Object.entries(movementOverrides)) {
+      if (!isMovementOverrideSlot(slot) || !isPlainObject(entry) || typeof entry.file !== "string" || !entry.file) continue;
+      const [kind, field] = slot.split(".");
+      const current = isPlainObject(nextMovement[kind]) ? { ...nextMovement[kind] } : {};
+      current[field] = entry.file;
+      nextMovement[kind] = current;
+    }
+    patched.movement = nextMovement;
   }
 
   const idleAnimationOverrides = isPlainObject(overrides.idleAnimations) ? overrides.idleAnimations : null;

@@ -682,6 +682,8 @@
       base.originalFile = card.originalFile;
     } else if (card.slotType === "reaction") {
       base.reactionKey = card.reactionKey;
+    } else if (card.slotType === "movement") {
+      base.movementSlot = card.movementSlot;
     } else {
       base.stateKey = card.stateKey;
     }
@@ -1235,7 +1237,7 @@
   }
 
   function triggerPreviewOnce(card) {
-    if (card.slotType === "reaction") {
+    if (card.slotType === "reaction" || card.slotType === "movement") {
       window.settingsAPI.previewReaction({
         file: card.currentFile,
         durationMs: getAnimationPreviewDuration(null, card),
@@ -1262,6 +1264,7 @@
       || (hasDurationFlag && card.hasDurationOverride)
       || (hasWideHitboxFlag && card.wideHitboxOverridden)
     );
+    if (card.slotType === "movement") return !!card.movementOverridden;
     const map = readers.readThemeOverrideMap(themeId);
     if (!map) return cardFlagOverride;
     const hasMaterialEntryOverride = (entry) => {
@@ -1301,8 +1304,9 @@
       && Object.prototype.hasOwnProperty.call(wideHitbox, card.currentFile));
   }
 
-  // A movement card has nothing to edit: the thumbnail plays it on the pet once.
-  function buildReadOnlyAnimRow(card) {
+  // A movement card swaps its file only: the thumbnail plays it on the pet once,
+  // Change file opens the picker and Reset drops the override.
+  function buildFileOnlyAnimRow(card) {
     const row = document.createElement("div");
     row.className = "anim-override-row anim-override-row-readonly";
     row.dataset.rowId = card.id;
@@ -1330,12 +1334,26 @@
     file.title = card.bindingLabel || "";
     text.appendChild(file);
     summary.appendChild(text);
+    if (isCardOverridden(card)) {
+      const resetBtn = document.createElement("button");
+      resetBtn.type = "button";
+      resetBtn.className = "soft-btn";
+      resetBtn.textContent = t("animOverridesReset");
+      helpers.attachActivation(resetBtn, () => runAnimationOverrideCommand(card, { file: null }));
+      summary.appendChild(resetBtn);
+    }
+    const changeBtn = document.createElement("button");
+    changeBtn.type = "button";
+    changeBtn.className = "soft-btn accent anim-override-summary-change";
+    changeBtn.textContent = t("animOverridesChangeFile");
+    changeBtn.addEventListener("click", () => openAssetPicker(card));
+    summary.appendChild(changeBtn);
     row.appendChild(summary);
     return row;
   }
 
   function buildAnimOverrideRow(card) {
-    if (card && card.readOnly) return buildReadOnlyAnimRow(card);
+    if (card && card.fileOnly) return buildFileOnlyAnimRow(card);
     card = applyPendingAnimOverrideCard(card);
     const row = document.createElement("details");
     row.className = "anim-override-row";
@@ -2051,7 +2069,7 @@
           ops.closeAssetPicker();
           const changed = !result.noop;
           if (changed) {
-            const previewPromise = card.slotType === "reaction"
+            const previewPromise = (card.slotType === "reaction" || card.slotType === "movement")
               ? (window.settingsAPI && typeof window.settingsAPI.previewReaction === "function"
                   ? window.settingsAPI.previewReaction({
                       file: currentSelected.name,

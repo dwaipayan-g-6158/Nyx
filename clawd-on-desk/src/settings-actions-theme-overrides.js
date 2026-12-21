@@ -3,6 +3,7 @@
 const { normalizeThemeOverrides } = require("./prefs");
 const { requireString } = require("./settings-validators");
 const { isPlainObject } = require("./theme-loader");
+const { isMovementOverrideSlot } = require("./theme-schema");
 
 const ANIMATION_OVERRIDES_EXPORT_VERSION = 1;
 
@@ -14,6 +15,7 @@ const THEME_OVERRIDE_RESERVED_KEYS = new Set([
   "reactions",
   "hitbox",
   "sounds",
+  "movement",
 ]);
 const TIER_OVERRIDE_GROUPS = new Set(["workingTiers", "jugglingTiers"]);
 const REACTION_KEYS = new Set(["drag", "clickLeft", "clickRight", "annoyed", "double"]);
@@ -98,6 +100,15 @@ function cloneSoundOverrides(themeMap) {
   return out;
 }
 
+function cloneMovementOverrides(themeMap) {
+  const out = {};
+  if (!isPlainObject(themeMap) || !isPlainObject(themeMap.movement)) return out;
+  for (const [slot, entry] of Object.entries(themeMap.movement)) {
+    if (isPlainObject(entry)) out[slot] = { ...entry };
+  }
+  return out;
+}
+
 function buildThemeOverrideMap({
   states,
   workingTiers,
@@ -107,6 +118,7 @@ function buildThemeOverrideMap({
   reactions,
   hitbox,
   sounds,
+  movement,
 }) {
   const out = {};
   if (states && Object.keys(states).length > 0) out.states = states;
@@ -119,6 +131,7 @@ function buildThemeOverrideMap({
   if (reactions && Object.keys(reactions).length > 0) out.reactions = reactions;
   if (hitbox && Object.keys(hitbox).length > 0) out.hitbox = hitbox;
   if (sounds && Object.keys(sounds).length > 0) out.sounds = sounds;
+  if (movement && Object.keys(movement).length > 0) out.movement = movement;
   return out;
 }
 
@@ -182,6 +195,7 @@ function setThemeOverrideDisabled(payload, deps) {
     reactions: cloneReactionOverrides(currentThemeMap),
     hitbox: cloneHitboxOverrides(currentThemeMap),
     sounds: cloneSoundOverrides(currentThemeMap),
+    movement: cloneMovementOverrides(currentThemeMap),
   });
   const nextOverrides = { ...currentOverrides };
   if (Object.keys(nextThemeMap).length > 0) {
@@ -200,8 +214,8 @@ function setAnimationOverride(payload, deps) {
   const { themeId, slotType } = payload;
   const idCheck = _validateAnimationOverrideThemeId(themeId);
   if (idCheck.status !== "ok") return idCheck;
-  if (slotType !== "state" && slotType !== "tier" && slotType !== "idleAnimation" && slotType !== "reaction") {
-    return { status: "error", message: "setAnimationOverride.slotType must be 'state', 'tier', 'idleAnimation', or 'reaction'" };
+  if (slotType !== "state" && slotType !== "tier" && slotType !== "idleAnimation" && slotType !== "reaction" && slotType !== "movement") {
+    return { status: "error", message: "setAnimationOverride.slotType must be 'state', 'tier', 'idleAnimation', 'reaction', or 'movement'" };
   }
 
   const touchesFile = Object.prototype.hasOwnProperty.call(payload, "file");
@@ -253,8 +267,19 @@ function setAnimationOverride(payload, deps) {
   const nextReactions = cloneReactionOverrides(currentThemeMap);
   const nextHitbox = cloneHitboxOverrides(currentThemeMap);
   const nextSounds = cloneSoundOverrides(currentThemeMap);
+  const nextMovement = cloneMovementOverrides(currentThemeMap);
 
-  if (slotType === "state") {
+  if (slotType === "movement") {
+    // Pet life moves swap their file only: no transition or timing knobs.
+    if (!isMovementOverrideSlot(payload.movementSlot)) {
+      return { status: "error", message: "setAnimationOverride.movementSlot must name a movement slot such as 'walk.fileLeft' or 'look.up'" };
+    }
+    if (touchesTransition || touchesAutoReturn || touchesDuration) {
+      return { status: "error", message: "setAnimationOverride only changes the file of a movement slot" };
+    }
+    if (payload.file === null) delete nextMovement[payload.movementSlot];
+    else nextMovement[payload.movementSlot] = { file: payload.file };
+  } else if (slotType === "state") {
     if (typeof payload.stateKey !== "string" || !payload.stateKey) {
       return { status: "error", message: "setAnimationOverride.stateKey must be a non-empty string for state slots" };
     }
@@ -380,6 +405,7 @@ function setAnimationOverride(payload, deps) {
     reactions: nextReactions,
     hitbox: nextHitbox,
     sounds: nextSounds,
+    movement: nextMovement,
   });
   const nextOverrides = { ...currentOverrides };
   if (Object.keys(nextThemeMap).length > 0) nextOverrides[themeId] = nextThemeMap;
@@ -423,6 +449,7 @@ function setSoundOverride(payload, deps) {
   const currentOverrides = snapshot.themeOverrides || {};
   const currentThemeMap = currentOverrides[themeId] || {};
   const nextSounds = cloneSoundOverrides(currentThemeMap);
+  const nextMovement = cloneMovementOverrides(currentThemeMap);
 
   if (file === null) {
     delete nextSounds[soundName];
@@ -441,6 +468,7 @@ function setSoundOverride(payload, deps) {
     reactions: cloneReactionOverrides(currentThemeMap),
     hitbox: cloneHitboxOverrides(currentThemeMap),
     sounds: nextSounds,
+    movement: nextMovement,
   });
   const nextOverrides = { ...currentOverrides };
   if (Object.keys(nextThemeMap).length > 0) nextOverrides[themeId] = nextThemeMap;
