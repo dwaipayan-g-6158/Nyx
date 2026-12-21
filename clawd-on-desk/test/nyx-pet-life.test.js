@@ -313,3 +313,43 @@ test("planTrip with reduced motion never peeks", () => {
   }
 });
 
+
+test("a trip that peeks past the outer left edge and sits in the corner comes back home", async () => {
+  // planTrip draws: leg count, then per leg the visit roll and the pick (see planTrip).
+  const draws = [0, 0.99, 0.9, 0, 0, 0.99, 0.7, 0];
+  let i = 0;
+  const { world, deps, advance } = fakeWorld({ random: () => (i < draws.length ? draws[i++] : 0.99) });
+  const xs = [];
+  const move = deps.moveWindow;
+  deps.moveWindow = (x, y) => { xs.push(x); move(x, y); };
+  const life = createPetLife(deps);
+  life.setEnabled(true);
+  await advance(40000);
+  // Feet sit 100 px right of the window x; the peek puts them a fifth of the pet (10 px) past x=0.
+  assert.strictEqual(Math.min(...xs), -90, "peeked past the edge");
+  const peekAt = xs.indexOf(-90);
+  assert.ok(xs.slice(peekAt).includes(-50), "came back in from the edge");
+  assert.ok(world.shown.includes("look-r.svg"), "looked back toward the screen");
+  assert.deepStrictEqual(world.home, { x: 500, y: 840 }, "home kept");
+  assert.deepStrictEqual({ x: world.bounds.x, y: world.bounds.y }, world.home, "back home");
+  assert.strictEqual(world.state, "idle");
+  life.dispose();
+});
+
+test("after mini mode the home follows the pet to where mini put it back", async () => {
+  const { world, deps, advance } = fakeWorld();
+  world.level = "busy";
+  const life = createPetLife(deps);
+  life.setEnabled(true);
+  await advance(1000);
+  world.gate = false; // mini mode: life stands aside while mini moves the window
+  world.bounds.x = 1825;
+  await advance(2000);
+  assert.deepStrictEqual(world.home, { x: 500, y: 840 }, "mini itself does not move home");
+  world.bounds.x = 1690; // exit puts the pet just inside the snap zone
+  world.gate = true;
+  await advance(1000);
+  assert.deepStrictEqual(world.home, { x: 1690, y: 840 });
+  assert.strictEqual(world.bounds.x, 1690);
+  life.dispose();
+});
