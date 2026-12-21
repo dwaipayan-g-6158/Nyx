@@ -4001,9 +4001,12 @@ nyxPetLife = createPetLife({
   reducedMotion: () => _settingsController.get("nyxReducedMotion") === true,
   log: (message) => console.log(`Nyx: ${message}`),
 });
-for (const event of ["display-removed", "display-added", "display-metrics-changed"]) {
-  screen.on(event, () => { try { nyxPetLife.onDisplaysChanged(); } catch {} });
-}
+// The screen module is usable only once the app is ready.
+app.whenReady().then(() => {
+  for (const event of ["display-removed", "display-added", "display-metrics-changed"]) {
+    screen.on(event, () => { try { nyxPetLife.onDisplaysChanged(); } catch {} });
+  }
+});
 
 // Free roam (upstream) stands down while pet life owns the pet's movement.
 function syncNyxPetMovement() {
