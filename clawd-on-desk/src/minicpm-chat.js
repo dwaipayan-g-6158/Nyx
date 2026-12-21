@@ -352,7 +352,7 @@ function seedAdaptersFromBundle(srcDir, dstDir, fsImpl = fs, log = () => {}) {
 
 // ── HTTP probe helpers ──────────────────────────────────────────────────────
 
-function httpJson(method, urlStr, body, timeoutMs = 4000) {
+function httpJson(method, urlStr, body, timeoutMs = 4000, extraHeaders = null) {
   return new Promise((resolve, reject) => {
     const u = new URL(urlStr);
     const opts = {
@@ -360,7 +360,7 @@ function httpJson(method, urlStr, body, timeoutMs = 4000) {
       port: u.port || 80,
       path: u.pathname + (u.search || ""),
       method,
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(extraHeaders || {}) },
       timeout: timeoutMs,
     };
     const req = http.request(opts, (res) => {
@@ -2050,7 +2050,8 @@ module.exports = function initMinicpmChat(ctx) {
         silent: true,            // don't push pet animation states for narrator
         disable_adapter: true,   // bypass persona LoRA — narration must be functional/informative
       });
-      const r = await httpJson("POST", `${sidecar.baseUrl()}/api/chat`, JSON.parse(body), 30000);
+      // With the gateway token Claude writes the line while it is connected; the local model when it is not.
+      const r = await httpJson("POST", `${sidecar.baseUrl()}/api/chat`, JSON.parse(body), 30000, { "x-nyx-token": gatewayToken });
       let text = (r.json && (r.json.content || "")).trim();
       // Strip "回复：" prefix the few-shot format may leak.
       text = text.replace(/^(Reply[:：]\s*)/, "");

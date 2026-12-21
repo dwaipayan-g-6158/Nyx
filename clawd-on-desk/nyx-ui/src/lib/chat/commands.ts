@@ -84,10 +84,11 @@ export function createCommands(o: { url: string; fetchImpl?: FetchLike; payload:
     return null;
   }
 
-  async function classifyIntentWithLLM(text: string): Promise<Intent | null> {
+  async function classifyIntentWithLLM(text: string, token?: string): Promise<Intent | null> {
     const resp = await fetchImpl(o.url + "/api/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      // With the gateway token Claude classifies while it is connected; the local model when it is not.
+      headers: token ? { "Content-Type": "application/json", "X-Nyx-Token": token } : { "Content-Type": "application/json" },
       body: JSON.stringify({
         messages: [{ role: "user", content: text }], system: classifierPrompt, stream: false, max_new_tokens: 16,
         thinking: false, temperature: 0, top_p: 1, repetition_penalty: 1.0, silent: true, disable_adapter: true,
@@ -160,7 +161,8 @@ export function createCommands(o: { url: string; fetchImpl?: FetchLike; payload:
   }
 
   /** A command result, or null when the text is ordinary chat. */
-  async function tryHandle(text: string, onProgress?: (text: string) => Promise<void> | void): Promise<CommandResult | null> {
+  /** `token` is the gateway token, or nothing in Incognito so the message stays on this PC. */
+  async function tryHandle(text: string, onProgress?: (text: string) => Promise<void> | void, token?: string): Promise<CommandResult | null> {
     const msg = text.trim();
     if (!msg) return null;
     const progress = async (s: string) => { await onProgress?.(s); };
@@ -169,7 +171,7 @@ export function createCommands(o: { url: string; fetchImpl?: FetchLike; payload:
     if (hints && classifierPrompt && msg.length <= 50 && hints.test(msg)) {
       try {
         await progress("…");
-        const intent = await classifyIntentWithLLM(msg);
+        const intent = await classifyIntentWithLLM(msg, token);
         if (intent) return dispatch(intent, progress);
       } catch {
         // The classifier is optional; fall through to chat.

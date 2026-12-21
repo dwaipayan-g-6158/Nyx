@@ -1464,6 +1464,16 @@ describe("a screen snip and the Claude engine", () => {
     });
   });
 
+  it("a persona command gets the token outside Incognito, and none in it", async () => {
+    const tryHandle = vi.fn(async (_text: string, _progress?: unknown, _token?: string) => null);
+    const open = setup({ getToken: async () => TOKEN, commands: { tryHandle } });
+    await open.s.send("use the neko persona");
+    expect(tryHandle.mock.calls.at(-1)![2]).toBe(TOKEN);
+    const hidden = setup({ getToken: async () => TOKEN, incognito: true, commands: { tryHandle } });
+    await hidden.s.send("use the neko persona");
+    expect(tryHandle.mock.calls.at(-1)![2]).toBe("");
+  });
+
   it("a session has no way to resume an earlier chat on its own: every new window starts empty", () => {
     const t = setup({ getToken: async () => TOKEN });
     expect("resumeRecent" in t.s).toBe(false);

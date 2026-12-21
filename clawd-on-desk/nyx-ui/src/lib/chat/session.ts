@@ -433,7 +433,8 @@ export function createSession(o: {
 
     if (o.commands) {
       try {
-        const r = await o.commands.tryHandle(text, (p) => { if (id === turnId) { progress = p; emit(); } });
+        // Incognito sends no token, so the classifier stays on the local model like the chat.
+        const r = await o.commands.tryHandle(text, (p) => { if (id === turnId) { progress = p; emit(); } }, quiet ? "" : await askToken());
         if (id !== turnId) return false;
         if (r) {
           if (r.persona && r.persona !== "default" && thinking !== false) thinking = false;

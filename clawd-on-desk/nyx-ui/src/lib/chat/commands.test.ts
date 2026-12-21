@@ -73,4 +73,14 @@ describe("commands", () => {
     expect(pickAdapterByKeyword(items, "mata")?.path).toBe("a/nekomata.gguf");
     expect(pickAdapterByKeyword([{ name: "x.gguf", path: "p", missing: true, aliases: ["x"] }], "x")).toBeNull();
   });
+  it("the classifier sends the gateway token when it is given one, so Claude classifies, and none otherwise", async () => {
+    const fetchImpl = fakeFetch();
+    const cmds = createCommands({ url: "http://x", fetchImpl, payload: EN, loadAdapter: vi.fn() });
+    await cmds.tryHandle("is the base one nice", undefined, "tok-1");
+    await cmds.tryHandle("is the base one nice");
+    const chats = (fetchImpl.mock.calls as unknown as [string, RequestInit][]).filter(([u]) => u.endsWith("/api/chat"));
+    expect(chats).toHaveLength(2);
+    expect(chats[0][1].headers).toEqual({ "Content-Type": "application/json", "X-Nyx-Token": "tok-1" });
+    expect(chats[1][1].headers).toEqual({ "Content-Type": "application/json" });
+  });
 });

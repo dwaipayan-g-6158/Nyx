@@ -337,13 +337,32 @@ def test_a_gateway_without_a_token_never_uses_claude(make_world, header):
     assert world.client.requests == []
 
 
-def test_silent_stays_local(world):
-    response = world.post(silent=True)
+def test_silent_with_the_token_uses_claude_and_never_moves_the_pet(world):
+    # Narration and the persona classifier are silent: they use Claude like the chat, only the pet stays still.
+    response = world.post(silent=True, system="Narrate.")
+    assert events(response) == [CLAUDE_START, {"event": "delta", "content": "Four."}, {"event": "end"}]
+    assert world.llama.calls == []
+    assert world.bridge.states == []
+    (request,) = world.client.requests
+    assert request["system"] == "Narrate."  # no identity line for a silent helper
+
+
+def test_silent_without_the_token_stays_local(world):
+    response = world.post(headers=None, silent=True)
     assert events(response) == [LOCAL_START, *LOCAL_REPLY]
     assert world.client.requests == []
     assert "powered by Claude" not in local_system_prompt(world)
     assert world.bridge.states == []  # silent requests never move the pet
-    assert world.post(silent=True, stream=False).json() == {"content": "local reply", "thinking": None, "engine": "local"}
+    assert world.post(headers=None, silent=True, stream=False).json() == {"content": "local reply", "thinking": None, "engine": "local"}
+
+
+def test_every_reply_logs_the_engine_that_answered(make_world, gateway_logs):
+    world = make_world()
+    events(world.post())
+    world.engine.configure(enabled=False, api_key=KEY, model=SONNET, proxy=None)
+    events(world.post(silent=True))
+    lines = [r.getMessage() for r in gateway_logs if r.getMessage().startswith("chat answered by")]
+    assert lines == ["chat answered by claude (claude-sonnet-5-5)", "chat answered by local (silent)"]
 
 
 @pytest.mark.parametrize("settings", [{"enabled": False}, {"api_key": None}], ids=["off", "no key"])

@@ -68,7 +68,7 @@ export function createChatRuntime(bridge: NyxBridge, url: string, i18n: I18nPayl
   const loadAdapter = (p: string | null) => ports.chat.loadAdapter(p);
   // The session keeps this holder; a language change swaps what is behind it.
   let inner = createCommands({ url, payload: i18n, loadAdapter });
-  const commands: Commands = { tryHandle: (text, progress) => inner.tryHandle(text, progress) };
+  const commands: Commands = { tryHandle: (text, progress, token) => inner.tryHandle(text, progress, token) };
   let disposed = false;
   const session = createSession({ ports, url, conversations, speaker: voice.speaker, mood, commands, getToken: () => ports.chat.gatewayToken() });
   const loop = voice.connect(session, { onTranscript: hooks.onTranscript, canSend: hooks.canSend });

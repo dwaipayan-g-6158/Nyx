@@ -69,13 +69,13 @@ def test_identity_names_the_claude_model_while_claude_answers(tmp_path):
         blocking = _ask(client, headers=auth, stream=False).json()
         assert blocking == {"content": cloud_answer, "thinking": None, **claude}
 
-        # Without the token, with a wrong one, or silently, Claude is not the route: the local line stays.
+        # Without the token or with a wrong one, Claude is not the route: the local line stays.
         for headers in (None, {"X-Nyx-Token": "not-the-token"}, {"Origin": "null"}):
             events = _events(_ask(client, headers=headers))
             assert events[0] == {"event": "start", "engine": "local"}
             assert events[1]["content"] == EXPECTED
             assert _ask(client, headers=headers, stream=False).json()["content"] == EXPECTED
-        assert _ask(client, headers=auth, silent=True).status_code == 503
+        assert _ask(client, silent=True).status_code == 503  # silent, no token, no local model
 
         engine.configure(enabled=False, api_key="sk-ant-identity-test", model="claude-opus-5-5", proxy=None)
         events = _events(_ask(client, headers=auth))

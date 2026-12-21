@@ -632,10 +632,9 @@ describe("Privacy and Claude", () => {
       "chat messages and the conversation so far",
       "Nyx's personality instructions (a Custom persona is text you wrote)",
       "the memories Nyx recalls for them",
-      "the end of your last chat (up to 12 messages) when Recall recent chats is on",
       "text you ask Nyx to summarize, explain or rewrite (files dropped on the pet, screen text)",
     ]) expect(sent).toHaveTextContent(clause);
-    expect(screen.getByText(/Call briefs, pet narration and the classic chat window stay on this PC/)).toBeInTheDocument();
+    expect(screen.getByText(/Call briefs and the classic chat window stay on this PC/)).toBeInTheDocument();
     on.view.unmount();
     await show("privacy", "Privacy", {}, { nyxCloudEnabled: false });
     expect(screen.queryByText(ROW)).toBeNull();

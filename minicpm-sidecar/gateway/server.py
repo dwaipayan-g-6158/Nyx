@@ -907,11 +907,12 @@ def build_app(
     async def chat(req: ChatRequest, request: Request):
         if not req.messages:
             return JSONResponse({"error": "messages is empty"}, status_code=400)
-        # Claude answers only a non-silent request that carries the gateway token, and only while it is healthy.
+        # Claude answers every request that carries the gateway token while it is healthy, a silent one included (narration,
+        # the persona classifier): silent only keeps the pet still and leaves out the identity line.
         # The route, the model the chat header will name and the config generation are read together, with no
         # await between them, so they describe one config even if the owner saves new settings a moment later.
         claude: Optional[_ClaudeRoute] = None
-        if not req.silent and engine.ready() and token_ok(request.headers.get("x-nyx-token"), gateway_token):
+        if engine.ready() and token_ok(request.headers.get("x-nyx-token"), gateway_token):
             claude = _ClaudeRoute(model=engine.status()["model"], label=engine.label(), generation=engine.generation)
         last = req.messages[-1]
         if not req.silent and last.role == "user" and IDENTITY_QUESTION.fullmatch(last.content.strip()):
@@ -1068,6 +1069,7 @@ async def _route_chat(
         try:
             failure = await _await_start(stream, claude)
             if failure is None:
+                get_logger().info("chat answered by claude (%s%s)", claude.model, ", silent" if req.silent else "")
                 yield "engine", claude.meta()
                 try:
                     async for item in stream:
@@ -1094,6 +1096,8 @@ async def _route_chat(
     meta: dict = {"engine": "local"}
     if fallback:
         meta["fallback"] = fallback
+    tags = ([f"fallback: {fallback}"] if fallback else []) + (["silent"] if req.silent else [])
+    get_logger().info("chat answered by local%s", f" ({', '.join(tags)})" if tags else "")
     yield "engine", meta
     async for item in server.stream_chat(
         messages=_build_messages(req),
