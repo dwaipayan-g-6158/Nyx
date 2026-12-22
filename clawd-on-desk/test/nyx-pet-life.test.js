@@ -6,7 +6,7 @@ const { computeLedges, ledgeAt, ledgeBelow, subtractSpan, createTerrainTracker }
 const { classifyActivity } = require("../src/nyx-activity");
 const { resolveMotionFile, motionDuration, lookDirection } = require("../src/nyx-pet-motion");
 const { planTrip, isOuterEdge, footFrame, windowForFeet, createPetLife } = require("../src/nyx-pet-life");
-const { fakeWorld, seq, WA, CODEX_THEME } = require("./helpers/nyx-pet-life-world");
+const { fakeWorld, seq, WA, CODEX_THEME, mulberry32 } = require("./helpers/nyx-pet-life-world");
 const { nearCursor } = require("../src/nyx-pet-rescue");
 
 
@@ -1146,6 +1146,68 @@ for (const [liveliness, kind, speed, ms] of [["hyper", "run", 210, 20000], ["cal
     const seconds = (done.at - art.at) / 1000;
     assert.ok(dist > 300, "a real stroll: " + dist);
     assert.ok(Math.abs(dist / seconds - speed) <= speed * 0.06, `speed ${(dist / seconds).toFixed(1)} px/s`);
+    life.dispose();
+  });
+}
+
+// --- Tier B, Task 4: trips with a purpose ---
+
+const WIN_LOW = { left: 300, right: 800, y: 760, kind: "window", displayIndex: 0, windowId: 1, stable: true };
+const WIN_TOP = { left: 1100, right: 1700, y: 700, kind: "window", displayIndex: 0, windowId: 2, stable: true };
+
+function purposePlans(purpose, n = 200, extra = {}) {
+  const plans = [];
+  for (let s = 1; s <= n; s++) {
+    plans.push(planTrip({ feet: { x: 960, y: 1040 }, ledges: [FLOOR0, WIN_TOP, WIN_LOW], halfWidth: 50, height: 150, random: mulberry32(s), liveliness: "playful", purpose, ...extra }));
+  }
+  return plans;
+}
+
+test("explore plans are the same with or without a purpose argument", () => {
+  const a = purposePlans("explore", 60);
+  const b = purposePlans(undefined, 60);
+  assert.deepStrictEqual(a, b);
+});
+
+test("a watching trip starts by climbing to a window top whenever one is reachable, an exploring trip often does not", () => {
+  const watch = purposePlans("watch");
+  assert.ok(watch.every((p) => p[0].type === "jump"), "every watch plan opens with a climb");
+  const explore = purposePlans("explore");
+  assert.ok(explore.filter((p) => p[0].type === "jump").length <= 130, "explore climbs first only sometimes");
+});
+
+test("a resting trip goes to a corner and sits there for a long while", () => {
+  const rest = purposePlans("rest");
+  for (const p of rest) {
+    const sit = p.find((l) => l.type === "sit");
+    assert.ok(sit && sit.look, "a corner sit, looking out");
+    assert.ok(sit.ms >= 6000, "a long rest: " + sit.ms);
+  }
+});
+
+test("a trip to the last-used window climbs the topmost window's ledge when it is reachable, and plans normally when it is not", () => {
+  for (const p of purposePlans("window")) {
+    assert.strictEqual(p[0].type, "jump");
+    assert.strictEqual(p[0].ledge, WIN_TOP);
+  }
+  const far = { ...WIN_TOP, y: 100 }; // 940 px above the floor: out of reach
+  for (const p of purposePlans("window", 40, { ledges: [FLOOR0, far, WIN_LOW] })) {
+    assert.strictEqual(p[p.length - 1].type, "home", "a normal plan ends at home");
+    assert.ok(!p.some((l) => l.ledge === far), "never at the unreachable window");
+  }
+});
+
+for (const [liveliness, expected] of [["calm", ["rest", "watch", "rest", "watch"]], ["playful", ["explore", "watch", "rest", "window", "explore"]], ["hyper", ["explore", "window", "explore", "watch", "explore"]]]) {
+  test(`${liveliness} trips rotate through their purposes and say so in the log`, async () => {
+    const logs = [];
+    const w = fakeWorld({ liveliness: () => liveliness, log: (m) => logs.push(m) });
+    w.world.windows = [{ id: 1, x: 300, y: 760, width: 500, height: 280 }, { id: 2, x: 1100, y: 700, width: 600, height: 320 }];
+    const life = createPetLife(w.deps);
+    life.setEnabled(true);
+    await w.advance(5400000); // 90 minutes of an owner who is not typing
+    const seen = logs.map((m) => (m.match(/trip of \d+ legs \((\w+)\)/) || [])[1]).filter(Boolean);
+    assert.ok(seen.length >= expected.length, "enough trips: " + seen.length);
+    assert.deepStrictEqual(seen.slice(0, expected.length), expected);
     life.dispose();
   });
 }

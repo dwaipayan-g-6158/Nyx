@@ -42,6 +42,13 @@ const RUNG4_GAP_MS = 10000; // placing the pet at home is the last resort: not a
 // The watchdog: caps on a trip and on a walk home, and how long a walk home may make no progress.
 const WATCHDOG = Object.freeze({ tripCapMs: 180000, homingCapMs: 60000, stallMs: 5000 });
 const HOME_TOLERANCE_PX = 6;
+// What a trip is for, rotated per trip (no random draw): explore is the unbiased plan, watch climbs to a window top
+// and sits at its corner, rest goes to a corner for a long sit, window climbs the topmost window.
+const PURPOSES = Object.freeze({
+  calm: ["rest", "watch"],
+  playful: ["explore", "watch", "rest", "window"],
+  hyper: ["explore", "window", "explore", "watch"],
+});
 // Effects on the pet's body (src/nyx-pet-fx.js): squash before and after a jump, a lean when a run stops, a fade
 // when the watchdog places the pet. They need no art, so they work on every pet.
 const WINDUP_MS_MIN = 120;
@@ -109,6 +116,7 @@ function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random
   const legs = [];
   // A purposeful trip trots, an excitable pet scampers, otherwise the pet strolls.
   const strollGait = purpose === "window" ? "trot" : liveliness === "hyper" ? "scamper" : "walk";
+  const topWindow = ledges.find((l) => l.kind === "window") || null; // windows arrive topmost first
   let at = { ...feet };
   let ledge = ledgeAt(ledges, at.x, at.y) || null;
   const count = cfg.minLegs + Math.floor(random() * (cfg.maxLegs - cfg.minLegs + 1));
@@ -134,7 +142,16 @@ function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random
     const peekSides = wa && !reducedMotion ? ["left", "right"].filter((side) => isOuterEdge(wa, side, workAreas)
       && Math.abs((side === "left" ? ledge.left : ledge.right) - (side === "left" ? wa.x : wa.x + wa.width)) <= 2) : [];
     if (peekSides.length) options.push("peek");
-    const pick = pickRandom(options, random);
+    // A purpose steers the first leg (and weights the rest) without adding a draw to the explore path.
+    let pick;
+    let forcedTarget = null;
+    if (i === 0 && purpose === "watch" && reachable.length) pick = "climb";
+    else if (i === 0 && purpose === "window" && topWindow && reachable.includes(topWindow)) { pick = "climb"; forcedTarget = topWindow; }
+    else if (i === 0 && purpose === "rest" && options.includes("corner")) pick = "corner";
+    else {
+      if (purpose === "watch" && ledge && ledge.kind === "window" && options.includes("corner")) options.push("corner", "corner", "corner");
+      pick = pickRandom(options, random);
+    }
     if (!pick) break;
 
     if (pick === "stroll" || pick === "dash") {
@@ -145,7 +162,7 @@ function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random
       at = { x, y: ledge.y };
       legs.push({ type: pick === "dash" ? "run" : "walk", gait: pick === "dash" ? "run" : strollGait, to: { ...at } });
     } else if (pick === "climb") {
-      const target = pickRandom(reachable, random);
+      const target = forcedTarget || pickRandom(reachable, random);
       const spot = { x: randomXOn(target, halfWidth, random), y: target.y };
       if (!clear(spot)) continue;
       at = spot;
@@ -166,7 +183,7 @@ function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random
         legs.push({ type: far ? "run" : "walk", gait: far ? "run" : "walk", to: { x, y: ledge.y } });
       }
       at = { x, y: ledge.y };
-      legs.push({ type: "sit", ms: 3000 + Math.floor(random() * 4000), ledge, look: side === "left" ? "upLeft" : "upRight" });
+      legs.push({ type: "sit", ms: (purpose === "rest" ? 6000 : 3000) + Math.floor(random() * (purpose === "rest" ? 5000 : 4000)), ledge, look: side === "left" ? "upLeft" : "upRight" });
       continue;
     } else if (pick === "peek") {
       const side = pickRandom(peekSides, random);
@@ -220,6 +237,7 @@ function createPetLife(deps) {
   let pollMs = TERRAIN_POLL_MS;
   const probeTimes = [];
   let ladderStep = 0;
+  let tripCount = 0; // rotates the trip purpose
   const fxState = { held: false, faded: false }; // a squash or topple held on the pet, or the pet faded out
   let lastRung4At = -Infinity;
   let progress = null; // { best, at }: the closest the walk home has been to home, and when
@@ -687,6 +705,8 @@ function createPetLife(deps) {
     const f = frame();
     if (!f) return;
     const all = ledges(f, true);
+    const rotation = PURPOSES[call("liveliness")] || PURPOSES.playful;
+    const purpose = rotation[tripCount++ % rotation.length];
     const legs = planTrip({
       feet: f.feet,
       ledges: all.filter((l) => l.stable !== false),
@@ -698,12 +718,13 @@ function createPetLife(deps) {
       workAreas: call("getWorkAreas") || [],
       height: f.height,
       cursor: call("getCursor"),
+      purpose,
     });
     const token = { cancelled: false, timer: null, onWindow: false, terrain: null };
     const under = ledgeAt(all, f.feet.x, f.feet.y);
     token.onWindow = !!under && under.kind === "window";
     trip = { token, startedAt: now() };
-    log(`pet life: trip of ${legs.length} legs`);
+    log(`pet life: trip of ${legs.length} legs (${purpose})`);
     for (const leg of legs) {
       if (token.cancelled) break;
       if (leg.type === "home") break;
