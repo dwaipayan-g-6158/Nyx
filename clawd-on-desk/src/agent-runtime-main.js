@@ -3,6 +3,7 @@
 const DefaultCodexSubagentClassifier = require("../agents/codex-subagent-classifier");
 const {
   buildCodexMonitorUpdateOptions,
+  buildCodexNarrationEvent,
   isCodexMonitorMetadataOnlyEvent,
   isCodexMonitorPermissionEvent,
 } = require("./codex-monitor-callback");
@@ -20,6 +21,10 @@ const CODEX_LOG_EVENTS_COVERED_BY_OFFICIAL_HOOKS = new Set([
   "event_msg:custom_tool_call_output",
   "event_msg:task_complete",
 ]);
+
+// A Codex Stop hook narrates its own turn. The JSONL turn end follows it by under a second, so a JSONL turn end
+// is narrated only when no official Stop for that session arrived this recently.
+const CODEX_NARRATION_STOP_WINDOW_MS = 10 * 1000;
 
 // Local Codex turns that are still in flight sit in one of these states. Kept in
 // sync with isWorkingLikeState() in state-stale-cleanup.js.
@@ -39,9 +44,11 @@ function createAgentRuntimeMain(options = {}) {
   const captureGhosttyTerminalId = options.captureGhosttyTerminalId || null;
   const showCodexNotifyBubble = options.showCodexNotifyBubble || (() => {});
   const clearCodexNotifyBubbles = options.clearCodexNotifyBubbles || (() => {});
+  const onNarrationEvent = typeof options.onNarrationEvent === "function" ? options.onNarrationEvent : null;
 
   let codexMonitor = null;
   const codexOfficialHookSessions = new Map();
+  const codexOfficialStops = new Map();
 
   function markCodexOfficialHookSession(sessionId) {
     if (!sessionId) return;
@@ -87,9 +94,27 @@ function createAgentRuntimeMain(options = {}) {
     return true;
   }
 
+  function hasRecentCodexOfficialStop(sessionId) {
+    const stoppedAt = codexOfficialStops.get(String(sessionId));
+    if (stoppedAt === undefined) return false;
+    if (now() - stoppedAt <= CODEX_NARRATION_STOP_WINDOW_MS) return true;
+    codexOfficialStops.delete(String(sessionId));
+    return false;
+  }
+
+  // Independent of the state suppression below: a turn whose Stop hook never ran leaves the session idle, which
+  // suppresses its JSONL turn end, yet it still deserves its line.
+  function narrateCodexTurn(sessionId, state, event, extra) {
+    if (!onNarrationEvent || !isAgentEnabled("codex")) return;
+    const narration = buildCodexNarrationEvent(sessionId, state, event, extra);
+    if (!narration || hasRecentCodexOfficialStop(sessionId)) return;
+    try { onNarrationEvent(narration); } catch {}
+  }
+
   function updateSessionFromServer(sessionId, state, event, opts = {}) {
     if (opts && opts.agentId === "codex" && opts.hookSource === "codex-official") {
       markCodexOfficialHookSession(sessionId);
+      if (event === "Stop") codexOfficialStops.set(String(sessionId), now());
     }
     const result = updateSession(sessionId, state, event, opts);
     maybeCaptureGhosttyTerminalId(sessionId, event, opts);
@@ -186,6 +211,7 @@ function createAgentRuntimeMain(options = {}) {
           }
           return;
         }
+        narrateCodexTurn(sid, state, event, extra);
         if (shouldSuppressCodexLogEvent(sid, state, event)) {
           const metadataOptions = buildCodexMonitorUpdateOptions(extra, {
             includeHeadless: true,
@@ -225,6 +251,7 @@ function createAgentRuntimeMain(options = {}) {
   function cleanup() {
     if (codexMonitor && typeof codexMonitor.stop === "function") codexMonitor.stop();
     codexOfficialHookSessions.clear();
+    codexOfficialStops.clear();
   }
 
   return {

@@ -16,6 +16,7 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ### Fixed
 - Opening the chat no longer puts a Nyx button on the Windows taskbar. The command palette, the radial ring, the drop card and the call pill stay off it too; Settings, Call briefs, the pet gallery and setup keep theirs. A chat that was minimized comes back when you open it again.
+- **The pet narrates a Codex turn even when no Stop hook reached Nyx.** Narration used to depend on Codex running Nyx's Stop hook, so a session whose hook Codex had not trusted, or that began while Nyx was off, said nothing when it finished. Nyx now also narrates a finished local turn it sees in Codex's own session log (a turn with tool use or a reply, not an aborted or empty one, not a subagent) with the same title and last reply a hook would have given, and never twice for one turn.
 
 ## [2.1.0] - 2026-12-22
 

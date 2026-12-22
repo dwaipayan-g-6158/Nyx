@@ -2020,6 +2020,10 @@ agentRuntime = createAgentRuntimeMain({
   captureGhosttyTerminalId,
   showCodexNotifyBubble: (payload) => showCodexNotifyBubble(payload),
   clearCodexNotifyBubbles: (...args) => clearCodexNotifyBubbles(...args),
+  // A Codex turn only the JSONL monitor closed (no Stop hook reached /state) is narrated like a hooked one.
+  onNarrationEvent: (data) => {
+    if (_minicpmChat && typeof _minicpmChat.onStateEvent === "function") _minicpmChat.onStateEvent(data);
+  },
 });
 
 // ── HTTP server — delegated to src/server.js ──

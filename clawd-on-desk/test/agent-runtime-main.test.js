@@ -546,4 +546,204 @@ describe("agent-runtime-main", () => {
     });
     assert.deepStrictEqual(calls, []);
   });
+
+  describe("narration of Codex turns the JSONL monitor completes", () => {
+    // The narrator listens for the Stop an official Codex hook posts to /state. A turn that only the JSONL monitor
+    // closes (the hook is untrusted, or was not registered when the session began) never reached it.
+    function setup({ enabled = true, throwing = false } = {}) {
+      const instances = [];
+      const calls = [];
+      const narrated = [];
+      const sessions = new Map();
+      const clock = { t: 1000 };
+      const runtime = createAgentRuntimeMain({
+        now: () => clock.t,
+        loadCodexLogMonitor: () => makeFakeMonitorClass(instances),
+        loadCodexAgent: () => ({ id: "codex" }),
+        codexSubagentClassifier: {},
+        isAgentEnabled: () => enabled,
+        getStateRuntime: () => ({ sessions }),
+        updateSession: (...args) => calls.push(["update", ...args]),
+        onNarrationEvent: (data) => {
+          narrated.push(data);
+          if (throwing) throw new Error("the chat is gone");
+        },
+      });
+      return { runtime, monitor: runtime.startCodexLogMonitor(), calls, narrated, sessions, clock };
+    }
+    const officialStop = (runtime, sid) => runtime.updateSessionFromServer(sid, "attention", "Stop", { agentId: "codex", hookSource: "codex-official" });
+    const finished = {
+      cwd: "D:\\repo",
+      sessionTitle: "Fix the login bug",
+      assistantLastOutput: "Added the missing check and a test.",
+      assistantLastOutputTruncated: false,
+      headless: false,
+    };
+
+    it("feeds a finished turn to the narrator as a Stop with the context a hook would have sent", () => {
+      const { monitor, calls, narrated } = setup();
+      monitor.emit("codex:n1", "attention", "event_msg:task_complete", finished);
+      assert.deepStrictEqual(narrated, [{
+        event: "Stop",
+        state: "attention",
+        session_id: "codex:n1",
+        agent_id: "codex",
+        cwd: "D:\\repo",
+        session_title: "Fix the login bug",
+        assistant_last_output: "Added the missing check and a test.",
+        assistant_last_output_truncated: false,
+      }]);
+      assert.ok(calls.some((call) => call[0] === "update" && call[1] === "codex:n1" && call[2] === "attention"), "the state still updates");
+    });
+
+    it("leaves out what the monitor does not know", () => {
+      const { monitor, narrated } = setup();
+      monitor.emit("codex:n2", "attention", "event_msg:task_complete", { cwd: "D:\\repo" });
+      assert.deepStrictEqual(narrated, [{ event: "Stop", state: "attention", session_id: "codex:n2", agent_id: "codex", cwd: "D:\\repo" }]);
+    });
+
+    it("narrates a turn whose official Stop never arrived while other official hooks did", () => {
+      const { runtime, monitor, narrated, sessions } = setup();
+      runtime.markCodexOfficialHookSession("codex:s1");
+      sessions.set("codex:s1", { agentId: "codex", state: "working" });
+      monitor.emit("codex:s1", "attention", "event_msg:task_complete", finished);
+      assert.equal(narrated.length, 1);
+    });
+
+    it("narrates a reply-only turn when the Stop hook is untrusted but the session's other hooks are", () => {
+      // Only the session-start hook ran, so the session is idle and the runtime suppresses the JSONL turn end: the
+      // pet's state stays as it is, but the turn is still narrated.
+      const { runtime, monitor, calls, narrated, sessions } = setup();
+      runtime.markCodexOfficialHookSession("codex:s3");
+      sessions.set("codex:s3", { agentId: "codex", state: "idle" });
+      monitor.emit("codex:s3", "attention", "event_msg:task_complete", finished);
+      assert.equal(narrated.length, 1);
+      assert.deepStrictEqual(calls, []);
+    });
+
+    it("stays quiet when the official Stop just closed the turn, and narrates the next turn once the window has passed", () => {
+      const { runtime, monitor, narrated, sessions, clock } = setup();
+      runtime.markCodexOfficialHookSession("codex:s2");
+      sessions.set("codex:s2", { agentId: "codex", state: "idle" });
+      officialStop(runtime, "codex:s2");
+      clock.t += 800;
+      monitor.emit("codex:s2", "attention", "event_msg:task_complete", finished);
+      assert.deepStrictEqual(narrated, []);
+      clock.t += 60_000;
+      monitor.emit("codex:s2", "attention", "event_msg:task_complete", finished);
+      assert.equal(narrated.length, 1, "a later turn whose hook did not arrive is narrated");
+    });
+
+    it("does not narrate an empty turn, an aborted turn, a subagent turn or any other event", () => {
+      const { monitor, narrated } = setup();
+      monitor.emit("codex:q1", "idle", "event_msg:task_complete", finished);
+      monitor.emit("codex:q1", "idle", "event_msg:turn_aborted", finished);
+      monitor.emit("codex:q1", "working", "event_msg:task_started", finished);
+      monitor.emit("codex:q1", "attention", "event_msg:exec_command_end", finished);
+      monitor.emit("codex:q1", "attention", "event_msg:task_complete", { ...finished, headless: true });
+      assert.deepStrictEqual(narrated, []);
+    });
+
+    it("narrates nothing for a Codex agent that is turned off", () => {
+      const { monitor, narrated } = setup({ enabled: false });
+      monitor.emit("codex:off", "attention", "event_msg:task_complete", finished);
+      assert.deepStrictEqual(narrated, []);
+    });
+
+    it("never lets a failing narrator break the state update", () => {
+      const { monitor, calls, narrated } = setup({ throwing: true });
+      assert.doesNotThrow(() => monitor.emit("codex:n3", "attention", "event_msg:task_complete", finished));
+      assert.equal(narrated.length, 1);
+      assert.ok(calls.some((call) => call[0] === "update" && call[1] === "codex:n3"));
+    });
+  });
+
+  describe("narration from a real Codex rollout file", () => {
+    const os = require("node:os");
+    const codexConfig = require("../agents/codex");
+    const FILE = "rollout-2026-12-22T10-00-00-0190aaaa-bbbb-7ccc-8ddd-000000000001.jsonl";
+    const SID = "codex:0190aaaa-bbbb-7ccc-8ddd-000000000001";
+
+    const stamp = (msAgo) => new Date(Date.now() - msAgo).toISOString();
+    // One finished turn, as Codex writes it: every line carries its timestamp.
+    const turn = (msAgo, reply) => [
+      { timestamp: stamp(msAgo), type: "event_msg", payload: { type: "task_started" } },
+      { timestamp: stamp(msAgo), type: "response_item", payload: { type: "function_call", name: "shell_command", arguments: "{\"command\":\"ls\"}" } },
+      { timestamp: stamp(msAgo), type: "event_msg", payload: { type: "exec_command_end" } },
+      { timestamp: stamp(msAgo), type: "response_item", payload: { type: "message", role: "assistant", content: [{ type: "output_text", text: reply }] } },
+      { timestamp: stamp(msAgo), type: "event_msg", payload: { type: "task_complete" } },
+    ];
+    const meta = { timestamp: stamp(120_000), type: "session_meta", payload: { cwd: "D:\\repo" } };
+    const toText = (lines) => lines.map((l) => JSON.stringify(l)).join("\n") + "\n";
+
+    function start(lines, { ageMs = 0 } = {}) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nyx-codex-narrate-"));
+      const now = new Date();
+      const day = path.join(dir, String(now.getFullYear()), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0"));
+      fs.mkdirSync(day, { recursive: true });
+      const file = path.join(day, FILE);
+      fs.writeFileSync(file, toText(lines));
+      if (ageMs) {
+        const old = new Date(Date.now() - ageMs);
+        fs.utimesSync(file, old, old);
+      }
+      const narrated = [];
+      const sessions = new Map();
+      const runtime = createAgentRuntimeMain({
+        loadCodexAgent: () => ({ ...codexConfig, logConfig: { ...codexConfig.logConfig, sessionDir: dir, pollIntervalMs: 50 } }),
+        getStateRuntime: () => ({ sessions }),
+        isAgentEnabled: () => true,
+        updateSession: (sid, state) => sessions.set(sid, { agentId: "codex", state }),
+        onNarrationEvent: (data) => narrated.push(data),
+      });
+      runtime.startCodexLogMonitor();
+      return {
+        narrated,
+        append: (more) => fs.appendFileSync(file, toText(more)),
+        settle: () => new Promise((resolve) => setTimeout(resolve, 500)),
+        stop: () => { runtime.cleanup(); fs.rmSync(dir, { recursive: true, force: true }); },
+      };
+    }
+
+    it("narrates the finished turn of a live session no official hook has reached", async () => {
+      const run = start([{ ...meta, timestamp: stamp(0) }, ...turn(0, "Fixed the login bug and added a test.")]);
+      try {
+        await run.settle();
+        assert.deepStrictEqual(run.narrated, [{
+          event: "Stop",
+          state: "attention",
+          session_id: SID,
+          agent_id: "codex",
+          cwd: "D:\\repo",
+          assistant_last_output: "Fixed the login bug and added a test.",
+          assistant_last_output_truncated: false,
+        }]);
+      } finally { run.stop(); }
+    });
+
+    it("does not replay turns that finished before Nyx started, and narrates only the turn written afterwards", async () => {
+      // A session file Nyx finds on start (last written a minute ago) holds two finished turns: neither is narrated.
+      const run = start([meta, ...turn(90_000, "First answer."), ...turn(70_000, "Second answer.")], { ageMs: 60_000 });
+      try {
+        await run.settle();
+        assert.deepStrictEqual(run.narrated, [], "history is not narrated");
+        run.append(turn(0, "Third answer."));
+        await run.settle();
+        assert.equal(run.narrated.length, 1);
+        assert.equal(run.narrated[0].assistant_last_output, "Third answer.");
+      } finally { run.stop(); }
+    });
+
+    it("stays quiet for a turn that used no tool and said nothing", async () => {
+      const run = start([
+        { ...meta, timestamp: stamp(0) },
+        { timestamp: stamp(0), type: "event_msg", payload: { type: "task_started" } },
+        { timestamp: stamp(0), type: "event_msg", payload: { type: "task_complete" } },
+      ]);
+      try {
+        await run.settle();
+        assert.deepStrictEqual(run.narrated, []);
+      } finally { run.stop(); }
+    });
+  });
 });
