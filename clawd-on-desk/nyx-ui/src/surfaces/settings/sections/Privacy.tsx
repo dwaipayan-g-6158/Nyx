@@ -18,6 +18,7 @@ export default function Privacy({ settings, t }: SectionProps) {
         ) : null}
       </Group>
       <Group title={t("settings.privacy.network")}>
+        <Row label={t("settings.privacy.calendar")} description={t("settings.privacy.calendarDesc")} />
         <SwitchRow
           label={t("settings.privacy.updates")}
           description={t("settings.privacy.updatesDesc")}

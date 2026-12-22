@@ -140,7 +140,7 @@ function coreDeps(extra = {}) {
 }
 
 test("the convention list and file names match the plans", () => {
-  assert.deepEqual(CONVENTION_DOMAINS, ["memory", "tasks", "palette", "radial", "engine", "personality", "voiceSetup", "advanced", "onboarding", "chat", "mood", "pets", "brief", "cloud"]);
+  assert.deepEqual(CONVENTION_DOMAINS, ["memory", "tasks", "palette", "radial", "engine", "personality", "voiceSetup", "advanced", "onboarding", "chat", "mood", "pets", "brief", "cloud", "calendar"]);
   assert.equal(moduleFileFor("voiceSetup"), "nyx-ui-voice-setup");
   assert.equal(moduleFileFor("memory"), "nyx-ui-memory");
 });

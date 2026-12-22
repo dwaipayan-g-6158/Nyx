@@ -1,0 +1,11 @@
+/* The meeting reminder card. The window is opaque, frameless and always on top; the page fills it. */
+[data-nyx-surface="meeting"] {
+  height: 100vh;
+  overflow: hidden;
+  background: var(--nyx-surface);
+  border: 1px solid var(--nyx-border);
+}
+
+[data-nyx-surface="meeting"] .meeting-list > li + li {
+  border-top: 1px solid var(--nyx-border);
+}

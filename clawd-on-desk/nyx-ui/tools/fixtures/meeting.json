@@ -1,0 +1,24 @@
+{
+  "calendar.getState": {
+    "connected": true,
+    "host": "calendar.zoho.in",
+    "tail": "cdef",
+    "checkedAt": 1893492000000,
+    "error": null,
+    "next": null,
+    "card": [
+      {
+        "key": "a@1",
+        "title": "Quarterly planning with the platform team",
+        "start": 1893492000000,
+        "joinable": true
+      },
+      {
+        "key": "b@1",
+        "title": "Desk review",
+        "start": 1893492000000,
+        "joinable": false
+      }
+    ]
+  }
+}

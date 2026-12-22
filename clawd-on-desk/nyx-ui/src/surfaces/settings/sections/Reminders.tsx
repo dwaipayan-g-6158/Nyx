@@ -6,6 +6,7 @@ import type { NyxBridge } from "@/lib/bridge";
 import type { T } from "@/i18n";
 import type { SectionProps } from "../sections";
 import { ChoiceSelect, Group, RangeControl, Row, SectionHeader, SwitchRow } from "../ui";
+import ZohoCalendarGroup from "./ZohoCalendarGroup";
 
 type Task = { id: string; text: string; due: number | null; done: boolean };
 type Tasks = { state: "loading" } | { state: "unavailable" } | { state: "ready"; items: Task[] };
@@ -132,6 +133,7 @@ export default function Reminders({ bridge, settings, t }: SectionProps) {
           )}
         </Row>
       </Group>
+      <ZohoCalendarGroup bridge={bridge} t={t} />
       <Group title={t("settings.reminders.upcoming")}>
         <Row label={t("settings.reminders.open")} description={t("settings.reminders.openDesc")} icon={<BellIcon aria-hidden="true" />}>
           <Button variant="outline" size="sm" onClick={() => void bridge.app.openSurface("reminders").catch(() => {})}>

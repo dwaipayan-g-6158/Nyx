@@ -2,7 +2,7 @@
 
 This guide is for people using Nyx on Windows. For a short overview, see the [README](../README.md). Everything here describes what the app does today; where something is limited, it says so.
 
-Contents: [First run](#first-run) | [Chatting](#chatting) | [Use Claude as the first engine](#use-claude-as-the-first-engine) | [Voice](#voice) | [Documents and screenshots](#documents-and-screenshots) | [Memory and incognito](#memory-and-incognito) | [Reminders and tasks](#reminders-and-tasks) | [Pets and moods](#pets-and-moods) | [Shortcuts](#shortcuts) | [Call briefs](#call-briefs) | [Settings](#settings) | [Privacy and network use](#privacy-and-network-use) | [Troubleshooting](#troubleshooting)
+Contents: [First run](#first-run) | [Chatting](#chatting) | [Use Claude as the first engine](#use-claude-as-the-first-engine) | [Voice](#voice) | [Documents and screenshots](#documents-and-screenshots) | [Memory and incognito](#memory-and-incognito) | [Reminders and tasks](#reminders-and-tasks) | [Meeting reminders](#meeting-reminders-from-zoho-calendar) | [Pets and moods](#pets-and-moods) | [Shortcuts](#shortcuts) | [Call briefs](#call-briefs) | [Settings](#settings) | [Privacy and network use](#privacy-and-network-use) | [Troubleshooting](#troubleshooting)
 
 ## First run
 
@@ -86,6 +86,19 @@ Voice input and spoken replies are optional.
 - **Tasks** also appear in the **Tasks** panel in Workspace mode, from the same list. A repeating reminder there has a repeat icon instead of a checkbox. Reminders are tasks with a time; when one is due the pet shows its reminder mood.
 - Commitments from a call brief can be added to the same list (see [Call briefs](#call-briefs)).
 - **Settings > Reminders** has **Mute sounds**, **Volume** and how long notice bubbles stay on screen.
+
+## Meeting reminders from Zoho Calendar
+
+Nyx can remind you of the meetings in your Zoho Calendar and open their join links. It needs only the calendar's private iCal link, not a Zoho sign-in.
+
+1. In Zoho Calendar, open your calendar's settings, then **Sharing and permissions > Private URL**, and copy the **iCal** link.
+2. In Nyx, open **Settings > Reminders**, paste the link under **Zoho Calendar** and choose **Connect**.
+
+- **What you get.** 5 minutes before a meeting, a card beside the pet and a Windows notification. The card has **Join** (when the meeting has a Zoho Meeting, Teams, Zoom, Google Meet or Webex link), **Remind me at start** and **Dismiss**. It closes by itself 5 minutes after the start. All-day events do not remind.
+- **Quiet states.** With Do Not Disturb on or the pet hidden you get the notification only; click it to open the card. The notification is silent while a call is recorded.
+- **Delay.** Nyx reads the calendar at start and every 15 minutes (**Check now** reads it at once). A meeting added or moved less than about 15 minutes before it starts can be missed, and Zoho itself may take a while to publish a change.
+- **Limits.** Nyx must be running and the PC awake. A meeting you declined may still remind. One calendar at a time.
+- **The link works like a password.** Anyone who has it can read your whole calendar. Nyx keeps it encrypted on this PC and shows only its host and last four characters. To replace it, choose **Reset** next to Private URL in Zoho, then **Remove** in Nyx and paste the new one.
 
 ## Pets and moods
 
@@ -200,6 +213,7 @@ Your chats, notes, memories, call transcripts and briefs are stored on this PC i
 | github.com, api.github.com | You install the local voices, or an update check runs (off by default; **Settings > Privacy**). |
 | petdex.dev, assets.petdex.dev | You click **Load gallery** or install a pet. |
 | api.telegram.org | Only if you turned on Telegram approval in the classic settings. |
+| calendar.zoho.com, .in, .eu or your Zoho region | You added a calendar link (see [Meeting reminders](#meeting-reminders-from-zoho-calendar)): at start and every 15 minutes. |
 | api.anthropic.com | You added an Anthropic API key (see Use Claude as the first engine): when you choose **Connect** (Nyx checks the key), when you open **Settings > AI Engine** while Claude is on (Nyx checks the saved key again), and, while Claude is on and the chat is not Incognito, with each chat message, the conversation so far, Nyx's personality instructions, the memories Nyx recalls for it, and the text you ask Nyx to work on (a file you summarize or rewrite, **Analyse document**, **Explain screen selection**, the passages of an attached file that match each question), plus the picture and text of a screen snip you took with the snip button, with each question while it is attached. Also the pet's narration of what a coding agent just did (the agent's event summary), and a short chat message that might be a persona command ("use the neko persona"), so Claude can tell whether it is one. With **Write briefs with Claude** on, the transcript of each call recorded as Announced. |
 
 Nyx records audio only after you press a microphone button or **Start recording**, and shows an indicator while it does.

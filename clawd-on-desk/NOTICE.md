@@ -143,6 +143,10 @@ The components in `clawd-on-desk/nyx-ui/src/components/ui/` are copied from
 [shadcn/ui](https://ui.shadcn.com) (MIT License, © 2023 shadcn) and adapted.
 The windows use the system font Segoe UI Variable; no font is bundled.
 
+### Calendar parsing
+
+The Zoho Calendar meeting reminders read the calendar feed with [ical.js](https://github.com/kewisch/ical.js) 2.2.1 (Mozilla Public License 2.0), used unmodified.
+
 ### Build and test tooling
 
 These are used to build and check Nyx and are not part of the installed app:

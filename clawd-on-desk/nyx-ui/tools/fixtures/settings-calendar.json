@@ -1,0 +1,19 @@
+{
+  "settings.getSnapshot": {
+    "lang": "en"
+  },
+  "tasks.list": [],
+  "calendar.getState": {
+    "connected": true,
+    "host": "calendar.zoho.in",
+    "tail": "cdef",
+    "checkedAt": 1893492000000,
+    "error": null,
+    "next": {
+      "title": "Quarterly planning",
+      "start": 1893492000000,
+      "joinable": true
+    },
+    "card": []
+  }
+}

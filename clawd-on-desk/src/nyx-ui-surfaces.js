@@ -8,7 +8,7 @@
 // "mica" | "acrylic"), and optional resizable, minWidth, minHeight (passed to
 // BrowserWindow only when set; Electron's default is resizable) and partition
 // (webPreferences.partition, an isolated in-memory session when it has no
-// "persist:" prefix), backgroundThrottling (webPreferences, when set), skipTaskbar (true keeps the window out of the
+// "persist:" prefix), backgroundThrottling (webPreferences, when set), showInactive (true shows the window without taking focus), skipTaskbar (true keeps the window out of the
 // Windows taskbar: the overlays that belong to the pet, not the windows the owner keeps open) and fadeOutMs (the window fades out that long before it
 // is destroyed; the host drops it from its open surfaces at once). An entry with
 // external: true has no nyx-ui window: the host calls the opener registered
@@ -164,6 +164,21 @@ const SURFACES = Object.freeze({
     resizable: true,
     minWidth: 420,
     minHeight: 480,
+  }),
+  // The meeting reminder card (nyx-ui-calendar.js). It opens without taking the keyboard, so a key meant for
+  // another window can't join a meeting. The domain closes it, at the latest ten minutes after it opened.
+  meeting: surface({
+    width: 360,
+    height: 220,
+    frame: false,
+    transparent: false,
+    alwaysOnTop: true,
+    anchor: "pet",
+    idleCloseMs: 1800000,
+    material: "none",
+    resizable: false,
+    skipTaskbar: true,
+    showInactive: true,
   }),
   // Plan C2 Task 6 (request 2): the call-brief window.
   brief: surface({

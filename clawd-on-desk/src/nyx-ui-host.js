@@ -279,7 +279,9 @@ function createNyxUiHost(options = {}) {
     records.set(id, record);
 
     win.once("ready-to-show", () => {
-      if (!win.isDestroyed()) win.show();
+      if (win.isDestroyed()) return;
+      if (def.showInactive === true && typeof win.showInactive === "function") win.showInactive();
+      else win.show();
     });
     win.on("closed", () => {
       forget(record);

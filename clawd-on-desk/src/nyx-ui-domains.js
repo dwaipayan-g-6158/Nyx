@@ -30,7 +30,7 @@ const path = require("path");
 
 const CONVENTION_DOMAINS = Object.freeze([
   "memory", "tasks", "palette", "radial", "engine", "personality", "voiceSetup",
-  "advanced", "onboarding", "chat", "mood", "pets", "brief", "cloud",
+  "advanced", "onboarding", "chat", "mood", "pets", "brief", "cloud", "calendar",
 ]);
 
 function moduleFileFor(name) {

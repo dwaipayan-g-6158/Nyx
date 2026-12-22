@@ -22,6 +22,7 @@ New to Nyx? Read the [User guide](docs/USER-GUIDE.md). What changed in 2.0 is in
 - **A redesigned chat** with three window sizes, saved and pinned conversations, incognito, documents, screen snips and voice.
 - **A new Settings window**, a **command palette** and a **radial quick-action menu**.
 - **Pets and moods.** Pick a pet, install more from the Petdex gallery, and watch it react while it listens, thinks, speaks, reads, remembers and reminds you.
+- **Meeting reminders.** Paste the private iCal link of your Zoho Calendar and Nyx reminds you 5 minutes before each meeting, with a **Join** button for Zoho Meeting, Teams, Zoom, Google Meet and Webex links.
 - **Call briefs.** Nyx offers to take notes on a Teams or Zoho Meeting call and, after you stop, builds a brief of commitments, metrics and a follow-up email draft on this PC.
 - **Coding-agent awareness.** The pet still reacts to Claude Code, Codex and the other agents the original desk pet supports, and still narrates what an agent just did.
 - **Personalities.** Companion, Professional, Architect, Creative, Minimalist or your own description change how Nyx talks. The bundled neko persona adapter still works (say "switch to neko" in the chat).
@@ -118,6 +119,7 @@ Chats, notes and memories are stored in an encrypted file on this PC (Windows da
 | api.github.com | Nyx checks for an update. This happens only when **Check for updates automatically** (Settings > Privacy) is on, which it is not by default, or when you choose Check for Updates. |
 | petdex.dev and assets.petdex.dev | You click **Load gallery** in the pet gallery, or install a pet from it. |
 | api.telegram.org | Only if you turned on Telegram permission approval in the classic settings. |
+| calendar.zoho.com, .in, .eu or your Zoho region | Only if you added a calendar link: Nyx downloads that calendar at start and every 15 minutes while it runs. |
 | api.anthropic.com | Only if you added an Anthropic API key: Nyx checks the key when you choose **Connect**, and again when you open **Settings > AI Engine** only while Claude is switched on; while Claude is switched on it also sends your chat messages, the text you ask it to work on and the picture of a screen snip. What is sent is listed in [Use Claude as the first engine](docs/USER-GUIDE.md#use-claude-as-the-first-engine). |
 
 Everything else Nyx does talks to `127.0.0.1` on this PC. Recording starts only when you click Start, never in the background, and there is no wake word. Call audio is deleted after transcription.

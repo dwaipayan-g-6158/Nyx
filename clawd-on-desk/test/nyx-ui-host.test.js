@@ -458,7 +458,7 @@ test("an external surface calls its registered opener instead of creating a wind
 
 test("every surface definition is complete and matches its team plan", () => {
   const { SURFACES } = require("../src/nyx-ui-surfaces");
-  assert.deepEqual(Object.keys(SURFACES).sort(), ["brief", "call", "chat", "classic-settings", "dropcard", "gallery", "hello", "onboarding", "palette", "radial", "reminders", "settings"]);
+  assert.deepEqual(Object.keys(SURFACES).sort(), ["brief", "call", "chat", "classic-settings", "dropcard", "gallery", "hello", "meeting", "onboarding", "palette", "radial", "reminders", "settings"]);
   for (const [id, def] of Object.entries(SURFACES)) {
     assert.equal(Object.isFrozen(def), true, id);
     if (def.external) continue;
@@ -477,6 +477,7 @@ test("every surface definition is complete and matches its team plan", () => {
   assert.equal(SURFACES.radial.anchor, "pet");
   assert.equal(SURFACES.dropcard.anchor, "pet");
   assert.equal(SURFACES.gallery.material, "mica");
+  assert.equal(SURFACES.meeting.showInactive, true, "a card must not take the keyboard");
   assert.equal(SURFACES["classic-settings"].external, true);
   assert.deepEqual(SURFACES.call, { width: 360, height: 320, frame: false, transparent: false, alwaysOnTop: true, anchor: "pet", idleCloseMs: 120000, material: "none", resizable: false, partition: "nyx-call", backgroundThrottling: false, skipTaskbar: true });
   assert.deepEqual(SURFACES.brief, { width: 960, height: 680, frame: true, transparent: false, alwaysOnTop: false, anchor: "center", idleCloseMs: 600000, material: "mica", resizable: true, minWidth: 760, minHeight: 520 });
