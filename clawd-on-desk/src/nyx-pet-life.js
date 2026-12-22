@@ -22,6 +22,8 @@ const LIVELINESS = Object.freeze({
 });
 const WALK_PX_PER_S = 90;
 const RUN_PX_PER_S = 260;
+// Four gaits from the same two rows of art: walk and trot show the walk row, scamper and run the run row.
+const GAIT_PX_PER_S = Object.freeze({ walk: WALK_PX_PER_S, trot: 150, scamper: 210, run: RUN_PX_PER_S });
 const FRAME_MS = 16;
 const BRAIN_MS = 500;
 const PERCH_CHECK_MS = 1500;
@@ -102,9 +104,11 @@ function isOuterEdge(wa, side, workAreas) {
     && o.y < wa.y + wa.height && o.y + o.height > wa.y);
 }
 
-function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random = Math.random, liveliness = "playful", reducedMotion = false, displayCount = 1, workAreas = [] }) {
+function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random = Math.random, liveliness = "playful", reducedMotion = false, displayCount = 1, workAreas = [], purpose = "explore" }) {
   const cfg = livelinessOf(liveliness);
   const legs = [];
+  // A purposeful trip trots, an excitable pet scampers, otherwise the pet strolls.
+  const strollGait = purpose === "window" ? "trot" : liveliness === "hyper" ? "scamper" : "walk";
   let at = { ...feet };
   let ledge = ledgeAt(ledges, at.x, at.y) || null;
   const count = cfg.minLegs + Math.floor(random() * (cfg.maxLegs - cfg.minLegs + 1));
@@ -139,7 +143,7 @@ function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random
       if (Math.abs(x - at.x) < MIN_STROLL_PX && pick === "stroll") continue;
       if (!clear({ x, y: ledge.y })) continue;
       at = { x, y: ledge.y };
-      legs.push({ type: pick === "dash" ? "run" : "walk", to: { ...at } });
+      legs.push({ type: pick === "dash" ? "run" : "walk", gait: pick === "dash" ? "run" : strollGait, to: { ...at } });
     } else if (pick === "climb") {
       const target = pickRandom(reachable, random);
       const spot = { x: randomXOn(target, halfWidth, random), y: target.y };
@@ -157,7 +161,10 @@ function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random
       const side = Math.abs(ledge.left - at.x) < Math.abs(ledge.right - at.x) ? "left" : "right";
       const x = side === "left" ? ledge.left + halfWidth : ledge.right - halfWidth;
       if (!clear({ x, y: ledge.y })) continue;
-      if (Math.abs(x - at.x) >= MIN_STROLL_PX / 2) legs.push({ type: Math.abs(x - at.x) > 600 && !reducedMotion ? "run" : "walk", to: { x, y: ledge.y } });
+      if (Math.abs(x - at.x) >= MIN_STROLL_PX / 2) {
+        const far = Math.abs(x - at.x) > 600 && !reducedMotion;
+        legs.push({ type: far ? "run" : "walk", gait: far ? "run" : "walk", to: { x, y: ledge.y } });
+      }
       at = { x, y: ledge.y };
       legs.push({ type: "sit", ms: 3000 + Math.floor(random() * 4000), ledge, look: side === "left" ? "upLeft" : "upRight" });
       continue;
@@ -547,9 +554,9 @@ function createPetLife(deps) {
     const dist = Math.hypot(to.x - b.x, to.y - b.y);
     if (leg.type === "walk" || leg.type === "run") {
       if (!(await lookToward(token, feet, leg.to))) return false;
-      show(leg.type, { dx });
-      const speed = leg.type === "run" ? RUN_PX_PER_S : WALK_PX_PER_S;
-      const arrived = await glide(token, to, (dist / speed) * 1000, { guard: legGuard(token, f) });
+      const gait = leg.gait || (leg.type === "run" ? "run" : "walk");
+      show(gait === "run" || gait === "scamper" ? "run" : "walk", { dx });
+      const arrived = await glide(token, to, (dist / GAIT_PX_PER_S[gait]) * 1000, { guard: legGuard(token, f) });
       if (arrived && leg.type === "run" && Math.abs(dx) > 1) fx({ kind: "lean", deg: Math.sign(dx) * STOP_LEAN_DEG, ms: STOP_LEAN_MS });
       return arrived;
     }
@@ -966,6 +973,7 @@ function createPetLife(deps) {
 
 module.exports = {
   LIVELINESS,
+  GAIT_PX_PER_S,
   createPetLife,
   planTrip,
   isOuterEdge,

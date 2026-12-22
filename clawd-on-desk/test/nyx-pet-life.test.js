@@ -1096,3 +1096,56 @@ test("a world without playFx behaves as before (no throw, no wait)", async () =>
   await climbed(w);
   life.dispose();
 });
+
+// --- Tier B, Task 3: gaits ---
+
+const FLOOR0 = { left: 0, right: 1920, y: 1040, kind: "floor", displayIndex: 0 };
+function gaitPlan(draws, opts = {}) {
+  let i = 0;
+  return planTrip({ feet: { x: 960, y: 1040 }, ledges: [FLOOR0], halfWidth: 50, height: 150, random: () => (i < draws.length ? draws[i++] : 0.5), ...opts });
+}
+
+test("a stroll's gait follows the liveliness and the purpose, a dash is a run", () => {
+  assert.strictEqual(gaitPlan([0, 0, 0.9], { liveliness: "calm" }).find((l) => l.type === "walk").gait, "walk");
+  assert.strictEqual(gaitPlan([0, 0, 0.9], { liveliness: "playful" }).find((l) => l.type === "walk").gait, "walk");
+  assert.strictEqual(gaitPlan([0, 0, 0.9], { liveliness: "hyper" }).find((l) => l.type === "walk").gait, "scamper");
+  assert.strictEqual(gaitPlan([0, 0, 0.9], { liveliness: "hyper", purpose: "window" }).find((l) => l.type === "walk").gait, "trot");
+  assert.strictEqual(gaitPlan([0, 0, 0.9], { liveliness: "calm", purpose: "window" }).find((l) => l.type === "walk").gait, "trot");
+  const dash = gaitPlan([0, 0.6, 0.5], { liveliness: "playful" }).find((l) => l.type === "run");
+  assert.ok(dash, "a dash was planned");
+  assert.strictEqual(dash.gait, "run");
+});
+
+test("the gaits run at 90, 150, 210 and 260 px/s", () => {
+  const { GAIT_PX_PER_S } = require("../src/nyx-pet-life");
+  assert.deepStrictEqual(GAIT_PX_PER_S, { walk: 90, trot: 150, scamper: 210, run: 260 });
+});
+
+function strollSpeed(liveliness, advanceMs) {
+  const marks = [];
+  const w = fakeWorld({
+    random: (() => { let i = 0; const d = [0, 0.99, 0, 0.5]; return () => (i < d.length ? d[i++] : 0.5); })(), // leg count, visit roll, pick (stroll), x
+    liveliness: () => liveliness,
+    resolveFile: (kind) => (kind === "look" ? null : kind + ".svg"),
+  });
+  const wrap = w.deps.resolveFile;
+  w.deps.resolveFile = (kind, o) => { marks.push({ kind, at: w.deps.now(), x: w.world.bounds.x }); return wrap(kind, o); };
+  return { w, marks, advanceMs };
+}
+
+for (const [liveliness, kind, speed, ms] of [["hyper", "run", 210, 20000], ["calm", "walk", 90, 200000]]) {
+  test(`a ${liveliness} stroll shows the ${kind} art and takes distance / ${speed} px/s`, async () => {
+    const { w, marks } = strollSpeed(liveliness, ms);
+    const life = createPetLife(w.deps);
+    life.setEnabled(true);
+    assert.ok(await advanceUntil(w.advance, () => marks.some((m) => m.kind === "perch"), ms, 100), "the first leg finished");
+    const art = marks.find((m) => m.kind === "walk" || m.kind === "run");
+    const done = marks.find((m) => m.kind === "perch");
+    assert.strictEqual(art.kind, kind);
+    const dist = Math.abs(w.world.bounds.x - art.x);
+    const seconds = (done.at - art.at) / 1000;
+    assert.ok(dist > 300, "a real stroll: " + dist);
+    assert.ok(Math.abs(dist / seconds - speed) <= speed * 0.06, `speed ${(dist / seconds).toFixed(1)} px/s`);
+    life.dispose();
+  });
+}
