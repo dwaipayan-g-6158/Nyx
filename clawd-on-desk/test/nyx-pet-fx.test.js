@@ -2,6 +2,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
+const fs = require("node:fs");
+const path = require("node:path");
 const { createFxController } = require("../src/nyx-pet-fx");
 
 // A container whose animate() records each call and returns a cancellable animation.
@@ -93,4 +95,17 @@ test("a container that cannot animate does not throw", () => {
   assert.doesNotThrow(() => fx.play({ kind: "land", ms: 100 }));
   assert.doesNotThrow(() => fx.play({ kind: "reset" }));
   assert.doesNotThrow(() => createFxController({ container: null }).play({ kind: "land", ms: 100 }));
+});
+
+// Found in a real Electron window: with "transition: rotate" on the container, a cursor tilt change starts a rotate
+// transition that replaces the composed calc(tilt + lean) for 0.3 s, so a topple held at 40deg read 2.6deg the moment
+// the tilt moved. The smoothing belongs on --nyx-tilt (a registered angle), leaving rotate to follow both variables live.
+test("the stylesheet smooths the cursor tilt itself, so a lean or topple is never replaced by a rotate transition", () => {
+  const css = fs.readFileSync(path.join(__dirname, "..", "src", "styles.css"), "utf8");
+  const rule = [...css.matchAll(/(?:^|\n)#pet-container\s*\{[^}]*\}/g)].map((m) => m[0]).filter((r) => /\brotate:/.test(r));
+  assert.strictEqual(rule.length, 1, "one #pet-container rule sets rotate");
+  assert.match(rule[0], /rotate:\s*calc\(\s*var\(--nyx-tilt[^)]*\)\s*\+\s*var\(--nyx-lean[^)]*\)\s*\)/, "rotate composes tilt and lean");
+  assert.doesNotMatch(rule[0], /transition:[^;]*\brotate\b/, "rotate itself is not transitioned");
+  assert.match(rule[0], /transition:[^;]*--nyx-tilt/, "the tilt is what eases");
+  assert.match(css, /@property\s+--nyx-tilt\s*\{[^}]*syntax:\s*'<angle>'/, "--nyx-tilt is a registered angle, so it can be transitioned");
 });

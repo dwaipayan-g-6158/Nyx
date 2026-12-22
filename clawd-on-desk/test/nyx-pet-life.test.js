@@ -1630,3 +1630,21 @@ test("a busy owner stops the ride: the pet is not carried further", async () => 
   assert.ok(w.world.bounds.x - xBusy < 200, "not carried while busy: " + (w.world.bounds.x - xBusy));
   life.dispose();
 });
+
+test("a window dragged off the screen ends the ride before the pet leaves it, and the pet is rescued back on screen", async () => {
+  const w = rideWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(3000);
+  // The work areas span x 0..3840: drag the window far past the right edge in one second.
+  await dragWindow(w, 4200, 1000);
+  await w.advance(2500);
+  const b = w.world.bounds;
+  assert.ok([b.x, b.y].every(Number.isFinite));
+  assert.ok(b.x + b.width / 2 >= 0 && b.x + b.width / 2 <= 3840, "the pet's centre is on a screen: " + JSON.stringify(b));
+  assert.strictEqual(b.y, 840, "back on the floor");
+  assert.strictEqual(life.stats().rides, 1);
+  assert.strictEqual(life.stats().rescues, 1);
+  assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 0]);
+  life.dispose();
+});

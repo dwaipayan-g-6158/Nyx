@@ -18,6 +18,19 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
   const rnd = mulberry32(SEED);
   const range = (lo, hi) => lo + rnd() * (hi - lo);
   const logs = [];
+  // What the renderer would be holding on the pet, from the effects the engine sends (src/nyx-pet-fx.js: windup and
+  // topple are held until a landing or a reset, a fade stays until the next fade or a reset).
+  const fxState = { held: false, faded: false, count: 0 };
+  const fxLog = [];
+  const noteFx = (p) => {
+    fxState.count++;
+    fxLog.push(`${p.kind}${p.deg ? ":" + p.deg : ""}${p.to !== undefined ? ":" + p.to : ""}@${w.deps.now()}`);
+    if (fxLog.length > 12) fxLog.shift();
+    if (p.kind === "windup" || p.kind === "topple") fxState.held = true;
+    else if (p.kind === "land") fxState.held = false;
+    else if (p.kind === "reset") { fxState.held = false; fxState.faded = false; }
+    else if (p.kind === "fade") fxState.faded = p.to < 1;
+  };
   let areas = WA;
   const right = () => areas[areas.length - 1].x + areas[areas.length - 1].width;
   const w = fakeWorld({
@@ -25,6 +38,8 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
     log: (m) => logs.push(m),
     getWorkAreas: () => areas,
     getCursor: () => w.world.cursor,
+    playFx: noteFx,
+    rideWindows: () => SEED % 2 === 1, // odd seeds ride dragged windows, even seeds step off
     clampHome: (h) => ({ x: Math.min(Math.max(h.x, 0), right() - PET), y: Math.min(h.y, 840) }),
   });
   w.world.cursor = { x: 100, y: 100 };
@@ -66,10 +81,11 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
   const next = { window: 0, cursor: 0, activity: range(60000, 600000), display: range(2, 5) * 3600000, suspend: range(2, 4) * 3600000, drag: range(40, 90) * 60000 };
   let lastEventAt = 0;
   let busyFor = 0;
+  let leftOn = 0; // steps in a row an idle pet has had an effect left on it
   let prevDist = 0;
   const dist = () => Math.hypot(w.world.bounds.x - w.world.home.x, w.world.bounds.y - w.world.home.y);
   const started = Date.now();
-  const context = () => ` | recent: ${JSON.stringify(logs.slice(-6))} moves(every 20th of last 400): ${JSON.stringify(moves.filter((_, i) => i % 20 === 0))} last: ${JSON.stringify(moves.slice(-3))} art: ${JSON.stringify(w.world.shown.slice(-4))} level: ${w.world.level} home: ${JSON.stringify(w.world.home)}`;
+  const context = () => ` | fx: ${JSON.stringify(fxLog)} recent: ${JSON.stringify(logs.slice(-6))} moves(every 20th of last 400): ${JSON.stringify(moves.filter((_, i) => i % 20 === 0))} last: ${JSON.stringify(moves.slice(-3))} art: ${JSON.stringify(w.world.shown.slice(-4))} level: ${w.world.level} home: ${JSON.stringify(w.world.home)}`;
 
   for (let now = 0; now < total; now += STEP_MS) {
     if (now >= next.window) { churn(now); next.window = now + range(2000, 7000); }
@@ -122,6 +138,10 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
     if (now - lastEventAt > 6000) {
       assert.ok(areas.some((a) => b.x < a.x + a.width && b.x + b.width > a.x && b.y < a.y + a.height && b.y + b.height > a.y), `on a screen at ${now} ms: ${b.x},${b.y}${context()}`);
     }
+    // Nothing stays on a pet that is standing still: a squash, topple or fade held on an idle pet for a whole second is a
+    // leak (the first squash of a trip is held for up to 250 ms while the art still reads idle).
+    leftOn = w.world.state === "idle" && (fxState.held || fxState.faded) ? leftOn + 1 : 0;
+    assert.ok(leftOn < 4, `an effect is left on an idle pet at ${now} ms (held ${fxState.held}, faded ${fxState.faded})${context()}`);
     busyFor = w.world.level === "busy" ? busyFor + STEP_MS : 0;
     const d = dist();
     if (busyFor >= 2000 && now - lastEventAt > 6000) {
@@ -136,7 +156,8 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
   await w.advance(120000);
   assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home, "home at the end");
   const stats = life.stats();
-  t.diagnostic(`${HOURS} simulated h in ${((Date.now() - started) / 1000).toFixed(1)} s; ${JSON.stringify(stats)}`);
+  assert.ok(!fxState.held && !fxState.faded, "no effect left on the resting pet at the end");
+  t.diagnostic(`${HOURS} simulated h in ${((Date.now() - started) / 1000).toFixed(1)} s; ${JSON.stringify(stats)}; effects ${fxState.count}; missteps ${logs.filter((m) => m.includes("misstep")).length}; ride ${SEED % 2 === 1 ? "on" : "off"}`);
   assert.deepStrictEqual(stats.ladder, [0, 0, 0, 0], "the watchdog never had to step in");
   const failed = logs.filter((m) => m.includes(" failed: "));
   assert.deepStrictEqual(failed, [], "no dependency call threw");

@@ -94,10 +94,18 @@ html, body {
   initial-value: 0deg;
 }
 
+/* The cursor tilt eases on its own variable: a transition on rotate itself would replace the composed value (and
+   so a lean or topple playing through --nyx-lean) for 0.3 s after every tilt change. */
+@property --nyx-tilt {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
 #pet-container {
   rotate: calc(var(--nyx-tilt, 0deg) + var(--nyx-lean, 0deg));
   transform-origin: 50% 100%;
-  transition: rotate 0.3s ease-out;
+  transition: --nyx-tilt 0.3s ease-out;
 }
 
 #nyx-mood-overlay {

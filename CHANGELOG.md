@@ -4,6 +4,21 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.3.0] - 2026-12-23
+
+### Added
+- **The pet moves with weight.** It squashes toward its feet for a fraction of a second before a jump and again when it lands, leans when it stops from a run, and fades out and back in when the watchdog has to place it at home instead of dropping it where it stands. These are drawn by the pet window from a small effects channel (`pet:fx`), so they work on every pet without new art, and they do not play with Reduce motion on or while you are typing.
+- **Four gaits.** Walk (90 px/s), trot (150), scamper (210) and run (260), made from the walk and run art the pet already has. A hyper pet scampers, a trip to a window trots.
+- **Trips have a purpose.** Each trip is one of explore the perimeter, watch from an edge, visit a window or rest in a corner, in a rotation that depends on the Liveliness setting (a calm pet only rests and watches), so its legs read as intent instead of a random walk.
+- **A walk to the seam between two monitors.** When two screens touch, the pet walks to the seam, looks over for a moment and hops across instead of taking a long jump. Screens that do not touch, and window tops, keep the long jump.
+- **A rare misstep on a window edge.** Walking along the edge of a window top, the pet may lean, topple, fall straight down to the ledge below and shake it off with its "failed" art. At most one in ten minutes and two in an hour, never while you are typing, never with Reduce motion on, and never on the Calm setting.
+- **Ride dragged windows** (Settings > General, off by default). When you drag the window Nyx is standing on, or has as home, it rides along with it instead of hopping off, and the window's new place is its home. It stops riding when the window closes, is resized too small to stand on, or leaves the screens, and after two minutes.
+
+### Changed
+- The cursor-follow tilt now eases on its own variable instead of on the pet's whole rotation, so a lean or topple is not dropped for 0.3 s each time the tilt moves.
+
+What was run: the engine's unit tests for every item above, and the 24-hour simulated soak on nine seeds (odd seeds ride dragged windows, even seeds step off; each saw 3,400 to 4,200 effects, 4 to 12 missteps, 55 to 85 rides on the odd seeds; no effect left on a standing pet, no position or busy-time violation, no watchdog rung ever needed). In real Electron, beside the installed Nyx on a throwaway profile, the real pet window played each effect and the computed style was read mid-effect: squash 1.08 by 0.82 held and released, lean peaking and returning, a topple held at 40 degrees, a fade to 0 and back, malformed payloads ignored, nothing playing under emulated Reduce motion. That run found the tilt transition problem fixed above. Nobody has watched any of this on screen, the ride and the misstep have only been run in the simulated world, and the installed app has not been updated.
+
 ## [2.2.0] - 2026-12-23
 
 ### Added

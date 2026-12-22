@@ -616,6 +616,8 @@ function createPetLife(deps) {
         const step = (v) => (Math.abs(v) < 2 ? v : Math.round(v * RIDE_CATCH_UP));
         const mx = step(lag.x);
         const my = step(lag.y);
+        // A window dragged off the screens must not take the pet along: step off while its centre is still on one.
+        if (!centreOnScreen(b.x + mx + b.width / 2, b.y + my + b.height / 2)) { result = "resized"; break; }
         moveWindow(b.x + mx, b.y + my, petSize() || undefined);
         lag.x -= mx;
         lag.y -= my;
@@ -972,6 +974,11 @@ function createPetLife(deps) {
       homeOnWindow = undefined;
     }
     lastSeen = cur;
+  }
+
+  function centreOnScreen(x, y) {
+    const areas = call("getWorkAreas") || [];
+    return !areas.length || areas.some((wa) => x >= wa.x && x <= wa.x + wa.width && y >= wa.y && y <= wa.y + wa.height);
   }
 
   function onAnyScreen(b) {
