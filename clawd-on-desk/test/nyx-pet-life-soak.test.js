@@ -1,0 +1,137 @@
+"use strict";
+
+// A simulated soak of Nyx pet life (PET-PRD-003 AC-1, AC-2, AC-6): the engine runs under a fake clock for many hours
+// of window churn, busy spells, display changes, sleep and wake, drags and a wandering cursor. The invariants are
+// checked every 250 ms of simulated time. NYX_PET_SOAK_HOURS changes the span (default 24) and NYX_PET_SOAK_SEED the run.
+
+const test = require("node:test");
+const assert = require("node:assert");
+const { createPetLife } = require("../src/nyx-pet-life");
+const { fakeWorld, WA, mulberry32 } = require("./helpers/nyx-pet-life-world");
+
+const HOURS = Number(process.env.NYX_PET_SOAK_HOURS) || 24;
+const SEED = Number(process.env.NYX_PET_SOAK_SEED) || 20261223;
+const STEP_MS = 250;
+const PET = 200;
+
+test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, display changes and sleep (seed ${SEED})`, { timeout: 600000 }, async (t) => {
+  const rnd = mulberry32(SEED);
+  const range = (lo, hi) => lo + rnd() * (hi - lo);
+  const logs = [];
+  let areas = WA;
+  const right = () => areas[areas.length - 1].x + areas[areas.length - 1].width;
+  const w = fakeWorld({
+    random: mulberry32(SEED + 1),
+    log: (m) => logs.push(m),
+    getWorkAreas: () => areas,
+    getCursor: () => w.world.cursor,
+    clampHome: (h) => ({ x: Math.min(Math.max(h.x, 0), right() - PET), y: Math.min(h.y, 840) }),
+  });
+  w.world.cursor = { x: 100, y: 100 };
+  const moves = [];
+  const realMove = w.deps.moveWindow;
+  w.deps.moveWindow = (x, y, size) => { moves.push([x, y]); if (moves.length > 400) moves.shift(); realMove(x, y, size); };
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+
+  let nextId = 100;
+  const newWindow = () => ({ id: ++nextId, x: Math.round(range(0, right() - 400)), y: Math.round(range(150, 800)), width: Math.round(range(300, 900)), height: Math.round(range(250, 600)) });
+  let dragging = null; // { win, until }
+  function churn(now) {
+    const list = w.world.windows;
+    const op = rnd();
+    if (op < 0.3 && list.length < 10) list.unshift(newWindow());
+    else if (op < 0.5 && list.length) list.splice(Math.floor(rnd() * list.length), 1);
+    else if (op < 0.7 && list.length) {
+      const win = list[Math.floor(rnd() * list.length)];
+      win.x = Math.round(Math.min(Math.max(win.x + range(-200, 200), 0), right() - 300));
+      win.y = Math.round(Math.min(Math.max(win.y + range(-150, 150), 100), 900));
+    } else if (op < 0.8 && list.length) {
+      const win = list[Math.floor(rnd() * list.length)];
+      win.width = Math.round(range(300, 900));
+      win.height = Math.round(range(250, 600));
+    } else if (op < 0.9 && list.length) {
+      list.unshift(list.splice(Math.floor(rnd() * list.length), 1)[0]); // raised to the front
+    } else if (list.length) {
+      dragging = { win: list[Math.floor(rnd() * list.length)], until: now + range(1000, 4000) };
+    }
+  }
+
+  const setActivity = (kind) => {
+    w.world.level = kind;
+    w.world.idleMs = kind === "busy" ? 400 : kind === "away" ? 6 * 60000 : 120000;
+  };
+
+  const total = HOURS * 3600000;
+  const next = { window: 0, cursor: 0, activity: range(60000, 600000), display: range(2, 5) * 3600000, suspend: range(2, 4) * 3600000, drag: range(40, 90) * 60000 };
+  let lastEventAt = 0;
+  let busyFor = 0;
+  let prevDist = 0;
+  const dist = () => Math.hypot(w.world.bounds.x - w.world.home.x, w.world.bounds.y - w.world.home.y);
+  const started = Date.now();
+  const context = () => ` | recent: ${JSON.stringify(logs.slice(-6))} moves(every 20th of last 400): ${JSON.stringify(moves.filter((_, i) => i % 20 === 0))} last: ${JSON.stringify(moves.slice(-3))} art: ${JSON.stringify(w.world.shown.slice(-4))} level: ${w.world.level} home: ${JSON.stringify(w.world.home)}`;
+
+  for (let now = 0; now < total; now += STEP_MS) {
+    if (now >= next.window) { churn(now); next.window = now + range(2000, 7000); }
+    if (dragging) {
+      if (now >= dragging.until) dragging = null;
+      else dragging.win.x += Math.round(range(-12, 12));
+    }
+    if (now >= next.cursor) {
+      const b = w.world.bounds;
+      w.world.cursor = rnd() < 0.15 ? { x: b.x + 100 + range(-60, 60), y: b.y + 150 + range(-60, 60) } : { x: range(0, right()), y: range(0, 1040) };
+      next.cursor = now + range(1000, 3000);
+    }
+    if (now >= next.activity) {
+      const roll = rnd();
+      if (w.world.level === "present") setActivity(roll < 0.7 ? "busy" : "away");
+      else setActivity("present");
+      next.activity = now + (w.world.level === "busy" ? range(20000, 300000) : range(60000, 1200000));
+    }
+    if (now >= next.display) {
+      areas = areas.length === 2 ? [WA[0]] : WA;
+      life.onDisplaysChanged();
+      next.display = now + range(2, 5) * 3600000;
+      lastEventAt = now;
+    }
+    if (now >= next.suspend) {
+      life.onSuspend();
+      life.onResume();
+      next.suspend = now + range(2, 4) * 3600000;
+      lastEventAt = now;
+    }
+    if (now >= next.drag) {
+      life.onDragStart();
+      w.world.bounds = { x: Math.round(range(0, right() - PET)), y: Math.round(range(200, 840)), width: PET, height: PET };
+      life.onDragEnd();
+      next.drag = now + range(40, 90) * 60000;
+      lastEventAt = now;
+    }
+
+    await w.advance(STEP_MS);
+
+    const b = w.world.bounds;
+    assert.ok([b.x, b.y, b.width, b.height].every(Number.isFinite), `finite bounds at ${now} ms`);
+    if (now - lastEventAt > 6000) {
+      assert.ok(areas.some((a) => b.x < a.x + a.width && b.x + b.width > a.x && b.y < a.y + a.height && b.y + b.height > a.y), `on a screen at ${now} ms: ${b.x},${b.y}${context()}`);
+    }
+    busyFor = w.world.level === "busy" ? busyFor + STEP_MS : 0;
+    const d = dist();
+    if (busyFor >= 2000 && now - lastEventAt > 6000) {
+      assert.ok(d <= prevDist + 1, `busy for ${busyFor} ms and the pet moved away from home (${prevDist.toFixed(0)} -> ${d.toFixed(0)} px) at ${now} ms${context()}`);
+    }
+    prevDist = d;
+  }
+
+  // Quiet end: the owner works for two minutes and the pet is home.
+  dragging = null;
+  setActivity("busy");
+  await w.advance(120000);
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home, "home at the end");
+  const stats = life.stats();
+  t.diagnostic(`${HOURS} simulated h in ${((Date.now() - started) / 1000).toFixed(1)} s; ${JSON.stringify(stats)}`);
+  assert.strictEqual(stats.ladder[3], 0, "the watchdog never had to place the pet at home");
+  const failed = logs.filter((m) => m.includes(" failed: "));
+  assert.deepStrictEqual(failed, [], "no dependency call threw");
+  life.dispose();
+});
