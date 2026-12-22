@@ -33,6 +33,15 @@ function create(deps) {
   const url = (path) => String(deps.baseUrl()).replace(/\/$/, "") + path;
   const request = (path, init = {}) => deps.fetch(url(path), { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   const scope = () => (deps.scope() === "full" ? "full" : "actions");
+  // Claude writes the brief only for a call recorded as Announced, with Claude briefs switched on and the gateway
+  // token at hand. Local only and Redacted calls never leave this PC (redaction happens here, after the brief).
+  function claudeToken(callId) {
+    if (!(deps.claudeBriefs && deps.claudeBriefs() === true)) return null;
+    const rec = store.get(callId);
+    if (!rec || rec.mode !== "announced") return null;
+    const token = deps.token ? deps.token() : null;
+    return typeof token === "string" && token ? token : null;
+  }
 
   function end(callId, run) {
     if (run.timer != null) untimeout(run.timer);
@@ -143,12 +152,15 @@ function create(deps) {
     try {
       const dir = store.audioDir(callId);
       const chosen = scope();
+      const token = claudeToken(callId);
+      const payload = { you: joinPath(dir, "you.wav"), them: joinPath(dir, "them.wav"), scope: chosen };
+      if (token) payload.claude = true;
       let res;
       try {
         res = await request("/api/brief", {
           method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ you: joinPath(dir, "you.wav"), them: joinPath(dir, "them.wav"), scope: chosen }),
+          headers: token ? { "content-type": "application/json", "x-nyx-token": token } : { "content-type": "application/json" },
+          body: JSON.stringify(payload),
         });
       } catch {
         if (live(callId, run)) offline(callId, run, submitJob);

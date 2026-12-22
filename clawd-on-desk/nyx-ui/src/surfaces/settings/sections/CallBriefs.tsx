@@ -123,6 +123,12 @@ export default function CallBriefs({ bridge, settings, t }: SectionProps) {
           checked={s.nyxCallBriefScope === "full"}
           onChange={(next) => void settings.update("nyxCallBriefScope", next ? "full" : "actions")}
         />
+        <SwitchRow
+          label={t("settings.calls.claude")}
+          description={t("settings.calls.claudeDesc")}
+          checked={s.nyxCallBriefsClaude === true}
+          onChange={(next) => void settings.update("nyxCallBriefsClaude", next)}
+        />
         <Row label={t("settings.calls.retention")} description={t("settings.calls.retentionDesc")}>
           {({ labelId }) => <DaysField value={days} labelId={labelId} onCommit={(next) => settings.update("nyxCallRetentionDays", next)} />}
         </Row>

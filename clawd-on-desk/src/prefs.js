@@ -222,6 +222,8 @@ const SCHEMA = {
   nyxCallPolicyAck: { type: "boolean", default: false },
   nyxCallRetentionDays: { type: "number", default: 30, validate: (v) => Number.isInteger(v) && v >= 1 && v <= 365 },
   nyxCallBriefScope: { type: "string", default: "actions", enum: NYX_CALL_BRIEF_SCOPES },
+  // Claude writes the brief of an Announced call (the transcript goes to Anthropic); off until the owner turns it on.
+  nyxCallBriefsClaude: { type: "boolean", default: false },
   // Claude as the first-choice chat engine: on/off and the model id. The API key is not a pref;
   // it lives in nyx-cloud.dat (src/nyx-cloud-key.js).
   nyxCloudEnabled: { type: "boolean", default: false },

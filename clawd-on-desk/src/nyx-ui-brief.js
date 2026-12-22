@@ -194,6 +194,11 @@ function create(deps) {
         baseUrl: () => (typeof deps.sidecarUrl === "function" ? deps.sidecarUrl() : sidecarUrl()),
         store: getStore(),
         scope: () => prefs().nyxCallBriefScope,
+        claudeBriefs: () => prefs().nyxCallBriefsClaude === true && prefs().nyxCloudEnabled === true,
+        token: () => {
+          const chat = deps.minicpmChat;
+          return chat && typeof chat.getGatewayToken === "function" ? chat.getGatewayToken() : null;
+        },
         onProgress: (p) => {
           if (p && typeof p.callId === "string") lastProgress.set(p.callId, { status: p.status, progress: p.progress });
           if (typeof deps.broadcast === "function") deps.broadcast("brief", "progress", p);

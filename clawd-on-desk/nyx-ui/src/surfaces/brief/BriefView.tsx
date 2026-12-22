@@ -10,6 +10,7 @@ import {
   Lock,
   LoaderCircle,
   Megaphone,
+  Sparkles,
   Video,
   type LucideIcon,
 } from "lucide-react";
@@ -292,6 +293,9 @@ export default function BriefView({ call, bridge, live }: { call: CallDetail; br
       </header>
 
       {call.partial ? <Note>{PARTIAL_TEXT[call.partial] ?? "This call was cut short, so the brief covers only what was captured."}</Note> : null}
+      {call.status === "done" && call.brief?.engine === "claude" ? (
+        <Note icon={Sparkles}>Written by Claude from the transcript. Every quote shown was checked word for word against the transcript; the summary and the email are Claude's own words.</Note>
+      ) : null}
       {redacted && call.status === "done" ? <Note icon={EyeOff}>Only action items are kept. Names and numbers are replaced by [#code] hashes, and no summary or transcript is stored.</Note> : null}
 
       {call.status !== "done" ? (

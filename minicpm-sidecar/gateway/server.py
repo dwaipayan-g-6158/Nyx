@@ -522,7 +522,7 @@ def build_app(
     # extraction yields to them.
     gate = ChatGate()
     app.add_middleware(ChatGateMiddleware, gate=gate, paths=GATED_PATHS)
-    register_brief(app, server=server, gate=gate, model_root=whisper_root)
+    register_brief(app, server=server, gate=gate, model_root=whisper_root, cloud=engine, gateway_token=gateway_token)
 
     # ─── Health / introspection ────────────────────────────────────────
 

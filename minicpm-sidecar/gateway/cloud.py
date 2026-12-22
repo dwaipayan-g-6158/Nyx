@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import hmac
+import json
 import logging
 import math
 import time
@@ -345,6 +346,51 @@ class CloudEngine:
             failure.generation = generation
             log.warning("claude unavailable: %s", failure.reason)
             raise failure
+
+    async def complete_json(self, *, system: str, user: str, schema: dict, max_tokens: int) -> dict:
+        """One structured-output answer (a call brief). Raises CloudUnavailable, or ValueError for an answer cut short.
+
+        Streamed, so a long answer never meets the client's read timeout; only the final message is read.
+        """
+        generation = self._generation
+        failure: CloudUnavailable | None = None
+        try:
+            if not self._api_key:
+                raise CloudUnavailable("auth")
+            model = self._model
+            if self._client is None:
+                self._client = self._client_factory(self._api_key, self._proxy)
+            output_config: dict[str, Any] = {"format": {"type": "json_schema", "schema": schema}}
+            if model in EFFORT_MODELS:
+                output_config["effort"] = "medium"
+            request: dict[str, Any] = {
+                "betas": [FALLBACK_BETA],
+                "fallbacks": "default",
+                "model": model,
+                "max_tokens": max_tokens,
+                "system": system,
+                "messages": [{"role": "user", "content": user}],
+                "output_config": output_config,
+            }
+            async with self._client.beta.messages.stream(**request) as stream:
+                final = await stream.get_final_message()
+            if final.stop_reason == "refusal":
+                failure = CloudUnavailable("refused")
+            else:
+                text = "".join(getattr(b, "text", "") for b in final.content if getattr(b, "type", "") == "text")
+                if final.stop_reason == "max_tokens":
+                    raise ValueError("the answer was cut short")
+                try:
+                    return json.loads(text)
+                except json.JSONDecodeError:
+                    raise ValueError("the answer is not JSON") from None
+        except ValueError:
+            raise
+        except Exception as exc:
+            failure = classify(exc)
+        failure.generation = generation
+        log.warning("claude unavailable (brief): %s", failure.reason)
+        raise failure
 
     async def list_models(self, *, api_key: str, proxy: str | None) -> list[dict]:
         """The `claude-*` models this key can use, as `{"id", "display_name"}`. Raises CloudUnavailable."""

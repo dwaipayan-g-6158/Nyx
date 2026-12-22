@@ -36,6 +36,13 @@ describe("BriefView", () => {
     expect(screen.queryByRole("region", { name: /signals/i })).toBeNull();
   });
 
+  it("says when Claude wrote the brief, and says nothing for a local one", () => {
+    const { rerender } = render(<BriefView call={{ ...call, brief: { ...call.brief!, engine: "claude" } }} bridge={bridge()} />);
+    expect(screen.getByText(/Written by Claude from the transcript/)).toBeTruthy();
+    rerender(<BriefView call={{ ...call, brief: { ...call.brief!, engine: "local" } }} bridge={bridge()} />);
+    expect(screen.queryByText(/Written by Claude/)).toBeNull();
+  });
+
   it("hides objections and signals unless the call was made with the full scope", () => {
     render(<BriefView call={{ ...call, scope: "actions" }} bridge={bridge()} />);
     expect(screen.getByRole("region", { name: /commitments/i })).toBeTruthy();

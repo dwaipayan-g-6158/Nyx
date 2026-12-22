@@ -50,6 +50,8 @@ export type Brief = {
   transcript: TranscriptLine[];
   /** True when the transcript was too long to keep with the call. */
   transcriptDropped?: boolean;
+  /** Who wrote it: "claude" for an Announced call with Claude briefs on, otherwise the local model. */
+  engine?: "claude" | "local";
 };
 
 /** Progress of a running job: a bare fraction or the push payload's { status, progress }. */

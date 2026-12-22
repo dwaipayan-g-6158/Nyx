@@ -181,8 +181,9 @@ HANG = Sleep(3600)  # never ends inside a test: the caller times out or cancels
 class FakeStream:
     """The object `client.messages.stream(...)` returns: an async context manager over scripted events."""
 
-    def __init__(self, script, stop_reason, enter_error):
+    def __init__(self, script, stop_reason, enter_error, content=()):
         self.script, self.stop_reason, self.enter_error = script, stop_reason, enter_error
+        self.content = list(content)
         self.closed = False
 
     async def __aenter__(self):
@@ -209,7 +210,7 @@ class FakeStream:
                 yield item
 
     async def get_final_message(self):
-        return SimpleNamespace(stop_reason=self.stop_reason)
+        return SimpleNamespace(stop_reason=self.stop_reason, content=self.content)
 
 
 class FakeModels:
@@ -229,8 +230,9 @@ class FakeModels:
 
 
 class FakeClient:
-    def __init__(self, script=(), *, stop_reason="end_turn", enter_error=None, models=(), models_error=None):
+    def __init__(self, script=(), *, stop_reason="end_turn", enter_error=None, models=(), models_error=None, content=()):
         self.script, self.stop_reason, self.enter_error = list(script), stop_reason, enter_error
+        self.content = list(content)
         self.requests: list[dict] = []
         self.streams: list[FakeStream] = []
         self.messages = SimpleNamespace(stream=self._stream)
@@ -240,7 +242,7 @@ class FakeClient:
 
     def _stream(self, **kwargs):
         self.requests.append(kwargs)
-        stream = FakeStream(self.script, self.stop_reason, self.enter_error)
+        stream = FakeStream(self.script, self.stop_reason, self.enter_error, self.content)
         self.streams.append(stream)
         return stream
 

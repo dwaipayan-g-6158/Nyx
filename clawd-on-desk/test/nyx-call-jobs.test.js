@@ -6,7 +6,7 @@ const { create } = require("../src/nyx-call-jobs");
 function gateway(script) {
   const calls = [];
   const fetch = async (url, init = {}) => {
-    calls.push([init.method || "GET", url.replace("http://gw", ""), init.body ? JSON.parse(init.body) : undefined]);
+    calls.push([init.method || "GET", url.replace("http://gw", ""), init.body ? JSON.parse(init.body) : undefined, init.headers || {}]);
     const r = await script(calls.at(-1));
     return { ok: r.status < 400, status: r.status, json: async () => r.body };
   };
@@ -43,7 +43,7 @@ test("submit polls to done, stores the brief, forgets the job and deletes the au
     : m === "DELETE" ? { status: 200, body: { cancelled: false, forgotten: true } }
     : { status: 200, body: states[0] === "done" ? { status: states.shift(), progress: 1, result: RESULT } : { status: states.shift(), progress: 0.5 } });
   await r.jobs.submit("c-1"); await r.pump();
-  assert.deepEqual(r.gw.calls[0], ["POST", "/api/brief", { you: "C:/p/nyx-calls/audio/c-1/you.wav", them: "C:/p/nyx-calls/audio/c-1/them.wav", scope: "actions" }]);
+  assert.deepEqual(r.gw.calls[0].slice(0, 3), ["POST", "/api/brief", { you: "C:/p/nyx-calls/audio/c-1/you.wav", them: "C:/p/nyx-calls/audio/c-1/them.wav", scope: "actions" }]);
   assert.deepEqual(r.events, ["transcribing", "waiting_for_chat", "audio-removed", "done"]);
   assert.equal(r.rec.status, "done");
   assert.ok(r.gw.calls.some(([m, u]) => m === "DELETE" && u === "/api/brief/j1"));
@@ -228,10 +228,38 @@ test("resume polls a processing call and submits a queued one", async () => {
   await r.jobs.resume();
   assert.equal(r.gw.calls.length, 0, "the first poll waits for its timer");
   await r.timers.shift()();
-  assert.deepEqual(r.gw.calls[0], ["GET", "/api/brief/j7", undefined]);
+  assert.deepEqual(r.gw.calls[0].slice(0, 3), ["GET", "/api/brief/j7", undefined]);
   assert.deepEqual(r.events, ["extracting"]);
   const q = rig(([m]) => ({ status: 202, body: { job_id: "j9" } }));
   await q.jobs.resume();
   assert.equal(q.gw.calls[0][0], "POST");
   assert.equal(q.rec.jobId, "j9");
+});
+
+test("Claude briefs: only an Announced call with the switch on asks for Claude, with the gateway token", async () => {
+  const cases = [
+    { mode: "announced", on: true, claude: true },
+    { mode: "local-only", on: true, claude: false },
+    { mode: "redacted", on: true, claude: false },
+    { mode: "announced", on: false, claude: false },
+  ];
+  for (const c of cases) {
+    const r = rig(([m]) => m === "POST" ? { status: 202, body: { job_id: "j1" } } : { status: 200, body: { status: "transcribing", progress: 0.1 } },
+      { claudeBriefs: () => c.on, token: () => "tok" });
+    r.rec.mode = c.mode;
+    await r.jobs.submit("c-1");
+    const [, , body, headers] = r.gw.calls.find(post);
+    assert.equal(body.claude === true, c.claude, JSON.stringify(c));
+    assert.equal(headers["x-nyx-token"], c.claude ? "tok" : undefined, JSON.stringify(c));
+  }
+});
+
+test("Claude briefs: without a gateway token the call goes to the local engine", async () => {
+  const r = rig(([m]) => m === "POST" ? { status: 202, body: { job_id: "j1" } } : { status: 200, body: { status: "transcribing", progress: 0.1 } },
+    { claudeBriefs: () => true, token: () => null });
+  r.rec.mode = "announced";
+  await r.jobs.submit("c-1");
+  const [, , body, headers] = r.gw.calls.find(post);
+  assert.equal(body.claude, undefined);
+  assert.equal(headers["x-nyx-token"], undefined);
 });

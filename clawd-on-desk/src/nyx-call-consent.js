@@ -10,7 +10,8 @@ const MODES = ["local-only", "announced", "redacted"];
 const POLICY_NOTICE =
   "Recording client calls may need everyone's consent, and your employer's recording policy applies, " +
   "Zoho Meeting included. Nyx keeps the audio, transcript and brief on this PC and deletes the audio " +
-  "once it has been transcribed.";
+  "once it has been transcribed. With Write briefs with Claude on, the transcript of an Announced call is " +
+  "also sent to Anthropic.";
 
 const iso = (ms) => new Date(ms).toISOString();
 

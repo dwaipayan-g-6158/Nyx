@@ -42,6 +42,16 @@ describe("Call briefs", () => {
     expect(screen.getByText(/less reliable than commitments/i)).toBeInTheDocument();
   });
 
+  it("has a Claude briefs switch, off by default, that says only Announced calls go to Anthropic", async () => {
+    const { user, bridge } = await show();
+    const sw = screen.getByRole("switch", { name: /write briefs with claude/i });
+    expect(sw).not.toBeChecked();
+    expect(screen.getByText(/transcript of a call recorded as Announced is sent to Anthropic/i)).toBeInTheDocument();
+    expect(screen.getByText(/Local only and Redacted calls always stay on this PC/i)).toBeInTheDocument();
+    await user.click(sw);
+    expect(bridge.payloads("settings", "update")).toEqual([{ key: "nyxCallBriefsClaude", value: true }]);
+  });
+
   it("writes the default consent mode", async () => {
     const { user, bridge } = await show();
     await user.click(screen.getByRole("combobox", { name: /default consent mode/i }));

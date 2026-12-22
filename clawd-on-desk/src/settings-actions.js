@@ -253,6 +253,7 @@ const updateRegistry = {
   nyxCallPolicyAck: requireBoolean("nyxCallPolicyAck"),
   nyxCallRetentionDays: requireIntegerInRange("nyxCallRetentionDays", 1, 365),
   nyxCallBriefScope: requireEnum("nyxCallBriefScope", NYX_CALL_BRIEF_SCOPES),
+  nyxCallBriefsClaude: requireBoolean("nyxCallBriefsClaude"),
   // The Claude engine. The model id follows the rule prefs.js applies when it loads the file.
   nyxCloudEnabled: requireBoolean("nyxCloudEnabled"),
   nyxCloudModel(value) {

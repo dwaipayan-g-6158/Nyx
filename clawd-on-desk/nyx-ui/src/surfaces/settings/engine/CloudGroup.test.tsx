@@ -89,7 +89,7 @@ describe("CloudGroup without a key", () => {
       "the memories Nyx recalls for them",
       "text you ask Nyx to summarize, explain or rewrite (files dropped on the pet, screen text)",
     ]) expect(sent).toHaveTextContent(clause);
-    expect(screen.getByText(/Call briefs and the classic chat window stay on this PC/)).toBeInTheDocument();
+    expect(screen.getByText(/Call briefs stay on this PC unless you turn on Write briefs with Claude/)).toBeInTheDocument();
     expect(keyField()).toHaveAttribute("type", "password");
     expect(screen.getByRole("button", { name: "Connect" })).toBeDisabled();
     await user.type(keyField(), "   ");

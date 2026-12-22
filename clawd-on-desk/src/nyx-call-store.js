@@ -16,7 +16,7 @@ const CALL_VAULT_LIMIT = 6_000_000;
 const ID_RE = /^c-[0-9a-f-]{36}$/;
 const INDEX_FILE = "index.dat";
 const DAY_MS = 86400000;
-const BRIEF_FIELDS = ["items", "metrics", "summary", "email", "transcript", "dropped", "timings"];
+const BRIEF_FIELDS = ["items", "metrics", "summary", "email", "transcript", "dropped", "timings", "engine"];
 
 function checkId(id) {
   if (typeof id !== "string" || !ID_RE.test(id)) throw new Error("invalid call id");

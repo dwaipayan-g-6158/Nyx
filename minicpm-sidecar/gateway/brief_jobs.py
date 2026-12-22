@@ -24,15 +24,17 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Callable, Literal, Optional, Union
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import lowprio
 from .audio_trim import read_wav_pcm16
 from .brief import build_brief, render_markdown
+from .brief_claude import claude_brief
 from .brief_llm import LlmClient, probe_mode
 from .chat_gate import ChatGate
+from .cloud import CloudUnavailable, token_ok
 from .log_setup import get_logger
 from .transcribe_long import JobWhisperServer, Segment, make_whisper_call, merge_tracks, transcribe_track
 
@@ -63,8 +65,12 @@ class BriefJobs:
         calls_dir: Path,
         make_call: Callable[[Any], Any] = make_whisper_call,
         set_low_priority: Callable[[bool], None] = lambda low: None,
+        cloud: Any = None,
+        gateway_token: Optional[str] = None,
     ) -> None:
         self.llm_factory = llm_factory
+        self.cloud = cloud  # CloudEngine: writes the brief when a job asks for Claude and it is ready
+        self.gateway_token = gateway_token
         self.whisper_factory = whisper_factory
         self.gate = gate
         self.ctx_size = ctx_size
@@ -88,13 +94,17 @@ class BriefJobs:
             raise FileNotFoundError(f"{raw} does not exist")
         return path
 
-    def submit_audio(self, you: Path, them: Path, whisper_model: Optional[str] = None, scope: Scope = "actions") -> str:
+    def submit_audio(self, you: Path, them: Path, whisper_model: Optional[str] = None, scope: Scope = "actions", claude: bool = False) -> str:
         return self._submit(
-            {"kind": "audio", "you": Path(you), "them": Path(them), "whisper_model": whisper_model, "scope": scope}
+            {"kind": "audio", "you": Path(you), "them": Path(them), "whisper_model": whisper_model, "scope": scope, "claude": claude}
         )
 
-    def submit_transcript(self, segments: list[Segment], scope: Scope = "actions") -> str:
-        return self._submit({"kind": "transcript", "segments": list(segments), "scope": scope})
+    def submit_transcript(self, segments: list[Segment], scope: Scope = "actions", claude: bool = False) -> str:
+        return self._submit({"kind": "transcript", "segments": list(segments), "scope": scope, "claude": claude})
+
+    def claude_allowed(self, token: Optional[str]) -> bool:
+        """A job may ask for Claude only with the gateway token, like chat."""
+        return token_ok(token, self.gateway_token)
 
     def get(self, job_id: str) -> dict:
         job = self._jobs[job_id]
@@ -194,13 +204,30 @@ class BriefJobs:
                 else:
                     job["progress"] = span[0] + span[1] * p
 
-            llm = await _maybe_await(self.llm_factory())
-            ctx = self.ctx_size() if callable(self.ctx_size) else self.ctx_size
-            brief = await build_brief(
-                segments, llm, self.gate, int(ctx),
-                set_low_priority=self.set_low_priority, on_progress=on_progress,
-                scope=spec["scope"],
-            )
+            brief = None
+            engine = "local"
+            fallback = ""
+            if spec.get("claude") and self.cloud is not None:
+                if not self.cloud.ready():
+                    fallback = "claude not ready"
+                else:
+                    try:
+                        brief = await claude_brief(segments, self.cloud, spec["scope"])
+                        engine = "claude"
+                    except CloudUnavailable as failure:
+                        self.cloud.note_failure(failure)
+                        fallback = failure.reason
+                    except (ValueError, KeyError, TypeError) as exc:
+                        fallback = f"bad answer ({type(exc).__name__})"
+            if brief is None:
+                llm = await _maybe_await(self.llm_factory())
+                ctx = self.ctx_size() if callable(self.ctx_size) else self.ctx_size
+                brief = await build_brief(
+                    segments, llm, self.gate, int(ctx),
+                    set_low_priority=self.set_low_priority, on_progress=on_progress,
+                    scope=spec["scope"],
+                )
+            get_logger().info("brief written by %s%s", engine, f" (fallback: {fallback})" if fallback else "")
             timings.update({k: v for k, v in brief.timings.items()})
             timings["total_s"] = round(time.monotonic() - t0, 3)
             brief.timings = timings
@@ -214,6 +241,7 @@ class BriefJobs:
                 "failed_windows": brief.failed_windows,
                 "timings": timings,
                 "markdown": render_markdown(brief),
+                "engine": engine,
             }
             job["progress"] = 1.0
             job["status"] = "done"
@@ -255,6 +283,7 @@ class BriefAudioRequest(BaseModel):
     them: str
     whisper_model: Optional[str] = None
     scope: Scope = "actions"
+    claude: bool = False  # honoured only with the X-Nyx-Token header
 
 
 class SegmentIn(BaseModel):
@@ -267,11 +296,12 @@ class SegmentIn(BaseModel):
 class BriefTranscriptRequest(BaseModel):
     segments: list[SegmentIn]
     scope: Scope = "actions"
+    claude: bool = False  # honoured only with the X-Nyx-Token header
 
 
 def add_brief_routes(app: FastAPI, jobs: BriefJobs) -> None:
     @app.post("/api/brief")
-    async def brief_audio(req: BriefAudioRequest):
+    async def brief_audio(req: BriefAudioRequest, request: Request):
         if req.whisper_model is not None and req.whisper_model not in ALLOWED_WHISPER_MODELS:
             return JSONResponse({"error": f"whisper_model must be one of {list(ALLOWED_WHISPER_MODELS)}"}, status_code=400)
         try:
@@ -281,12 +311,14 @@ def add_brief_routes(app: FastAPI, jobs: BriefJobs) -> None:
             return JSONResponse({"error": str(exc)}, status_code=403)
         except FileNotFoundError as exc:
             return JSONResponse({"error": str(exc)}, status_code=404)
-        return JSONResponse({"job_id": jobs.submit_audio(you, them, req.whisper_model, req.scope)}, status_code=202)
+        claude = req.claude and jobs.claude_allowed(request.headers.get("x-nyx-token"))
+        return JSONResponse({"job_id": jobs.submit_audio(you, them, req.whisper_model, req.scope, claude)}, status_code=202)
 
     @app.post("/api/brief/transcript")
-    async def brief_transcript(req: BriefTranscriptRequest):
+    async def brief_transcript(req: BriefTranscriptRequest, request: Request):
         segments = [Segment(s.speaker, s.start_ms, max(s.start_ms, s.end_ms), s.text) for s in req.segments]
-        return JSONResponse({"job_id": jobs.submit_transcript(segments, req.scope)}, status_code=202)
+        claude = req.claude and jobs.claude_allowed(request.headers.get("x-nyx-token"))
+        return JSONResponse({"job_id": jobs.submit_transcript(segments, req.scope, claude)}, status_code=202)
 
     @app.get("/api/brief/{job_id}")
     async def brief_status(job_id: str):
@@ -304,7 +336,7 @@ def add_brief_routes(app: FastAPI, jobs: BriefJobs) -> None:
         return {"cancelled": cancelled, "forgotten": False if cancelled else jobs.forget(job_id)}
 
 
-def register_brief(app: FastAPI, *, server, gate: ChatGate, model_root: Optional[Path]) -> BriefJobs:
+def register_brief(app: FastAPI, *, server, gate: ChatGate, model_root: Optional[Path], cloud: Any = None, gateway_token: Optional[str] = None) -> BriefJobs:
     """Wire brief jobs to the gateway's LlamaServer; values are read at job time."""
     modes: dict[str, str] = {}
 
@@ -328,6 +360,8 @@ def register_brief(app: FastAPI, *, server, gate: ChatGate, model_root: Optional
         ctx_size=lambda: server.ctx_size,
         calls_dir=default_calls_dir(),
         set_low_priority=set_low_priority,
+        cloud=cloud,
+        gateway_token=gateway_token,
     )
     add_brief_routes(app, jobs)
     app.state.brief_jobs = jobs
