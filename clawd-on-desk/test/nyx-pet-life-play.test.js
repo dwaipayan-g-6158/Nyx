@@ -394,3 +394,181 @@ test("with the setting off or missing a seeded run is identical, draw for draw",
   assert.ok(missing.draws > 50, "the run did something: " + missing.draws);
   assert.deepStrictEqual(off, missing);
 });
+
+// --- Zoomies: a short run along the ledge the pet stands on, once a day ---
+
+const at = (h, m = 0, s = 0, day = 23) => new Date(2026, 11, day, h, m, s);
+
+function zoomWorld(extra = {}) {
+  const wall = { d: at(18, 30) };
+  const fx = [];
+  const cur = { x: 3500, y: 50 };
+  const logs = [];
+  const w = fakeWorld({
+    random: mulberry32(11),
+    log: (m) => logs.push(m),
+    clock: () => wall.d,
+    getCursor: () => cur,
+    playFx: (p) => fx.push({ ...p, at: w.deps.now() }),
+    ...extra,
+  });
+  Object.assign(w, { wall, fx, cur, logs });
+  return w;
+}
+
+async function zoomRun(extra, ms, setup) {
+  const w = zoomWorld(extra);
+  if (setup) setup(w);
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(ms);
+  return { w, life };
+}
+
+test("at 17:59 there are no zoomies, at 18:00 there are, and at 22:00 there are none", async () => {
+  const { w, life } = await zoomRun({}, 1000, (x) => { x.wall.d = at(17, 59); });
+  await w.advance(90000);
+  assert.strictEqual(life.stats().zoomies, 0, "17:59");
+  assert.ok(w.world.shown.length > 0, "ordinary trips happen");
+  w.wall.d = at(18, 0);
+  await w.advance(90000);
+  assert.strictEqual(life.stats().zoomies, 1, "18:00");
+  life.dispose();
+  const late = await zoomRun({}, 1000, (x) => { x.wall.d = at(22, 0); });
+  await late.w.advance(180000);
+  assert.strictEqual(late.life.stats().zoomies, 0, "22:00");
+  late.life.dispose();
+});
+
+test("zoomies come once a calendar day and again the next evening", async () => {
+  const { w, life } = await zoomRun({}, 1000);
+  await w.advance(120000);
+  assert.strictEqual(life.stats().zoomies, 1);
+  w.wall.d = at(20, 15);
+  await w.advance(240000);
+  assert.strictEqual(life.stats().zoomies, 1, "not twice the same evening");
+  w.wall.d = at(22, 30);
+  await w.advance(120000);
+  w.wall.d = at(18, 5, 0, 24);
+  await w.advance(120000);
+  assert.strictEqual(life.stats().zoomies, 2, "the next day");
+  life.dispose();
+});
+
+test("the owner coming back from away is owed zoomies, in the morning too, once", async () => {
+  const { w, life } = await zoomRun({}, 1000, (x) => { x.wall.d = at(10, 0); x.world.level = "away"; x.world.idleMs = 3600000; });
+  await w.advance(120000);
+  assert.strictEqual(life.stats().zoomies, 0, "away: nothing");
+  w.world.level = "present";
+  w.world.idleMs = 120000;
+  await w.advance(120000);
+  assert.strictEqual(life.stats().zoomies, 1, "back: owed");
+  w.world.level = "away";
+  w.world.idleMs = 3600000;
+  await w.advance(60000);
+  w.world.level = "present";
+  w.world.idleMs = 120000;
+  await w.advance(120000);
+  assert.strictEqual(life.stats().zoomies, 1, "once a day");
+  life.dispose();
+});
+
+for (const [label, extra, setup] of [
+  ["liveliness is calm", { liveliness: () => "calm" }, null],
+  ["the owner is busy", {}, (w) => { w.world.level = "busy"; w.world.idleMs = 300; }],
+  ["the pet may not animate", { canAnimate: () => false }, null],
+]) {
+  test(`no zoomies while ${label}`, async () => {
+    const { w, life } = await zoomRun(extra, 20 * 60 * 1000, setup);
+    assert.strictEqual(life.stats().zoomies, 0);
+    if (label !== "liveliness is calm") assert.deepStrictEqual(w.fx.filter((e) => e.kind === "lean"), []); // calm still takes ordinary trips, which skid too
+    life.dispose();
+  });
+}
+
+test("zoomies are 6 to 10 seconds of runs with a skid at each stop, and end where they began", async () => {
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const { w, life } = await zoomRun({ random: mulberry32(seed) }, 1000);
+    const start = { ...w.world.bounds };
+    assert.ok(await advanceUntil(w.advance, () => life.stats().zoomies === 1, 120000, 100), "seed " + seed + " started");
+    const began = w.deps.now();
+    const leansBefore = w.fx.filter((e) => e.kind === "lean").length;
+    assert.ok(await advanceUntil(w.advance, () => w.fx.filter((e) => e.kind === "lean").length >= leansBefore + 3 && w.world.state === "idle" && w.world.bounds.x === start.x, 30000, 50), "seed " + seed + " finished");
+    const leans = w.fx.filter((e) => e.kind === "lean" && e.at >= began);
+    const lastStop = leans[leans.length - 1].at;
+    assert.ok(leans.length >= 3, "seed " + seed + ": at least three sprints, got " + leans.length);
+    assert.ok(lastStop - began >= 5800 && lastStop - began <= 10600, "seed " + seed + ": " + (lastStop - began) + " ms");
+    assert.deepStrictEqual(w.world.bounds, start, "seed " + seed + ": ends where it began");
+    for (const e of w.fx) assert.ok(Math.abs(e.deg || 0) <= 12, "the lean stays small");
+    life.dispose();
+  }
+});
+
+test("zoomies stay on the ledge the pet stands on", async () => {
+  const { w, life } = await zoomRun({}, 1000);
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  const watch = async () => { const b = w.world.bounds; minX = Math.min(minX, b.x); maxX = Math.max(maxX, b.x); minY = Math.min(minY, b.y); maxY = Math.max(maxY, b.y); };
+  assert.ok(await advanceUntil(w.advance, () => life.stats().zoomies === 1, 120000, 100));
+  for (let t = 0; t < 12000; t += 50) { await w.advance(50); await watch(); }
+  assert.ok(minX >= -50 + 0 && maxX <= 1920 - 150, "inside the floor: " + minX + ".." + maxX);
+  assert.strictEqual(maxY, 840, "never above or below the floor");
+  assert.strictEqual(minY, 840);
+  life.dispose();
+});
+
+test("under reduced motion zoomies are one hop in place", async () => {
+  const { w, life } = await zoomRun({ reducedMotion: () => true }, 1000);
+  const start = { ...w.world.bounds };
+  const seen = new Set();
+  assert.ok(await advanceUntil(w.advance, () => life.stats().zoomies === 1, 120000, 100));
+  for (let t = 0; t < 3000; t += 50) { await w.advance(50); seen.add(JSON.stringify(w.world.bounds)); }
+  assert.deepStrictEqual([...seen], [JSON.stringify(start)], "the window never moved");
+  assert.ok(w.world.shown.includes("jump.svg"), "the art hopped");
+  assert.deepStrictEqual(w.fx.filter((e) => e.kind === "lean"), [], "no skid");
+  life.dispose();
+});
+
+test("with the cursor on the ledge there are no zoomies and the day is not used; once it leaves they run", async () => {
+  const { w, life } = await zoomRun({}, 1000, (x) => { x.cur.x = 1400; x.cur.y = 1000; });
+  await w.advance(120000);
+  assert.strictEqual(life.stats().zoomies, 0, "cursor on the floor: skipped");
+  assert.ok(w.world.shown.length > 0, "ordinary trips go on");
+  w.cur.x = 3500;
+  w.cur.y = 50;
+  await w.advance(120000);
+  assert.strictEqual(life.stats().zoomies, 1, "the day was not used up");
+  life.dispose();
+});
+
+test("on a window top too narrow to run along there are no zoomies, and no trip is lost for it", async () => {
+  const { w, life } = await zoomRun({}, 0, (x) => {
+    x.world.windows = [{ id: 9, x: 500, y: 700, width: 280, height: 300 }];
+    x.world.bounds = { x: 540, y: 500, width: 200, height: 200 };
+    x.world.home = { x: 540, y: 500 };
+  });
+  await w.advance(180000);
+  assert.strictEqual(life.stats().zoomies, 0);
+  assert.ok(w.world.shown.length > 0, "trips still run");
+  const b = w.world.bounds;
+  assert.ok(Number.isFinite(b.x) && Number.isFinite(b.y));
+  life.dispose();
+});
+
+test("without a clock dep nothing changes: no zoomies and a seeded run draws the same", async () => {
+  async function run(extra) {
+    let draws = 0;
+    const base = mulberry32(5);
+    const w = zoomWorld({ random: () => { draws++; return base(); }, ...extra });
+    const life = createPetLife(w.deps);
+    life.setEnabled(true);
+    await w.advance(10 * 60 * 1000);
+    const z = life.stats().zoomies;
+    life.dispose();
+    return { z, draws, shown: w.world.shown.join(","), bounds: JSON.stringify(w.world.bounds) };
+  }
+  const without = await run({ clock: undefined });
+  assert.strictEqual(without.z, 0);
+  assert.ok(without.draws > 20);
+  const a = await run({ clock: undefined });
+  assert.deepStrictEqual(a, without, "deterministic");
+});

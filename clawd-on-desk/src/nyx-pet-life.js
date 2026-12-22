@@ -17,7 +17,9 @@ const { pickRescue, nearCursor, CURSOR_PLAN_MARGIN_PX, CURSOR_YIELD_MARGIN_PX } 
 const PET_ROUND_GAP_MS = 48 * 3600 * 1000; // a pet-started round at most this often
 const PET_ROUND_CHANCE = 0.2; // of the trips it would start while the setting is on and the gap has passed
 const ROUND_SETTLE_MS = 250; // a window listed for the first time settles after 200 ms (nyx-pet-world.js STABLE_MS)
-const { HIDE_MIN_MS, HIDE_MAX_MS, PEEK_MIN_MS, PEEK_MAX_MS, PEEK_HOLD_MS, FOUND_POLL_MS, TUCK_FRACTION, PEEK_FRACTION, hideFeet, coverRects, clipRects, foundBy, pickHidingSpot } = require("./nyx-pet-play");
+const ZOOMIES_FROM_HOUR = 18; // zoomies in the evening: from 18:00 up to, not including, 22:00
+const ZOOMIES_TO_HOUR = 22;
+const { HIDE_MIN_MS, HIDE_MAX_MS, PEEK_MIN_MS, PEEK_MAX_MS, PEEK_HOLD_MS, FOUND_POLL_MS, TUCK_FRACTION, PEEK_FRACTION, hideFeet, coverRects, clipRects, foundBy, pickHidingSpot, planZoomies } = require("./nyx-pet-play");
 
 const LIVELINESS = Object.freeze({
   calm: { quietMs: 90000, tripMinMs: 180000, tripMaxMs: 360000, minLegs: 1, maxLegs: 2, visitChance: 0.1 },
@@ -322,10 +324,12 @@ function createPetLife(deps) {
   const fxState = { held: false, faded: false, clipped: false }; // a squash or topple held on the pet, the pet faded out, or clipped behind windows
   let roundActive = false; // a round of hide and seek, from its acceptance until its tail has run
   let lastPetRoundAt = -Infinity; // when the pet last started a round itself (the owner's rounds do not count)
+  let zoomiesDay = null; // the calendar day the pet last had its zoomies (in memory: a restart forgets it)
+  let zoomiesOwed = false; // the owner came back from away and the pet has not had its zoomies for it yet
   const hideState = { covers: [], sentKey: null, inputIgnored: false };
   let lastRung4At = -Infinity;
   let progress = null; // { best, at }: the closest the walk home has been to home, and when
-  const stats = { rescues: 0, refusals: 0, ladder: [0, 0, 0, 0], polls: 0, rides: 0, rounds: 0 };
+  const stats = { rescues: 0, refusals: 0, ladder: [0, 0, 0, 0], polls: 0, rides: 0, rounds: 0, zoomies: 0 };
   let homeRide = null; // the window a home on a window top sits on, as last seen settled: { id, rect }
   let terrainAt = -Infinity;
   let terrainWindows = [];
@@ -800,11 +804,16 @@ function createPetLife(deps) {
       show("wave");
       return wait(token, call("motionDuration", "wave") || 700);
     }
+    if (leg.type === "hop") {
+      // Zoomies under reduced motion: the jump art once, the window stays where it is.
+      show("jump");
+      return wait(token, call("motionDuration", "jump") || 700);
+    }
     const to = windowForFeet(f, leg.to);
     const dx = to.x - b.x;
     const dist = Math.hypot(to.x - b.x, to.y - b.y);
     if (leg.type === "walk" || leg.type === "run") {
-      if (!(await lookToward(token, feet, leg.to))) return false;
+      if (!leg.noLook && !(await lookToward(token, feet, leg.to))) return false;
       if (leg.edge && mayMisstep() && random() < MISSTEP_CHANCE) return misstep(token, leg, f);
       const gait = leg.gait || (leg.type === "run" ? "run" : "walk");
       show(gait === "run" || gait === "scamper" ? "run" : "walk", { dx });
@@ -868,8 +877,6 @@ function createPetLife(deps) {
     return false; // the trip ends here: the walk home follows
   }
 
-  // The window the home sits on is still there, where it was, only under another window: raising a window over the
-  // perch does not move home (the window is gone, or its top has moved, only when this is false).
   // --- Hide and seek (petlife tier C) ---
 
   // The part of the pet that shows above the hiding window's top edge, as a rectangle on screen.
@@ -1017,6 +1024,8 @@ function createPetLife(deps) {
     return true;
   }
 
+  // The window the home sits on is still there, where it was, only under another window: raising a window over the
+  // perch does not move home (the window is gone, or its top has moved, only when this is false).
   function homeWindowCovered(f) {
     if (homeWindowId == null) return false;
     const w = terrainWindows.find((x) => x.id === homeWindowId);
@@ -1116,13 +1125,15 @@ function createPetLife(deps) {
     fxSettle();
   }
 
-  async function startTrip() {
+  // preset: { legs, label } runs those legs instead of planning a trip (zoomies); it does not advance the purposes or
+  // take the trip's closing wave, so the seeded plans of ordinary trips are as they were.
+  async function startTrip(preset) {
     const f = frame();
     if (!f) return;
     const all = ledges(f, true);
     const rotation = PURPOSES[call("liveliness")] || PURPOSES.playful;
-    const purpose = rotation[tripCount++ % rotation.length];
-    const legs = planTrip({
+    const purpose = preset ? preset.label : rotation[tripCount++ % rotation.length];
+    const legs = preset ? preset.legs : planTrip({
       feet: f.feet,
       ledges: all.filter((l) => l.stable !== false),
       halfWidth: f.halfWidth,
@@ -1154,7 +1165,7 @@ function createPetLife(deps) {
     const completed = !token.cancelled && trip && trip.token === token;
     if (completed) {
       await goHome(token, { animate: calmGuard() });
-      if (!token.cancelled && random() < 0.35 && calmGuard()) {
+      if (!preset && !token.cancelled && random() < 0.35 && calmGuard()) {
         show("wave");
         await wait(token, call("motionDuration", "wave") || 700);
       }
@@ -1273,7 +1284,7 @@ function createPetLife(deps) {
     if (!enabled) return;
     const gate = call("isGateOpen") !== false;
     const { level, idleMs } = activity();
-    if (lastLevel === "away" && level !== "away") waveOwed = true;
+    if (lastLevel === "away" && level !== "away") { waveOwed = true; zoomiesOwed = true; }
     lastLevel = level;
     if (gate && watchdog()) return;
     if (!trip && !homing && !moving && atHome()) ladderStep = 0;
@@ -1318,9 +1329,40 @@ function createPetLife(deps) {
     // Read the windows a little before a trip may start, so each rect has settled in the tracker by then.
     if (level === "present" && idleMs >= cfg().quietMs - 1000 && now() >= nextTripAt - 1000 && call("canAnimate") !== false) readWindows();
     if (level === "present" && idleMs >= cfg().quietMs && now() >= nextTripAt && call("canAnimate") !== false && !cursorNearPet()) {
+      if (zoomiesStart(level)) return;
       if (petStartsRound(level)) return;
       void startTrip();
     }
+  }
+
+  // Zoomies: 6-10 s of runs along the ledge the pet stands on, once a calendar day, after the owner came back from
+  // away or in the evening, in place of a trip. Needs the clock dep; nothing is drawn and nothing changes without it.
+  // True when a trip of zoomies started. A ledge too narrow, or the cursor on it, skips them and the day is not used.
+  function zoomiesStart(level) {
+    const d = call("clock");
+    if (!(d instanceof Date) || Number.isNaN(d.getTime())) return false;
+    if (level !== "present" || call("liveliness") === "calm") return false;
+    const day = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+    if (day === zoomiesDay) { zoomiesOwed = false; return false; }
+    const hour = d.getHours();
+    if (!zoomiesOwed && !(hour >= ZOOMIES_FROM_HOUR && hour < ZOOMIES_TO_HOUR)) return false;
+    const f = frame();
+    if (!f) return false;
+    const stable = ledges(f, true).filter((l) => l.stable !== false);
+    const ledge = ledgeAt(stable, f.feet.x, f.feet.y);
+    if (!ledge) return false;
+    const cursor = call("getCursor");
+    const m = CURSOR_PLAN_MARGIN_PX;
+    if (cursor && cursor.x >= ledge.left - m && cursor.x <= ledge.right + m && cursor.y >= ledge.y - f.height - m && cursor.y <= ledge.y + m) return false;
+    const reduced = call("reducedMotion") === true;
+    const plan = reduced ? { legs: [{ type: "hop" }], ms: 0 } : planZoomies({ ledge, at: f.feet, halfWidth: f.halfWidth, random });
+    if (!plan) return false;
+    zoomiesDay = day;
+    zoomiesOwed = false;
+    stats.zoomies++;
+    log(`pet life: zoomies (${reduced ? "a hop" : plan.legs.length + " sprints, " + plan.ms + " ms"})`);
+    void startTrip({ legs: plan.legs.map((leg) => ({ ...leg, noLook: true })), label: "zoomies" });
+    return true;
   }
 
   // The setting nyxPetPlayHide: in place of a trip the pet may hide behind a window. No random draw is made unless the
@@ -1425,7 +1467,7 @@ function createPetLife(deps) {
     isBusyMoving: () => !!(trip || homing || moving),
     hideAndSeek,
     canHideAndSeek,
-    stats: () => ({ rescues: stats.rescues, refusals: stats.refusals, rides: stats.rides, rounds: stats.rounds, ladder: [...stats.ladder], polls: stats.polls, pollMs, pollMsP95: probeP95() }),
+    stats: () => ({ rescues: stats.rescues, refusals: stats.refusals, rides: stats.rides, rounds: stats.rounds, zoomies: stats.zoomies, ladder: [...stats.ladder], polls: stats.polls, pollMs, pollMsP95: probeP95() }),
     dispose: () => setEnabled(false),
     _brain: brain,
     _mayMisstep: mayMisstep,
