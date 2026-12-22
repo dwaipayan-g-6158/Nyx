@@ -6,8 +6,8 @@ const { computeLedges, ledgeAt, ledgeBelow, subtractSpan, createTerrainTracker }
 const { classifyActivity } = require("../src/nyx-activity");
 const { resolveMotionFile, motionDuration, lookDirection } = require("../src/nyx-pet-motion");
 const { planTrip, isOuterEdge, footFrame, windowForFeet, createPetLife } = require("../src/nyx-pet-life");
+const { fakeWorld, seq, WA, CODEX_THEME } = require("./helpers/nyx-pet-life-world");
 
-const WA = [{ x: 0, y: 0, width: 1920, height: 1040 }, { x: 1920, y: 0, width: 1920, height: 1040 }];
 
 test("subtractSpan cuts covered parts out of a span", () => {
   assert.deepStrictEqual(subtractSpan([[0, 100]], 20, 40), [[0, 20], [40, 100]]);
@@ -84,11 +84,6 @@ test("classifyActivity: typing, calls, fullscreen and agent work are busy; 5 min
   assert.strictEqual(classifyActivity({ inputIdleMs: 6 * 60000 }), "away");
 });
 
-const CODEX_THEME = {
-  states: { idle: ["idle.svg"], attention: ["attn.svg"] },
-  reactions: { drag: { file: "run.svg", fileLeft: "run-l.svg", fileRight: "run-r.svg" }, double: { files: ["wave.svg"], duration: 700 } },
-  movement: { jump: { file: "jump.svg", duration: 840 }, look: { right: "look-r.svg", up: "look-u.svg" } },
-};
 
 test("resolveMotionFile uses the movement block, then reactions, then states", () => {
   assert.strictEqual(resolveMotionFile(CODEX_THEME, "walk", { dx: -3 }), "run-l.svg");
@@ -114,10 +109,6 @@ test("footFrame and windowForFeet round-trip the window position", () => {
   assert.deepStrictEqual(windowForFeet(f, f.feet), { x: 100, y: 200 });
 });
 
-function seq(values) {
-  let i = 0;
-  return () => values[i++ % values.length];
-}
 
 test("planTrip always ends at home and only uses reachable ledges", () => {
   const ledges = computeLedges({ workAreas: WA, windows: [{ x: 300, y: 700, width: 600, height: 300 }], petHeight: 100 });
@@ -140,67 +131,6 @@ test("planTrip with reduced motion only walks and sits", () => {
   }
 });
 
-// A fake world for the engine: a clock, timers and a pet window.
-function fakeWorld(overrides = {}) {
-  let t = 0;
-  const timers = [];
-  const world = {
-    bounds: { x: 500, y: 840, width: 200, height: 200 },
-    home: { x: 500, y: 840 },
-    level: "present",
-    idleMs: 120000,
-    state: "idle",
-    shown: [],
-    canAnimate: true,
-    gate: true,
-  };
-  const schedule = (fn, ms, repeat) => {
-    const timer = { fn, at: t + ms, ms, repeat, alive: true };
-    timers.push(timer);
-    return timer;
-  };
-  const deps = {
-    now: () => t,
-    random: seq([0.5, 0.2, 0.8]),
-    setTimeout: (fn, ms) => schedule(fn, ms, false),
-    clearTimeout: (timer) => { if (timer) timer.alive = false; },
-    setInterval: (fn, ms) => schedule(fn, ms, true),
-    clearInterval: (timer) => { if (timer) timer.alive = false; },
-    getBounds: () => ({ ...world.bounds }),
-    getVisibleBox: (b) => ({ left: b.x + 50, right: b.x + 150, top: b.y + 50, bottom: b.y + 200 }),
-    moveWindow: (x, y) => { world.bounds.x = x; world.bounds.y = y; },
-    getWorkAreas: () => WA,
-    listWindows: () => [],
-    getActivity: () => ({ level: world.level, idleMs: world.idleMs }),
-    getCurrentState: () => world.state,
-    canAnimate: () => world.canAnimate,
-    isGateOpen: () => world.gate,
-    showMotion: (file) => { world.state = "roam"; world.shown.push(file); },
-    endMotion: () => { world.state = "idle"; },
-    resolveFile: (kind, options) => resolveMotionFile(CODEX_THEME, kind, options),
-    motionDuration: (kind) => motionDuration(CODEX_THEME, kind),
-    getHome: () => world.home,
-    setHome: (h) => { world.home = h; },
-    liveliness: () => "hyper",
-    reducedMotion: () => false,
-    ...overrides,
-  };
-  async function advance(ms) {
-    const end = t + ms;
-    for (;;) {
-      const due = timers.filter((x) => x.alive && x.at <= end).sort((a, b) => a.at - b.at)[0];
-      if (!due) break;
-      t = due.at;
-      if (due.repeat) due.at += due.ms; else due.alive = false;
-      due.fn();
-      await Promise.resolve();
-      await Promise.resolve();
-    }
-    t = end;
-    for (let i = 0; i < 5; i++) await Promise.resolve();
-  }
-  return { world, deps, advance };
-}
 
 test("pet life takes a trip while the owner is quiet and comes back home", async () => {
   const { world, deps, advance } = fakeWorld();
