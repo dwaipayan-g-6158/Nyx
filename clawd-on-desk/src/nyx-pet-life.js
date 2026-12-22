@@ -61,7 +61,11 @@ const MIN_STROLL_PX = 120;
 const JUMP_REACH_X = 700;
 const JUMP_REACH_Y = 520;
 // Look angles, clockwise from up (see nyx-pet-motion lookDirection).
-const LOOK_ANGLES = Object.freeze({ upRight: 45, upLeft: 315 });
+const LOOK_ANGLES = Object.freeze({ upRight: 45, upLeft: 315, right: 90, left: 270 });
+// Side-by-side work areas share a seam when their edges meet within this and they overlap this much vertically.
+const SEAM_TOUCH_PX = 2;
+const SEAM_MIN_OVERLAP_PX = 100;
+const SEAM_LOOK_MS = 600;
 
 function clamp(n, lo, hi) {
   return Math.min(hi, Math.max(lo, n));
@@ -109,6 +113,17 @@ function isOuterEdge(wa, side, workAreas) {
   return !(workAreas || []).some((o) => o !== wa
     && Math.abs((side === "left" ? o.x + o.width : o.x) - x) <= 2
     && o.y < wa.y + wa.height && o.y + o.height > wa.y);
+}
+
+// The vertical edge two work areas share, with the side of `from` it is on, or null when they do not meet
+// (a gap, stacked, or barely overlapping), so a walk to it could cross empty space.
+function seamBetween(from, to) {
+  if (!from || !to) return null;
+  const overlap = Math.min(from.y + from.height, to.y + to.height) - Math.max(from.y, to.y);
+  if (overlap < SEAM_MIN_OVERLAP_PX) return null;
+  if (Math.abs(from.x + from.width - to.x) <= SEAM_TOUCH_PX) return { x: from.x + from.width, side: "right" };
+  if (Math.abs(to.x + to.width - from.x) <= SEAM_TOUCH_PX) return { x: from.x, side: "left" };
+  return null;
 }
 
 function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random = Math.random, liveliness = "playful", reducedMotion = false, displayCount = 1, workAreas = [], purpose = "explore" }) {
@@ -198,11 +213,27 @@ function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random
       continue;
     } else if (pick === "visit") {
       const target = pickRandom(otherFloors, random);
-      const spot = { x: randomXOn(target, halfWidth, random), y: target.y };
-      if (!clear(spot)) continue;
-      at = spot;
-      ledge = target;
-      legs.push({ type: "jump", to: { ...at }, ledge: target, long: true });
+      const spot = { x: randomXOn(target, halfWidth, random), y: target.y }; // drawn either way: seeded plans keep their sequence
+      // From a floor next to a touching monitor the pet walks to the seam, looks over and hops; otherwise it leaps.
+      const seam = ledge.kind === "floor" ? seamBetween(workAreas[ledge.displayIndex], workAreas[target.displayIndex]) : null;
+      const dir = seam && seam.side === "right" ? 1 : -1;
+      const stand = seam ? { x: seam.x - dir * halfWidth, y: ledge.y } : null;
+      const land = seam ? { x: seam.x + dir * halfWidth, y: target.y } : null;
+      const fits = seam && stand.x >= ledge.left + halfWidth - SEAM_TOUCH_PX && stand.x <= ledge.right - halfWidth + SEAM_TOUCH_PX
+        && land.x >= target.left + halfWidth - SEAM_TOUCH_PX && land.x <= target.right - halfWidth + SEAM_TOUCH_PX;
+      if (fits) {
+        if (!clear(stand) || !clear(land)) continue;
+        if (Math.abs(stand.x - at.x) >= 2) legs.push({ type: "walk", gait: strollGait, to: stand });
+        legs.push({ type: "sit", ms: SEAM_LOOK_MS, ledge, look: seam.side });
+        legs.push({ type: "jump", to: { ...land }, ledge: target });
+        at = land;
+        ledge = target;
+      } else {
+        if (!clear(spot)) continue;
+        at = spot;
+        ledge = target;
+        legs.push({ type: "jump", to: { ...at }, ledge: target, long: true });
+      }
     }
     legs.push({ type: "sit", ms: 1500 + Math.floor(random() * 4500), ledge });
   }
@@ -997,6 +1028,7 @@ module.exports = {
   GAIT_PX_PER_S,
   createPetLife,
   planTrip,
+  seamBetween,
   isOuterEdge,
   footFrame,
   windowForFeet,

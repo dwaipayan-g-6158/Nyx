@@ -5,7 +5,7 @@ const assert = require("node:assert");
 const { computeLedges, ledgeAt, ledgeBelow, subtractSpan, createTerrainTracker } = require("../src/nyx-pet-world");
 const { classifyActivity } = require("../src/nyx-activity");
 const { resolveMotionFile, motionDuration, lookDirection } = require("../src/nyx-pet-motion");
-const { planTrip, isOuterEdge, footFrame, windowForFeet, createPetLife } = require("../src/nyx-pet-life");
+const { planTrip, isOuterEdge, footFrame, windowForFeet, createPetLife, seamBetween } = require("../src/nyx-pet-life");
 const { fakeWorld, seq, WA, CODEX_THEME, mulberry32 } = require("./helpers/nyx-pet-life-world");
 const { nearCursor } = require("../src/nyx-pet-rescue");
 
@@ -263,7 +263,7 @@ test("planTrip peeks only past outer screen edges and sits in corners looking ou
         assert.ok(Math.abs(leg.to.x - outer) <= 8 + 1e-9, JSON.stringify(leg));
         assert.ok(Math.abs(leg.back.x - outer) === 40, JSON.stringify(leg));
       }
-      if (leg.type === "sit" && leg.look) {
+      if (leg.type === "sit" && leg.look && leg.ms !== 600) { // a 600 ms look is the seam over-look, not a corner
         corners++;
         assert.ok(["upLeft", "upRight"].includes(leg.look));
       }
@@ -1211,3 +1211,102 @@ for (const [liveliness, expected] of [["calm", ["rest", "watch", "rest", "watch"
     life.dispose();
   });
 }
+
+// --- Tier B, Task 5: walk to the seam between monitors ---
+
+const SEAM_A = { x: 0, y: 0, width: 1920, height: 1040 };
+
+test("seamBetween finds the shared vertical edge of touching work areas and nothing else", () => {
+  assert.deepStrictEqual(seamBetween(SEAM_A, { x: 1920, y: 0, width: 1920, height: 840 }), { x: 1920, side: "right" });
+  assert.deepStrictEqual(seamBetween({ x: 1920, y: 0, width: 1920, height: 840 }, SEAM_A), { x: 1920, side: "left" });
+  assert.deepStrictEqual(seamBetween(SEAM_A, { x: 1921, y: 0, width: 1920, height: 1040 }), { x: 1920, side: "right" }, "within 2 px counts");
+  assert.strictEqual(seamBetween(SEAM_A, { x: 1930, y: 0, width: 1920, height: 1040 }), null, "a gap");
+  assert.strictEqual(seamBetween(SEAM_A, { x: 0, y: 1040, width: 1920, height: 1040 }), null, "stacked, not side by side");
+  assert.strictEqual(seamBetween(SEAM_A, { x: 1920, y: 950, width: 1920, height: 1040 }), null, "overlapping by 90 px");
+  assert.deepStrictEqual(seamBetween(SEAM_A, { x: 1920, y: 940, width: 1920, height: 1040 }), { x: 1920, side: "right" }, "overlapping by 100 px");
+});
+
+const SEAM_FLOOR_A = { left: 0, right: 1920, y: 1040, kind: "floor", displayIndex: 0 };
+const SEAM_FLOOR_B = { left: 1920, right: 3840, y: 840, kind: "floor", displayIndex: 1 }; // 200 px higher
+const SEAM_WA = [SEAM_A, { x: 1920, y: 0, width: 1920, height: 840 }];
+
+function visitPlans(workAreas, floorB, n = 600) {
+  const plans = [];
+  for (let s = 1; s <= n; s++) {
+    plans.push(planTrip({ feet: { x: 960, y: 1040 }, ledges: [SEAM_FLOOR_A, floorB], halfWidth: 50, height: 150, random: mulberry32(s), liveliness: "hyper", displayCount: 2, workAreas }));
+  }
+  return plans.filter((p) => p.some((l) => l.type === "jump" && l.ledge === floorB));
+}
+
+test("a visit to a touching monitor is a walk to the seam, a 600 ms look over and a hop, never a long jump", () => {
+  const visits = visitPlans(SEAM_WA, SEAM_FLOOR_B);
+  assert.ok(visits.length >= 10, "enough visits to judge: " + visits.length);
+  for (const p of visits) {
+    const j = p.findIndex((l) => l.type === "jump" && l.ledge === SEAM_FLOOR_B);
+    assert.ok(!p[j].long, "a normal jump");
+    assert.deepStrictEqual(p[j].to, { x: 1970, y: 840 }, "lands one half pet past the seam, on the neighbour's floor");
+    assert.strictEqual(p[j - 1].type, "sit");
+    assert.strictEqual(p[j - 1].ms, 600);
+    assert.strictEqual(p[j - 1].look, "right");
+    if (p[j - 2] && p[j - 2].type === "walk") assert.deepStrictEqual(p[j - 2].to, { x: 1870, y: 1040 }, "stops one half pet short of the seam");
+    assert.ok(!p.some((l) => l.long), "no long jump anywhere in the plan");
+  }
+});
+
+test("a visit to a monitor that does not touch keeps the long jump", () => {
+  const apart = [SEAM_A, { x: 1990, y: 0, width: 1920, height: 840 }];
+  const floorB = { ...SEAM_FLOOR_B, left: 1990, right: 3910 };
+  const visits = visitPlans(apart, floorB);
+  assert.ok(visits.length >= 10);
+  for (const p of visits) {
+    const jump = p.find((l) => l.type === "jump" && l.ledge === floorB);
+    assert.strictEqual(jump.long, true);
+    assert.ok(!p.some((l) => l.type === "sit" && l.ms === 600));
+  }
+});
+
+test("a pet on a window top visits the other monitor with a long jump, since there is no floor to walk to the seam on", () => {
+  const win = { left: 300, right: 800, y: 700, kind: "window", displayIndex: 0, windowId: 5, stable: true };
+  let judged = 0;
+  for (let s = 1; s <= 600; s++) {
+    const p = planTrip({ feet: { x: 500, y: 700 }, ledges: [win, SEAM_FLOOR_A, SEAM_FLOOR_B], halfWidth: 50, height: 150, random: mulberry32(s), liveliness: "hyper", displayCount: 2, workAreas: SEAM_WA });
+    const j = p.findIndex((l) => l.type === "jump" && l.ledge === SEAM_FLOOR_B);
+    // A trip that first dropped to a floor may legitimately walk to the seam from there; only a visit made straight
+    // from the window top is judged.
+    if (j < 0 || p.slice(0, j).some((l) => l.ledge && l.ledge.kind === "floor")) continue;
+    judged++;
+    assert.strictEqual(p[j].long, true);
+  }
+  assert.ok(judged >= 5, "enough visits from a window top: " + judged);
+});
+
+test("the engine walks to the seam, looks over and hops onto the other monitor's higher floor", async () => {
+  const seamWorld = (extra = {}) => {
+    // leg count (1), visit roll (visit), pick: found by the search below.
+    return fakeWorld({ getWorkAreas: () => SEAM_WA, liveliness: () => "hyper", ...extra });
+  };
+  // Find the pick draw that selects the visit for this world.
+  let pickDraw = null;
+  for (let r = 0; r < 1; r += 0.01) {
+    const plan = planTrip({ feet: { x: 600, y: 1040 }, ledges: [SEAM_FLOOR_A, SEAM_FLOOR_B], halfWidth: 50, height: 150, random: seq([0, 0, r, 0.5, 0.5, 0.5]), liveliness: "hyper", displayCount: 2, workAreas: SEAM_WA });
+    if (plan.some((l) => l.type === "jump" && l.ledge === SEAM_FLOOR_B)) { pickDraw = r; break; }
+  }
+  assert.notStrictEqual(pickDraw, null, "a draw that picks the visit exists");
+  const draws = [0, 0, pickDraw, 0.5, 0.5, 0.5];
+  let i = 0;
+  const w = seamWorld({ random: () => (i < draws.length ? draws[i++] : 0.5) });
+  const xs = [];
+  const move = w.deps.moveWindow;
+  w.deps.moveWindow = (x, y) => { xs.push({ x, y, shown: w.world.shown.length }); move(x, y); };
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  const hopped = await advanceUntil(w.advance, () => w.world.bounds.x >= 1970 - 100 && w.world.bounds.y === 640, 40000, 100);
+  assert.ok(hopped, "stood on the other monitor's floor: " + JSON.stringify(w.world.bounds));
+  const atSeam = xs.findIndex((p) => p.x + 100 >= 1870 - 1 && p.y === 840);
+  assert.ok(atSeam >= 0, "reached the seam on its own floor first");
+  const after = w.world.shown.slice(xs[atSeam].shown);
+  assert.ok(after.includes("look-r.svg") && after.indexOf("look-r.svg") < after.indexOf("jump.svg"), "looked over the seam before the hop: " + after.join(","));
+  const home = () => w.world.bounds.x === w.world.home.x && w.world.bounds.y === w.world.home.y && w.world.state === "idle";
+  assert.ok(await advanceUntil(w.advance, home, 40000, 100), "and walked home again: " + JSON.stringify(w.world.bounds));
+  life.dispose();
+});
