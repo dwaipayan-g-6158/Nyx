@@ -23,6 +23,8 @@ class FakeBrowserWindow {
   loadFile(file, opts) { this.loads.push({ file, opts }); return FakeBrowserWindow.loadResult(this); }
   loadURL(url) { this.loads.push({ url }); return FakeBrowserWindow.loadResult(this); }
   focus() { this.focusCount += 1; }
+  isMinimized() { return this.minimized === true; }
+  restore() { this.minimized = false; this.restored = (this.restored || 0) + 1; }
   removeMenu() { this.menuRemoved = true; }
   show() { this.shown = true; }
   isVisible() { return this.shown; }
@@ -138,6 +140,44 @@ test("a second open returns the same window and focuses it once", () => {
   assert.equal(first, second);
   assert.equal(FakeBrowserWindow.instances.length, 1);
   assert.equal(first.focusCount, 1);
+});
+
+test("a second open restores a minimized window before it focuses it", () => {
+  const { host } = makeHost();
+  const win = host.open("chat");
+  win.emit("ready-to-show");
+  win.minimized = true;
+  host.open("chat");
+  assert.equal(win.restored, 1);
+  assert.equal(win.minimized, false);
+  host.open("chat");
+  assert.equal(win.restored, 1);
+});
+
+test("the overlays that belong to the pet stay out of the taskbar and the windows the owner keeps open do not", () => {
+  const overlays = ["chat", "palette", "radial", "dropcard", "call"];
+  const windows = ["hello", "settings", "onboarding", "gallery", "brief"];
+  for (const id of overlays) {
+    const { host } = makeHost();
+    assert.equal(host.open(id).options.skipTaskbar, true, id);
+  }
+  for (const id of windows) {
+    const { host } = makeHost();
+    assert.equal(host.open(id).options.skipTaskbar, false, id);
+  }
+});
+
+test("liveWindows lists the open windows with their surface definitions, not the closed ones", () => {
+  const { host } = makeHost();
+  assert.deepEqual(host.liveWindows(), []);
+  const chat = host.open("chat");
+  host.open("hello");
+  const live = host.liveWindows();
+  assert.deepEqual(live.map((entry) => entry.id).sort(), ["chat", "hello"]);
+  assert.equal(live.find((entry) => entry.id === "chat").win, chat);
+  assert.equal(live.find((entry) => entry.id === "chat").def.skipTaskbar, true);
+  host.close("chat", { immediate: true });
+  assert.deepEqual(host.liveWindows().map((entry) => entry.id), ["hello"]);
 });
 
 test("open of an unknown surface throws", () => {
@@ -428,7 +468,7 @@ test("every surface definition is complete and matches its team plan", () => {
     assert.ok(["none", "mica", "acrylic"].includes(def.material), id + ".material");
     if (def.transparent) assert.notEqual(def.resizable, true, id + ": transparent windows cannot resize");
   }
-  assert.deepEqual(SURFACES.chat, { width: 440, height: 380, frame: false, transparent: false, alwaysOnTop: true, anchor: "pet", idleCloseMs: 600000, material: "none", resizable: true, minWidth: 360, minHeight: 240 });
+  assert.deepEqual(SURFACES.chat, { width: 440, height: 380, frame: false, transparent: false, alwaysOnTop: true, anchor: "pet", idleCloseMs: 600000, material: "none", resizable: true, minWidth: 360, minHeight: 240, skipTaskbar: true });
   assert.equal(SURFACES.settings.width, 920);
   assert.equal(SURFACES.settings.height, 640);
   assert.equal(SURFACES.settings.idleCloseMs, 180000);
@@ -438,7 +478,7 @@ test("every surface definition is complete and matches its team plan", () => {
   assert.equal(SURFACES.dropcard.anchor, "pet");
   assert.equal(SURFACES.gallery.material, "mica");
   assert.equal(SURFACES["classic-settings"].external, true);
-  assert.deepEqual(SURFACES.call, { width: 360, height: 320, frame: false, transparent: false, alwaysOnTop: true, anchor: "pet", idleCloseMs: 120000, material: "none", resizable: false, partition: "nyx-call", backgroundThrottling: false });
+  assert.deepEqual(SURFACES.call, { width: 360, height: 320, frame: false, transparent: false, alwaysOnTop: true, anchor: "pet", idleCloseMs: 120000, material: "none", resizable: false, partition: "nyx-call", backgroundThrottling: false, skipTaskbar: true });
   assert.deepEqual(SURFACES.brief, { width: 960, height: 680, frame: true, transparent: false, alwaysOnTop: false, anchor: "center", idleCloseMs: 600000, material: "mica", resizable: true, minWidth: 760, minHeight: 520 });
 });
 

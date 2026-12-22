@@ -8,7 +8,8 @@
 // "mica" | "acrylic"), and optional resizable, minWidth, minHeight (passed to
 // BrowserWindow only when set; Electron's default is resizable) and partition
 // (webPreferences.partition, an isolated in-memory session when it has no
-// "persist:" prefix), backgroundThrottling (webPreferences, when set) and fadeOutMs (the window fades out that long before it
+// "persist:" prefix), backgroundThrottling (webPreferences, when set), skipTaskbar (true keeps the window out of the
+// Windows taskbar: the overlays that belong to the pet, not the windows the owner keeps open) and fadeOutMs (the window fades out that long before it
 // is destroyed; the host drops it from its open surfaces at once). An entry with
 // external: true has no nyx-ui window: the host calls the opener registered
 // with host.registerOpener(id, fn) instead.
@@ -45,6 +46,7 @@ const SURFACES = Object.freeze({
     resizable: true,
     minWidth: 360,
     minHeight: 240,
+    skipTaskbar: true,
   }),
   // Plan A2 Task 6. resizable and the minimum size are integrator choices.
   settings: surface({
@@ -87,6 +89,7 @@ const SURFACES = Object.freeze({
     idleCloseMs: 1800000,
     material: "none",
     resizable: false,
+    skipTaskbar: true,
   }),
   // Plan A3 Task 11; the radial controller re-centres it on the pet.
   radial: surface({
@@ -99,6 +102,7 @@ const SURFACES = Object.freeze({
     idleCloseMs: 15000,
     material: "none",
     resizable: false,
+    skipTaskbar: true,
     fadeOutMs: 140, // the ring fades out instead of vanishing; see nyx-ui-host.js startFade
   }),
   // Plan B Task 6.
@@ -112,6 +116,7 @@ const SURFACES = Object.freeze({
     idleCloseMs: 60000,
     material: "none",
     resizable: false,
+    skipTaskbar: true,
   }),
   // Plan B Task 10. resizable and the minimum size are integrator choices.
   gallery: surface({
@@ -143,6 +148,7 @@ const SURFACES = Object.freeze({
     resizable: false,
     partition: "nyx-call",
     backgroundThrottling: false,
+    skipTaskbar: true,
   }),
   // Plan C2 Task 6 (request 2): the call-brief window.
   brief: surface({

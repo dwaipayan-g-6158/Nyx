@@ -1411,6 +1411,7 @@ const topmostRuntime = createTopmostRuntime({
   getUpdateBubbleWindow: () => _updateBubble.getBubbleWindow(),
   getSessionHudWindow: () => getSessionHudWindow(),
   getContextMenuOwner: () => contextMenuOwner,
+  getHostOverlayWindows: () => nyxUiHost.liveWindows().filter((entry) => entry.def.skipTaskbar === true).map((entry) => entry.win),
   getNearestWorkArea,
   getPetWindowBounds,
   getShowDock: () => showDock,

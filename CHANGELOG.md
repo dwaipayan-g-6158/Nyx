@@ -4,6 +4,9 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+### Fixed
+- Opening the chat no longer puts a Nyx button on the Windows taskbar. The command palette, the radial ring, the drop card and the call pill stay off it too; Settings, Call briefs, the pet gallery and setup keep theirs. A chat that was minimized comes back when you open it again.
+
 ## [2.1.0] - 2026-12-22
 
 ### Added

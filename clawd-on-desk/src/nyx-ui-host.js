@@ -238,6 +238,8 @@ function createNyxUiHost(options = {}) {
     if (leaving) finishFade(leaving);
     const existing = records.get(id);
     if (isLive(existing)) {
+      // An overlay without a taskbar button has no way back once it is minimized.
+      if (typeof existing.win.isMinimized === "function" && existing.win.isMinimized()) existing.win.restore();
       if (typeof existing.win.isVisible === "function" && !existing.win.isVisible()) existing.win.show();
       existing.win.focus();
       return existing.win;
@@ -256,7 +258,7 @@ function createNyxUiHost(options = {}) {
       ...(def.resizable !== undefined ? { resizable: def.resizable } : {}),
       ...(def.minWidth !== undefined ? { minWidth: def.minWidth } : {}),
       ...(def.minHeight !== undefined ? { minHeight: def.minHeight } : {}),
-      skipTaskbar: false,
+      skipTaskbar: def.skipTaskbar === true,
       backgroundColor: def.transparent ? "#00000000" : (nativeTheme.shouldUseDarkColors ? DARK_BG : LIGHT_BG),
       webPreferences: {
         preload: preloadPath,
@@ -418,6 +420,11 @@ function createNyxUiHost(options = {}) {
     };
   }
 
+  // The open windows with their surface definitions: main.js keeps the overlays out of the taskbar with them.
+  function liveWindows() {
+    return [...records.values()].filter(isLive).map((record) => ({ id: record.id, win: record.win, def: record.def }));
+  }
+
   function registerOpener(id, fn) {
     if (typeof fn !== "function") throw new TypeError("registerOpener needs a function");
     openers.set(id, fn);
@@ -428,7 +435,7 @@ function createNyxUiHost(options = {}) {
     for (const record of [...fading.values()]) finishFade(record);
   }
 
-  return { open, close, isOpen, onSurfaceClosed, closeForSender, minimizeForSender, hideForSender, resizeForSender, ownsWebContents, getSurfaceForSender, send, broadcast, closeIdle, hold, registerOpener, dispose };
+  return { open, close, isOpen, onSurfaceClosed, closeForSender, minimizeForSender, hideForSender, resizeForSender, ownsWebContents, getSurfaceForSender, send, broadcast, closeIdle, hold, liveWindows, registerOpener, dispose };
 }
 
 module.exports = { createNyxUiHost, pickMaterial, placeNextToPet, computeBounds };

@@ -95,7 +95,6 @@ function createRadialController(options = {}) {
     }
     // The host shows the window on ready-to-show, after this synchronous placement.
     next.setBounds(bounds);
-    next.setSkipTaskbar(true);
     if (onPlaced) {
       try { onPlaced({ ...bounds }); } catch { /* the ring is open either way */ }
     }

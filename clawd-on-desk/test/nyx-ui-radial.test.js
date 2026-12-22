@@ -86,12 +86,12 @@ function controllerSetup(options = {}) {
   return { host, ctl };
 }
 
-test("open places the window on the pet before it shows, and without a taskbar button", () => {
+// The host opens the ring without a taskbar button (skipTaskbar in nyx-ui-surfaces.js), so the controller only places it.
+test("open places the window on the pet before it shows", () => {
   const { host, ctl } = controllerSetup();
   assert.equal(ctl.open(), "opened");
   assert.deepEqual(host.win.log, [
     ["setBounds", { x: 760, y: 360, width: 380, height: 380 }, false],
-    ["setSkipTaskbar", true, false],
   ]);
 });
 

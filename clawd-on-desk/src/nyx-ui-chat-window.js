@@ -8,6 +8,7 @@
 // offsets) and adds three sizes: compact, conversation and workspace.
 
 const { pickSide, computeBubbleBoundsForSide, EDGE_MARGIN } = require("./nyx-bubble-placement");
+const { keepOutOfTaskbar: defaultKeepOutOfTaskbar } = require("./taskbar");
 
 const SURFACE = "chat";
 const SAVE_DELAY_MS = 400;
@@ -62,6 +63,7 @@ function createChatWindow(options = {}) {
   if (!host) throw new Error("createChatWindow requires host");
   const setTimeoutFn = options.setTimeoutFn || setTimeout;
   const clearTimeoutFn = options.clearTimeoutFn || clearTimeout;
+  const keepOutOfTaskbar = options.keepOutOfTaskbar || defaultKeepOutOfTaskbar;
 
   let win = null;
   let mode = "compact";
@@ -326,6 +328,8 @@ function createChatWindow(options = {}) {
         layout(mode, { width, height });
       }
       w.showInactive();
+      // Windows can drop the creation-time flag when a window is shown without activation (taskbar.js).
+      keepOutOfTaskbar(w);
     }
   }
 

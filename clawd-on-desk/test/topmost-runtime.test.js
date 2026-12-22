@@ -415,6 +415,24 @@ describe("topmost runtime Windows recovery", () => {
     assert.strictEqual(timers.intervals[0].cleared, true);
   });
 
+  it("taskbar guard also keeps the visible nyx-ui overlays out of the taskbar", () => {
+    const timers = makeTimers();
+    const chat = new FakeWindow();
+    const hiddenCallPill = new FakeWindow({ visible: false });
+    const gone = new FakeWindow({ destroyed: true });
+    const kept = [];
+    const runtime = createTopmostRuntime({
+      isWin: true,
+      getHostOverlayWindows: () => [chat, hiddenCallPill, gone],
+      keepOutOfTaskbar: (window) => kept.push(window),
+      setInterval: timers.setInterval,
+      clearInterval: timers.clearInterval,
+    });
+    runtime.startTaskbarGuard();
+    assert.doesNotThrow(() => timers.intervals[0].fn());
+    assert.deepStrictEqual(kept, [chat]);
+  });
+
   it("taskbar guard stays off outside Windows and survives windows that are gone", () => {
     const timers = makeTimers();
     const destroyed = new FakeWindow({ destroyed: true });

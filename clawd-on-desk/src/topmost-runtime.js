@@ -36,6 +36,8 @@ function createTopmostRuntime(options = {}) {
   const getUpdateBubbleWindow = options.getUpdateBubbleWindow || (() => null);
   const getSessionHudWindow = options.getSessionHudWindow || (() => null);
   const getContextMenuOwner = options.getContextMenuOwner || (() => null);
+  // The nyx-ui overlays (chat, palette, ring, drop card, call pill): windows the host opened with skipTaskbar.
+  const getHostOverlayWindows = options.getHostOverlayWindows || (() => []);
   const getNearestWorkArea = options.getNearestWorkArea || (() => null);
   const getPetWindowBounds = options.getPetWindowBounds || (() => null);
   const getShowDock = options.getShowDock || (() => true);
@@ -301,6 +303,9 @@ function createTopmostRuntime(options = {}) {
       }
       const contextMenuOwner = getContextMenuOwner();
       if (isLiveWindow(contextMenuOwner)) keepOutOfTaskbar(contextMenuOwner);
+      for (const win of getHostOverlayWindows()) {
+        if (isLiveWindow(win) && win.isVisible()) keepOutOfTaskbar(win);
+      }
     }, taskbarGuardMs);
     if (taskbarGuard && typeof taskbarGuard.unref === "function") taskbarGuard.unref();
   }

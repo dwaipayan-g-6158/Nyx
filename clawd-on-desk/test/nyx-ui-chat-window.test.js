@@ -93,6 +93,7 @@ function setup(overrides = {}) {
     send: (event, data) => sent.push([event, data]),
     onClose: () => closes.push(true),
     onOpen: overrides.onOpen,
+    keepOutOfTaskbar: overrides.keepOutOfTaskbar,
   });
   return {
     host, ctl, sent, timers, writes, closes,
@@ -510,6 +511,16 @@ test("setPetDragging hides the window for the drag and puts it back on the new s
   const names = host.win.log.map(([name]) => name);
   assert.deepEqual(names.slice(-2), ["setBounds", "showInactive"]);
   assert.equal(host.win.visible, true);
+});
+
+test("setPetDragging keeps the window out of the taskbar when it shows it again", () => {
+  const kept = [];
+  const { ctl, host } = setup({ keepOutOfTaskbar: (w) => kept.push(w) });
+  ctl.open({ mode: "compact" });
+  ctl.setPetDragging(true);
+  assert.deepEqual(kept, []);
+  ctl.setPetDragging(false);
+  assert.deepEqual(kept, [host.win]);
 });
 
 test("setPetDragging does nothing when no window is open or it was already hidden", () => {
