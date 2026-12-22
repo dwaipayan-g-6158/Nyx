@@ -77,15 +77,29 @@ function durationOf(event) {
 }
 
 // Meetings starting in [from, to], by start time. All-day and cancelled events are left out.
-function parseFeed(source, { from, to }) {
+function parseFeed(source, { from, to, onSkipped } = {}) {
   if (typeof source !== "string" || !/^\uFEFF?BEGIN:VCALENDAR/.test(source)) throw new Error("That is not a calendar");
   const text = source.replace(/\r\n/g, "\n").replace(/\n[ \t]/g, "");
   const first = stamp(from - PAD);
   const last = stamp(to + PAD);
   const kept = blocks(text, "VEVENT").filter((block) => worthParsing(block, first, last));
-  const mini = ["BEGIN:VCALENDAR", "VERSION:2.0", ...blocks(text, "VTIMEZONE"), ...kept, "END:VCALENDAR"].join("\r\n").replace(/\r?\n/g, "\r\n");
-  const events = new ICAL.Component(ICAL.parse(mini)).getAllSubcomponents("vevent");
-
+  // Each event is read on its own, so one that ical.js cannot read costs only itself.
+  let skipped = 0;
+  const read = (parts) => {
+    try {
+      const text = ["BEGIN:VCALENDAR", "VERSION:2.0", ...parts, "END:VCALENDAR"].join("\n").replace(/\n/g, "\r\n");
+      return new ICAL.Component(ICAL.parse(text));
+    } catch {
+      skipped += 1;
+      return null;
+    }
+  };
+  const zones = blocks(text, "VTIMEZONE").filter((zone) => read([zone]));
+  const events = [];
+  for (const block of kept) {
+    const component = read([...zones, block]);
+    if (component) events.push(component.getFirstSubcomponent("vevent"));
+  }
   const found = new Map();
   const add = (event, start, end) => {
     if (start < from || start > to || cancelled(event)) return;
@@ -95,8 +109,12 @@ function parseFeed(source, { from, to }) {
   // The occurrences that have an event of their own (moved, changed or cancelled), per series.
   const overridden = new Set();
   for (const event of events) {
-    const id = event.getFirstPropertyValue("recurrence-id");
-    if (id) overridden.add(event.getFirstPropertyValue("uid") + "@" + id.toJSDate().getTime());
+    try {
+      const id = event.getFirstPropertyValue("recurrence-id");
+      if (id) overridden.add(event.getFirstPropertyValue("uid") + "@" + id.toJSDate().getTime());
+    } catch {
+      // Counted below, when the event itself fails to read.
+    }
   }
 
   for (const event of events) {
@@ -120,9 +138,10 @@ function parseFeed(source, { from, to }) {
         if (!overridden.has(uid + "@" + start)) add(event, start, start + length);
       }
     } catch {
-      // One event ical.js cannot read must not hide the rest of the calendar.
+      skipped += 1;
     }
   }
+  if (skipped && typeof onSkipped === "function") onSkipped(skipped);
   return [...found.values()].sort((a, b) => a.start - b.start);
 }
 

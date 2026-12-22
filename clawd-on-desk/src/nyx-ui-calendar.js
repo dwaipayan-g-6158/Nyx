@@ -136,7 +136,8 @@ function create(deps) {
     const wait = Math.round((due[0].start - now()) / MIN);
     const when = wait > 0 ? "in " + wait + " min" : "starting now";
     notify(due.length > 1 ? due.length + " meetings " + when : due[0].title + " - " + when, keys);
-    if (!flag("isDnd") && !flag("isPetHidden")) openCard(keys);
+    // isQuiet: a call is being recorded, and the card would open over the recording indicator.
+    if (!flag("isDnd") && !flag("isPetHidden") && !flag("isQuiet")) openCard(keys);
   }
 
   function remindDue() {
@@ -171,7 +172,8 @@ function create(deps) {
   async function load(url) {
     const text = await download(url);
     try {
-      return parseFeed(text, { from: now() - BEHIND_MS, to: now() + AHEAD_MS });
+      const onSkipped = (count) => log("entries that could not be read:", count);
+      return parseFeed(text, { from: now() - BEHIND_MS, to: now() + AHEAD_MS, onSkipped });
     } catch {
       throw new CheckError(MSG.notCalendar);
     }

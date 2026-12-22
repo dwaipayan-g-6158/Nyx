@@ -100,6 +100,20 @@ test("only https meeting pages on known hosts may be opened", () => {
   ]) assert.equal(isJoinUrl(bad), false, bad);
 });
 
+test("one unreadable event or time zone does not hide the rest", () => {
+  const good = vevent({ uid: "g", start: "TZID=Asia/Kolkata:20261223T100000" });
+  const bad = [
+    vevent({ uid: "b1", start: ":20261223T050000Z", extra: ["this line has no colon"] }),
+    vevent({ uid: "b2", start: ":20261223T050000Z", extra: ["RECURRENCE-ID:nonsense"] }),
+    vevent({ uid: "b3", start: ":20261223T050000Z", extra: ["RRULE:FREQ=SOMETIMES"] }),
+    "BEGIN:VTIMEZONE\r\nbroken\r\nEND:VTIMEZONE",
+  ];
+  let skipped = 0;
+  const list = parseFeed(calendar([...bad, good]), { ...day, onSkipped: (n) => { skipped = n; } });
+  assert.ok(list.some((m) => m.start === at("2026-12-23T10:00:00+05:30")), "the good meeting keeps its zone");
+  assert.ok(skipped >= 2, "skipped " + skipped);
+});
+
 test("text that is not a calendar is refused", () => {
   assert.throws(() => parseFeed("<html>sign in</html>", day), /not a calendar/);
   assert.deepEqual(parseFeed(calendar([]), day), []);

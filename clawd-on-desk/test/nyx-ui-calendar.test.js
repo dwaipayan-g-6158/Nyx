@@ -107,11 +107,11 @@ test("meetings due together share one card and one notification", async () => {
   assert.deepEqual(r.call("getState").card.map((m) => m.joinable), [true, false]);
 });
 
-test("Do Not Disturb and a hidden pet keep the card away; clicking the notification opens it without joining", async () => {
-  for (const flags of [{ dnd: true }, { hidden: true }]) {
-    const r = await started({ at: START - 5 * MIN, flags: { ...flags, quiet: true } });
+test("Do Not Disturb, a hidden pet and a recorded call keep the card away; clicking the notification opens it without joining", async () => {
+  for (const flags of [{ dnd: true }, { hidden: true }, { quiet: true }]) {
+    const r = await started({ at: START - 5 * MIN, flags });
     assert.equal(r.open, false);
-    assert.equal(r.toasts[0].silent, true);
+    assert.equal(r.toasts[0].silent, !!flags.quiet);
     r.domain.openCard(r.toasts[0].ids);
     assert.equal(r.open, true);
     assert.deepEqual(r.opened, []);

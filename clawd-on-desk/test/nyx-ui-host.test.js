@@ -82,6 +82,17 @@ function makeHost(overrides = {}) {
   return { host, timers, logs };
 }
 
+test("a showInactive surface is shown without taking focus", () => {
+  const def = { width: 360, height: 220, frame: false, transparent: false, alwaysOnTop: true, anchor: "pet", idleCloseMs: 1000, material: "none", showInactive: true };
+  const { host } = makeHost({ getSurface: () => def });
+  const win = host.open("meeting");
+  win.showInactive = () => { win.inactive = true; };
+  win.emit("ready-to-show");
+  assert.equal(win.inactive, true);
+  assert.equal(win.shown, false);
+  assert.equal(win.focusCount, 0);
+});
+
 test("open creates one isolated window and loads host.html with the surface query", () => {
   const { host } = makeHost();
   const win = host.open("hello");

@@ -95,7 +95,7 @@ Nyx can remind you of the meetings in your Zoho Calendar and open their join lin
 2. In Nyx, open **Settings > Reminders**, paste the link under **Zoho Calendar** and choose **Connect**.
 
 - **What you get.** 5 minutes before a meeting, a card beside the pet and a Windows notification. The card has **Join** (when the meeting has a Zoho Meeting, Teams, Zoom, Google Meet or Webex link), **Remind me at start** and **Dismiss**. It closes by itself 5 minutes after the start. All-day events do not remind.
-- **Quiet states.** With Do Not Disturb on or the pet hidden you get the notification only; click it to open the card. The notification is silent while a call is recorded.
+- **Quiet states.** With Do Not Disturb on, the pet hidden or a call being recorded you get the notification only (silent during a recording); click it to open the card.
 - **Delay.** Nyx reads the calendar at start and every 15 minutes (**Check now** reads it at once). A meeting added or moved less than about 15 minutes before it starts can be missed, and Zoho itself may take a while to publish a change.
 - **Limits.** Nyx must be running and the PC awake. A meeting you declined may still remind. One calendar at a time.
 - **The link works like a password.** Anyone who has it can read your whole calendar. Nyx keeps it encrypted on this PC and shows only its host and last four characters. To replace it, choose **Reset** next to Private URL in Zoho, then **Remove** in Nyx and paste the new one.
