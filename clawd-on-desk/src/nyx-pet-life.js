@@ -310,6 +310,21 @@ function createPetLife(deps) {
     lastSeen = { x, y };
   }
 
+  // The highest the window may go: an arc must not carry the visible pet above the top of the screen it is on. The
+  // window may already be higher than that at either end (a window top near the screen top), and it keeps that.
+  function arcCeiling(start, to) {
+    const f = frame();
+    const areas = call("getWorkAreas") || [];
+    if (!f || !areas.length) return -Infinity;
+    const topAt = (x) => {
+      const cx = x - f.offsetX;
+      const a = areas.find((w) => cx >= w.x && cx < w.x + w.width) || areas[0];
+      return a.y;
+    };
+    const limit = Math.max(topAt(start.x), topAt(to.x)) + f.offsetY + f.height;
+    return Math.min(limit, start.y, to.y);
+  }
+
   function glide(token, to, ms, { arc = 0, gravity = false, guard = null } = {}) {
     return new Promise((resolve) => {
       const start = call("getBounds");
@@ -317,6 +332,7 @@ function createPetLife(deps) {
       if (!token.size) token.size = petSize(); // one size for the whole trip or walk home
       const t0 = now();
       const duration = Math.max(FRAME_MS, ms);
+      const ceiling = arc ? arcCeiling(start, to) : -Infinity;
       moving = true;
       const done = (ok) => {
         moving = false;
@@ -329,7 +345,7 @@ function createPetLife(deps) {
         const t = clamp((now() - t0) / duration, 0, 1);
         const e = gravity ? t * t : arc ? t : t * (2 - t);
         const x = start.x + (to.x - start.x) * e;
-        const y = start.y + (to.y - start.y) * e - (arc ? 4 * arc * t * (1 - t) : 0);
+        const y = Math.max(ceiling, start.y + (to.y - start.y) * e - (arc ? 4 * arc * t * (1 - t) : 0));
         moveWindow(Math.round(x), Math.round(y), token.size);
         if (t >= 1) return done(true);
         token.timer = setTimeoutFn(step, FRAME_MS);

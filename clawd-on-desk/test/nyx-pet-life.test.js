@@ -845,3 +845,25 @@ test("a rescue at home that busy interrupts is taken up again when busy ends", a
   assert.deepStrictEqual(w.world.home, { x: w.world.bounds.x, y: 840 });
   life.dispose();
 });
+
+test("a jump between window tops near the top of the screen keeps the pet's visible part on the screen", async () => {
+  // Pet on window A (feet y 180, window y -20); it climbs to window B (feet y 150): the arc must not leave the screen.
+  const draws = [0, 0.99, 0.5, 0, 0.5, 0];
+  let i = 0;
+  const w = fakeWorld({ random: () => (i < draws.length ? draws[i++] : 0.99) });
+  w.world.windows = [{ id: 1, x: 100, y: 180, width: 500, height: 400 }, { id: 2, x: 800, y: 150, width: 500, height: 400 }];
+  w.world.bounds = { x: 300, y: -20, width: 200, height: 200 };
+  w.world.home = { x: 300, y: -20 };
+  const ys = [];
+  const move = w.deps.moveWindow;
+  w.deps.moveWindow = (x, y, size) => { ys.push(y); move(x, y, size); };
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(8000);
+  assert.ok(await advanceUntil(w.advance, () => ys.length > 20, 4000), "the jump ran");
+  await w.advance(15000);
+  // The window's transparent top margin is 50 px: the visible pet is on screen while the window y is at least -50.
+  assert.ok(Math.min(...ys) >= -50, "highest the window went: " + Math.min(...ys));
+  assert.ok(ys.some((y) => y === -50), "it did jump up to window B (window y -50)");
+  life.dispose();
+});
