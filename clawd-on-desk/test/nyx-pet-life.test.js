@@ -353,3 +353,68 @@ test("after mini mode the home follows the pet to where mini put it back", async
   assert.strictEqual(world.bounds.x, 1690);
   life.dispose();
 });
+
+// On a fractionally scaled display (150 %) the host reads a window's size back rounded outward, so applying
+// { ...getBounds(), x, y } on every frame grows the pet by a pixel or two each step. Pet life sets the size on every
+// frame instead, as a drag does.
+function driftingMoveWindow(world, sizes) {
+  return (x, y, size) => {
+    sizes.push(size);
+    world.bounds.x = x;
+    world.bounds.y = y;
+    world.bounds.width = size ? size.width : world.bounds.width + 1;
+    world.bounds.height = size ? size.height : world.bounds.height + 1;
+  };
+}
+
+test("every frame of a trip and of the walk home sets the pet's size, so the read-back cannot grow it", async () => {
+  const sizes = [];
+  const { world, deps, advance } = fakeWorld({
+    getPetSize: () => ({ width: 200, height: 200 }),
+    moveWindow: (x, y, size) => driftingMoveWindow(world, sizes)(x, y, size),
+  });
+  const life = createPetLife(deps);
+  life.setEnabled(true);
+  await advance(60000);
+  assert.ok(sizes.length > 0, "the pet moved");
+  world.level = "busy"; // ends any trip and sends the pet home
+  await advance(30000);
+  assert.deepStrictEqual(sizes.filter((s) => !s || s.width !== 200 || s.height !== 200), [], "every frame carried the size");
+  assert.deepStrictEqual({ w: world.bounds.width, h: world.bounds.height }, { w: 200, h: 200 });
+  assert.deepStrictEqual({ x: world.bounds.x, y: world.bounds.y }, world.home);
+  life.dispose();
+});
+
+test("a pet that already grew shrinks back to its size on the walk home", async () => {
+  const sizes = [];
+  const { world, deps, advance } = fakeWorld({
+    getPetSize: () => ({ width: 200, height: 200 }),
+    moveWindow: (x, y, size) => driftingMoveWindow(world, sizes)(x, y, size),
+  });
+  world.level = "busy";
+  world.canAnimate = false;
+  world.bounds = { x: 1200, y: 840, width: 215, height: 221 };
+  const life = createPetLife(deps);
+  life.setEnabled(true);
+  await advance(5000);
+  assert.deepStrictEqual({ w: world.bounds.width, h: world.bounds.height }, { w: 200, h: 200 });
+  assert.deepStrictEqual({ x: world.bounds.x, y: world.bounds.y }, world.home);
+  life.dispose();
+});
+
+test("without getPetSize a walk keeps the size the pet had when it set off", async () => {
+  const sizes = [];
+  const { world, deps, advance } = fakeWorld({
+    moveWindow: (x, y, size) => driftingMoveWindow(world, sizes)(x, y, size),
+  });
+  world.level = "busy";
+  world.canAnimate = false;
+  world.bounds.x = 1200;
+  const life = createPetLife(deps);
+  life.setEnabled(true);
+  await advance(5000);
+  assert.ok(sizes.length > 0);
+  assert.deepStrictEqual(sizes.filter((s) => !s || s.width !== 200 || s.height !== 200), []);
+  assert.deepStrictEqual({ w: world.bounds.width, h: world.bounds.height }, { w: 200, h: 200 });
+  life.dispose();
+});

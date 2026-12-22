@@ -331,3 +331,52 @@ test("a hit rect that is neither shape does not hop and does not throw", () => {
   assert.equal(hop.hop(ringOn(world.hitOf())), false);
   assert.equal(hop.isHopped(), false);
 });
+
+// The host reads a window's size back rounded outward on a fractionally scaled display, so a position-only move that
+// re-applies { ...getBounds(), x, y } grows the pet a pixel or two per frame (seen on a 150 % display: 162 px -> 180 px
+// across one hop). The hop sets the size on every frame, as a drag does.
+for (const reduced of [false, true]) {
+  test(`every frame of the hop out and back sets the pet's size, so the read-back cannot grow it (reduced motion: ${reduced})`, () => {
+    const sizes = [];
+    const { world, hop } = makeWorld({
+      reducedMotion: () => reduced,
+      applyPosition: (x, y, size) => {
+        sizes.push(size);
+        world.frames.push([x, y]);
+        world.pet = {
+          ...world.pet,
+          x,
+          y,
+          width: size ? size.width : world.pet.width + 1,
+          height: size ? size.height : world.pet.height + 1,
+        };
+      },
+    });
+    assert.equal(hop.hop(ringOn(world.hitOf())), true);
+    world.run(HOP_OUT_MS + 50);
+    hop.back();
+    world.run(HOP_BACK_MS + 50);
+    assert.ok(sizes.length >= 2, "the pet moved out and back");
+    assert.deepEqual(sizes.filter((s) => !s || s.width !== 200 || s.height !== 200), []);
+    assert.deepEqual({ w: world.pet.width, h: world.pet.height }, { w: 200, h: 200 });
+    assert.equal(hop.isHopped(), false);
+  });
+}
+
+test("the hop uses the size the host gives the pet, not a size read back from the window", () => {
+  const sizes = [];
+  const { world, hop } = makeWorld({
+    getPetSize: () => ({ width: 180, height: 180 }),
+    applyPosition: (x, y, size) => {
+      sizes.push(size);
+      world.pet = { ...world.pet, x, y, width: size ? size.width : world.pet.width + 1, height: size ? size.height : world.pet.height + 1 };
+    },
+  });
+  world.pet = { ...world.pet, width: 201, height: 201 }; // already grown by an earlier read-back
+  assert.equal(hop.hop(ringOn(world.hitOf())), true);
+  world.run(HOP_OUT_MS + 50);
+  hop.back();
+  world.run(HOP_BACK_MS + 50);
+  assert.deepEqual(sizes.filter((s) => !s || s.width !== 180 || s.height !== 180), []);
+  assert.deepEqual({ w: world.pet.width, h: world.pet.height }, { w: 180, h: 180 });
+});

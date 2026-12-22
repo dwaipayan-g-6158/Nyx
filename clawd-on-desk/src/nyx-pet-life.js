@@ -219,11 +219,23 @@ function createPetLife(deps) {
     });
   }
 
+  // The size every frame of a move sets. Never the window's own read-back size: on a fractionally scaled
+  // display (150 %) the host reads a size back rounded outward, so re-applying it grew the pet a pixel or two
+  // per frame (162 px -> 180 px in one ring hop). A drag sets a fixed size the same way.
+  function petSize() {
+    const given = call("getPetSize");
+    if (given && Number.isFinite(given.width) && Number.isFinite(given.height) && given.width > 0 && given.height > 0) {
+      return { width: given.width, height: given.height };
+    }
+    const b = call("getBounds");
+    return b ? { width: b.width, height: b.height } : null;
+  }
+
   // Moves the window from where it is to (x, y) over ms. path(t) bends it
   // (an arc for a jump, gravity for a fall). Resolves false when cancelled
   // or when guard() turns false on a frame.
-  function moveWindow(x, y) {
-    call("moveWindow", x, y);
+  function moveWindow(x, y, size) {
+    call("moveWindow", x, y, size || undefined);
     lastSeen = { x, y };
   }
 
@@ -231,6 +243,7 @@ function createPetLife(deps) {
     return new Promise((resolve) => {
       const start = call("getBounds");
       if (!start || token.cancelled) return resolve(false);
+      if (!token.size) token.size = petSize(); // one size for the whole trip or walk home
       const t0 = now();
       const duration = Math.max(FRAME_MS, ms);
       moving = true;
@@ -246,7 +259,7 @@ function createPetLife(deps) {
         const e = gravity ? t * t : arc ? t : t * (2 - t);
         const x = start.x + (to.x - start.x) * e;
         const y = start.y + (to.y - start.y) * e - (arc ? 4 * arc * t * (1 - t) : 0);
-        moveWindow(Math.round(x), Math.round(y));
+        moveWindow(Math.round(x), Math.round(y), token.size);
         if (t >= 1) return done(true);
         token.timer = setTimeoutFn(step, FRAME_MS);
       };

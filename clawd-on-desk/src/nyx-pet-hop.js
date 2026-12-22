@@ -53,6 +53,7 @@ function createPetHop(deps = {}) {
   const syncHitWin = deps.syncHitWin || (() => {});
   const repositionAnchoredSurfaces = deps.repositionAnchoredSurfaces || (() => {});
   const getHitRect = deps.getHitRect;
+  const getPetSize = deps.getPetSize;
   const getWorkArea = deps.getWorkArea;
   const isBlocked = deps.isBlocked || (() => false);
   const reducedMotion = deps.reducedMotion || (() => false);
@@ -63,6 +64,7 @@ function createPetHop(deps = {}) {
 
   let phase = "idle"; // idle | out | hopped | back
   let home = null;    // the pet's bounds before the hop
+  let petSize = null; // the size every frame sets (see sizeFor)
   let settled = null; // where the pet was last seen after we moved it
   let timer = null;
   let token = 0;
@@ -91,6 +93,7 @@ function createPetHop(deps = {}) {
     token += 1;
     phase = "idle";
     home = null;
+    petSize = null;
     settled = null;
   }
 
@@ -98,10 +101,23 @@ function createPetHop(deps = {}) {
     return !settled || Math.abs(bounds.x - settled.x) > MOVED_TOLERANCE_PX || Math.abs(bounds.y - settled.y) > MOVED_TOLERANCE_PX;
   }
 
+  // The size each frame sets: the one the host gives the pet, else the one it had when the hop began. Never a size
+  // read back from the window per frame: on a fractionally scaled display the host reads it back rounded outward,
+  // so re-applying it grew the pet a pixel or two per frame (162 px -> 180 px in one hop).
+  function sizeFor(bounds) {
+    try {
+      const given = getPetSize ? getPetSize() : null;
+      if (given && isNumber(given.width) && isNumber(given.height) && given.width > 0 && given.height > 0) {
+        return { width: given.width, height: given.height };
+      }
+    } catch { /* fall back to the size the pet had */ }
+    return { width: bounds.width, height: bounds.height };
+  }
+
   // One position, the way a drag or a roam moves the pet. False when the pet cannot be moved at all.
   function place(x, y) {
     try {
-      applyPosition(Math.round(x), Math.round(y));
+      applyPosition(Math.round(x), Math.round(y), petSize || undefined);
     } catch {
       return false;
     }
@@ -171,6 +187,7 @@ function createPetHop(deps = {}) {
     stopTimer();
     token += 1;
     home = origin;
+    petSize = sizeFor(origin);
     settled = { x: live.x, y: live.y };
     phase = "out";
     if (reducedMotion()) {

@@ -3900,10 +3900,27 @@ const _roamCtx = {
 };
 const _roam = require("./roam")(_roamCtx);
 
+// ── Nyx pet moves: pet life and the ring hop move the window every frame with a fixed size ──
+// applyPetWindowPosition re-applies the size it reads back from the window. On a fractionally scaled display
+// (150 %) that read-back is rounded outward, so every frame grew the pet by a pixel or two (162 px -> 180 px in
+// one ring hop, seen on the installed 2.1.1). A drag sets a fixed size on every frame; so do these.
+function nyxPetSizeAt(bounds) {
+  if (!bounds) return null;
+  const wa = getNearestWorkArea(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  const size = getEffectiveCurrentPixelSize(wa);
+  return size && size.width > 0 && size.height > 0 ? { width: size.width, height: size.height } : null;
+}
+function applyNyxPetMove(x, y, size) {
+  return size
+    ? applyPetWindowBounds({ x, y, width: size.width, height: size.height })
+    : applyPetWindowPosition(x, y);
+}
+
 // ── Nyx pet hop: the pet steps aside while the radial ring is open ──
 petHop = createPetHop({
   getBounds: () => getPetWindowBounds(),
-  applyPosition: (x, y) => applyPetWindowPosition(x, y),
+  getPetSize: () => nyxPetSizeAt(getPetWindowBounds()),
+  applyPosition: (x, y, size) => applyNyxPetMove(x, y, size),
   syncHitWin: () => syncHitWin(),
   repositionAnchoredSurfaces: () => repositionAnchoredFloatingSurfaces(),
   getHitRect: (bounds) => getHitRectScreen(bounds),
@@ -4011,8 +4028,15 @@ nyxPetLife = createPetLife({
       bottom: b.y + b.height - (margins.bottom || 0),
     };
   },
-  moveWindow: (x, y) => {
-    applyPetWindowPosition(x, y);
+  // The size at home, the one a drag, a restart and a display change give the pet; kept for the whole trip,
+  // also on another monitor.
+  getPetSize: () => {
+    const b = getPetWindowBounds();
+    const home = _settingsController.get("nyxPetHome");
+    return nyxPetSizeAt(b && home && Number.isFinite(home.x) && Number.isFinite(home.y) ? { ...b, x: home.x, y: home.y } : b);
+  },
+  moveWindow: (x, y, size) => {
+    applyNyxPetMove(x, y, size);
     syncHitWin();
     repositionAnchoredFloatingSurfaces();
     if (bubbleFollowPet && pendingPermissions.length) repositionFloatingBubbles();
