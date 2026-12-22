@@ -49,12 +49,23 @@ def frame_db(samples: array.array, rate: int, frame_ms: int = 20) -> list[float]
     return out
 
 
+FLOOR_DB = -50.0
+QUIET_FLOOR_DB = -70.0
+QUIET_TRACK_DB = -45.0
+
+
 def _threshold(db: list[float]) -> float:
     ordered = sorted(db)
     p10 = ordered[int(0.1 * (len(ordered) - 1))]
+    loud = ordered[int(0.99 * (len(ordered) - 1))]
+    # A track whose loud frames (the 99th percentile, so a pop does not set it) sit under -45 dBFS is a
+    # low-gain microphone or a low-volume loopback: its speech runs at -50 to -65 dBFS and Whisper reads it
+    # cleanly, so it is read down to -70 dBFS, where recording noise starts. Any other track keeps -50: a lower
+    # floor there merges faint noise bursts into the speech and Whisper then returns nothing for the chunk.
+    floor = QUIET_FLOOR_DB if loud < QUIET_TRACK_DB else FLOOR_DB
     # Above the noise floor, but never stricter than -35 dBFS, so a track
     # that is mostly speech keeps its speech.
-    return max(-50.0, min(p10 + 12.0, -35.0))
+    return max(floor, min(p10 + 12.0, -35.0))
 
 
 def speech_regions(

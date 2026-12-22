@@ -314,3 +314,102 @@ def test_a_segment_inside_one_piece_is_unchanged():
     body = {"segments": [{"start": 2.6, "end": 4.0, "text": "All in the second piece.", "no_speech_prob": 0.0}]}
     (seg,) = segments_from_verbose(body, chunk, "Them")
     assert (seg.start_ms, seg.end_ms) == (10100, 11500)
+
+
+def _logged(logger) -> str:
+    args = logger.info.call_args.args
+    return args[0] % args[1:]
+
+
+@pytest.mark.asyncio
+async def test_transcribe_track_logs_what_the_track_held_and_never_the_words():
+    pcm = array.array("h", _silence(1000) + _tone(2000) + _silence(1000))
+
+    async def call(wav: bytes) -> dict:
+        return {"segments": [{"start": 0.0, "end": 1.0, "text": "secret words"}]}
+
+    with patch("gateway.transcribe_long.get_logger") as get_logger:
+        await transcribe_track(pcm, RATE, "You", call, lambda p: None)
+    line = _logged(get_logger.return_value)
+    assert "You" in line and "4.0 s" in line and "1 speech span" in line
+    assert "dBFS" in line
+    assert "secret" not in line
+
+
+@pytest.mark.asyncio
+async def test_transcribe_track_logs_a_track_with_no_speech_and_an_empty_one():
+    async def call(wav: bytes) -> dict:
+        raise AssertionError("no speech, no call")
+
+    with patch("gateway.transcribe_long.get_logger") as get_logger:
+        await transcribe_track(array.array("h", _silence(3000)), RATE, "Them", call, lambda p: None)
+        silent = _logged(get_logger.return_value)
+        await transcribe_track(array.array("h"), RATE, "You", call, lambda p: None)
+        empty = _logged(get_logger.return_value)
+    assert "Them" in silent and "3.0 s" in silent and "0 speech span" in silent
+    assert "You" in empty and "0.0 s" in empty and "0 speech span" in empty
+
+
+def test_a_segment_that_is_only_a_whisper_non_speech_tag_is_dropped():
+    chunk = Chunk(1000, 4000, [(1000, 4000)])
+    body = {"segments": [
+        {"start": 0.0, "end": 1.0, "text": " [BLANK_AUDIO]", "no_speech_prob": 0.0},
+        {"start": 1.0, "end": 2.0, "text": " (silence)", "no_speech_prob": 0.0},
+        {"start": 2.0, "end": 3.0, "text": " Okay [laughs] fine.", "no_speech_prob": 0.0},
+    ]}
+    assert [s.text for s in segments_from_verbose(body, chunk, "You")] == ["Okay [laughs] fine."]
+    assert segments_from_verbose({"text": " [BLANK_AUDIO] "}, chunk, "You") == []
+
+
+# whisper-server reports a stale no_speech_prob for the first request after one that held only noise: measured 0.80
+# on a clear sentence, and 0.08 when the same request was asked again. Reading that value as "no speech" threw the
+# sentence away.
+def _voiced(prob: float, text: str = "I will send the deck.") -> dict:
+    return {"segments": [{"start": 0.0, "end": 2.0, "text": text, "no_speech_prob": prob}]}
+
+
+@pytest.mark.asyncio
+async def test_a_chunk_held_back_as_no_speech_is_asked_again_once():
+    pcm = array.array("h", _silence(1000) + _tone(2000) + _silence(1000))
+    answers = [_voiced(0.8), _voiced(0.05)]
+    sent: list[bytes] = []
+
+    async def call(wav: bytes) -> dict:
+        sent.append(wav)
+        return answers[len(sent) - 1]
+
+    segs = await transcribe_track(pcm, RATE, "You", call, lambda p: None)
+    assert [s.text for s in segs] == ["I will send the deck."]
+    assert len(sent) == 2 and sent[0] == sent[1]
+
+
+@pytest.mark.asyncio
+async def test_a_chunk_whisper_still_calls_no_speech_on_the_second_ask_stays_dropped():
+    pcm = array.array("h", _silence(1000) + _tone(2000) + _silence(1000))
+    sent: list[bytes] = []
+
+    async def call(wav: bytes) -> dict:
+        sent.append(wav)
+        return _voiced(0.9, "Thanks for watching!")
+
+    assert await transcribe_track(pcm, RATE, "You", call, lambda p: None) == []
+    assert len(sent) == 2
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("body", [
+    _voiced(0.05),
+    {"segments": []},
+    {"segments": [{"start": 0.0, "end": 1.0, "text": " [BLANK_AUDIO]", "no_speech_prob": 0.9}]},
+    {"segments": [{"start": 0.0, "end": 1.0, "text": "   ", "no_speech_prob": 0.9}]},
+])
+async def test_a_chunk_is_not_asked_again_without_text_held_back_as_no_speech(body):
+    pcm = array.array("h", _silence(1000) + _tone(2000) + _silence(1000))
+    sent: list[bytes] = []
+
+    async def call(wav: bytes) -> dict:
+        sent.append(wav)
+        return body
+
+    await transcribe_track(pcm, RATE, "You", call, lambda p: None)
+    assert len(sent) == 1

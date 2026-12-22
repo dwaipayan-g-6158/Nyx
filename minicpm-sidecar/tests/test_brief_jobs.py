@@ -406,3 +406,17 @@ def test_register_brief_reads_calls_dir_default(tmp_path, monkeypatch):
     assert brief_jobs_mod.default_calls_dir() == Path.home() / ".minicpm" / "calls"
     monkeypatch.setenv("NYX_CALLS_DIR", str(tmp_path))
     assert brief_jobs_mod.default_calls_dir() == tmp_path
+
+
+def test_an_audio_job_with_no_speech_in_either_track_finishes_empty_and_says_so(env):
+    you, them = env["calls"] / "you.wav", env["calls"] / "them.wav"
+    you.write_bytes(_wav([0] * RATE * 3))
+    them.write_bytes(_wav([0] * RATE * 3))
+    with patch("gateway.brief_jobs.get_logger") as get_logger:
+        with TestClient(env["app"]) as client:
+            job = client.post("/api/brief", json={"you": str(you), "them": str(them)}).json()["job_id"]
+            body = wait_status(client, job, {"done", "error"})
+    assert body["status"] == "done", body
+    assert body["result"]["transcript"] == []
+    warned = [c.args[0] % c.args[1:] for c in get_logger.return_value.warning.call_args_list]
+    assert any("no speech" in w for w in warned), warned

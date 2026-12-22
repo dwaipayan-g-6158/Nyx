@@ -272,6 +272,11 @@ class BriefJobs:
             them = await transcribe_track(them_pcm, them_rate, "Them", call, progress(0.25))
         finally:
             await self._stop_whisper()
+        if not you and not them:
+            get_logger().warning(
+                "brief job: no speech was transcribed from either track (you %.1f s, them %.1f s); the transcript is empty",
+                len(you_pcm) / you_rate, len(them_pcm) / them_rate,
+            )
         return merge_tracks(you, them)
 
 

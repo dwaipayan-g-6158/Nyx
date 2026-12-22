@@ -27,7 +27,7 @@ from typing import Awaitable, Callable, Literal, Optional
 import httpx
 
 from .audio_trim import frame_db, read_wav_pcm16, speech_regions
-from .log_setup import resolve_log_dir
+from .log_setup import get_logger, resolve_log_dir
 from .lowprio import set_priority
 from .whisper_client import WhisperServer
 
@@ -141,8 +141,23 @@ def plan_chunks(
     return chunks
 
 
+_NON_SPEECH_TAG = re.compile(r"[\[(][^\[\]()]{1,40}[\])]")
+
+
 def _clean(text: str) -> str:
-    return " ".join(str(text or "").split())
+    text = " ".join(str(text or "").split())
+    # Whisper writes [BLANK_AUDIO], (silence) and the like for sound it takes to be no speech; a segment
+    # that is only such a tag is not a transcript.
+    return "" if _NON_SPEECH_TAG.fullmatch(text) else text
+
+
+def _held_back_as_no_speech(body: dict) -> bool:
+    """True when the response has text that only the no-speech check kept out."""
+    raw = body.get("segments")
+    return isinstance(raw, list) and any(
+        isinstance(s, dict) and float(s.get("no_speech_prob", 0.0) or 0.0) > NO_SPEECH_MAX and _clean(s.get("text", ""))
+        for s in raw
+    )
 
 
 def segments_from_verbose(body: dict, chunk: Chunk, speaker: Speaker) -> list[Segment]:
@@ -322,11 +337,23 @@ async def transcribe_track(
     on_progress: Callable[[float], None],
 ) -> list[Segment]:
     db = await asyncio.to_thread(frame_db, pcm, rate)
-    chunks = plan_chunks(speech_regions(db), gap_ms=PIECE_GAP_MS)
+    regions = speech_regions(db)
+    # Levels and counts only, never words: the one line that tells an empty transcript from a quiet or silent track.
+    get_logger().info(
+        "call track %s: %.1f s, loudest frame %.0f dBFS, %d speech span(s) totalling %.1f s",
+        speaker, len(pcm) / rate, max(db, default=-96.0), len(regions), sum(end - start for start, end in regions) / 1000,
+    )
+    chunks = plan_chunks(regions, gap_ms=PIECE_GAP_MS)
     out: list[Segment] = []
     for i, chunk in enumerate(chunks):
         wav = _wav_bytes(_chunk_pcm(pcm, rate, chunk), rate)
-        for seg in segments_from_verbose(await call(wav), chunk, speaker):
+        body = await call(wav)
+        segments = segments_from_verbose(body, chunk, speaker)
+        if not segments and _held_back_as_no_speech(body):
+            # whisper-server reports a stale no_speech_prob for the first request after one that held only
+            # noise (0.80 on a clear sentence, 0.08 when asked again), so ask once more before dropping the text.
+            segments = segments_from_verbose(await call(wav), chunk, speaker)
+        for seg in segments:
             if out and seg.start_ms < out[-1].end_ms:
                 seg = dedupe_overlap(out[-1], seg)
             if seg.text:
