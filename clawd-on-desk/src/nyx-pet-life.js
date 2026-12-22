@@ -705,7 +705,7 @@ function createPetLife(deps) {
   function watchdog() {
     const b = call("getBounds");
     if (b && ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return escalate("non-finite position", 4), true;
-    if (b && !onAnyScreen(b)) return escalate("off screen", 3), true;
+    if (b && !homing && !onAnyScreen(b)) return escalate("off screen", 3), true; // a walk home already under way is bringing it back
     const t = now();
     if (trip && t - trip.startedAt > wd.tripCapMs) return escalate("trip overran", 1), true;
     if (homing && t - homing.startedAt > wd.homingCapMs) return escalate("walk home overran", 1), true;
@@ -810,12 +810,35 @@ function createPetLife(deps) {
     nextTripAt = now() + cfg().quietMs;
   }
 
-  // Displays changed: a home that is off every screen moves onto one.
+  // A display changed or the PC slept: whatever a trip or a walk home planned on the old screens is void.
+  function endForNewTerrain() {
+    cancel(trip);
+    cancel(homing);
+    trip = null;
+    homing = null;
+    progress = null;
+    terrainAt = -Infinity;
+    homeOnWindow = undefined;
+    nextTripAt = Math.max(nextTripAt, now() + cfg().quietMs);
+    finishMotion();
+  }
+
+  // Displays changed: the trip ends, a home that is off every screen moves onto one, and the pet walks there quietly.
   function onDisplaysChanged() {
+    endForNewTerrain();
     const h = call("getHome");
-    if (!h) return;
-    const fixed = call("clampHome", h);
+    const fixed = h && call("clampHome", h);
     if (fixed && (fixed.x !== h.x || fixed.y !== h.y)) call("setHome", fixed);
+    if (enabled && call("isGateOpen") !== false && !atHome()) void startHoming({ animate: false });
+  }
+
+  function onSuspend() {
+    endForNewTerrain();
+  }
+
+  // Awake again: the screens and windows may be different, so treat it like a display change.
+  function onResume() {
+    onDisplaysChanged();
   }
 
   return {
@@ -823,6 +846,8 @@ function createPetLife(deps) {
     onDragStart,
     onDragEnd,
     onDisplaysChanged,
+    onSuspend,
+    onResume,
     get enabled() { return enabled; },
     // tick.js: sleep only once the owner is away and the pet is home and still.
     allowSleep: () => !enabled || (activity().level === "away" && !trip && !homing && !moving),

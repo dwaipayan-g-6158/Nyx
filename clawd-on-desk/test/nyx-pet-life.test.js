@@ -767,3 +767,62 @@ test("a window probe slower than 3 ms p95 halves the poll rate and a fast one re
   assert.strictEqual(life.stats().pollMs, 250);
   life.dispose();
 });
+
+// --- Displays and sleep: a trip planned on the old screens is void ---
+
+async function dashTrip(extra = {}) {
+  let i = 0;
+  const logs = [];
+  const w = fakeWorld({ random: () => (i < DASH_DRAWS.length ? DASH_DRAWS[i++] : 0.99), log: (m) => logs.push(m), ...extra });
+  w.logs = logs;
+  w.trips = () => logs.filter((m) => m.includes("trip of")).length;
+  w.life = createPetLife(w.deps);
+  w.life.setEnabled(true);
+  await w.advance(8000);
+  assert.ok(await advanceUntil(w.advance, () => w.world.shown.length > 0, 3000), "the trip started");
+  await w.advance(2500);
+  assert.ok(w.world.bounds.x > 800, "running away from home: " + w.world.bounds.x);
+  return w;
+}
+
+test("a display change mid-trip ends the trip, and the pet is home with no new trip for a while", async () => {
+  const w = await dashTrip();
+  const xAtChange = w.world.bounds.x;
+  w.life.onDisplaysChanged();
+  await w.advance(600);
+  assert.ok(w.world.bounds.x < xAtChange, "heading home, not on to the far edge");
+  await w.advance(7000);
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home);
+  assert.strictEqual(w.trips(), 1, "no second trip yet");
+  w.life.dispose();
+});
+
+test("a monitor removed under the pet moves its home onto the screen that is left and walks it there without the watchdog", async () => {
+  let areas = WA;
+  const w = fakeWorld({ getWorkAreas: () => areas, clampHome: (h) => ({ x: Math.min(h.x, 1700), y: h.y }) });
+  w.world.level = "busy";
+  w.world.bounds = { x: 2500, y: 840, width: 200, height: 200 };
+  w.world.home = { x: 2500, y: 840 };
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(2000);
+  areas = [WA[0]];
+  life.onDisplaysChanged();
+  await w.advance(4000);
+  assert.deepStrictEqual(w.world.home, { x: 1700, y: 840 });
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home);
+  assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 0], "a removed monitor is not a stuck pet");
+  life.dispose();
+});
+
+test("sleep and wake end a trip and hold the next one back", async () => {
+  const w = await dashTrip();
+  w.life.onSuspend();
+  w.life.onResume();
+  await w.advance(7000);
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home);
+  assert.strictEqual(w.trips(), 1, "no new trip right after waking");
+  await w.advance(45000);
+  assert.ok(w.trips() >= 2, "trips resume");
+  w.life.dispose();
+});

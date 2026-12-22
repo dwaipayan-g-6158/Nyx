@@ -4093,6 +4093,9 @@ app.whenReady().then(() => {
   for (const event of ["display-removed", "display-added", "display-metrics-changed"]) {
     screen.on(event, () => { try { nyxPetLife.onDisplaysChanged(); } catch {} });
   }
+  // A trip planned before the PC slept is planned on screens and windows that may have changed.
+  powerMonitor.on("suspend", () => { try { nyxPetLife.onSuspend(); } catch {} });
+  powerMonitor.on("resume", () => { try { nyxPetLife.onResume(); } catch {} });
 });
 
 // Free roam (upstream) stands down while pet life owns the pet's movement.
