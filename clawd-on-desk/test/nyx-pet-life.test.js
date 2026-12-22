@@ -7,6 +7,7 @@ const { classifyActivity } = require("../src/nyx-activity");
 const { resolveMotionFile, motionDuration, lookDirection } = require("../src/nyx-pet-motion");
 const { planTrip, isOuterEdge, footFrame, windowForFeet, createPetLife } = require("../src/nyx-pet-life");
 const { fakeWorld, seq, WA, CODEX_THEME } = require("./helpers/nyx-pet-life-world");
+const { nearCursor } = require("../src/nyx-pet-rescue");
 
 
 test("subtractSpan cuts covered parts out of a span", () => {
@@ -502,3 +503,83 @@ test("a window flapping every 100 ms under the pet causes one rescue and the pet
   assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home);
   life.dispose();
 });
+
+// --- The cursor: the pet never chooses a spot under it and gives way when it comes close ---
+
+test("planTrip never plans a leg whose landing is within the margin of the cursor", () => {
+  const ledges = computeLedges({ workAreas: WA, windows: [{ x: 300, y: 700, width: 600, height: 300 }], petHeight: 100 });
+  const cursor = { x: 1000, y: 1000 };
+  const mulberry32 = (a) => () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  let planned = 0;
+  for (let seed = 1; seed <= 300; seed++) {
+    const legs = planTrip({ feet: { x: 600, y: 1040 }, ledges, halfWidth: 50, height: 100, random: mulberry32(seed), liveliness: "hyper", displayCount: 2, cursor });
+    for (const leg of legs) {
+      if (!leg.to) continue;
+      planned++;
+      assert.ok(!nearCursor(leg.to, 50, 100, cursor, 120), `leg ${JSON.stringify(leg.type)} lands at ${leg.to.x},${leg.to.y} by the cursor`);
+    }
+  }
+  assert.ok(planned > 0, "some legs were still planned");
+});
+
+// Leg 1: a dash right along the floor (draws: 2 legs, no visit, pick the dash). Feet start at x 600 and run to 1870.
+const DASH_DRAWS = [0, 0.99, 0.5];
+
+test("a trip ends and the pet walks home with walking art when the cursor comes near it", async () => {
+  let i = 0;
+  const w = fakeWorld({ random: () => (i < DASH_DRAWS.length ? DASH_DRAWS[i++] : 0.99) });
+  w.world.cursor = null;
+  w.deps.getCursor = () => w.world.cursor;
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(8000);
+  assert.ok(await advanceUntil(w.advance, () => w.world.shown.length > 0, 3000), "the trip started");
+  await w.advance(2500);
+  const xAtCursor = w.world.bounds.x;
+  assert.ok(xAtCursor > 800, "still running away from home: " + xAtCursor);
+  const shownBefore = w.world.shown.length;
+  w.world.cursor = { x: xAtCursor + 100, y: w.world.bounds.y + 150 }; // on the pet
+  await w.advance(600);
+  assert.ok(w.world.bounds.x < xAtCursor, "heading home, not on to the far edge");
+  assert.ok(["run-l.svg", "run-r.svg"].some((f) => w.world.shown.slice(shownBefore).includes(f)), "walking art");
+  w.world.cursor = null;
+  await w.advance(15000);
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home);
+  life.dispose();
+});
+
+test("a cursor on home does not stop the walk home and keeps trips from starting", async () => {
+  const logs = [];
+  const w = fakeWorld({ log: (m) => logs.push(m) });
+  w.world.bounds.x = 1200; // away from home (500, 840)
+  w.world.level = "busy";
+  w.world.cursor = { x: 600, y: 1000 }; // on the pet at home
+  w.deps.getCursor = () => w.world.cursor;
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(10000);
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home, "walked home under the cursor");
+  w.world.level = "present";
+  await w.advance(60000);
+  assert.strictEqual(logs.filter((m) => m.includes("trip of")).length, 0, "no trip while the cursor is on the pet");
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home);
+  w.world.cursor = null;
+  await w.advance(40000);
+  assert.ok(logs.some((m) => m.includes("trip of")), "trips resume once the cursor leaves");
+  life.dispose();
+});
+
+for (const [name, getCursor] of [["throws", () => { throw new Error("no cursor"); }], ["returns null", () => null], ["returns NaN", () => ({ x: NaN, y: NaN })]]) {
+  test(`a getCursor that ${name} means no avoidance and no crash`, async () => {
+    const w = fakeWorld();
+    w.deps.getCursor = getCursor;
+    const life = createPetLife(w.deps);
+    life.setEnabled(true);
+    await w.advance(60000);
+    assert.ok(w.world.shown.length > 0, "still takes trips");
+    w.world.level = "busy";
+    await w.advance(30000);
+    assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home);
+    life.dispose();
+  });
+}

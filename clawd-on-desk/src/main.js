@@ -4084,6 +4084,7 @@ nyxPetLife = createPetLife({
     return { x: Math.round(c.x), y: Math.round(c.y) };
   },
   liveliness: () => _settingsController.get("nyxPetLiveliness"),
+  getCursor: () => screen.getCursorScreenPoint(),
   reducedMotion: () => _settingsController.get("nyxReducedMotion") === true,
   log: (message) => console.log(`Nyx: ${message}`),
 });

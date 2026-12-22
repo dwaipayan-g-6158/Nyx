@@ -13,7 +13,7 @@
 // Pure planning helpers are exported for tests; createPetLife owns timers.
 
 const { computeLedges, ledgeAt, ledgeBelow, createTerrainTracker } = require("./nyx-pet-world");
-const { pickRescue } = require("./nyx-pet-rescue");
+const { pickRescue, nearCursor, CURSOR_PLAN_MARGIN_PX, CURSOR_YIELD_MARGIN_PX } = require("./nyx-pet-rescue");
 
 const LIVELINESS = Object.freeze({
   calm: { quietMs: 90000, tripMinMs: 180000, tripMaxMs: 360000, minLegs: 1, maxLegs: 2, visitChance: 0.1 },
@@ -84,12 +84,14 @@ function isOuterEdge(wa, side, workAreas) {
     && o.y < wa.y + wa.height && o.y + o.height > wa.y);
 }
 
-function planTrip({ feet, ledges, halfWidth, random = Math.random, liveliness = "playful", reducedMotion = false, displayCount = 1, workAreas = [] }) {
+function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random = Math.random, liveliness = "playful", reducedMotion = false, displayCount = 1, workAreas = [] }) {
   const cfg = livelinessOf(liveliness);
   const legs = [];
   let at = { ...feet };
   let ledge = ledgeAt(ledges, at.x, at.y) || null;
   const count = cfg.minLegs + Math.floor(random() * (cfg.maxLegs - cfg.minLegs + 1));
+  // The pet never chooses a spot by the cursor: a leg that would land there is skipped.
+  const clear = (p) => !nearCursor(p, halfWidth, height, cursor, CURSOR_PLAN_MARGIN_PX);
 
   for (let i = 0; i < count; i++) {
     const options = [];
@@ -117,22 +119,26 @@ function planTrip({ feet, ledges, halfWidth, random = Math.random, liveliness = 
       let x = randomXOn(ledge, halfWidth, random);
       if (pick === "dash") x = Math.abs(ledge.left + halfWidth - at.x) > Math.abs(ledge.right - halfWidth - at.x) ? ledge.left + halfWidth : ledge.right - halfWidth;
       if (Math.abs(x - at.x) < MIN_STROLL_PX && pick === "stroll") continue;
+      if (!clear({ x, y: ledge.y })) continue;
       at = { x, y: ledge.y };
       legs.push({ type: pick === "dash" ? "run" : "walk", to: { ...at } });
     } else if (pick === "climb") {
       const target = pickRandom(reachable, random);
-      at = { x: randomXOn(target, halfWidth, random), y: target.y };
+      const spot = { x: randomXOn(target, halfWidth, random), y: target.y };
+      if (!clear(spot)) continue;
+      at = spot;
       ledge = target;
       legs.push({ type: "jump", to: { ...at }, ledge: target });
     } else if (pick === "drop") {
       const below = ledgeBelow(ledges, at.x, at.y);
-      if (!below) continue;
+      if (!below || !clear({ x: at.x, y: below.y })) continue;
       at = { x: at.x, y: below.y };
       ledge = below;
       legs.push({ type: "fall", to: { ...at }, ledge: below });
     } else if (pick === "corner") {
       const side = Math.abs(ledge.left - at.x) < Math.abs(ledge.right - at.x) ? "left" : "right";
       const x = side === "left" ? ledge.left + halfWidth : ledge.right - halfWidth;
+      if (!clear({ x, y: ledge.y })) continue;
       if (Math.abs(x - at.x) >= MIN_STROLL_PX / 2) legs.push({ type: Math.abs(x - at.x) > 600 && !reducedMotion ? "run" : "walk", to: { x, y: ledge.y } });
       at = { x, y: ledge.y };
       legs.push({ type: "sit", ms: 3000 + Math.floor(random() * 4000), ledge, look: side === "left" ? "upLeft" : "upRight" });
@@ -143,13 +149,16 @@ function planTrip({ feet, ledges, halfWidth, random = Math.random, liveliness = 
       const inX = side === "left" ? edgeX + halfWidth : edgeX - halfWidth;
       // Center past the edge by a fifth of the pet: about 60 % stays on screen.
       const outX = side === "left" ? edgeX + halfWidth * 0.2 : edgeX - halfWidth * 0.2;
+      if (!clear({ x: outX, y: ledge.y }) || !clear({ x: inX, y: ledge.y })) continue;
       if (Math.abs(inX - at.x) >= 2) legs.push({ type: "walk", to: { x: inX, y: ledge.y } });
       legs.push({ type: "peek", to: { x: outX, y: ledge.y }, back: { x: inX, y: ledge.y }, ms: 1500 + Math.floor(random() * 2000) });
       at = { x: inX, y: ledge.y };
       continue;
     } else if (pick === "visit") {
       const target = pickRandom(otherFloors, random);
-      at = { x: randomXOn(target, halfWidth, random), y: target.y };
+      const spot = { x: randomXOn(target, halfWidth, random), y: target.y };
+      if (!clear(spot)) continue;
+      at = spot;
       ledge = target;
       legs.push({ type: "jump", to: { ...at }, ledge: target, long: true });
     }
@@ -323,8 +332,19 @@ function createPetLife(deps) {
     return wait(token, 500);
   }
 
-  function tripGuard() {
+  function calmGuard() {
     return enabled && call("canAnimate") !== false && activity().level !== "busy";
+  }
+
+  // The cursor is close to the pet: the pet gives way (a trip ends and the walk home starts).
+  function cursorNearPet() {
+    const f = frame();
+    const cursor = call("getCursor");
+    return !!(f && cursor && nearCursor(f.feet, f.halfWidth, f.height, cursor, CURSOR_YIELD_MARGIN_PX));
+  }
+
+  function tripGuard() {
+    return calmGuard() && !cursorNearPet();
   }
 
   // The ledge under the pet's feet right now (null when there is none).
@@ -385,9 +405,9 @@ function createPetLife(deps) {
     const dist = Math.hypot(to.x - b.x, to.y - b.y);
     show(pick.kind === "fall" ? "fall" : "jump", { dx });
     if (pick.kind === "fall") {
-      await glide(token, to, clamp(Math.sqrt(dist) * 40, 250, 900), { gravity: true, guard: tripGuard });
+      await glide(token, to, clamp(Math.sqrt(dist) * 40, 250, 900), { gravity: true, guard: calmGuard });
     } else {
-      await glide(token, to, clamp(350 + dist * 0.8, 350, 900), { arc: 40 + Math.max(0, b.y - to.y) * 0.4, guard: tripGuard });
+      await glide(token, to, clamp(350 + dist * 0.8, 350, 900), { arc: 40 + Math.max(0, b.y - to.y) * 0.4, guard: calmGuard });
     }
     token.onWindow = pick.ledge.kind === "window";
   }
@@ -406,7 +426,7 @@ function createPetLife(deps) {
       }
       show("perch");
       // A pet on a window ledge is rescued when the window leaves or moves under it.
-      return wait(token, leg.ms, () => groundOk(token, f));
+      return wait(token, leg.ms, () => !cursorNearPet() && groundOk(token, f));
     }
     if (leg.type === "peek") {
       const out = windowForFeet(f, leg.to);
@@ -511,6 +531,8 @@ function createPetLife(deps) {
       reducedMotion: call("reducedMotion") === true,
       displayCount: (call("getWorkAreas") || []).length,
       workAreas: call("getWorkAreas") || [],
+      height: f.height,
+      cursor: call("getCursor"),
     });
     const token = { cancelled: false, timer: null, onWindow: false, terrain: null };
     const under = ledgeAt(all, f.feet.x, f.feet.y);
@@ -528,8 +550,8 @@ function createPetLife(deps) {
     }
     const completed = !token.cancelled && trip && trip.token === token;
     if (completed) {
-      await goHome(token, { animate: tripGuard() });
-      if (!token.cancelled && random() < 0.35 && tripGuard()) {
+      await goHome(token, { animate: calmGuard() });
+      if (!token.cancelled && random() < 0.35 && calmGuard()) {
         show("wave");
         await wait(token, call("motionDuration", "wave") || 700);
       }
@@ -603,7 +625,7 @@ function createPetLife(deps) {
     }
     // Read the windows a little before a trip may start, so each rect has settled in the tracker by then.
     if (level === "present" && idleMs >= cfg().quietMs - 1000 && now() >= nextTripAt - 1000 && call("canAnimate") !== false) readWindows();
-    if (level === "present" && idleMs >= cfg().quietMs && now() >= nextTripAt && call("canAnimate") !== false) {
+    if (level === "present" && idleMs >= cfg().quietMs && now() >= nextTripAt && call("canAnimate") !== false && !cursorNearPet()) {
       void startTrip();
     }
   }
