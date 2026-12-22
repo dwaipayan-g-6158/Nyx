@@ -295,3 +295,102 @@ test("canHideAndSeek is true only while pet life is on, calm and not already in 
   assert.strictEqual(l2.canHideAndSeek(), false, "no effects channel");
   l2.dispose();
 });
+
+// --- Pet-started rounds: the setting nyxPetPlayHide (off by default) ---
+
+const HOUR = 3600 * 1000;
+
+async function playWorld(extra = {}) {
+  const w = hideWorld({ random: () => 0.01, ...extra });
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  return { w, life };
+}
+
+function away(w) { w.world.level = "away"; w.world.idleMs = 3600000; }
+function present(w) { w.world.level = "present"; w.world.idleMs = 120000; }
+
+test("with the setting on and the owner quiet, the brain starts a round instead of a trip", async () => {
+  const { w, life } = await playWorld({ playHide: () => true });
+  await w.advance(20000);
+  assert.strictEqual(life.stats().rounds, 1, "a round started: " + w.logs.filter((m) => m.includes("hide and seek")).join(" | "));
+  assert.ok(w.logs.some((m) => m.includes("(pet)")), "and it was the pet's own");
+  assert.ok(w.fx.some((e) => e.kind === "clip" && e.rects.length), "it hid behind the window");
+  life.dispose();
+});
+
+test("a second pet-started round waits 48 hours from the first, and the first owner round does not count", async () => {
+  const { w, life } = await playWorld({ playHide: () => true });
+  await w.advance(20000);
+  assert.strictEqual(life.stats().rounds, 1);
+  await advanceUntil(w.advance, () => clipOf(w.fx).length === 0 && w.world.state === "idle", 120000, 500);
+  away(w);
+  await w.advance(47 * HOUR);
+  present(w);
+  await w.advance(30 * 60 * 1000);
+  assert.strictEqual(life.stats().rounds, 1, "47 h later: still the first");
+  away(w);
+  await w.advance(1.2 * HOUR);
+  present(w);
+  await w.advance(5 * 60 * 1000);
+  assert.strictEqual(life.stats().rounds, 2, "48 h later: the second");
+  life.dispose();
+});
+
+test("an owner round neither uses up nor waits for the 48 hours", async () => {
+  const { w, life } = await playWorld({ playHide: () => true });
+  await w.advance(1000);
+  assert.strictEqual(life.hideAndSeek(), true);
+  await advanceUntil(w.advance, () => clipOf(w.fx).length === 0 && w.world.state === "idle" && w.world.bounds.y === 840, 120000, 500);
+  const before = life.stats().rounds;
+  await w.advance(60000);
+  assert.ok(life.stats().rounds >= before + 1, "the pet's own round came soon after the owner's: " + life.stats().rounds);
+  life.dispose();
+});
+
+for (const [label, extra, setup] of [
+  ["off", { playHide: () => false }, null],
+  ["missing from the deps", {}, null],
+  ["on but liveliness is calm", { playHide: () => true, liveliness: () => "calm" }, null],
+  ["on but the owner is busy", { playHide: () => true }, (w) => { w.world.level = "busy"; w.world.idleMs = 300; }],
+  ["on but the owner is away", { playHide: () => true }, (w) => { away(w); }],
+]) {
+  test(`no pet-started round while the setting is ${label}`, async () => {
+    const { w, life } = await playWorld(extra);
+    if (setup) setup(w);
+    await w.advance(20 * 60 * 1000);
+    assert.strictEqual(life.stats().rounds, 0);
+    assert.deepStrictEqual(w.fx.filter((e) => e.kind === "clip"), []);
+    assert.deepStrictEqual(w.inputCalls, []);
+    life.dispose();
+  });
+}
+
+test("a pet-started round with no window to hide behind falls back to an ordinary trip and does not use up the 48 hours", async () => {
+  const { w, life } = await playWorld({ playHide: () => true });
+  w.world.windows = [];
+  await w.advance(60000);
+  assert.strictEqual(life.stats().rounds, 0);
+  assert.ok(w.world.shown.length > 0, "trips still happen");
+  w.world.windows = [{ id: 77, x: 400, y: 700, width: 500, height: 300 }];
+  await w.advance(60000);
+  assert.strictEqual(life.stats().rounds, 1, "the first window that appears is used at once");
+  life.dispose();
+});
+
+test("with the setting off or missing a seeded run is identical, draw for draw", async () => {
+  async function run(extra) {
+    let draws = 0;
+    const base = mulberry32(42);
+    const w = hideWorld({ random: () => { draws++; return base(); }, ...extra });
+    const life = createPetLife(w.deps);
+    life.setEnabled(true);
+    await w.advance(30 * 60 * 1000);
+    life.dispose();
+    return { draws, shown: w.world.shown.join(","), bounds: JSON.stringify(w.world.bounds) };
+  }
+  const missing = await run({});
+  const off = await run({ playHide: () => false });
+  assert.ok(missing.draws > 50, "the run did something: " + missing.draws);
+  assert.deepStrictEqual(off, missing);
+});

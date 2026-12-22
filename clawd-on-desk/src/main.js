@@ -4088,6 +4088,7 @@ nyxPetLife = createPetLife({
   },
   liveliness: () => _settingsController.get("nyxPetLiveliness"),
   rideWindows: () => _settingsController.get("nyxPetRideWindows") === true,
+  playHide: () => _settingsController.get("nyxPetPlayHide") === true,
   getCursor: () => screen.getCursorScreenPoint(),
   // Squash, lean and fade for the pet render window (src/nyx-pet-fx.js).
   playFx: (payload) => { if (win && !win.isDestroyed()) win.webContents.send("pet:fx", payload); },

@@ -14,6 +14,8 @@
 
 const { computeLedges, ledgeAt, ledgeBelow, createTerrainTracker } = require("./nyx-pet-world");
 const { pickRescue, nearCursor, CURSOR_PLAN_MARGIN_PX, CURSOR_YIELD_MARGIN_PX } = require("./nyx-pet-rescue");
+const PET_ROUND_GAP_MS = 48 * 3600 * 1000; // a pet-started round at most this often
+const PET_ROUND_CHANCE = 0.2; // of the trips it would start while the setting is on and the gap has passed
 const ROUND_SETTLE_MS = 250; // a window listed for the first time settles after 200 ms (nyx-pet-world.js STABLE_MS)
 const { HIDE_MIN_MS, HIDE_MAX_MS, PEEK_MIN_MS, PEEK_MAX_MS, PEEK_HOLD_MS, FOUND_POLL_MS, TUCK_FRACTION, PEEK_FRACTION, hideFeet, coverRects, clipRects, foundBy, pickHidingSpot } = require("./nyx-pet-play");
 
@@ -319,6 +321,7 @@ function createPetLife(deps) {
   const missteps = createMisstepLimiter(now);
   const fxState = { held: false, faded: false, clipped: false }; // a squash or topple held on the pet, the pet faded out, or clipped behind windows
   let roundActive = false; // a round of hide and seek, from its acceptance until its tail has run
+  let lastPetRoundAt = -Infinity; // when the pet last started a round itself (the owner's rounds do not count)
   const hideState = { covers: [], sentKey: null, inputIgnored: false };
   let lastRung4At = -Infinity;
   let progress = null; // { best, at }: the closest the walk home has been to home, and when
@@ -1315,8 +1318,20 @@ function createPetLife(deps) {
     // Read the windows a little before a trip may start, so each rect has settled in the tracker by then.
     if (level === "present" && idleMs >= cfg().quietMs - 1000 && now() >= nextTripAt - 1000 && call("canAnimate") !== false) readWindows();
     if (level === "present" && idleMs >= cfg().quietMs && now() >= nextTripAt && call("canAnimate") !== false && !cursorNearPet()) {
+      if (petStartsRound(level)) return;
       void startTrip();
     }
+  }
+
+  // The setting nyxPetPlayHide: in place of a trip the pet may hide behind a window. No random draw is made unless the
+  // setting is on and every other condition holds, so a seeded run with the setting off draws exactly what it did.
+  function petStartsRound(level) {
+    if (call("playHide") !== true || call("liveliness") === "calm" || level !== "present") return false;
+    if (now() - lastPetRoundAt < PET_ROUND_GAP_MS) return false;
+    if (!(random() < PET_ROUND_CHANCE)) return false;
+    if (!hideAndSeek("pet")) return false;
+    lastPetRoundAt = now();
+    return true;
   }
 
   function setEnabled(value) {

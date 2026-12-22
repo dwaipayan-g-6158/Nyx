@@ -206,6 +206,9 @@ const SCHEMA = {
   nyxPetLiveliness: { type: "string", default: "playful", enum: ["calm", "playful", "hyper"] },
   // Ride a dragged window: the pet is carried along when the window it stands on is dragged (off: it steps off).
   nyxPetRideWindows: { type: "boolean", default: false },
+  // Let the pet start a round of hide and seek itself (at most one per 48 hours, never for calm). Rounds the owner
+  // starts from the menu (Find me) do not depend on it.
+  nyxPetPlayHide: { type: "boolean", default: false },
   // Where the pet lives: the pet window's x/y where the owner last dropped it.
   nyxPetHome: {
     type: "object",

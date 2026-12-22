@@ -6982,3 +6982,37 @@ describe("General tab: ride a dragged window", () => {
     }
   });
 });
+
+describe("General tab: let the pet start hide and seek", () => {
+  it("shows a switch below the ride switch that writes nyxPetPlayHide through settingsAPI.update, off by default", async () => {
+    const updateCalls = [];
+    const harness = loadGeneralTabForTest({
+      snapshot: makeGeneralSnapshot({ nyxPetLife: true, nyxPetPlayHide: false }),
+      settingsAPI: { update: (key, value) => { updateCalls.push({ key, value }); return Promise.resolve({ status: "ok" }); } },
+    });
+    harness.renderContent();
+    const sw = harness.getSwitch("nyxPetPlayHide");
+    assert.ok(sw, "the switch is there");
+    assert.strictEqual(sw.classList.contains("on"), false, "off by default");
+    const meta = harness.getSwitchMeta("nyxPetPlayHide");
+    assert.ok(meta.row.querySelector(".row-label").textContent.length > 0, "labelled");
+    assert.ok(meta.row.querySelector(".row-desc").textContent.length > 0, "described");
+    const rows = [...meta.row.parentNode.children];
+    const ride = harness.getSwitchMeta("nyxPetRideWindows").row;
+    assert.strictEqual(rows.indexOf(meta.row), rows.indexOf(ride) + 1, "directly under the ride switch");
+    sw.dispatchEvent({ type: "click" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepStrictEqual(updateCalls, [{ key: "nyxPetPlayHide", value: true }]);
+  });
+
+  it("is greyed out while pet life is off, and has text in every language", () => {
+    const harness = loadGeneralTabForTest({ snapshot: makeGeneralSnapshot({ nyxPetLife: false, nyxPetPlayHide: false }) });
+    harness.renderContent();
+    assert.strictEqual(harness.getSwitch("nyxPetPlayHide").classList.contains("disabled"), true);
+    const strings = loadSettingsI18nBundleForTest().STRINGS;
+    for (const lang of ["en", "ko", "ja"]) {
+      assert.ok(strings[lang].rowNyxPetPlayHide, lang + " label");
+      assert.ok(strings[lang].rowNyxPetPlayHideDesc, lang + " description");
+    }
+  });
+});
