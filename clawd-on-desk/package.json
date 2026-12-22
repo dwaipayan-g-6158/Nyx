@@ -1,6 +1,6 @@
 {
   "name": "nyx",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Nyx - your personal Desktop pet powered by local LLM.",
   "main": "src/main.js",
   "scripts": {
