@@ -42,6 +42,20 @@ const RUNG4_GAP_MS = 10000; // placing the pet at home is the last resort: not a
 // The watchdog: caps on a trip and on a walk home, and how long a walk home may make no progress.
 const WATCHDOG = Object.freeze({ tripCapMs: 180000, homingCapMs: 60000, stallMs: 5000 });
 const HOME_TOLERANCE_PX = 6;
+// A rare slip on a window edge: 3 % of the walks that end within 80 px of a window end, never for a calm pet, at most
+// one every 10 minutes and two an hour. The pet stumbles to 40 px from the edge, leans, topples, falls to the ledge
+// below, lands and shakes it off (the failed art, at most 1.4 s), then walks home.
+const EDGE_ZONE_PX = 80;
+const MISSTEP_CHANCE = 0.03;
+const MISSTEP_EDGE_PX = 40;
+const MISSTEP_LEAN_DEG = 14;
+const MISSTEP_LEAN_MS = 250;
+const MISSTEP_TOPPLE_DEG = 40;
+const MISSTEP_TOPPLE_MS = 200;
+const MISSTEP_MAX_MS = 1400;
+const MISSTEP_GAP_MS = 10 * 60000;
+const MISSTEP_HOUR_MS = 60 * 60000;
+const MISSTEP_PER_HOUR = 2;
 // What a trip is for, rotated per trip (no random draw): explore is the unbiased plan, watch climbs to a window top
 // and sits at its corner, rest goes to a corner for a long sit, window climbs the topmost window.
 const PURPOSES = Object.freeze({
@@ -126,6 +140,30 @@ function seamBetween(from, to) {
   return null;
 }
 
+// Remembers when the pet last slipped: false inside 10 minutes of the last, and false after two in the last hour.
+function createMisstepLimiter(nowFn) {
+  let times = [];
+  return {
+    allows() {
+      const t = nowFn();
+      times = times.filter((x) => t - x < MISSTEP_HOUR_MS);
+      return times.length < MISSTEP_PER_HOUR && (!times.length || t - times[times.length - 1] >= MISSTEP_GAP_MS);
+    },
+    record() {
+      times.push(nowFn());
+    },
+  };
+}
+
+// A walk or run that ends within 80 px of the end of a window top is an edge leg (side and the edge's x), where the
+// pet might slip; legs on a floor never are.
+function edgeMark(ledge, x) {
+  if (!ledge || ledge.kind !== "window") return null;
+  if (x - ledge.left <= EDGE_ZONE_PX) return { edge: "left", edgeX: ledge.left };
+  if (ledge.right - x <= EDGE_ZONE_PX) return { edge: "right", edgeX: ledge.right };
+  return null;
+}
+
 function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random = Math.random, liveliness = "playful", reducedMotion = false, displayCount = 1, workAreas = [], purpose = "explore" }) {
   const cfg = livelinessOf(liveliness);
   const legs = [];
@@ -175,7 +213,7 @@ function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random
       if (Math.abs(x - at.x) < MIN_STROLL_PX && pick === "stroll") continue;
       if (!clear({ x, y: ledge.y })) continue;
       at = { x, y: ledge.y };
-      legs.push({ type: pick === "dash" ? "run" : "walk", gait: pick === "dash" ? "run" : strollGait, to: { ...at } });
+      legs.push({ type: pick === "dash" ? "run" : "walk", gait: pick === "dash" ? "run" : strollGait, to: { ...at }, ...edgeMark(ledge, x) });
     } else if (pick === "climb") {
       const target = forcedTarget || pickRandom(reachable, random);
       const spot = { x: randomXOn(target, halfWidth, random), y: target.y };
@@ -195,7 +233,7 @@ function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random
       if (!clear({ x, y: ledge.y })) continue;
       if (Math.abs(x - at.x) >= MIN_STROLL_PX / 2) {
         const far = Math.abs(x - at.x) > 600 && !reducedMotion;
-        legs.push({ type: far ? "run" : "walk", gait: far ? "run" : "walk", to: { x, y: ledge.y } });
+        legs.push({ type: far ? "run" : "walk", gait: far ? "run" : "walk", to: { x, y: ledge.y }, ...edgeMark(ledge, x) });
       }
       at = { x, y: ledge.y };
       legs.push({ type: "sit", ms: (purpose === "rest" ? 6000 : 3000) + Math.floor(random() * (purpose === "rest" ? 5000 : 4000)), ledge, look: side === "left" ? "upLeft" : "upRight" });
@@ -269,6 +307,7 @@ function createPetLife(deps) {
   const probeTimes = [];
   let ladderStep = 0;
   let tripCount = 0; // rotates the trip purpose
+  const missteps = createMisstepLimiter(now);
   const fxState = { held: false, faded: false }; // a squash or topple held on the pet, or the pet faded out
   let lastRung4At = -Infinity;
   let progress = null; // { best, at }: the closest the walk home has been to home, and when
@@ -456,6 +495,11 @@ function createPetLife(deps) {
     return true;
   }
 
+  // A slip needs the effects channel (the lean and topple are the slip), motion allowed, and the limiter's leave.
+  function mayMisstep() {
+    return call("liveliness") !== "calm" && fxOn() && missteps.allows();
+  }
+
   function fxReset() {
     if (typeof deps.playFx !== "function") return;
     fxState.held = false;
@@ -603,6 +647,7 @@ function createPetLife(deps) {
     const dist = Math.hypot(to.x - b.x, to.y - b.y);
     if (leg.type === "walk" || leg.type === "run") {
       if (!(await lookToward(token, feet, leg.to))) return false;
+      if (leg.edge && mayMisstep() && random() < MISSTEP_CHANCE) return misstep(token, leg, f);
       const gait = leg.gait || (leg.type === "run" ? "run" : "walk");
       show(gait === "run" || gait === "scamper" ? "run" : "walk", { dx });
       const arrived = await glide(token, to, (dist / GAIT_PX_PER_S[gait]) * 1000, { guard: legGuard(token, f) });
@@ -634,6 +679,35 @@ function createPetLife(deps) {
       return landed(token, leg, f, await glide(token, to, clamp(Math.sqrt(dist) * 40, 250, 900), { gravity: true, guard: tripGuard }));
     }
     return true;
+  }
+
+  // The slip itself (see MISSTEP_*): returns false when it ended the trip, true when there was nothing to fall to.
+  async function misstep(token, leg, f) {
+    const dir = leg.edge === "right" ? 1 : -1;
+    const stand = { x: leg.edgeX - dir * MISSTEP_EDGE_PX, y: leg.to.y };
+    const b = call("getBounds");
+    if (!b) return false;
+    const to = windowForFeet(f, stand);
+    missteps.record();
+    log(`pet life: misstep at the ${leg.edge} edge`);
+    show("walk", { dx: to.x - b.x });
+    if (!(await glide(token, to, Math.max(150, (Math.abs(to.x - b.x) / WALK_PX_PER_S) * 1000), { guard: legGuard(token, f) }))) return false;
+    fx({ kind: "lean", deg: dir * MISSTEP_LEAN_DEG, ms: MISSTEP_LEAN_MS });
+    if (!(await wait(token, MISSTEP_LEAN_MS))) return false;
+    // Read after the lean, so the fall goes where the terrain is now.
+    const below = ledgeBelow(ledges(f, true).filter((l) => l.stable !== false), stand.x, stand.y);
+    if (!below) return true; // nothing to fall to: the lean settles in place and the trip goes on
+    fx({ kind: "topple", deg: dir * MISSTEP_TOPPLE_DEG, ms: MISSTEP_TOPPLE_MS });
+    if (!(await wait(token, MISSTEP_TOPPLE_MS))) return false;
+    show("fall", { dx: 0 });
+    const down = windowForFeet(f, { x: stand.x, y: below.y });
+    const dist = Math.abs(down.y - to.y);
+    if (!landed(token, { ledge: below }, f, await glide(token, down, clamp(Math.sqrt(dist) * 40, 250, 900), { gravity: true, guard: tripGuard }))) return false;
+    const failed = call("resolveFile", "failed");
+    if (failed) call("showMotion", failed); else show("perch");
+    const held = await wait(token, Math.min(call("motionDuration", "failed") || 1000, MISSTEP_MAX_MS));
+    if (held) fxReset();
+    return false; // the trip ends here: the walk home follows
   }
 
   // The window the home sits on is still there, where it was, only under another window: raising a window over the
@@ -1020,6 +1094,7 @@ function createPetLife(deps) {
     stats: () => ({ rescues: stats.rescues, refusals: stats.refusals, ladder: [...stats.ladder], polls: stats.polls, pollMs, pollMsP95: probeP95() }),
     dispose: () => setEnabled(false),
     _brain: brain,
+    _mayMisstep: mayMisstep,
   };
 }
 
@@ -1029,6 +1104,7 @@ module.exports = {
   createPetLife,
   planTrip,
   seamBetween,
+  createMisstepLimiter,
   isOuterEdge,
   footFrame,
   windowForFeet,

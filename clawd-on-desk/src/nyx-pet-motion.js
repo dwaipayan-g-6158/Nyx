@@ -55,6 +55,8 @@ function resolveMotionFile(theme, kind, options = {}) {
       return (movement.fall && movement.fall.file) || resolveMotionFile(theme, "jump", options);
     case "wave":
       return (movement.wave && movement.wave.file) || reactionFile(theme, "double") || stateFile(theme, "idle");
+    case "failed":
+      return reactionFile(theme, "annoyed") || stateFile(theme, "error");
     case "perch":
       return (movement.perch && movement.perch.file) || stateFile(theme, "idle");
     case "look": {
@@ -71,7 +73,7 @@ function resolveMotionFile(theme, kind, options = {}) {
 function motionDuration(theme, kind) {
   const entry = theme && theme.movement && theme.movement[kind];
   if (entry && Number.isFinite(entry.duration)) return entry.duration;
-  const reaction = kind === "jump" ? "clickLeft" : kind === "wave" ? "double" : null;
+  const reaction = kind === "jump" ? "clickLeft" : kind === "wave" ? "double" : kind === "failed" ? "annoyed" : null;
   const r = reaction && theme && theme.reactions && theme.reactions[reaction];
   return r && Number.isFinite(r.duration) ? r.duration : null;
 }

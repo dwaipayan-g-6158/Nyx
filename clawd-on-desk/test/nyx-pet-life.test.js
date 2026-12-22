@@ -5,7 +5,7 @@ const assert = require("node:assert");
 const { computeLedges, ledgeAt, ledgeBelow, subtractSpan, createTerrainTracker } = require("../src/nyx-pet-world");
 const { classifyActivity } = require("../src/nyx-activity");
 const { resolveMotionFile, motionDuration, lookDirection } = require("../src/nyx-pet-motion");
-const { planTrip, isOuterEdge, footFrame, windowForFeet, createPetLife, seamBetween } = require("../src/nyx-pet-life");
+const { planTrip, isOuterEdge, footFrame, windowForFeet, createPetLife, seamBetween, createMisstepLimiter } = require("../src/nyx-pet-life");
 const { fakeWorld, seq, WA, CODEX_THEME, mulberry32 } = require("./helpers/nyx-pet-life-world");
 const { nearCursor } = require("../src/nyx-pet-rescue");
 
@@ -1308,5 +1308,193 @@ test("the engine walks to the seam, looks over and hops onto the other monitor's
   assert.ok(after.includes("look-r.svg") && after.indexOf("look-r.svg") < after.indexOf("jump.svg"), "looked over the seam before the hop: " + after.join(","));
   const home = () => w.world.bounds.x === w.world.home.x && w.world.bounds.y === w.world.home.y && w.world.state === "idle";
   assert.ok(await advanceUntil(w.advance, home, 40000, 100), "and walked home again: " + JSON.stringify(w.world.bounds));
+  life.dispose();
+});
+
+// --- Tier B, Task 6: missteps ---
+
+test("the failed art is the annoyed reaction, else the error state, else none", () => {
+  const annoyed = { reactions: { annoyed: { file: "annoyed.svg", duration: 900 } }, states: { error: ["err.svg"] } };
+  assert.strictEqual(resolveMotionFile(annoyed, "failed"), "annoyed.svg");
+  assert.strictEqual(motionDuration(annoyed, "failed"), 900);
+  const many = { reactions: { annoyed: { files: ["a1.svg", "a2.svg"], duration: 700 } } };
+  assert.strictEqual(resolveMotionFile(many, "failed"), "a1.svg");
+  const onlyError = { states: { error: ["err.svg"] } };
+  assert.strictEqual(resolveMotionFile(onlyError, "failed"), "err.svg");
+  assert.strictEqual(motionDuration(onlyError, "failed"), null);
+  assert.strictEqual(resolveMotionFile({ states: { idle: ["idle.svg"] } }, "failed"), null);
+  assert.strictEqual(resolveMotionFile(null, "failed"), null);
+});
+
+test("the misstep limiter allows one every 10 minutes and two an hour", () => {
+  let t = 0;
+  const lim = createMisstepLimiter(() => t);
+  assert.strictEqual(lim.allows(), true, "a fresh pet may");
+  lim.record(); // 0
+  t = 9 * 60000;
+  assert.strictEqual(lim.allows(), false, "not within 10 minutes");
+  t = 10 * 60000;
+  assert.strictEqual(lim.allows(), true, "10 minutes later");
+  lim.record(); // 10 min
+  t = 25 * 60000;
+  assert.strictEqual(lim.allows(), false, "a third inside the hour");
+  t = 59 * 60000;
+  assert.strictEqual(lim.allows(), false, "still inside the hour of the first");
+  t = 60 * 60000 + 1;
+  assert.strictEqual(lim.allows(), true, "the first aged out of the hour");
+});
+
+const EDGE_WINDOW = { left: 400, right: 900, y: 700, kind: "window", displayIndex: 0, windowId: 77, stable: true };
+const EDGE_FLOORS = [{ left: 0, right: 1920, y: 1040, kind: "floor", displayIndex: 0 }, { left: 1920, right: 3840, y: 1040, kind: "floor", displayIndex: 1 }];
+
+// The pet rests on a window top (feet 600,700); its first leg is a dash to the right end (edge x 900). The engine's
+// random is the planner's draws followed by the misstep roll.
+function edgeDraws(roll, liveliness = "hyper") {
+  const script = [0, 0.99, 0.5, 0.99, 0.5];
+  const used = [];
+  const counting = () => { const v = script[used.length] ?? 0.5; used.push(v); return v; };
+  const legs = planTrip({ feet: { x: 600, y: 700 }, ledges: [EDGE_WINDOW, ...EDGE_FLOORS], halfWidth: 50, height: 150, random: counting, liveliness, displayCount: 2, workAreas: WA, purpose: liveliness === "calm" ? "rest" : "explore" });
+  return { draws: [...used, roll], legs };
+}
+
+function edgeWorld({ roll = 0, liveliness = "hyper", ...extra } = {}) {
+  const { draws, legs } = edgeDraws(roll, liveliness);
+  let i = 0;
+  const fx = [];
+  const w = fakeWorld({
+    random: () => (i < draws.length ? draws[i++] : 0.99),
+    liveliness: () => liveliness,
+    playFx: (p) => fx.push({ ...p, at: w.deps.now(), x: w.world.bounds.x, y: w.world.bounds.y }),
+    resolveFile: (kind, o) => (kind === "failed" ? "failed.svg" : resolveMotionFile(CODEX_THEME, kind, o)),
+    motionDuration: (kind) => (kind === "failed" ? 900 : motionDuration(CODEX_THEME, kind)),
+    ...extra,
+  });
+  w.world.windows = [{ id: 77, x: 400, y: 700, width: 500, height: 300 }];
+  w.world.bounds = { x: 500, y: 500, width: 200, height: 200 };
+  w.world.home = { x: 500, y: 500 };
+  w.fx = fx;
+  w.firstLeg = legs[0];
+  return w;
+}
+
+test("planTrip marks a window-top leg that ends within 80 px of an end as an edge leg, and a floor leg never", () => {
+  const { legs } = edgeDraws(0);
+  assert.strictEqual(legs[0].type, "run");
+  assert.strictEqual(legs[0].edge, "right");
+  assert.strictEqual(legs[0].edgeX, 900);
+  const floorLegs = planTrip({ feet: { x: 960, y: 1040 }, ledges: [EDGE_FLOORS[0]], halfWidth: 50, height: 150, random: mulberry32(3), liveliness: "hyper" });
+  assert.ok(floorLegs.every((l) => !l.edge), "no edge on a floor");
+});
+
+test("a misstep on a window edge leans, topples, falls to the floor, lands, shakes it off within 1.4 s and the pet walks home", async () => {
+  const w = edgeWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  assert.ok(await advanceUntil(w.advance, () => w.fx.some((e) => e.kind === "reset"), 20000, 50), "a misstep happened: " + JSON.stringify(w.fx));
+  const kinds = w.fx.map((e) => e.kind);
+  assert.deepStrictEqual(kinds, ["lean", "topple", "land", "reset"]);
+  const [lean, topple, land, reset] = w.fx;
+  assert.strictEqual(Math.abs(lean.deg), 14);
+  assert.strictEqual(Math.sign(lean.deg), 1, "toward the right edge");
+  assert.strictEqual(Math.abs(topple.deg), 40);
+  assert.strictEqual(Math.sign(topple.deg), 1);
+  assert.strictEqual(lean.ms, 250);
+  assert.strictEqual(topple.ms, 200);
+  assert.ok(topple.at - lean.at >= 250 && topple.at - lean.at < 400, "the topple follows the lean by its 250 ms");
+  assert.strictEqual(land.y, 840, "landed on the floor");
+  assert.ok(reset.at - land.at <= 1400, "back on its feet within 1.4 s: " + (reset.at - land.at));
+  assert.ok(reset.at - land.at >= 800, "the failed art played: " + (reset.at - land.at));
+  assert.ok(w.world.shown.includes("failed.svg"), "the failed art showed");
+  assert.ok(await advanceUntil(w.advance, () => w.world.bounds.x === w.world.home.x && w.world.bounds.y === w.world.home.y && w.world.state === "idle", 30000, 100), "back home");
+  assert.strictEqual(life.stats().rescues, 0);
+  assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 0]);
+  life.dispose();
+});
+
+test("a theme with no failed art still completes the misstep with its resting art", async () => {
+  const w = edgeWorld({ resolveFile: (kind, o) => (kind === "failed" ? null : resolveMotionFile(CODEX_THEME, kind, o)) });
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  assert.ok(await advanceUntil(w.advance, () => w.fx.some((e) => e.kind === "reset"), 20000, 50));
+  assert.deepStrictEqual(w.fx.map((e) => e.kind), ["lean", "topple", "land", "reset"]);
+  assert.ok(!w.world.shown.includes("failed.svg"));
+  assert.ok(w.world.shown.includes("idle.svg"), "the resting art showed instead");
+  life.dispose();
+});
+
+test("no roll below 3 percent means no misstep: the dash simply stops with its lean", async () => {
+  const w = edgeWorld({ roll: 0.5 });
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(20000);
+  assert.ok(w.fx.every((e) => e.kind !== "topple"), JSON.stringify(w.fx));
+  assert.ok(w.fx.some((e) => e.kind === "lean" && Math.abs(e.deg) === 8), "the run's stop lean");
+  life.dispose();
+});
+
+test("a calm pet never missteps", async () => {
+  const w = edgeWorld({ liveliness: "calm" });
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(400000);
+  assert.ok(w.fx.every((e) => e.kind !== "topple" && !(e.kind === "lean" && Math.abs(e.deg) === 14)), JSON.stringify(w.fx));
+  life.dispose();
+});
+
+test("a misstep is refused when busy, under reduced motion, without an effects channel, and by the limiter", () => {
+  const w = edgeWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  assert.strictEqual(life._mayMisstep(), true);
+  w.world.level = "busy";
+  assert.strictEqual(life._mayMisstep(), false, "busy");
+  w.world.level = "present";
+  assert.strictEqual(life._mayMisstep(), true);
+  life.dispose();
+  const reduced = edgeWorld({ reducedMotion: () => true });
+  const l2 = createPetLife(reduced.deps);
+  l2.setEnabled(true);
+  assert.strictEqual(l2._mayMisstep(), false, "reduced motion");
+  l2.dispose();
+  const bare = fakeWorld();
+  const l3 = createPetLife(bare.deps);
+  l3.setEnabled(true);
+  assert.strictEqual(l3._mayMisstep(), false, "no effects channel");
+  l3.dispose();
+});
+
+test("a pet that becomes busy mid-topple is reset upright and goes home", async () => {
+  const w = edgeWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  assert.ok(await advanceUntil(w.advance, () => w.fx.some((e) => e.kind === "topple"), 20000, 25), "toppling");
+  w.world.level = "busy";
+  await w.advance(1500);
+  assert.strictEqual(w.fx[w.fx.length - 1].kind, "reset", JSON.stringify(w.fx.map((e) => e.kind)));
+  assert.ok(await advanceUntil(w.advance, () => w.world.bounds.x === w.world.home.x && w.world.bounds.y === w.world.home.y, 20000, 100), "home again");
+  life.dispose();
+});
+
+test("a misstep with nothing below the edge only leans and settles, then the trip goes on", async () => {
+  const areas = { list: WA };
+  const w = edgeWorld({ getWorkAreas: () => areas.list });
+  const playFx = w.deps.playFx;
+  // The floors vanish while the pet leans (as if its monitor were unplugged), and are back 255 ms later, after it
+  // has looked down: there is nothing to fall to, and the engine must not invent a fall.
+  w.deps.playFx = (p) => {
+    playFx(p);
+    if (p.kind === "lean" && Math.abs(p.deg) === 14) {
+      areas.list = [];
+      w.deps.setTimeout(() => { areas.list = WA; }, 255);
+    }
+  };
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(30000);
+  const kinds = w.fx.map((e) => e.kind);
+  assert.ok(kinds.includes("lean"), "leaned: " + kinds.join(","));
+  assert.ok(!kinds.includes("topple") && !kinds.includes("land"), "no fall into nothing: " + kinds.join(","));
+  assert.strictEqual(w.fx.filter((e) => e.kind === "lean" && Math.abs(e.deg) === 14).length, 1, "one misstep lean");
+  assert.strictEqual(life.stats().rescues, 0);
   life.dispose();
 });
