@@ -12,7 +12,8 @@
 //
 // Pure planning helpers are exported for tests; createPetLife owns timers.
 
-const { computeLedges, ledgeAt, ledgeBelow } = require("./nyx-pet-world");
+const { computeLedges, ledgeAt, ledgeBelow, createTerrainTracker } = require("./nyx-pet-world");
+const { pickRescue } = require("./nyx-pet-rescue");
 
 const LIVELINESS = Object.freeze({
   calm: { quietMs: 90000, tripMinMs: 180000, tripMaxMs: 360000, minLegs: 1, maxLegs: 2, visitChance: 0.1 },
@@ -24,6 +25,10 @@ const RUN_PX_PER_S = 260;
 const FRAME_MS = 16;
 const BRAIN_MS = 500;
 const PERCH_CHECK_MS = 1500;
+const TERRAIN_POLL_MS = 250; // how often the windows are read while a leg depends on them
+const GRACE_MS = 1200; // a window that is snapping, resizing or opening gets this long to settle before the pet steps off
+const GRACE_STEP_MS = 200;
+const REFUSE_HOLD_MS = 1500; // a jump at a vanished target becomes a look this long
 const HOME_TOLERANCE_PX = 6;
 const MIN_STROLL_PX = 120;
 const JUMP_REACH_X = 700;
@@ -172,6 +177,10 @@ function createPetLife(deps) {
   let waveOwed = false;
   let moving = false;
   let lastSeen = null; // where life last saw or put the window; any other position was a move by someone else
+  const tracker = createTerrainTracker();
+  const stats = { rescues: 0, refusals: 0, ladder: [0, 0, 0, 0], polls: 0 };
+  let terrainAt = -Infinity;
+  let terrainWindows = [];
 
   function call(name, ...args) {
     try {
@@ -210,10 +219,22 @@ function createPetLife(deps) {
     return { level: a.level || "present", idleMs: Number.isFinite(a.idleMs) ? a.idleMs : 0 };
   }
 
-  function ledges(f) {
+  // The windows as the last poll saw them (each with a stable flag), polled again at most every TERRAIN_POLL_MS
+  // unless forced: a leg reads them every frame of its guard, the window list costs a native call.
+  function readWindows(force) {
+    const t = now();
+    if (force || t - terrainAt >= TERRAIN_POLL_MS) {
+      terrainWindows = tracker.observe(call("listWindows") || [], t);
+      terrainAt = t;
+      stats.polls++;
+    }
+    return terrainWindows;
+  }
+
+  function ledges(f, force) {
     return computeLedges({
       workAreas: call("getWorkAreas") || [],
-      windows: call("listWindows") || [],
+      windows: readWindows(force),
       petHeight: f ? f.height : 100,
       minWidth: f ? f.halfWidth * 2 : 80,
     });
@@ -276,13 +297,14 @@ function createPetLife(deps) {
         resolve(ok);
       };
       token.settle = done;
+      const interval = check ? TERRAIN_POLL_MS : PERCH_CHECK_MS;
       const tickWait = () => {
         if (token.cancelled) return done(false);
         if (check && check() === false) return done(false);
         if (now() >= end) return done(true);
-        token.timer = setTimeoutFn(tickWait, Math.min(PERCH_CHECK_MS, end - now()));
+        token.timer = setTimeoutFn(tickWait, Math.min(interval, end - now()));
       };
-      token.timer = setTimeoutFn(tickWait, Math.min(PERCH_CHECK_MS, ms));
+      token.timer = setTimeoutFn(tickWait, Math.min(interval, ms));
     });
   }
 
@@ -305,6 +327,71 @@ function createPetLife(deps) {
     return enabled && call("canAnimate") !== false && activity().level !== "busy";
   }
 
+  // The ledge under the pet's feet right now (null when there is none).
+  function ledgeUnder(f, force) {
+    const cur = call("getBounds");
+    return cur ? ledgeAt(ledges(f, force), cur.x - f.offsetX, cur.y - f.offsetY) : null;
+  }
+
+  // False once the window the pet stands on is gone, covered or moving; token.terrain says which.
+  function groundOk(token, f, force) {
+    if (!token.onWindow || !call("getBounds")) return true;
+    const under = ledgeUnder(f, force);
+    if (under && under.stable !== false) return true;
+    token.terrain = under ? "unstable" : "lost";
+    return false;
+  }
+
+  function legGuard(token, f) {
+    return () => tripGuard() && groundOk(token, f);
+  }
+
+  // The ledge a jump leg planned to land on is still there, in the same place and settled.
+  function targetStillThere(leg, f) {
+    const target = leg.ledge;
+    if (!target) return true;
+    return ledges(f, true).some((l) => {
+      if (l.stable === false || l.kind !== target.kind) return false;
+      if (target.kind === "floor") return l.displayIndex === target.displayIndex;
+      if (target.windowId != null && l.windowId !== target.windowId) return false;
+      return leg.to.x >= l.left && leg.to.x <= l.right && Math.abs(l.y - leg.to.y) <= 6;
+    });
+  }
+
+  // The surface under the pet left (token.terrain). A window that is only unstable gets GRACE_MS to settle: a pet
+  // on a window that settles keeps its perch and the trip simply ends. Otherwise it hops to the nearest ledge in
+  // reach or falls to the one below; the walk home follows (startTrip), since the later legs were planned on the
+  // old ledges.
+  async function handleTerrainLoss(token, f) {
+    if (token.rescuing) return;
+    token.rescuing = true;
+    if (token.terrain === "unstable") {
+      show("perch");
+      for (let held = 0; held < GRACE_MS; held += GRACE_STEP_MS) {
+        if (!(await wait(token, GRACE_STEP_MS))) return;
+        const under = ledgeUnder(f, true);
+        if (under && under.stable !== false) return;
+      }
+    }
+    const b = call("getBounds");
+    if (!b) return;
+    const feet = { x: b.x - f.offsetX, y: b.y - f.offsetY };
+    const pick = pickRescue({ feet, ledges: ledges(f, true), halfWidth: f.halfWidth, height: f.height, cursor: call("getCursor") });
+    if (!pick) return;
+    stats.rescues++;
+    log(`pet life: rescue (${token.terrain}) ${pick.kind} to ${Math.round(pick.to.x)},${Math.round(pick.to.y)}`);
+    const to = windowForFeet(f, pick.to);
+    const dx = to.x - b.x;
+    const dist = Math.hypot(to.x - b.x, to.y - b.y);
+    show(pick.kind === "fall" ? "fall" : "jump", { dx });
+    if (pick.kind === "fall") {
+      await glide(token, to, clamp(Math.sqrt(dist) * 40, 250, 900), { gravity: true, guard: tripGuard });
+    } else {
+      await glide(token, to, clamp(350 + dist * 0.8, 350, 900), { arc: 40 + Math.max(0, b.y - to.y) * 0.4, guard: tripGuard });
+    }
+    token.onWindow = pick.ledge.kind === "window";
+  }
+
   async function runLeg(token, leg, f) {
     const b = call("getBounds");
     if (!b) return false;
@@ -318,21 +405,8 @@ function createPetLife(deps) {
         }
       }
       show("perch");
-      // A pet on a window ledge falls when the window moves away under it.
-      return wait(token, leg.ms, () => {
-        if (!leg.ledge || leg.ledge.kind !== "window") return true;
-        const cur = call("getBounds");
-        if (!cur) return true;
-        const fx = cur.x - f.offsetX;
-        const fy = cur.y - f.offsetY;
-        const all = ledges(f);
-        if (ledgeAt(all, fx, fy)) return true;
-        const below = ledgeBelow(all, fx, fy);
-        if (below) {
-          token.fallTo = windowForFeet(f, { x: fx, y: below.y });
-        }
-        return false;
-      });
+      // A pet on a window ledge is rescued when the window leaves or moves under it.
+      return wait(token, leg.ms, () => groundOk(token, f));
     }
     if (leg.type === "peek") {
       const out = windowForFeet(f, leg.to);
@@ -356,21 +430,37 @@ function createPetLife(deps) {
       if (!(await lookToward(token, feet, leg.to))) return false;
       show(leg.type, { dx });
       const speed = leg.type === "run" ? RUN_PX_PER_S : WALK_PX_PER_S;
-      return glide(token, to, (dist / speed) * 1000, { guard: tripGuard });
+      return glide(token, to, (dist / speed) * 1000, { guard: legGuard(token, f) });
     }
     if (leg.type === "jump") {
+      // Never a failed jump at a target that is gone or moving: look at it a moment, then the trip ends.
+      if (!targetStillThere(leg, f)) {
+        stats.refusals++;
+        log("pet life: jump refused, its target is gone");
+        if (!(await lookToward(token, feet, leg.to))) return false;
+        show("perch");
+        await wait(token, REFUSE_HOLD_MS);
+        return false;
+      }
       if (!(await lookToward(token, feet, leg.to))) return false;
       show("jump", { dx });
       const rise = Math.max(0, b.y - to.y);
       const arc = leg.long ? 160 + rise * 0.5 : 60 + rise * 0.6 + Math.abs(dx) * 0.1;
       const ms = leg.long ? 1400 : clamp(450 + dist * 0.8, 450, 1100);
-      return glide(token, to, ms, { arc, guard: tripGuard });
+      return landed(token, leg, f, await glide(token, to, ms, { arc, guard: tripGuard }));
     }
     if (leg.type === "fall") {
       show("fall", { dx });
-      return glide(token, to, clamp(Math.sqrt(dist) * 40, 250, 900), { gravity: true, guard: tripGuard });
+      return landed(token, leg, f, await glide(token, to, clamp(Math.sqrt(dist) * 40, 250, 900), { gravity: true, guard: tripGuard }));
     }
     return true;
+  }
+
+  // After a jump or fall: the pet now stands on the leg's ledge, and that ledge must still be there.
+  function landed(token, leg, f, ok) {
+    if (!ok || !leg.ledge) return ok;
+    token.onWindow = leg.ledge.kind === "window";
+    return groundOk(token, f, true);
   }
 
   // Back home from wherever the pet is: walking art when it may animate,
@@ -411,10 +501,10 @@ function createPetLife(deps) {
   async function startTrip() {
     const f = frame();
     if (!f) return;
-    const all = ledges(f);
+    const all = ledges(f, true);
     const legs = planTrip({
       feet: f.feet,
-      ledges: all,
+      ledges: all.filter((l) => l.stable !== false),
       halfWidth: f.halfWidth,
       random,
       liveliness: call("liveliness"),
@@ -422,7 +512,9 @@ function createPetLife(deps) {
       displayCount: (call("getWorkAreas") || []).length,
       workAreas: call("getWorkAreas") || [],
     });
-    const token = { cancelled: false, timer: null };
+    const token = { cancelled: false, timer: null, onWindow: false, terrain: null };
+    const under = ledgeAt(all, f.feet.x, f.feet.y);
+    token.onWindow = !!under && under.kind === "window";
     trip = { token };
     log(`pet life: trip of ${legs.length} legs`);
     for (const leg of legs) {
@@ -430,12 +522,7 @@ function createPetLife(deps) {
       if (leg.type === "home") break;
       const ok = await runLeg(token, leg, f);
       if (!ok) {
-        if (token.fallTo && !token.cancelled) {
-          show("fall");
-          await glide(token, token.fallTo, 500, { gravity: true, guard: tripGuard });
-          token.fallTo = null;
-          continue;
-        }
+        if (token.terrain && !token.cancelled) await handleTerrainLoss(token, f);
         break;
       }
     }
@@ -514,6 +601,8 @@ function createPetLife(deps) {
       });
       return;
     }
+    // Read the windows a little before a trip may start, so each rect has settled in the tracker by then.
+    if (level === "present" && idleMs >= cfg().quietMs - 1000 && now() >= nextTripAt - 1000 && call("canAnimate") !== false) readWindows();
     if (level === "present" && idleMs >= cfg().quietMs && now() >= nextTripAt && call("canAnimate") !== false) {
       void startTrip();
     }
@@ -573,6 +662,7 @@ function createPetLife(deps) {
     // tick.js: an idle flourish only while the owner is quiet and the pet is home.
     allowIdleFlourish: () => !enabled || (activity().level === "present" && !trip && !homing && !moving),
     isBusyMoving: () => !!(trip || homing || moving),
+    stats: () => ({ rescues: stats.rescues, refusals: stats.refusals, ladder: [...stats.ladder], polls: stats.polls, pollMsP95: null }),
     dispose: () => setEnabled(false),
     _brain: brain,
   };

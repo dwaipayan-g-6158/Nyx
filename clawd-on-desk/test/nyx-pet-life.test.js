@@ -385,3 +385,120 @@ test("without getPetSize a walk keeps the size the pet had when it set off", asy
   assert.deepStrictEqual({ w: world.bounds.width, h: world.bounds.height }, { w: 200, h: 200 });
   life.dispose();
 });
+
+// --- Live terrain: the windows are read during every leg, not only at the start of a trip ---
+
+// A pet whose first leg climbs onto a window top and sits there. Draws: leg count (2), visit roll, pick (climb),
+// target, x on the ledge (650), sit time (1.5 s).
+function climbWorld({ withIds = true } = {}) {
+  const draws = [0, 0.99, 0.5, 0, 0.5, 0];
+  let i = 0;
+  const win = { x: 400, y: 700, width: 500, height: 300 };
+  if (withIds) win.id = 77;
+  const w = fakeWorld({ random: () => (i < draws.length ? draws[i++] : 0.99) });
+  w.world.windows = [win];
+  return w;
+}
+
+async function advanceUntil(advance, cond, maxMs, step = 50) {
+  for (let t = 0; t < maxMs; t += step) {
+    if (cond()) return true;
+    await advance(step);
+  }
+  return cond();
+}
+
+async function climbed({ world, advance }) {
+  await advance(8000); // quiet for the hyper preset, then the trip starts
+  assert.ok(await advanceUntil(advance, () => world.bounds.y === 500, 4000), "climbed onto the window top (feet at y 700)");
+}
+
+for (const withIds of [true, false]) {
+  test(`a window closed under a sitting pet makes it fall to the floor and walk home (${withIds ? "with" : "without"} window ids)`, async () => {
+    const w = climbWorld({ withIds });
+    const life = createPetLife(w.deps);
+    life.setEnabled(true);
+    await climbed(w);
+    const shownBefore = w.world.shown.length;
+    w.world.windows = [];
+    await w.advance(1300); // read within 250 ms, fall in under 900 ms
+    assert.strictEqual(w.world.bounds.y, 840, "on the floor again");
+    assert.ok(w.world.shown.slice(shownBefore).includes("jump.svg"), "showed the fall art");
+    await w.advance(10000);
+    assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home, "back home");
+    assert.strictEqual(life.stats().rescues, 1);
+    life.dispose();
+  });
+}
+
+test("a window that keeps moving under the pet is waited on for the grace period, then the pet steps off", async () => {
+  const w = climbWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await climbed(w);
+  let steppedOffAt = null;
+  for (let t = 0; t < 4000; t += 50) {
+    w.world.windows[0].x = 400 + ((t / 50) % 40); // dragged: a new rect every 50 ms, the feet stay over the window
+    await w.advance(50);
+    if (steppedOffAt === null && w.world.bounds.y !== 500) steppedOffAt = t + 50;
+  }
+  assert.ok(steppedOffAt !== null, "stepped off");
+  assert.ok(steppedOffAt >= 1100 && steppedOffAt <= 1800, `held for the grace period first: ${steppedOffAt} ms`);
+  assert.strictEqual(life.stats().rescues, 1);
+  await w.advance(10000);
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home);
+  life.dispose();
+});
+
+test("a window that settles inside the grace period ends the trip without a rescue", async () => {
+  const w = climbWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await climbed(w);
+  w.world.windows[0].x += 30; // one nudge: unstable for 200 ms, then settled
+  await w.advance(12000);
+  assert.strictEqual(life.stats().rescues, 0);
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home, "the trip ended and the pet is home");
+  life.dispose();
+});
+
+test("a jump to a ledge whose window vanished before take-off becomes a look and the trip ends at home", async () => {
+  // Leg 1 strolls to x 778 and sits; leg 2 would climb the window (draws as in climbWorld).
+  const draws = [0, 0.99, 0, 0.4, 0, 0.99, 0.5, 0, 0.5, 0];
+  let i = 0;
+  const w = fakeWorld({ random: () => (i < draws.length ? draws[i++] : 0.99) });
+  w.world.windows = [{ id: 77, x: 400, y: 700, width: 500, height: 300 }];
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(8000);
+  assert.ok(await advanceUntil(w.advance, () => w.world.shown.length > 0, 3000), "the trip started");
+  await w.advance(1000);
+  w.world.windows = [];
+  const shownBefore = w.world.shown.length;
+  await w.advance(15000);
+  assert.strictEqual(life.stats().refusals, 1);
+  assert.ok(!w.world.shown.slice(shownBefore).includes("jump.svg"), "never jumped at the vanished window");
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home);
+  life.dispose();
+});
+
+test("a window flapping every 100 ms under the pet causes one rescue and the pet ends home with finite positions", async () => {
+  const w = climbWorld();
+  const seen = [];
+  const move = w.deps.moveWindow;
+  w.deps.moveWindow = (x, y, size) => { seen.push([x, y]); move(x, y, size); };
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await climbed(w);
+  const win = w.world.windows[0];
+  for (let k = 0; k < 30; k++) {
+    w.world.windows = k % 2 ? [] : [win];
+    await w.advance(100);
+  }
+  w.world.windows = [win];
+  await w.advance(12000);
+  assert.strictEqual(life.stats().rescues, 1);
+  assert.ok(seen.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)));
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home);
+  life.dispose();
+});
