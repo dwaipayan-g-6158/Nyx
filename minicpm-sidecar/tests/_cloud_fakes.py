@@ -234,6 +234,7 @@ class FakeClient:
         self.requests: list[dict] = []
         self.streams: list[FakeStream] = []
         self.messages = SimpleNamespace(stream=self._stream)
+        self.beta = SimpleNamespace(messages=SimpleNamespace(stream=self._stream))
         self.models = FakeModels(models, models_error)
         self.closed = False
 

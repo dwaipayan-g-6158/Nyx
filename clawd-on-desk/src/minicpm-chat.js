@@ -805,6 +805,11 @@ class Sidecar {
   }
 }
 
+// Narration headers: the gateway token lets Claude write the line; Incognito sends none, so the local model does.
+function narrationHeaders(token, incognito) {
+  return token && !incognito ? { "x-nyx-token": token } : null;
+}
+
 // ── Window manager ──────────────────────────────────────────────────────────
 
 module.exports = function initMinicpmChat(ctx) {
@@ -2050,8 +2055,9 @@ module.exports = function initMinicpmChat(ctx) {
         silent: true,            // don't push pet animation states for narrator
         disable_adapter: true,   // bypass persona LoRA — narration must be functional/informative
       });
-      // With the gateway token Claude writes the line while it is connected; the local model when it is not.
-      const r = await httpJson("POST", `${sidecar.baseUrl()}/api/chat`, JSON.parse(body), 30000, { "x-nyx-token": gatewayToken });
+      // With the gateway token Claude writes the line while it is connected; the local model when it is not or Incognito is on.
+      const incognito = !!(ctx.isIncognito && ctx.isIncognito());
+      const r = await httpJson("POST", `${sidecar.baseUrl()}/api/chat`, JSON.parse(body), 30000, narrationHeaders(gatewayToken, incognito));
       let text = (r.json && (r.json.content || "")).trim();
       // Strip "回复：" prefix the few-shot format may leak.
       text = text.replace(/^(Reply[:：]\s*)/, "");

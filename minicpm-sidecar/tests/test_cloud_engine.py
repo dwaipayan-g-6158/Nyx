@@ -83,6 +83,7 @@ async def test_start_marker_then_text():
     assert request["max_tokens"] == CLOUD_MAX_TOKENS == 4096
     assert request["system"] == "S" and request["messages"] == USER_TURNS
     assert request["output_config"] == {"effort": "low"}
+    assert request["betas"] == ["server-side-fallback-2026-07-01"] and request["fallbacks"] == "default"
     for absent in ("thinking", "temperature", "top_p", "top_k"):
         assert absent not in request
     assert client.streams[0].closed
@@ -536,6 +537,8 @@ async def test_real_sdk_events_and_request_body():
 
     def handler(request: httpx2.Request) -> httpx2.Response:
         sent["body"] = json.loads(request.content)
+        sent["beta"] = request.headers.get("anthropic-beta")
+        sent["path"] = request.url.path
         headers = {"content-type": "text/event-stream"}
         return httpx2.Response(200, headers=headers, content=REAL_STREAM.encode(), request=request)
 
@@ -555,8 +558,12 @@ async def test_real_sdk_events_and_request_body():
         "messages": USER_TURNS,
         "output_config": {"effort": "high"},
         "thinking": {"type": "adaptive", "display": "summarized"},
+        "fallbacks": "default",
         "stream": True,
     }
+    # A policy decline is re-run server-side on Anthropic's recommended fallback model.
+    assert sent["beta"] == "server-side-fallback-2026-07-01"
+    assert sent["path"] == "/v1/messages"
 
 
 def test_default_factory_builds_the_documented_client(monkeypatch):

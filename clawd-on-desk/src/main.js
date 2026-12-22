@@ -1889,6 +1889,10 @@ _minicpmChat = require("./minicpm-chat")({
   getLang: () => lang,
   // True while a call is recorded: the classic chat speaks nothing (the new chat is told by chat:quiet).
   isQuiet: () => nyxUiDeps.isQuiet(),
+  // Incognito keeps narration on the local model too. An unreadable store counts as Incognito.
+  isIncognito: () => {
+    try { return getNyxStore().read().settings.incognito === true; } catch { return true; }
+  },
   // toggle() hands over to the new chat while the nyxUiChat flag is on.
   nyxUiChat: {
     enabled: () => !!nyxChat(),

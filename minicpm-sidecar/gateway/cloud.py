@@ -35,6 +35,7 @@ MODEL_LABELS = {
 FIRST_EVENT_TIMEOUT_S = 10.0
 COOLDOWN_S = 30.0
 CLOUD_MAX_TOKENS = 4096
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
 CLOUD_MAX_TOKENS_THINKING = 8192
 
 # One fixed sentence per failure reason. These reach logs and `/api/cloud/test`,
@@ -308,6 +309,10 @@ class CloudEngine:
             client = self._client
             system, turns = to_anthropic(system, messages)
             request: dict[str, Any] = {
+                # A policy decline is re-run on Anthropic's recommended fallback model in the same call;
+                # on a model without fallbacks "default" just runs the request alone.
+                "betas": [FALLBACK_BETA],
+                "fallbacks": "default",
                 "model": model,
                 "max_tokens": CLOUD_MAX_TOKENS_THINKING if thinking else CLOUD_MAX_TOKENS,
                 "messages": turns,
@@ -319,7 +324,7 @@ class CloudEngine:
                 if thinking:
                     request["thinking"] = {"type": "adaptive", "display": "summarized"}
             wrote_text = False
-            async with client.messages.stream(**request) as stream:
+            async with client.beta.messages.stream(**request) as stream:
                 # The SDK also yields derived "text" and "thinking" events; only the raw deltas are read.
                 async for event in stream:
                     if event.type == "message_start":
