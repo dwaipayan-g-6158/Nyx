@@ -4043,6 +4043,7 @@ nyxPetLife = createPetLife({
   },
   getWorkAreas: () => screen.getAllDisplays().map((d) => d.workArea),
   listWindows: () => nyxWindowRects.list(),
+  getWindowRect: (id) => nyxWindowRects.rectOf(id),
   getActivity: () => {
     const idleMs = nyxInputIdleMs();
     const typingIdleMs = nyxTyping.typingIdleMs();

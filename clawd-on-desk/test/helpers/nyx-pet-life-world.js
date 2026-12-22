@@ -50,6 +50,7 @@ function fakeWorld(overrides = {}) {
     moveWindow: (x, y) => { world.bounds.x = x; world.bounds.y = y; },
     getWorkAreas: () => WA,
     listWindows: () => world.windows.map((w) => ({ ...w })),
+    getWindowRect: (id) => { const v = world.windows.find((x) => x.id === id); return v ? { x: v.x, y: v.y, width: v.width, height: v.height } : null; },
     getActivity: () => ({ level: world.level, idleMs: world.idleMs }),
     getCurrentState: () => world.state,
     canAnimate: () => world.canAnimate,

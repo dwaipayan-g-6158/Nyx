@@ -140,8 +140,10 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
     }
     // Nothing stays on a pet that is standing still: a squash, topple or fade held on an idle pet for a whole second is a
     // leak (the first squash of a trip is held for up to 250 ms while the art still reads idle).
-    leftOn = w.world.state === "idle" && (fxState.held || fxState.faded) ? leftOn + 1 : 0;
-    assert.ok(leftOn < 4, `an effect is left on an idle pet at ${now} ms (held ${fxState.held}, faded ${fxState.faded})${context()}`);
+    // The same goes for a squash or topple still held once the art no longer shows a jump or a fall (a walk home, a run).
+    const airborne = /jump|fall/.test(w.world.shown[w.world.shown.length - 1] || "");
+    leftOn = (fxState.held && !airborne) || (fxState.faded && w.world.state === "idle") ? leftOn + 1 : 0;
+    assert.ok(leftOn < 4, `an effect is left on the pet at ${now} ms (held ${fxState.held}, faded ${fxState.faded}, art ${w.world.shown[w.world.shown.length - 1]})${context()}`);
     busyFor = w.world.level === "busy" ? busyFor + STEP_MS : 0;
     const d = dist();
     if (busyFor >= 2000 && now - lastEventAt > 6000) {

@@ -46,6 +46,7 @@ const HOME_TOLERANCE_PX = 6;
 // ride ends once the window has stood still for 400 ms (or after two minutes: no ride goes on for ever).
 const RIDE_POLL_MS = 33;
 const RIDE_STABLE_MS = 400;
+const RIDE_FEED_MS = 100; // once the window has stood still this long, the terrain tracker is shown its final rect
 const RIDE_MAX_MS = 120000;
 const RIDE_CATCH_UP = 0.5; // each 33 ms step the pet closes this share of the distance it trails the window by
 // A rare slip on a window edge: 3 % of the walks that end within 80 px of a window end, never for a calm pet, at most
@@ -374,6 +375,17 @@ function createPetLife(deps) {
     return terrainWindows;
   }
 
+  // One window's rect by its handle: a direct call when the host offers one (the ride reads it every 33 ms), else the
+  // window list. null when the window is gone (closed, minimized, hidden or cloaked).
+  function readRect(id) {
+    if (typeof deps.getWindowRect === "function") {
+      const r = call("getWindowRect", id);
+      if (r === null) return null;
+      if (r && [r.x, r.y, r.width, r.height].every(Number.isFinite)) return r;
+    }
+    return readWindows(true).find((x) => x.id === id) || null;
+  }
+
   function probeP95() {
     if (!probeTimes.length) return null;
     const sorted = [...probeTimes].sort((a, b) => a - b);
@@ -507,6 +519,11 @@ function createPetLife(deps) {
     return call("liveliness") !== "calm" && fxOn() && missteps.allows();
   }
 
+  // A landing squash; when the effects cannot play now (reduced motion came on mid-flight) it still lets go of a held one.
+  function fxLand() {
+    if (!fx({ kind: "land", ms: LAND_MS })) fxSettle();
+  }
+
   function fxReset() {
     if (typeof deps.playFx !== "function") return;
     fxState.held = false;
@@ -583,7 +600,7 @@ function createPetLife(deps) {
   async function rideWindow(token) {
     const ride = token.ride;
     if (!ride || call("rideWindows") !== true || !calmGuard()) return null;
-    const first = readWindows(true).find((x) => x.id === ride.id);
+    const first = readRect(ride.id);
     if (!first || first.width !== ride.rect.width || first.height !== ride.rect.height) return null;
     if (first.x === ride.rect.x && first.y === ride.rect.y) return null; // a covered or hidden window did not move
     stats.rides++;
@@ -592,12 +609,14 @@ function createPetLife(deps) {
     show("perch");
     let rect = ride.rect;
     const total = { dx: 0, dy: 0 };
+    const moved = { dx: 0, dy: 0 }; // what the pet itself has been carried
+    let fed = false; // whether the tracker has been shown the rect the window now holds still at
     const lag = { x: 0, y: 0 }; // how far the pet still trails the window: closed in steps, so a late start glides
     const startedAt = now();
     let stableSince = startedAt;
     let result = "resized";
     for (;;) {
-      const w = readWindows(true).find((x) => x.id === ride.id);
+      const w = readRect(ride.id);
       if (!w) { result = "gone"; break; }
       if (w.width !== rect.width || w.height !== rect.height) { result = "resized"; break; }
       const dx = w.x - rect.x;
@@ -609,6 +628,7 @@ function createPetLife(deps) {
         lag.x += dx;
         lag.y += dy;
         stableSince = now();
+        fed = false;
       }
       if (lag.x || lag.y) {
         const b = call("getBounds");
@@ -619,22 +639,27 @@ function createPetLife(deps) {
         // A window dragged off the screens must not take the pet along: step off while its centre is still on one.
         if (!centreOnScreen(b.x + mx + b.width / 2, b.y + my + b.height / 2)) { result = "resized"; break; }
         moveWindow(b.x + mx, b.y + my, petSize() || undefined);
+        moved.dx += mx;
+        moved.dy += my;
         lag.x -= mx;
         lag.y -= my;
-      } else if (now() - stableSince >= RIDE_STABLE_MS) {
-        result = "settled";
-        break;
+      } else {
+        if (!fed && now() - stableSince >= RIDE_FEED_MS) { readWindows(true); fed = true; } // stable in the tracker by the time the ride ends
+        if (now() - stableSince >= RIDE_STABLE_MS) { result = "settled"; break; }
       }
       if (now() - startedAt >= RIDE_MAX_MS) { result = "resized"; break; }
       if (!(await wait(token, RIDE_POLL_MS, calmGuard))) { result = "cancelled"; break; }
     }
     token.riding = false;
     log(`pet life: ride ended (${result}), carried ${total.dx},${total.dy}`);
-    // A home on the ridden window rode with it.
-    if (result === "settled" && homeOnWindow === true && homeWindowId === ride.id) {
+    // A home on the ridden window rode with the pet, however the ride ended (unless the window is gone: that is a rescue).
+    if (result !== "gone" && (moved.dx || moved.dy) && homeOnWindow === true && homeWindowId === ride.id) {
       const h = call("getHome");
-      if (h) call("setHome", { x: h.x + total.dx, y: h.y + total.dy });
+      if (h) call("setHome", { x: h.x + moved.dx, y: h.y + moved.dy });
     }
+    // The watchdog's walk and trip caps measure from here, not from before a drag that may have lasted minutes.
+    const slot = [trip, homing].find((s) => s && s.token === token);
+    if (slot) slot.startedAt = now();
     return result;
   }
 
@@ -693,7 +718,7 @@ function createPetLife(deps) {
       ? await glide(token, to, clamp(Math.sqrt(dist) * 40, 250, 900), { gravity: true, guard: calmGuard })
       : await glide(token, to, clamp(350 + dist * 0.8, 350, 900), { arc: 40 + Math.max(0, b.y - to.y) * 0.4, guard: calmGuard });
     token.onWindow = pick.ledge.kind === "window";
-    if (ok) fx({ kind: "land", ms: LAND_MS });
+    if (ok) fxLand();
     return ok;
   }
 
@@ -855,7 +880,7 @@ function createPetLife(deps) {
   function landed(token, leg, f, ok) {
     if (!ok || !leg.ledge) return ok;
     token.onWindow = leg.ledge.kind === "window";
-    fx({ kind: "land", ms: LAND_MS });
+    fxLand();
     return groundOk(token, f, true);
   }
 
@@ -926,6 +951,7 @@ function createPetLife(deps) {
       if (leg.type === "home") break;
       const ok = await runLeg(token, leg, f);
       if (!ok) {
+        fxSettle(); // a leg that ends early (cursor, busy, terrain) must not leave a squash or topple held on the walk home
         if (token.terrain && !token.cancelled) await handleTerrainLoss(token, f);
         break;
       }

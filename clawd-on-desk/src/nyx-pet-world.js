@@ -22,9 +22,10 @@ let koffiTypes = null; // koffi type names are process-global: declare them once
 
 function createWindowRectProbe(options = {}) {
   const isWin = options.isWin != null ? !!options.isWin : process.platform === "win32";
-  const none = { list: () => [] };
+  const none = { list: () => [], rectOf: () => undefined };
   if (!isWin) return none;
   let fn;
+  let byId;
   let koffi;
   try {
     koffi = options.koffi || require("koffi");
@@ -44,6 +45,13 @@ function createWindowRectProbe(options = {}) {
       GetWindowThreadProcessId: user32.func("uint32 __stdcall GetWindowThreadProcessId(void* hWnd, _Out_ uint32* pid)"),
       DwmRect: dwm.func("int32 __stdcall DwmGetWindowAttribute(void* hwnd, uint32 attr, _Out_ NyxWorldRECT* pv, uint32 cb)"),
       DwmInt: dwm.func("int32 __stdcall DwmGetWindowAttribute(void* hwnd, uint32 attr, _Out_ uint32* pv, uint32 cb)"),
+    };
+    // The same calls taking the window id (an integer) instead of the handle a window list hands over: rectOf().
+    byId = {
+      IsWindowVisible: user32.func("bool __stdcall IsWindowVisible(intptr hWnd)"),
+      IsIconic: user32.func("bool __stdcall IsIconic(intptr hWnd)"),
+      DwmRect: dwm.func("int32 __stdcall DwmGetWindowAttribute(intptr hwnd, uint32 attr, _Out_ NyxWorldRECT* pv, uint32 cb)"),
+      DwmInt: dwm.func("int32 __stdcall DwmGetWindowAttribute(intptr hwnd, uint32 attr, _Out_ uint32* pv, uint32 cb)"),
     };
   } catch (err) {
     if (typeof options.onError === "function") options.onError(err);
@@ -86,7 +94,27 @@ function createWindowRectProbe(options = {}) {
     return out;
   }
 
-  return { list };
+  // One window's rect in DIP by the id list() reported, with the same checks and the same bounds as list(): a direct
+  // call, so a ride can follow a dragged window every 33 ms without listing every window. null when the window is
+  // gone (closed, hidden, minimized, cloaked, too small); undefined when the call itself failed.
+  function rectOf(id) {
+    if (!Number.isFinite(id)) return null;
+    try {
+      if (!byId.IsWindowVisible(id) || byId.IsIconic(id)) return null;
+      const cloaked = [0];
+      byId.DwmInt(id, DWMWA_CLOAKED, cloaked, 4);
+      if (cloaked[0]) return null;
+      const r = {};
+      if (byId.DwmRect(id, DWMWA_EXTENDED_FRAME_BOUNDS, r, 16) !== 0) return null;
+      const physical = { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top };
+      if (physical.width < MIN_WINDOW_PX || physical.height < MIN_WINDOW_PX) return null;
+      return { ...toDip(physical), id };
+    } catch {
+      return undefined;
+    }
+  }
+
+  return { list, rectOf };
 }
 
 // Remembers when each window's rect last changed, by window id, so a window that is opening, snapping,

@@ -1534,7 +1534,7 @@ test("with riding on, a window dragged under a resting pet carries it, and the n
   assert.strictEqual(life.stats().rescues, 0, "a ride is not a rescue");
   assert.strictEqual(life.stats().rides, 1);
   assert.ok(!w.world.shown.includes("jump.svg"), "no hop or fall art: " + w.world.shown.join(","));
-  assert.ok(ridePolls >= 15 && ridePolls <= 60, "windows read about every 33 ms during the ride: " + ridePolls);
+  assert.ok(ridePolls <= 12, "the window list was not read every 33 ms during the ride: " + ridePolls);
   assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 0]);
   life.dispose();
 });
@@ -1644,6 +1644,152 @@ test("a window dragged off the screen ends the ride before the pet leaves it, an
   assert.ok(b.x + b.width / 2 >= 0 && b.x + b.width / 2 <= 3840, "the pet's centre is on a screen: " + JSON.stringify(b));
   assert.strictEqual(b.y, 840, "back on the floor");
   assert.strictEqual(life.stats().rides, 1);
+  assert.strictEqual(life.stats().rescues, 1);
+  assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 0]);
+  life.dispose();
+});
+
+// --- Tier B, final review: effects released on every exit, rides that end off-settled, the ride's own reads ---
+
+// Whether the renderer would still be holding a squash or topple after these effects.
+function heldAfter(fx) {
+  let held = false;
+  for (const e of fx) {
+    if (e.kind === "windup" || e.kind === "topple") held = true;
+    else if (e.kind === "land" || e.kind === "reset") held = false;
+  }
+  return held;
+}
+
+test("a jump the cursor interrupts after its wind-up does not leave the squash held on the walk home", async () => {
+  const cur = { x: -999, y: -999 };
+  const w = climbFxWorld({ getCursor: () => cur });
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(8000);
+  assert.ok(await advanceUntil(w.advance, () => w.fx.some((e) => e.kind === "windup"), 5000), "winding up");
+  const wind = w.fx.find((e) => e.kind === "windup");
+  await w.advance(wind.ms + 80);
+  assert.ok(w.world.bounds.y < 840, "airborne");
+  cur.x = w.world.bounds.x + 100;
+  cur.y = w.world.bounds.y + 100;
+  await w.advance(400);
+  assert.ok(!heldAfter(w.fx), "the squash was let go: " + JSON.stringify(w.fx.map((e) => e.kind)));
+  life.dispose();
+});
+
+test("a misstep the cursor interrupts in mid-air does not run the pet home toppled", async () => {
+  const cur = { x: -999, y: -999 };
+  const w = edgeWorld({ getCursor: () => cur });
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  assert.ok(await advanceUntil(w.advance, () => w.fx.some((e) => e.kind === "topple"), 20000, 25), "toppling");
+  await w.advance(260);
+  assert.ok(w.world.bounds.y > 500 && w.world.bounds.y < 840, "falling");
+  cur.x = w.world.bounds.x + 100;
+  cur.y = w.world.bounds.y + 100;
+  await w.advance(400);
+  assert.ok(!heldAfter(w.fx), "the topple was let go: " + JSON.stringify(w.fx.map((e) => e.kind)));
+  life.dispose();
+});
+
+test("reduced motion switched on during a wind-up does not leave the squash held after the landing", async () => {
+  let reduced = false;
+  const w = climbFxWorld({ reducedMotion: () => reduced });
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(8000);
+  assert.ok(await advanceUntil(w.advance, () => w.fx.some((e) => e.kind === "windup"), 5000), "winding up");
+  reduced = true;
+  assert.ok(await advanceUntil(w.advance, () => w.world.bounds.y === 500, 4000), "landed on the window top");
+  await w.advance(300);
+  assert.ok(!heldAfter(w.fx), "nothing held after the landing: " + JSON.stringify(w.fx.map((e) => e.kind)));
+  life.dispose();
+});
+
+test("a ride that ends because the window was resized in place leaves the pet and its home on that window", async () => {
+  const w = rideWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(3000);
+  await dragWindow(w, 400, 1000, { until: 700 });
+  w.win.width = 520; // a little wider, the top edge still under the pet
+  const ys = new Set();
+  for (let i = 0; i < 30; i++) { await w.advance(100); ys.add(w.world.bounds.y); } // before its next trip, which is allowed to jump off
+  assert.deepStrictEqual([...ys], [500], "never left the window top: " + [...ys]);
+  assert.strictEqual(life.stats().rescues, 0);
+  const b = w.world.bounds;
+  assert.ok(b.x + 100 >= w.win.x && b.x + 100 <= w.win.x + w.win.width, "on the window: " + b.x);
+  assert.deepStrictEqual(w.world.home, { x: b.x, y: b.y }, "home is where the pet stands");
+  life.dispose();
+});
+
+test("a ride stopped by busy leaves home where the pet was carried, so it does not fly back through the air", async () => {
+  const w = rideWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(3000);
+  await dragWindow(w, 800, 2000, { until: 700 });
+  w.world.level = "busy";
+  w.world.idleMs = 300;
+  await dragWindow(w, 0, 1000, { until: 1200 });
+  const carried = w.world.bounds.x;
+  const xs = [];
+  for (let i = 0; i < 30; i++) { await w.advance(100); xs.push(w.world.bounds.x); }
+  assert.ok(carried > 500, "it was carried before busy: " + carried);
+  assert.ok(Math.min(...xs) >= carried - 8, "it did not glide back toward the old home: " + carried + " -> " + Math.min(...xs));
+  assert.strictEqual(w.world.bounds.y, 500);
+  life.dispose();
+});
+
+for (const [label, end] of [["closed", (w) => { w.world.windows = []; }], ["resized too narrow to stand on", (w) => { w.win.width = 60; }]]) {
+  test(`a nine-second ride that ends with the window ${label} is one rescue, and the watchdog's caps start again`, async () => {
+    const w = rideWorld();
+    const life = createPetLife({ ...w.deps, watchdog: { tripCapMs: 180000, homingCapMs: 4000, stallMs: 2000 } });
+    life.setEnabled(true);
+    await w.advance(3000);
+    await dragWindow(w, 900, 9000);
+    end(w);
+    await w.advance(3500);
+    assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 0], "the watchdog did not cut the rescue short");
+    assert.strictEqual(life.stats().rescues, 1);
+    assert.strictEqual(w.world.bounds.y, 840, "on the floor");
+    life.dispose();
+  });
+}
+
+test("a ride follows the window by its handle instead of listing every window each 33 ms", async () => {
+  const w = rideWorld();
+  let lists = 0;
+  let rects = 0;
+  const realList = w.deps.listWindows;
+  w.deps.listWindows = (...a) => { lists++; return realList(...a); };
+  w.deps.getWindowRect = (id) => { rects++; const x = w.world.windows.find((v) => v.id === id); return x ? { x: x.x, y: x.y, width: x.width, height: x.height } : null; };
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(3000);
+  const lists0 = lists;
+  await dragWindow(w, 400, 1000);
+  await w.advance(1500);
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, { x: 900, y: 500 }, "carried all the same");
+  assert.deepStrictEqual(w.world.home, { x: 900, y: 500 });
+  assert.ok(rects >= 25, "the window was read by handle about every 33 ms: " + rects);
+  assert.ok(lists - lists0 <= 12, "listing every window stayed at the poll rate: " + (lists - lists0));
+  assert.strictEqual(life.stats().rides, 1);
+  assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 0]);
+  life.dispose();
+});
+
+test("a window that vanishes from the handle read ends the ride as gone", async () => {
+  const w = rideWorld();
+  w.deps.getWindowRect = (id) => { const x = w.world.windows.find((v) => v.id === id); return x ? { x: x.x, y: x.y, width: x.width, height: x.height } : null; };
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(3000);
+  await dragWindow(w, 400, 1000, { until: 700 });
+  w.world.windows = [];
+  await w.advance(3500);
+  assert.strictEqual(w.world.bounds.y, 840);
   assert.strictEqual(life.stats().rescues, 1);
   assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 0]);
   life.dispose();
