@@ -391,12 +391,12 @@ test("without getPetSize a walk keeps the size the pet had when it set off", asy
 
 // A pet whose first leg climbs onto a window top and sits there. Draws: leg count (2), visit roll, pick (climb),
 // target, x on the ledge (650), sit time (1.5 s).
-function climbWorld({ withIds = true } = {}) {
+function climbWorld({ withIds = true, ...extra } = {}) {
   const draws = [0, 0.99, 0.5, 0, 0.5, 0];
   let i = 0;
   const win = { x: 400, y: 700, width: 500, height: 300 };
   if (withIds) win.id = 77;
-  const w = fakeWorld({ random: () => (i < draws.length ? draws[i++] : 0.99) });
+  const w = fakeWorld({ random: () => (i < draws.length ? draws[i++] : 0.99), ...extra });
   w.world.windows = [win];
   return w;
 }
@@ -865,5 +865,119 @@ test("a jump between window tops near the top of the screen keeps the pet's visi
   // The window's transparent top margin is 50 px: the visible pet is on screen while the window y is at least -50.
   assert.ok(Math.min(...ys) >= -50, "highest the window went: " + Math.min(...ys));
   assert.ok(ys.some((y) => y === -50), "it did jump up to window B (window y -50)");
+  life.dispose();
+});
+
+// --- Review fixes (whole-branch review of tier A) ---
+
+test("a window dragged out from under a sitting pet starts the rescue within 700 ms of leaving, not after the grace period", async () => {
+  const logs = [];
+  const w = climbWorld({ log: (m) => logs.push(m) });
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await climbed(w);
+  const feetX = w.world.bounds.x + 100;
+  let leftAt = null;
+  let movedAt = null;
+  for (let t = 0; t < 4000 && movedAt === null; t += 50) {
+    w.world.windows[0].x = 400 + (t / 50) * 20; // dragged away at 400 px/s: seen moving while still under the feet, gone 600 ms later
+    if (leftAt === null && w.world.windows[0].x > feetX) leftAt = t;
+    await w.advance(50);
+    if (w.world.bounds.y !== 500) movedAt = t;
+  }
+  assert.ok(leftAt !== null && movedAt !== null, "the window left and the pet moved");
+  assert.ok(movedAt - leftAt <= 700, `on air for ${movedAt - leftAt} ms`);
+  assert.ok(logs.some((m) => m.includes("rescue (lost)")), "a lost surface, not an unstable one: " + JSON.stringify(logs.slice(-3)));
+  life.dispose();
+});
+
+test("a jump whose landing the cursor has moved onto before take-off is refused, not launched and aborted mid-air", async () => {
+  const draws = [0, 0.99, 0, 0.4, 0, 0.99, 0.5, 0, 0.5, 0];
+  let i = 0;
+  let cursor = { x: -5000, y: -5000 };
+  const w = fakeWorld({ random: () => (i < draws.length ? draws[i++] : 0.99), getCursor: () => cursor });
+  w.world.windows = [{ id: 77, x: 400, y: 700, width: 500, height: 300 }];
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(8000);
+  assert.ok(await advanceUntil(w.advance, () => w.world.shown.length > 0, 3000), "the trip started");
+  await w.advance(1000);
+  cursor = { x: 650, y: 640 }; // on the planned landing, far from the pet
+  const shownBefore = w.world.shown.length;
+  await w.advance(15000);
+  assert.strictEqual(life.stats().refusals, 1, "refused");
+  assert.ok(!w.world.shown.slice(shownBefore).includes("jump.svg"), "never took off");
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home);
+  life.dispose();
+});
+
+test("a larger window raised over a window home leaves the pet and its home where they were", async () => {
+  const w = windowHomeWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(3000);
+  w.world.windows = [{ id: 6, x: 0, y: 300, width: 1900, height: 700 }, ...w.world.windows]; // covers the perch, which has not moved
+  await w.advance(4000); // inside the quiet spell before a first trip
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, { x: 500, y: 500 }, "the pet stays");
+  assert.deepStrictEqual(w.world.home, { x: 500, y: 500 }, "home is not rewritten");
+  assert.strictEqual(life.stats().rescues, 0);
+  // and when the perch's window really goes while another covers it, the pet is still rescued
+  w.world.windows = [w.world.windows[0]]; // the covering window stays, the perch's own is gone
+  await w.advance(1800);
+  assert.notStrictEqual(w.world.bounds.y, 500, "rescued once its own window is gone");
+  assert.strictEqual(life.stats().rescues, 1);
+  life.dispose();
+});
+
+test("a home that is off every screen is moved onto one, once, and the watchdog does not keep placing the pet", async () => {
+  const logs = [];
+  const w = fakeWorld({ log: (m) => logs.push(m), clampHome: (h) => ({ x: Math.min(h.x, 1700), y: h.y }) });
+  w.world.bounds = { x: 20000, y: 500, width: 200, height: 200 };
+  w.world.home = { x: 20000, y: 500 };
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(20000);
+  const ladder = life.stats().ladder;
+  assert.ok(ladder[0] + ladder[1] + ladder[2] + ladder[3] <= 2, "few rungs: " + JSON.stringify(ladder));
+  assert.ok(w.world.bounds.x < 1920, "back on a screen: " + w.world.bounds.x);
+  assert.deepStrictEqual(w.world.home, { x: 1700, y: 500 }, "home repaired");
+  life.dispose();
+});
+
+test("a pet whose window will not move is placed at home at most once every ten seconds", async () => {
+  const logs = [];
+  const w = fakeWorld({ log: (m) => logs.push(m), moveWindow: () => {} });
+  w.world.bounds = { x: NaN, y: 500, width: 200, height: 200 };
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(10000);
+  assert.ok(life.stats().ladder[3] <= 1, "rung 4: " + life.stats().ladder[3]);
+  assert.ok(logs.filter((m) => m.includes("watchdog rung 4")).length <= 1);
+  life.dispose();
+});
+
+test("the walk home a watchdog rung starts keeps its walking art", async () => {
+  const w = fakeWorld({ watchdog: { tripCapMs: 3000 } });
+  let i = 0;
+  w.deps.random = () => (i < DASH_DRAWS.length ? DASH_DRAWS[i++] : 0.99);
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(8000);
+  assert.ok(await advanceUntil(w.advance, () => w.world.shown.length > 0, 3000), "the trip started");
+  assert.ok(await advanceUntil(w.advance, () => life.stats().ladder[0] === 1, 6000), "rung 1 fired");
+  await w.advance(200);
+  assert.strictEqual(w.world.state, "roam", "walking art on while the pet walks home");
+  assert.ok(/walk|run|jump|fall/.test(w.world.shown[w.world.shown.length - 1]), "last art: " + w.world.shown[w.world.shown.length - 1]);
+  life.dispose();
+});
+
+test("a display change, sleep or wake leaves another module's art alone while pet life is off", async () => {
+  const w = fakeWorld({ clampHome: (h) => h });
+  const life = createPetLife(w.deps); // never enabled
+  w.world.state = "roam";
+  life.onDisplaysChanged();
+  life.onSuspend();
+  life.onResume();
+  assert.strictEqual(w.world.state, "roam");
   life.dispose();
 });

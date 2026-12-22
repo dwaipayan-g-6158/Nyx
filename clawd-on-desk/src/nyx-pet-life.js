@@ -36,6 +36,7 @@ const PROBE_FAST_MS = 1.5; // p95 below which it recovers
 const PROBE_SAMPLES = 64;
 const PROBE_MIN_SAMPLES = 16;
 const PROGRESS_PX = 8; // a walk home must close at least this much distance within stallMs
+const RUNG4_GAP_MS = 10000; // placing the pet at home is the last resort: not again within this
 // The watchdog: caps on a trip and on a walk home, and how long a walk home may make no progress.
 const WATCHDOG = Object.freeze({ tripCapMs: 180000, homingCapMs: 60000, stallMs: 5000 });
 const HOME_TOLERANCE_PX = 6;
@@ -195,6 +196,7 @@ function createPetLife(deps) {
   let waveOwed = false;
   let moving = false;
   let homeOnWindow; // undefined: not read yet; false: home is a floor or mid-air; true: home is a window top
+  let homeWindowId = null; // the window a home on a window top sits on
   let homeCheckAt = 0;
   let lastSeen = null; // where life last saw or put the window; any other position was a move by someone else
   const tracker = createTerrainTracker();
@@ -203,6 +205,7 @@ function createPetLife(deps) {
   let pollMs = TERRAIN_POLL_MS;
   const probeTimes = [];
   let ladderStep = 0;
+  let lastRung4At = -Infinity;
   let progress = null; // { best, at }: the closest the walk home has been to home, and when
   const stats = { rescues: 0, refusals: 0, ladder: [0, 0, 0, 0], polls: 0 };
   let terrainAt = -Infinity;
@@ -447,7 +450,11 @@ function createPetLife(deps) {
       for (let held = 0; held < GRACE_MS; held += GRACE_STEP_MS) {
         if (!(await wait(token, GRACE_STEP_MS))) return false;
         const under = ledgeUnder(f, true);
-        if (under && under.stable !== false) return false;
+        if (!under) {
+          token.terrain = "lost"; // it left from under the feet while it was being waited on
+          break;
+        }
+        if (under.stable !== false) return false;
       }
     }
     const b = call("getBounds");
@@ -510,9 +517,10 @@ function createPetLife(deps) {
     }
     if (leg.type === "jump") {
       // Never a failed jump at a target that is gone or moving: look at it a moment, then the trip ends.
-      if (!targetStillThere(leg, f)) {
+      const gone = !targetStillThere(leg, f);
+      if (gone || nearCursor(leg.to, f.halfWidth, f.height, call("getCursor"), CURSOR_PLAN_MARGIN_PX)) {
         stats.refusals++;
-        log("pet life: jump refused, its target is gone");
+        log(`pet life: jump refused, its target is ${gone ? "gone" : "under the cursor"}`);
         if (!(await lookToward(token, feet, leg.to))) return false;
         show("perch");
         await wait(token, REFUSE_HOLD_MS);
@@ -532,6 +540,14 @@ function createPetLife(deps) {
     return true;
   }
 
+  // The window the home sits on is still there, where it was, only under another window: raising a window over the
+  // perch does not move home (the window is gone, or its top has moved, only when this is false).
+  function homeWindowCovered(f) {
+    if (homeWindowId == null) return false;
+    const w = terrainWindows.find((x) => x.id === homeWindowId);
+    return !!w && f.feet.x >= w.x && f.feet.x <= w.x + w.width && Math.abs(w.y - f.feet.y) <= 6;
+  }
+
   // A pet at home on a window top follows that window: when it closes, minimises or is dragged away the pet is
   // rescued like on a trip and the spot it lands on becomes home. Homes on a floor or in mid-air are the owner's
   // placement and are never checked. Returns true when a rescue started.
@@ -545,6 +561,7 @@ function createPetLife(deps) {
       } else {
         const under = ledgeUnder(f, true);
         homeOnWindow = !!under && under.kind === "window";
+        homeWindowId = homeOnWindow && under.windowId != null ? under.windowId : null;
       }
       return false;
     }
@@ -552,6 +569,7 @@ function createPetLife(deps) {
     const under = ledgeUnder(f, true);
     const here = under && under.kind === "window";
     if (here && under.stable !== false) return false;
+    if (!here && homeWindowCovered(f)) return false; // raised over, not gone: home stays on it
     if (!calmGuard()) return false; // busy, or the owner works in a Nyx window: the pet waits
     void rescueAtHome(f, here ? "unstable" : "lost");
     return true;
@@ -570,7 +588,7 @@ function createPetLife(deps) {
     // An interrupted or unneeded rescue keeps the home a window top, so the follower tries again later: the pet
     // must not be walked back to where the window was and treat that mid-air spot as its home.
     if (homing && homing.token === token) homing = null;
-    finishMotion();
+    if (!(homing && homing.animate)) finishMotion();
   }
 
   // After a jump or fall: the pet now stands on the leg's ledge, and that ledge must still be there.
@@ -654,14 +672,14 @@ function createPetLife(deps) {
       }
     }
     if (trip && trip.token === token) trip = null;
-    finishMotion();
+    if (!(homing && homing.animate)) finishMotion(); // a cancelled trip must not end the art of the walk home that replaced it
     nextTripAt = now() + cfg().tripMinMs + random() * (cfg().tripMaxMs - cfg().tripMinMs);
   }
 
   async function startHoming({ animate = call("canAnimate") !== false, hop = false } = {}) {
     const token = { cancelled: false, timer: null };
-    homing = { token, startedAt: now() };
-    if (hop) {
+    homing = { token, startedAt: now(), animate };
+    if (hop && animate) {
       // Watchdog rung 2: a short hop in place before the walk home.
       const at = call("getBounds");
       if (at) {
@@ -671,7 +689,7 @@ function createPetLife(deps) {
     }
     await goHome(token, { animate });
     if (homing && homing.token === token) homing = null;
-    if (animate) finishMotion();
+    if (animate && !(homing && homing.animate)) finishMotion(); // not the art a walk that replaced this one is showing
   }
 
   // Seeds a missing home, and moves home to where the window went when
@@ -698,8 +716,13 @@ function createPetLife(deps) {
 
   // One rung up: 1 walk home with art, 2 a short hop then the walk, 3 a quiet glide home, 4 placed at home.
   function escalate(reason, minRung = 1) {
-    ladderStep = Math.min(4, Math.max(ladderStep + 1, minRung));
-    const rung = ladderStep;
+    const rung = Math.min(4, Math.max(ladderStep + 1, minRung));
+    if (rung === 4) {
+      // The last resort, and it does not repeat every tick when its cause persists (a window that will not move).
+      if (now() - lastRung4At < RUNG4_GAP_MS) return;
+      lastRung4At = now();
+    }
+    ladderStep = rung;
     stats.ladder[rung - 1]++;
     log(`pet life: watchdog rung ${rung} (${reason})`);
     cancel(trip);
@@ -723,7 +746,11 @@ function createPetLife(deps) {
   function watchdog() {
     const b = call("getBounds");
     if (b && ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return escalate("non-finite position", 4), true;
-    if (b && !homing && !onAnyScreen(b)) return escalate("off screen", 3), true; // a walk home already under way is bringing it back
+    if (b && !homing && !onAnyScreen(b)) {
+      // A pet off every screen has usually a home off every screen (a monitor unplugged while Nyx was closed): both come back.
+      repairHome();
+      return escalate("off screen", 3), true; // a walk home already under way is bringing it back
+    }
     const t = now();
     if (trip && t - trip.startedAt > wd.tripCapMs) return escalate("trip overran", 1), true;
     if (homing && t - homing.startedAt > wd.homingCapMs) return escalate("walk home overran", 1), true;
@@ -841,17 +868,24 @@ function createPetLife(deps) {
     finishMotion();
   }
 
-  // Displays changed: the trip ends, a home that is off every screen moves onto one, and the pet walks there quietly.
-  function onDisplaysChanged() {
-    endForNewTerrain();
+  // A home that is off every screen moves onto one.
+  function repairHome() {
     const h = call("getHome");
-    const fixed = h && call("clampHome", h);
-    if (fixed && (fixed.x !== h.x || fixed.y !== h.y)) call("setHome", fixed);
+    if (!h || !Number.isFinite(h.x) || !Number.isFinite(h.y)) return;
+    const fixed = call("clampHome", h);
+    if (fixed && Number.isFinite(fixed.x) && Number.isFinite(fixed.y) && (fixed.x !== h.x || fixed.y !== h.y)) call("setHome", fixed);
+  }
+
+  // Displays changed: the trip ends, home is moved onto a screen, and the pet walks there quietly. With pet life off
+  // only home is repaired: the art and the position belong to another module then.
+  function onDisplaysChanged() {
+    if (enabled) endForNewTerrain();
+    repairHome();
     if (enabled && call("isGateOpen") !== false && !atHome()) void startHoming({ animate: false });
   }
 
   function onSuspend() {
-    endForNewTerrain();
+    if (enabled) endForNewTerrain();
   }
 
   // Awake again: the screens and windows may be different, so treat it like a display change.

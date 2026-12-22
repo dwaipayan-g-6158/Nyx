@@ -102,7 +102,14 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
     }
     if (now >= next.drag) {
       life.onDragStart();
-      w.world.bounds = { x: Math.round(range(0, right() - PET)), y: Math.round(range(200, 840)), width: PET, height: PET };
+      const tops = w.world.windows.filter((win) => win.width >= 300);
+      if (tops.length && rnd() < 0.5) {
+        // dropped on a window top: its home then follows that window
+        const win = tops[Math.floor(rnd() * tops.length)];
+        w.world.bounds = { x: Math.round(win.x + range(0, win.width - PET)), y: win.y - PET, width: PET, height: PET };
+      } else {
+        w.world.bounds = { x: Math.round(range(0, right() - PET)), y: Math.round(range(200, 840)), width: PET, height: PET };
+      }
       life.onDragEnd();
       next.drag = now + range(40, 90) * 60000;
       lastEventAt = now;
@@ -130,7 +137,7 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
   assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home, "home at the end");
   const stats = life.stats();
   t.diagnostic(`${HOURS} simulated h in ${((Date.now() - started) / 1000).toFixed(1)} s; ${JSON.stringify(stats)}`);
-  assert.strictEqual(stats.ladder[3], 0, "the watchdog never had to place the pet at home");
+  assert.deepStrictEqual(stats.ladder, [0, 0, 0, 0], "the watchdog never had to step in");
   const failed = logs.filter((m) => m.includes(" failed: "));
   assert.deepStrictEqual(failed, [], "no dependency call threw");
   life.dispose();
