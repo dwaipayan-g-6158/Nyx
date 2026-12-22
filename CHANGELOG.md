@@ -4,6 +4,8 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-22
+
 ### Added
 - A snip button (the crop icon) next to Attach in the chat: drag a region of the screen and Nyx reads the text in it with Windows text recognition. With Claude connected and the chat not Incognito, each question about it goes to Claude with the picture of the region as well as the text, with no extra button; otherwise the local model answers from the text. The snip stays with its conversation: it stays attached for follow-up questions until you remove it, and Nyx keeps it encrypted on this PC with the conversation for 3 days from the moment you took it, then deletes it (sooner when you remove the chip, delete the chat or choose Delete all memory). Opening that conversation again from the Chats list brings its snip back. A snip and an attached file replace each other. Windows only.
 - Clicking a Nyx notification (the note about what a coding agent just did, shown while the chat is closed, or a due reminder) opens the chat on the notification's text, in Compact size if it was closed. The text appears as a note from Nyx; it is not sent to the model or saved.
