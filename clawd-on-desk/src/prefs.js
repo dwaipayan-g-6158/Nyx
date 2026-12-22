@@ -204,6 +204,8 @@ const SCHEMA = {
   // Nyx pet life (src/nyx-pet-life.js): trips around the screen and back home.
   nyxPetLife: { type: "boolean", default: true },
   nyxPetLiveliness: { type: "string", default: "playful", enum: ["calm", "playful", "hyper"] },
+  // Ride a dragged window: the pet is carried along when the window it stands on is dragged (off: it steps off).
+  nyxPetRideWindows: { type: "boolean", default: false },
   // Where the pet lives: the pet window's x/y where the owner last dropped it.
   nyxPetHome: {
     type: "object",

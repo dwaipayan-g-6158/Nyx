@@ -1498,3 +1498,135 @@ test("a misstep with nothing below the edge only leans and settles, then the tri
   assert.strictEqual(life.stats().rescues, 0);
   life.dispose();
 });
+
+// --- Tier B, Task 7: ride a dragged window ---
+
+// The pet is at home on a window top (feet 600,700; window id 5 at x 400..900, 500 px wide), with riding switched on.
+function rideWorld(extra = {}) {
+  const w = windowHomeWorld({ rideWindows: () => true, ...extra });
+  w.win = w.world.windows[0];
+  return w;
+}
+
+// Drags the window right by dx over ms, one 33 ms step at a time, like a pointer would.
+async function dragWindow(w, dx, ms, { until = ms, onStep } = {}) {
+  const x0 = w.win.x;
+  for (let t = 33; t < until + 33; t += 33) {
+    w.win.x = Math.round(x0 + (dx * Math.min(t, ms)) / ms);
+    await w.advance(33);
+    if (onStep) onStep(t);
+  }
+}
+
+test("with riding on, a window dragged under a resting pet carries it, and the new spot becomes home", async () => {
+  const w = rideWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(3000);
+  const polls0 = life.stats().polls;
+  const lags = [];
+  await dragWindow(w, 400, 1000, { onStep: (t) => { if (t > 800) lags.push(Math.abs(w.world.bounds.x - (w.win.x + 100))); assert.strictEqual(w.world.bounds.y, 500, "feet stay on the top at " + t + " ms"); } });
+  const ridePolls = life.stats().polls - polls0;
+  await w.advance(2000);
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, { x: 900, y: 500 }, "on the window where it was dropped");
+  assert.deepStrictEqual(w.world.home, { x: 900, y: 500 }, "and that is home");
+  assert.ok(Math.max(...lags) <= 80, "kept up with the window: " + Math.max(...lags));
+  assert.strictEqual(life.stats().rescues, 0, "a ride is not a rescue");
+  assert.strictEqual(life.stats().rides, 1);
+  assert.ok(!w.world.shown.includes("jump.svg"), "no hop or fall art: " + w.world.shown.join(","));
+  assert.ok(ridePolls >= 15 && ridePolls <= 60, "windows read about every 33 ms during the ride: " + ridePolls);
+  assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 0]);
+  life.dispose();
+});
+
+test("a long ride is not cut short by the watchdog's walk-home limits", async () => {
+  const w = rideWorld();
+  const life = createPetLife({ ...w.deps, watchdog: { tripCapMs: 180000, homingCapMs: 4000, stallMs: 2000 } });
+  life.setEnabled(true);
+  await w.advance(3000);
+  await dragWindow(w, 900, 9000); // nine seconds of dragging, far over the 2 s stall and 4 s cap
+  await w.advance(200);
+  assert.strictEqual(w.world.bounds.y, 500, "still on the window top");
+  assert.ok(Math.abs(w.world.bounds.x - (w.win.x + 100)) <= 8, "still carried: " + (w.world.bounds.x - (w.win.x + 100)));
+  assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 0], "the watchdog stayed out of it");
+  await w.advance(600); // the window has been still for 400 ms: the ride is over and the home is where it ended
+  assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 0], "and out of the end of it");
+  assert.deepStrictEqual(w.world.home, { x: w.world.bounds.x, y: w.world.bounds.y }, "home is where the pet stands on the window");
+  assert.ok(Math.abs(w.world.home.x - (w.win.x + 100)) <= 8, "which is on the window where it ended");
+  assert.strictEqual(life.stats().rescues, 0);
+  life.dispose();
+});
+
+test("a window resized mid-drag steps the pet off into the normal rescue", async () => {
+  const w = rideWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(3000);
+  await dragWindow(w, 400, 1000, { until: 700 });
+  w.win.width = 60; // too narrow to stand on: the window is still there, but no longer a perch
+  await w.advance(2200);
+  assert.strictEqual(w.world.bounds.y, 840, "rescued onto the floor: " + JSON.stringify(w.world.bounds));
+  assert.strictEqual(life.stats().rescues, 1);
+  assert.ok([w.world.bounds.x, w.world.bounds.y].every(Number.isFinite));
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home, "home is where it landed");
+  life.dispose();
+});
+
+test("a window closed mid-ride steps the pet off into one rescue", async () => {
+  const w = rideWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(3000);
+  await dragWindow(w, 400, 1000, { until: 700 });
+  w.world.windows = [];
+  await w.advance(3500);
+  assert.strictEqual(w.world.bounds.y, 840, "on the floor: " + JSON.stringify(w.world.bounds));
+  assert.strictEqual(life.stats().rescues, 1);
+  assert.ok([w.world.bounds.x, w.world.bounds.y].every(Number.isFinite));
+  life.dispose();
+});
+
+for (const [label, extra] of [["off", { rideWindows: () => false }], ["missing from the deps", { rideWindows: undefined }]]) {
+  test(`with riding ${label} a dragged window behaves as in tier A: the pet steps off and is rescued`, async () => {
+    const w = rideWorld(extra);
+    const life = createPetLife(w.deps);
+    life.setEnabled(true);
+    await w.advance(3000);
+    await dragWindow(w, 400, 1000);
+    await w.advance(3500);
+    assert.strictEqual(w.world.bounds.y, 840, "on the floor, not carried: " + JSON.stringify(w.world.bounds));
+    assert.strictEqual(life.stats().rescues, 1);
+    assert.ok(!life.stats().rides, "no ride");
+    life.dispose();
+  });
+}
+
+test("a pet on a trip over a window with home on it is carried too, and home moves with the window", async () => {
+  const draws = [0, 0.99, 0.0, 0.9];
+  let i = 0;
+  const w = rideWorld({ random: () => (i < draws.length ? draws[i++] : 0.99) });
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  assert.ok(await advanceUntil(w.advance, () => w.world.state === "roam" && w.world.bounds.x > 560, 15000, 33), "strolling on the window");
+  await dragWindow(w, 400, 800);
+  assert.strictEqual(w.world.bounds.y, 500, "still on the window top");
+  assert.ok(await advanceUntil(w.advance, () => w.world.bounds.x === w.world.home.x && w.world.bounds.y === w.world.home.y && w.world.state === "idle", 15000, 100), "walked home: " + JSON.stringify(w.world.bounds));
+  assert.deepStrictEqual(w.world.home, { x: 900, y: 500 }, "home rode along");
+  assert.strictEqual(life.stats().rescues, 0);
+  assert.strictEqual(life.stats().rides, 1);
+  life.dispose();
+});
+
+test("a busy owner stops the ride: the pet is not carried further", async () => {
+  const w = rideWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(3000);
+  await dragWindow(w, 800, 2000, { until: 700 });
+  w.world.level = "busy";
+  const xBusy = w.world.bounds.x;
+  await dragWindow(w, 0, 1000, { until: 1200 }); // the window keeps moving
+  await w.advance(500);
+  assert.ok(w.world.bounds.x - xBusy < 200, "not carried while busy: " + (w.world.bounds.x - xBusy));
+  life.dispose();
+});

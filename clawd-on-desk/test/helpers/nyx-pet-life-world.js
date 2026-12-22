@@ -73,8 +73,9 @@ function fakeWorld(overrides = {}) {
       t = due.at;
       if (due.repeat) due.at += due.ms; else due.alive = false;
       due.fn();
-      await Promise.resolve();
-      await Promise.resolve();
+      // A real timer callback is followed by a full microtask drain: a chain of awaited async calls (a ride ends
+      // through rideWindow, handleTerrainLoss and rescueAtHome) must finish before the next timer fires.
+      for (let i = 0; i < 6; i++) await Promise.resolve();
     }
     t = end;
     for (let i = 0; i < 5; i++) await Promise.resolve();

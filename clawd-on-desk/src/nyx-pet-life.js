@@ -42,6 +42,12 @@ const RUNG4_GAP_MS = 10000; // placing the pet at home is the last resort: not a
 // The watchdog: caps on a trip and on a walk home, and how long a walk home may make no progress.
 const WATCHDOG = Object.freeze({ tripCapMs: 180000, homingCapMs: 60000, stallMs: 5000 });
 const HOME_TOLERANCE_PX = 6;
+// Riding a dragged window (setting nyxPetRideWindows): windows are read every 33 ms while the pet is carried, and the
+// ride ends once the window has stood still for 400 ms (or after two minutes: no ride goes on for ever).
+const RIDE_POLL_MS = 33;
+const RIDE_STABLE_MS = 400;
+const RIDE_MAX_MS = 120000;
+const RIDE_CATCH_UP = 0.5; // each 33 ms step the pet closes this share of the distance it trails the window by
 // A rare slip on a window edge: 3 % of the walks that end within 80 px of a window end, never for a calm pet, at most
 // one every 10 minutes and two an hour. The pet stumbles to 40 px from the edge, leans, topples, falls to the ledge
 // below, lands and shakes it off (the failed art, at most 1.4 s), then walks home.
@@ -311,7 +317,8 @@ function createPetLife(deps) {
   const fxState = { held: false, faded: false }; // a squash or topple held on the pet, or the pet faded out
   let lastRung4At = -Infinity;
   let progress = null; // { best, at }: the closest the walk home has been to home, and when
-  const stats = { rescues: 0, refusals: 0, ladder: [0, 0, 0, 0], polls: 0 };
+  const stats = { rescues: 0, refusals: 0, ladder: [0, 0, 0, 0], polls: 0, rides: 0 };
+  let homeRide = null; // the window a home on a window top sits on, as last seen settled: { id, rect }
   let terrainAt = -Infinity;
   let terrainWindows = [];
 
@@ -552,9 +559,81 @@ function createPetLife(deps) {
   function groundOk(token, f, force) {
     if (!token.onWindow || !call("getBounds")) return true;
     const under = ledgeUnder(f, force);
-    if (under && under.stable !== false) return true;
+    if (under && under.stable !== false) {
+      token.ride = rideSnapshot(under) || token.ride; // where the window was while it held still, for a ride
+      return true;
+    }
     token.terrain = under ? "unstable" : "lost";
     return false;
+  }
+
+  // The window a ledge belongs to, as it is now: what a ride measures the window's drag against.
+  function rideSnapshot(under) {
+    if (!under || under.kind !== "window" || under.windowId == null) return null;
+    const w = terrainWindows.find((x) => x.id === under.windowId);
+    return w ? { id: w.id, rect: { x: w.x, y: w.y, width: w.width, height: w.height } } : null;
+  }
+
+  // The window under the pet is being dragged and the owner has switched riding on: the pet is carried by the
+  // window's translation (the same dx and dy, windows read every 33 ms) until the window has stood still for 400 ms.
+  // Resolves null when this is not a ride (setting off, no snapshot, the window did not move or changed size),
+  // "settled" when the ride ended with the pet on the window where it was put down, "cancelled" when the pet was
+  // told to stop (busy, disabled), and "gone" or "resized" when the window left or changed size mid-ride, in which
+  // case the normal rescue takes over.
+  async function rideWindow(token) {
+    const ride = token.ride;
+    if (!ride || call("rideWindows") !== true || !calmGuard()) return null;
+    const first = readWindows(true).find((x) => x.id === ride.id);
+    if (!first || first.width !== ride.rect.width || first.height !== ride.rect.height) return null;
+    if (first.x === ride.rect.x && first.y === ride.rect.y) return null; // a covered or hidden window did not move
+    stats.rides++;
+    log("pet life: riding a dragged window");
+    token.riding = true;
+    show("perch");
+    let rect = ride.rect;
+    const total = { dx: 0, dy: 0 };
+    const lag = { x: 0, y: 0 }; // how far the pet still trails the window: closed in steps, so a late start glides
+    const startedAt = now();
+    let stableSince = startedAt;
+    let result = "resized";
+    for (;;) {
+      const w = readWindows(true).find((x) => x.id === ride.id);
+      if (!w) { result = "gone"; break; }
+      if (w.width !== rect.width || w.height !== rect.height) { result = "resized"; break; }
+      const dx = w.x - rect.x;
+      const dy = w.y - rect.y;
+      if (dx || dy) {
+        rect = { x: w.x, y: w.y, width: w.width, height: w.height };
+        total.dx += dx;
+        total.dy += dy;
+        lag.x += dx;
+        lag.y += dy;
+        stableSince = now();
+      }
+      if (lag.x || lag.y) {
+        const b = call("getBounds");
+        if (!b) { result = "cancelled"; break; }
+        const step = (v) => (Math.abs(v) < 2 ? v : Math.round(v * RIDE_CATCH_UP));
+        const mx = step(lag.x);
+        const my = step(lag.y);
+        moveWindow(b.x + mx, b.y + my, petSize() || undefined);
+        lag.x -= mx;
+        lag.y -= my;
+      } else if (now() - stableSince >= RIDE_STABLE_MS) {
+        result = "settled";
+        break;
+      }
+      if (now() - startedAt >= RIDE_MAX_MS) { result = "resized"; break; }
+      if (!(await wait(token, RIDE_POLL_MS, calmGuard))) { result = "cancelled"; break; }
+    }
+    token.riding = false;
+    log(`pet life: ride ended (${result}), carried ${total.dx},${total.dy}`);
+    // A home on the ridden window rode with it.
+    if (result === "settled" && homeOnWindow === true && homeWindowId === ride.id) {
+      const h = call("getHome");
+      if (h) call("setHome", { x: h.x + total.dx, y: h.y + total.dy });
+    }
+    return result;
   }
 
   function legGuard(token, f) {
@@ -580,6 +659,11 @@ function createPetLife(deps) {
   async function handleTerrainLoss(token, f) {
     if (token.rescuing) return false;
     token.rescuing = true;
+    const rode = await rideWindow(token);
+    if (rode === "settled") return true;
+    if (rode === "cancelled") return false;
+    if (rode === "gone") token.terrain = "lost";
+    else if (rode === "resized") token.terrain = "unstable";
     if (token.terrain === "unstable") {
       show("perch");
       for (let held = 0; held < GRACE_MS; held += GRACE_STEP_MS) {
@@ -732,13 +816,17 @@ function createPetLife(deps) {
         const under = ledgeUnder(f, true);
         homeOnWindow = !!under && under.kind === "window";
         homeWindowId = homeOnWindow && under.windowId != null ? under.windowId : null;
+        homeRide = homeOnWindow ? rideSnapshot(under) : null;
       }
       return false;
     }
     if (!homeOnWindow) return false;
     const under = ledgeUnder(f, true);
     const here = under && under.kind === "window";
-    if (here && under.stable !== false) return false;
+    if (here && under.stable !== false) {
+      homeRide = rideSnapshot(under) || homeRide;
+      return false;
+    }
     if (!here && homeWindowCovered(f)) return false; // raised over, not gone: home stays on it
     if (!calmGuard()) return false; // busy, or the owner works in a Nyx window: the pet waits
     void rescueAtHome(f, here ? "unstable" : "lost");
@@ -746,7 +834,7 @@ function createPetLife(deps) {
   }
 
   async function rescueAtHome(f, terrain) {
-    const token = { cancelled: false, timer: null, onWindow: true, terrain };
+    const token = { cancelled: false, timer: null, onWindow: true, terrain, ride: homeRide };
     homing = { token, startedAt: now() };
     const landed = await handleTerrainLoss(token, f);
     const b = call("getBounds");
@@ -828,6 +916,7 @@ function createPetLife(deps) {
     const token = { cancelled: false, timer: null, onWindow: false, terrain: null };
     const under = ledgeAt(all, f.feet.x, f.feet.y);
     token.onWindow = !!under && under.kind === "window";
+    token.ride = rideSnapshot(under);
     trip = { token, startedAt: now() };
     log(`pet life: trip of ${legs.length} legs (${purpose})`);
     for (const leg of legs) {
@@ -937,10 +1026,12 @@ function createPetLife(deps) {
       return escalate("off screen", 3), true; // a walk home already under way is bringing it back
     }
     const t = now();
-    if (trip && t - trip.startedAt > wd.tripCapMs) return escalate("trip overran", 1), true;
-    if (homing && t - homing.startedAt > wd.homingCapMs) return escalate("walk home overran", 1), true;
+    // A ride is the owner's drag, not a walk that stalled: it has its own limit (RIDE_MAX_MS).
+    const riding = !!((trip && trip.token.riding) || (homing && homing.token && homing.token.riding));
+    if (trip && !riding && t - trip.startedAt > wd.tripCapMs) return escalate("trip overran", 1), true;
+    if (homing && !riding && t - homing.startedAt > wd.homingCapMs) return escalate("walk home overran", 1), true;
     const h = home();
-    if (homing && b && h) {
+    if (homing && b && h && !riding) {
       const d = Math.hypot(h.x - b.x, h.y - b.y);
       if (!progress || d < progress.best - PROGRESS_PX) progress = { best: d, at: t };
       else if (t - progress.at >= wd.stallMs) return escalate("no progress toward home", 1), true;
@@ -991,7 +1082,8 @@ function createPetLife(deps) {
       });
       return;
     }
-    if (now() - homeCheckAt >= HOME_CHECK_MS) {
+    // With riding on, a home on a window is checked every tick so a drag is noticed within half a second.
+    if (now() - homeCheckAt >= (homeOnWindow === true && call("rideWindows") === true ? BRAIN_MS : HOME_CHECK_MS)) {
       homeCheckAt = now();
       if (followHomeWindow()) return;
     }
@@ -1091,7 +1183,7 @@ function createPetLife(deps) {
     // tick.js: an idle flourish only while the owner is quiet and the pet is home.
     allowIdleFlourish: () => !enabled || (activity().level === "present" && !trip && !homing && !moving),
     isBusyMoving: () => !!(trip || homing || moving),
-    stats: () => ({ rescues: stats.rescues, refusals: stats.refusals, ladder: [...stats.ladder], polls: stats.polls, pollMs, pollMsP95: probeP95() }),
+    stats: () => ({ rescues: stats.rescues, refusals: stats.refusals, rides: stats.rides, ladder: [...stats.ladder], polls: stats.polls, pollMs, pollMsP95: probeP95() }),
     dispose: () => setEnabled(false),
     _brain: brain,
     _mayMisstep: mayMisstep,

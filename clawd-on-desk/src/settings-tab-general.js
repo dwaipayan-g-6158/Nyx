@@ -109,6 +109,12 @@
       }),
       buildPetLivelinessRow(),
       helpers.buildSwitchRow({
+        key: "nyxPetRideWindows",
+        labelKey: "rowNyxPetRideWindows",
+        descKey: "rowNyxPetRideWindowsDesc",
+        disabled: !!(state.snapshot && state.snapshot.nyxPetLife === false),
+      }),
+      helpers.buildSwitchRow({
         key: "freeRoam",
         labelKey: "rowFreeRoam",
         descKey: "rowFreeRoamDesc",
