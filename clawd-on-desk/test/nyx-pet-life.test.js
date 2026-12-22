@@ -662,3 +662,108 @@ test("the home window is checked about once a second, not every tick", async () 
   assert.ok(reads >= 5 && reads <= 12, `reads in 10 s: ${reads}`);
   life.dispose();
 });
+
+// --- The watchdog: a stuck pet is walked home, one rung at a time ---
+
+const atHome = (w) => w.world.bounds.x === w.world.home.x && w.world.bounds.y === w.world.home.y;
+
+test("a trip that outlives its cap is cancelled and the pet walks home", async () => {
+  const logs = [];
+  let i = 0;
+  const w = fakeWorld({ random: () => (i < DASH_DRAWS.length ? DASH_DRAWS[i++] : 0.99), log: (m) => logs.push(m), watchdog: { tripCapMs: 3000 } });
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(8000);
+  assert.ok(await advanceUntil(w.advance, () => w.world.shown.length > 0, 3000), "the trip started");
+  await w.advance(6000);
+  assert.deepStrictEqual(life.stats().ladder, [1, 0, 0, 0]);
+  assert.ok(logs.some((m) => m.includes("watchdog rung 1 (trip overran)")), "logged the rung and why");
+  await w.advance(15000);
+  assert.ok(atHome(w), "home");
+  life.dispose();
+});
+
+test("the ladder starts again at the first rung after the pet reaches home", async () => {
+  const w = fakeWorld({ watchdog: { tripCapMs: 3000 } });
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(120000); // several trips, each cut short by the cap
+  const [first, second] = life.stats().ladder;
+  assert.ok(first >= 2, "more than one overrun: " + first);
+  assert.strictEqual(second, 0, "never climbed past the first rung");
+  life.dispose();
+});
+
+test("a walk home whose glide hangs climbs one rung every 5 s and the fourth puts the pet home", async () => {
+  const logs = [];
+  const w = fakeWorld({ log: (m) => logs.push(m) });
+  w.world.bounds.x = 1200; // away from home (500, 840)
+  w.world.level = "busy";
+  w.world.idleMs = 500;
+  const realSet = w.deps.setTimeout;
+  w.deps.setTimeout = (fn, ms) => (ms === 16 ? { alive: false } : realSet(fn, ms)); // glide frames never run
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(6100);
+  assert.deepStrictEqual(life.stats().ladder, [1, 0, 0, 0]);
+  await w.advance(5500);
+  assert.deepStrictEqual(life.stats().ladder, [1, 1, 0, 0]);
+  await w.advance(5500);
+  assert.deepStrictEqual(life.stats().ladder, [1, 1, 1, 0]);
+  assert.ok(!atHome(w), "still stuck before the last rung");
+  await w.advance(5500);
+  assert.deepStrictEqual(life.stats().ladder, [1, 1, 1, 1]);
+  assert.ok(atHome(w), "placed at home");
+  await w.advance(10000);
+  assert.deepStrictEqual(life.stats().ladder, [1, 1, 1, 1], "no more rungs once home");
+  for (let rung = 1; rung <= 4; rung++) assert.ok(logs.some((m) => m.includes(`watchdog rung ${rung} (`)), `rung ${rung} logged`);
+  life.dispose();
+});
+
+test("a non-finite position goes straight to the placement rung and the pet ends home with finite bounds", async () => {
+  const w = fakeWorld();
+  w.world.level = "busy";
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(2000);
+  w.world.bounds.x = NaN;
+  await w.advance(1500);
+  assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 1]);
+  assert.ok(Number.isFinite(w.world.bounds.x) && atHome(w));
+  life.dispose();
+});
+
+test("a position off every screen takes the quiet glide home rung", async () => {
+  const w = fakeWorld();
+  w.world.level = "busy";
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(2000);
+  w.world.bounds.x = 20000;
+  await w.advance(4000);
+  assert.deepStrictEqual(life.stats().ladder, [0, 0, 1, 0]);
+  assert.ok(atHome(w));
+  life.dispose();
+});
+
+test("a window probe slower than 3 ms p95 halves the poll rate and a fast one restores it", async () => {
+  const w = windowHomeWorld();
+  w.world.level = "busy";
+  w.world.idleMs = 500;
+  let hr = 0;
+  let probeMs = 5;
+  w.deps.hrNow = () => hr;
+  const list = w.deps.listWindows;
+  w.deps.listWindows = () => { hr += probeMs; return list(); };
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  assert.strictEqual(life.stats().pollMs, 250);
+  await w.advance(30000);
+  assert.ok(life.stats().pollMsP95 >= 5, "p95 " + life.stats().pollMsP95);
+  assert.strictEqual(life.stats().pollMs, 500);
+  probeMs = 0.2;
+  await w.advance(90000);
+  assert.ok(life.stats().pollMsP95 < 1.5);
+  assert.strictEqual(life.stats().pollMs, 250);
+  life.dispose();
+});

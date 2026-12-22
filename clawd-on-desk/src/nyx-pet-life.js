@@ -30,6 +30,14 @@ const GRACE_MS = 1200; // a window that is snapping, resizing or opening gets th
 const GRACE_STEP_MS = 200;
 const REFUSE_HOLD_MS = 1500; // a jump at a vanished target becomes a look this long
 const HOME_CHECK_MS = 1000; // how often a home on a window top is checked against that window
+const TERRAIN_POLL_SLOW_MS = 500; // the poll rate once reading the windows has become slow
+const PROBE_SLOW_MS = 3; // p95 of the window read above which the poll rate halves
+const PROBE_FAST_MS = 1.5; // p95 below which it recovers
+const PROBE_SAMPLES = 64;
+const PROBE_MIN_SAMPLES = 16;
+const PROGRESS_PX = 8; // a walk home must close at least this much distance within stallMs
+// The watchdog: caps on a trip and on a walk home, and how long a walk home may make no progress.
+const WATCHDOG = Object.freeze({ tripCapMs: 180000, homingCapMs: 60000, stallMs: 5000 });
 const HOME_TOLERANCE_PX = 6;
 const MIN_STROLL_PX = 120;
 const JUMP_REACH_X = 700;
@@ -190,6 +198,12 @@ function createPetLife(deps) {
   let homeCheckAt = 0;
   let lastSeen = null; // where life last saw or put the window; any other position was a move by someone else
   const tracker = createTerrainTracker();
+  const wd = { ...WATCHDOG, ...(deps.watchdog || {}) };
+  const hrNow = deps.hrNow || (() => (typeof performance !== "undefined" ? performance.now() : Date.now()));
+  let pollMs = TERRAIN_POLL_MS;
+  const probeTimes = [];
+  let ladderStep = 0;
+  let progress = null; // { best, at }: the closest the walk home has been to home, and when
   const stats = { rescues: 0, refusals: 0, ladder: [0, 0, 0, 0], polls: 0 };
   let terrainAt = -Infinity;
   let terrainWindows = [];
@@ -235,12 +249,36 @@ function createPetLife(deps) {
   // unless forced: a leg reads them every frame of its guard, the window list costs a native call.
   function readWindows(force) {
     const t = now();
-    if (force || t - terrainAt >= TERRAIN_POLL_MS) {
-      terrainWindows = tracker.observe(call("listWindows") || [], t);
+    if (force || t - terrainAt >= pollMs) {
+      const t0 = hrNow();
+      const listed = call("listWindows") || [];
+      recordProbe(hrNow() - t0);
+      terrainWindows = tracker.observe(listed, t);
       terrainAt = t;
       stats.polls++;
     }
     return terrainWindows;
+  }
+
+  function probeP95() {
+    if (!probeTimes.length) return null;
+    const sorted = [...probeTimes].sort((a, b) => a - b);
+    return sorted[Math.floor(0.95 * (sorted.length - 1))];
+  }
+
+  // Reading the windows is a native call of unknown cost: when it gets slow the poll rate halves, when it is fast again it recovers.
+  function recordProbe(ms) {
+    probeTimes.push(Number.isFinite(ms) ? ms : 0);
+    if (probeTimes.length > PROBE_SAMPLES) probeTimes.shift();
+    if (probeTimes.length < PROBE_MIN_SAMPLES) return;
+    const p95 = probeP95();
+    if (p95 > PROBE_SLOW_MS && pollMs !== TERRAIN_POLL_SLOW_MS) {
+      pollMs = TERRAIN_POLL_SLOW_MS;
+      log(`pet life: reading the windows is slow (p95 ${p95.toFixed(1)} ms), polling at ${1000 / pollMs} Hz`);
+    } else if (p95 < PROBE_FAST_MS && pollMs !== TERRAIN_POLL_MS) {
+      pollMs = TERRAIN_POLL_MS;
+      log("pet life: reading the windows is fast again, polling at 4 Hz");
+    }
   }
 
   function ledges(f, force) {
@@ -275,7 +313,7 @@ function createPetLife(deps) {
   function glide(token, to, ms, { arc = 0, gravity = false, guard = null } = {}) {
     return new Promise((resolve) => {
       const start = call("getBounds");
-      if (!start || token.cancelled) return resolve(false);
+      if (!start || token.cancelled || ![start.x, start.y, to.x, to.y].every(Number.isFinite)) return resolve(false);
       if (!token.size) token.size = petSize(); // one size for the whole trip or walk home
       const t0 = now();
       const duration = Math.max(FRAME_MS, ms);
@@ -309,7 +347,7 @@ function createPetLife(deps) {
         resolve(ok);
       };
       token.settle = done;
-      const interval = check ? TERRAIN_POLL_MS : PERCH_CHECK_MS;
+      const interval = check ? pollMs : PERCH_CHECK_MS;
       const tickWait = () => {
         if (token.cancelled) return done(false);
         if (check && check() === false) return done(false);
@@ -505,7 +543,7 @@ function createPetLife(deps) {
 
   async function rescueAtHome(f, terrain) {
     const token = { cancelled: false, timer: null, onWindow: true, terrain };
-    homing = { token };
+    homing = { token, startedAt: now() };
     const landed = await handleTerrainLoss(token, f);
     const b = call("getBounds");
     if (landed && b) {
@@ -578,7 +616,7 @@ function createPetLife(deps) {
     const token = { cancelled: false, timer: null, onWindow: false, terrain: null };
     const under = ledgeAt(all, f.feet.x, f.feet.y);
     token.onWindow = !!under && under.kind === "window";
-    trip = { token };
+    trip = { token, startedAt: now() };
     log(`pet life: trip of ${legs.length} legs`);
     for (const leg of legs) {
       if (token.cancelled) break;
@@ -602,10 +640,17 @@ function createPetLife(deps) {
     nextTripAt = now() + cfg().tripMinMs + random() * (cfg().tripMaxMs - cfg().tripMinMs);
   }
 
-  async function startHoming() {
+  async function startHoming({ animate = call("canAnimate") !== false, hop = false } = {}) {
     const token = { cancelled: false, timer: null };
-    homing = { token };
-    const animate = call("canAnimate") !== false;
+    homing = { token, startedAt: now() };
+    if (hop) {
+      // Watchdog rung 2: a short hop in place before the walk home.
+      const at = call("getBounds");
+      if (at) {
+        show("jump");
+        await glide(token, { x: at.x, y: at.y }, 400, { arc: 30, guard: () => enabled && call("isGateOpen") !== false });
+      }
+    }
     await goHome(token, { animate });
     if (homing && homing.token === token) homing = null;
     if (animate) finishMotion();
@@ -628,12 +673,61 @@ function createPetLife(deps) {
     lastSeen = cur;
   }
 
+  function onAnyScreen(b) {
+    const areas = call("getWorkAreas") || [];
+    return !areas.length || areas.some((wa) => b.x < wa.x + wa.width && b.x + b.width > wa.x && b.y < wa.y + wa.height && b.y + b.height > wa.y);
+  }
+
+  // One rung up: 1 walk home with art, 2 a short hop then the walk, 3 a quiet glide home, 4 placed at home.
+  function escalate(reason, minRung = 1) {
+    ladderStep = Math.min(4, Math.max(ladderStep + 1, minRung));
+    const rung = ladderStep;
+    stats.ladder[rung - 1]++;
+    log(`pet life: watchdog rung ${rung} (${reason})`);
+    cancel(trip);
+    cancel(homing);
+    trip = null;
+    homing = null;
+    progress = null;
+    if (rung === 1) void startHoming();
+    else if (rung === 2) void startHoming({ hop: true });
+    else if (rung === 3) void startHoming({ animate: false });
+    else {
+      const h = home();
+      const size = petSize();
+      if (h) moveWindow(h.x, h.y, size);
+      finishMotion();
+    }
+  }
+
+  // A trip or a walk home that never ends, a position that is not finite or on no screen, a walk home that closes no
+  // distance: each climbs the ladder. Returns true when it acted.
+  function watchdog() {
+    const b = call("getBounds");
+    if (b && ![b.x, b.y, b.width, b.height].every(Number.isFinite)) return escalate("non-finite position", 4), true;
+    if (b && !onAnyScreen(b)) return escalate("off screen", 3), true;
+    const t = now();
+    if (trip && t - trip.startedAt > wd.tripCapMs) return escalate("trip overran", 1), true;
+    if (homing && t - homing.startedAt > wd.homingCapMs) return escalate("walk home overran", 1), true;
+    const h = home();
+    if (homing && b && h) {
+      const d = Math.hypot(h.x - b.x, h.y - b.y);
+      if (!progress || d < progress.best - PROGRESS_PX) progress = { best: d, at: t };
+      else if (t - progress.at >= wd.stallMs) return escalate("no progress toward home", 1), true;
+    } else {
+      progress = null;
+    }
+    return false;
+  }
+
   function brain() {
     if (!enabled) return;
     const gate = call("isGateOpen") !== false;
     const { level, idleMs } = activity();
     if (lastLevel === "away" && level !== "away") waveOwed = true;
     lastLevel = level;
+    if (gate && watchdog()) return;
+    if (!trip && !homing && !moving && atHome()) ladderStep = 0;
 
     if (trip) {
       if (!gate || level === "busy" || call("canAnimate") === false) {
@@ -735,7 +829,7 @@ function createPetLife(deps) {
     // tick.js: an idle flourish only while the owner is quiet and the pet is home.
     allowIdleFlourish: () => !enabled || (activity().level === "present" && !trip && !homing && !moving),
     isBusyMoving: () => !!(trip || homing || moving),
-    stats: () => ({ rescues: stats.rescues, refusals: stats.refusals, ladder: [...stats.ladder], polls: stats.polls, pollMsP95: null }),
+    stats: () => ({ rescues: stats.rescues, refusals: stats.refusals, ladder: [...stats.ladder], polls: stats.polls, pollMs, pollMsP95: probeP95() }),
     dispose: () => setEnabled(false),
     _brain: brain,
   };
