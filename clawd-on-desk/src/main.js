@@ -4085,6 +4085,8 @@ nyxPetLife = createPetLife({
   },
   liveliness: () => _settingsController.get("nyxPetLiveliness"),
   getCursor: () => screen.getCursorScreenPoint(),
+  // Squash, lean and fade for the pet render window (src/nyx-pet-fx.js).
+  playFx: (payload) => { if (win && !win.isDestroyed()) win.webContents.send("pet:fx", payload); },
   reducedMotion: () => _settingsController.get("nyxReducedMotion") === true,
   log: (message) => console.log(`Nyx: ${message}`),
 });

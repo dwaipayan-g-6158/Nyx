@@ -16,6 +16,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   onMoodLevel: (cb) => ipcRenderer.on("mood:level", (_, level) => cb(level)),
   onMoodBehavior: (cb) => ipcRenderer.on("mood:behavior", (_, payload) => cb(payload)),
   onMoodTilt: (cb) => ipcRenderer.on("mood:tilt", (_, payload) => cb(payload)),
+  onPetFx: (cb) => ipcRenderer.on("pet:fx", (_, payload) => cb(payload)),
   // State sync from main
   onStateChange: (callback) => ipcRenderer.on("state-change", (_, state, svg) => callback(state, svg)),
   onKimiPermissionPulse: (callback) => ipcRenderer.on("kimi-permission-pulse", () => callback()),

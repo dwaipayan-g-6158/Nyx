@@ -88,8 +88,14 @@ html, body {
    (Cyber Cyan #22D3EE, Electric Violet #8B5CF6, Lavender #C4B5FD). Only the
    individual translate / rotate / scale properties are used: .mini-left owns
    transform on the container and roam-walk animates #clawd's transform. */
+@property --nyx-lean {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+
 #pet-container {
-  rotate: var(--nyx-tilt, 0deg);
+  rotate: calc(var(--nyx-tilt, 0deg) + var(--nyx-lean, 0deg));
   transform-origin: 50% 100%;
   transition: rotate 0.3s ease-out;
 }

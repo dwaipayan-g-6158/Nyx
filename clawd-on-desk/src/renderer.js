@@ -1117,6 +1117,15 @@ window.electronAPI.onMoodTilt?.((payload) => {
     container.style.setProperty("--nyx-tilt", `${deg}deg`);
   }
 });
+// Pet life effects (squash, lean, fade) play on the pet container through the channel nyx-pet-fx.js reads.
+if (typeof NyxPetFx !== "undefined" && container) {
+  const petFx = NyxPetFx.createFxController({
+    container,
+    reducedMotion: () => typeof window.matchMedia === "function"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  });
+  window.electronAPI.onPetFx?.((payload) => petFx.play(payload));
+}
 
 // Kimi CLI permission hold: re-trigger the current animation so it loops
 // while the user is reviewing the permission prompt.
