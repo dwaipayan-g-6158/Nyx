@@ -4,20 +4,22 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-23
+
 ### Added
 - **The pet watches the windows it walks on.** While it walks, runs, jumps or sits, Nyx reads window positions four times a second (rectangles only, never titles or program names; about 0.7 ms a read on the development PC) and only plans a trip onto a window that has not moved for a fifth of a second. If the window under the pet closes, minimizes or moves away, the pet hops to the nearest window top or the floor beside it, or falls to the ledge below, instead of walking on air. A window being dragged gets 1.2 seconds to settle; after that the pet steps off.
-- **A pet that sits on a window top as home follows that window.** When that window goes, the pet is rescued and the spot it lands on becomes its home. A home on the floor, or one the owner dropped in mid-air, is never touched.
-- **The pet keeps clear of the cursor.** It does not plan a trip or a landing within about 120 px of the cursor, and a trip in progress yields (the pet looks, then goes home) when the cursor closes within about 90 px. The walk home itself is never refused.
+- **A pet that sits on a window top as home follows that window.** When that window closes, minimizes or is dragged away, the pet is rescued and the spot it lands on becomes its home. Raising another window over the perch does not move home. A home on the floor, or one the owner dropped in mid-air, is never touched.
+- **The pet keeps clear of the cursor.** It does not plan a trip or a landing within about 120 px of the cursor, refuses a jump whose landing the cursor has moved onto, and a trip in progress yields (the pet looks, then goes home) when the cursor closes within about 90 px. The walk home itself is never refused.
 - **A watchdog for a stuck pet.** A trip that runs over three minutes, a walk home that runs over one, a walk home that gains no ground for five seconds, a position that is off every screen or not a number: each climbs a ladder of walking home, a short hop and walk, a quiet glide home, and placing the pet at home. Each rung is logged as `pet life: watchdog rung N`.
 - If reading the windows gets slow (95th percentile over 3 ms) the poll drops to twice a second and returns to four times a second once it is fast again.
 - A display change, sleep or wake ends a trip in progress; the pet goes home on the new screens and waits a quiet spell before the next trip.
 
 ### Fixed
 - A pet jumping between window tops near the top of a screen could arc above the screen and out of sight. The arc now stays on the screen the pet is on.
-- A rescue at home that the owner's typing interrupted left the pet walking back to where its window had been and taking that empty spot for home. The home stays on the window until a rescue actually lands.
+- A display change, sleep or wake no longer ends another module's pet art while Nyx pet life is switched off.
 - A jump to a window that closed or moved while the pet was looking at it used to go ahead into empty space. The pet now looks, waits up to a second and a half and ends the trip.
 
-What was run: the engine's unit tests (rescue, cursor, home following, watchdog, display and sleep) and a simulated 24-hour soak with window churn, typing spells, monitors added and removed, sleep and wake, drags and a wandering cursor (nine seeds, no position or busy-time violation, the watchdog's last rung never needed). In real Electron, beside the installed Nyx on a throwaway profile, a stand-in pet window standing on a plate window fell to the floor and took the landing as home both when the plate was closed and when it was moved away (reading 7 windows cost 0.4 ms median and 1.2 ms at the 95th percentile on the development PC). Nobody has watched this on screen, and the installed app has not been updated.
+What was run: the engine's unit tests (rescue, cursor, home following, watchdog, display and sleep) and a simulated 24-hour soak with window churn, typing spells, monitors added and removed, sleep and wake, drags and a wandering cursor (nine seeds, including drops onto window tops; no position or busy-time violation, no watchdog rung ever needed). In real Electron, beside the installed Nyx on a throwaway profile, a stand-in pet window standing on a plate window fell to the floor and took the landing as home both when the plate was closed and when it was moved away (reading 7 windows cost 0.4 ms median and 1.2 ms at the 95th percentile on the development PC). Nobody has watched this on screen, and the installed app has not been updated.
 
 ## [2.1.1] - 2026-12-23
 
