@@ -10,7 +10,8 @@
 //   { kind: "lean", deg, ms }     rotate through --nyx-lean to deg and back
 //   { kind: "topple", deg, ms }   rotate through --nyx-lean to deg and stay
 //   { kind: "fade", to, ms }      opacity to 0..1 (stays)
-//   { kind: "reset" }             cancel everything now
+//   { kind: "clip", rects }       draw the pet everywhere but inside rects ({x,y,w,h}, window px): hiding behind windows; [] removes it
+//   { kind: "reset" }             cancel everything now (the clip too)
 //
 // Rotation goes through --nyx-lean, composed in CSS beside --nyx-tilt (which nyxCursorFollow owns), so the two never
 // fight. Nothing runs while no payload is playing, and nothing plays under reduced motion.
@@ -28,6 +29,8 @@
   function clamp(n, lo, hi) {
     return Math.min(hi, Math.max(lo, n));
   }
+
+  const CLIP_MAX_RECTS = 16;
 
   function createFxController(d = {}) {
     const container = d.container || null;
@@ -69,11 +72,31 @@
       held = [];
       lastFade = null;
       fadeLevel = 1;
+      setClip([]);
+    }
+
+    // The pet is clipped out of rects, so it looks to be behind the windows they belong to. Not motion: it applies
+    // under reduced motion as well.
+    function setClip(rects) {
+      if (!container || !container.style) return;
+      const W = Number(container.clientWidth);
+      const H = Number(container.clientHeight);
+      const holes = [];
+      for (const r of rects) {
+        if (!r || typeof r !== "object" || ![r.x, r.y, r.w, r.h].every(Number.isFinite) || r.w <= 0 || r.h <= 0) continue;
+        const x = Math.round(r.x);
+        const y = Math.round(r.y);
+        holes.push(`M${x} ${y}H${x + Math.round(r.w)}V${y + Math.round(r.h)}H${x}Z`);
+        if (holes.length >= CLIP_MAX_RECTS) break;
+      }
+      if (!holes.length || !(W > 0) || !(H > 0)) { container.style.clipPath = ""; return; }
+      container.style.clipPath = `path(evenodd, 'M0 0H${W}V${H}H0Z ${holes.join(" ")}')`;
     }
 
     function play(payload) {
       if (!payload || typeof payload !== "object") return;
       if (payload.kind === "reset") return reset();
+      if (payload.kind === "clip") { if (Array.isArray(payload.rects)) setClip(payload.rects); return; }
       if (reducedMotion()) return;
       const ms = Number(payload.ms);
       if (!Number.isFinite(ms)) return;

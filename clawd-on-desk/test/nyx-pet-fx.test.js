@@ -109,3 +109,58 @@ test("the stylesheet smooths the cursor tilt itself, so a lean or topple is neve
   assert.match(rule[0], /transition:[^;]*--nyx-tilt/, "the tilt is what eases");
   assert.match(css, /@property\s+--nyx-tilt\s*\{[^}]*syntax:\s*'<angle>'/, "--nyx-tilt is a registered angle, so it can be transitioned");
 });
+
+// --- Tier C: the clip effect (hide and seek) ---
+
+function clipContainer(w = 200, h = 200) {
+  const c = fakeContainer();
+  c.style = { clipPath: "" };
+  c.clientWidth = w;
+  c.clientHeight = h;
+  return c;
+}
+
+test("a clip draws the pet everywhere but inside the rectangles, as an even-odd path over the whole container", () => {
+  const c = clipContainer(200, 200);
+  const fx = createFxController({ container: c, reducedMotion: () => false });
+  fx.play({ kind: "clip", rects: [{ x: 0, y: 90, w: 200, h: 110 }, { x: 150.4, y: 10, w: 30, h: 20 }] });
+  assert.strictEqual(c.style.clipPath, "path(evenodd, 'M0 0H200V200H0Z M0 90H200V200H0Z M150 10H180V30H150Z')");
+});
+
+test("an empty clip, a reset and a new clip each replace the last one", () => {
+  const c = clipContainer();
+  const fx = createFxController({ container: c, reducedMotion: () => false });
+  fx.play({ kind: "clip", rects: [{ x: 0, y: 90, w: 200, h: 110 }] });
+  assert.ok(c.style.clipPath.startsWith("path("));
+  fx.play({ kind: "clip", rects: [] });
+  assert.strictEqual(c.style.clipPath, "");
+  fx.play({ kind: "clip", rects: [{ x: 0, y: 50, w: 200, h: 150 }] });
+  fx.play({ kind: "reset" });
+  assert.strictEqual(c.style.clipPath, "");
+  fx.play({ kind: "clip", rects: [{ x: 0, y: 50, w: 200, h: 150 }] });
+  fx.play({ kind: "clip", rects: [{ x: 0, y: 120, w: 200, h: 80 }] });
+  assert.strictEqual(c.style.clipPath, "path(evenodd, 'M0 0H200V200H0Z M0 120H200V200H0Z')");
+});
+
+test("a clip ignores bad rectangles and a container with no size", () => {
+  const c = clipContainer();
+  const fx = createFxController({ container: c, reducedMotion: () => false });
+  fx.play({ kind: "clip", rects: [{ x: NaN, y: 0, w: 5, h: 5 }, { x: 0, y: 0, w: -5, h: 5 }, null, "x", { x: 10, y: 10, w: 20, h: 20 }] });
+  assert.strictEqual(c.style.clipPath, "path(evenodd, 'M0 0H200V200H0Z M10 10H30V30H10Z')");
+  fx.play({ kind: "clip", rects: "nope" });
+  assert.strictEqual(c.style.clipPath, "path(evenodd, 'M0 0H200V200H0Z M10 10H30V30H10Z')", "a payload without a list changes nothing");
+  const empty = clipContainer(0, 0);
+  const fx2 = createFxController({ container: empty, reducedMotion: () => false });
+  fx2.play({ kind: "clip", rects: [{ x: 0, y: 0, w: 5, h: 5 }] });
+  assert.strictEqual(empty.style.clipPath, "");
+  assert.doesNotThrow(() => createFxController({ container: {}, reducedMotion: () => false }).play({ kind: "clip", rects: [{ x: 0, y: 0, w: 5, h: 5 }] }));
+});
+
+test("a clip is not motion: it applies under reduced motion too", () => {
+  const c = clipContainer();
+  const fx = createFxController({ container: c, reducedMotion: () => true });
+  fx.play({ kind: "clip", rects: [{ x: 0, y: 90, w: 200, h: 110 }] });
+  assert.ok(c.style.clipPath.startsWith("path("));
+  fx.play({ kind: "windup", ms: 150 });
+  assert.strictEqual(c.calls.length, 0, "motion still does not play");
+});
