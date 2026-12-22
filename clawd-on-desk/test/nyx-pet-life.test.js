@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert");
-const { computeLedges, ledgeAt, ledgeBelow, subtractSpan } = require("../src/nyx-pet-world");
+const { computeLedges, ledgeAt, ledgeBelow, subtractSpan, createTerrainTracker } = require("../src/nyx-pet-world");
 const { classifyActivity } = require("../src/nyx-activity");
 const { resolveMotionFile, motionDuration, lookDirection } = require("../src/nyx-pet-motion");
 const { planTrip, isOuterEdge, footFrame, windowForFeet, createPetLife } = require("../src/nyx-pet-life");
@@ -35,6 +35,43 @@ test("ledgeAt and ledgeBelow find where the pet stands and where it falls", () =
   assert.strictEqual(ledgeAt(ledges, 800, 500), null);
   assert.strictEqual(ledgeBelow(ledges, 200, 500).kind, "floor");
   assert.strictEqual(ledgeBelow(ledges, 200, 100).y, 500);
+});
+
+test("createTerrainTracker marks a rect stable only after it was unchanged for 200 ms", () => {
+  const tracker = createTerrainTracker({ stableMs: 200 });
+  const rect = { id: 7, x: 100, y: 300, width: 400, height: 300 };
+  assert.strictEqual(tracker.observe([rect], 0)[0].stable, false);
+  assert.strictEqual(tracker.observe([rect], 199)[0].stable, false);
+  assert.strictEqual(tracker.observe([rect], 200)[0].stable, true);
+  const moved = { ...rect, x: 140 };
+  assert.strictEqual(tracker.observe([moved], 300)[0].stable, false);
+  assert.strictEqual(tracker.observe([moved], 500)[0].stable, true);
+  // a window without an id cannot be tracked: it counts as stable
+  assert.strictEqual(tracker.observe([{ id: null, x: 0, y: 300, width: 400, height: 300 }], 510)[0].stable, true);
+  // an id that left the list is forgotten: when it returns it starts unstable
+  tracker.observe([], 600);
+  assert.strictEqual(tracker.observe([moved], 700)[0].stable, false);
+});
+
+test("computeLedges carries windowId and stable onto window ledges, and leaves floor ledges alone", () => {
+  const windows = [{ id: 42, x: 100, y: 300, width: 400, height: 300, stable: false }, { id: 43, x: 700, y: 400, width: 400, height: 300 }];
+  const ledges = computeLedges({ workAreas: WA, windows, petHeight: 100, minWidth: 80 });
+  const tops = ledges.filter((l) => l.kind === "window");
+  assert.deepStrictEqual(tops.map((l) => [l.windowId, l.stable]), [[42, false], [43, true]]);
+  const floor = ledges.find((l) => l.kind === "floor");
+  assert.ok(!("windowId" in floor) && !("stable" in floor));
+});
+
+test("computeLedges ignores a window whose rect is not finite or has no area", () => {
+  const windows = [
+    { x: NaN, y: 300, width: 400, height: 300 },
+    { x: 100, y: 300, width: 0, height: 300 },
+    { x: 100, y: 300, width: -50, height: 300 },
+    { x: 100, y: Infinity, width: 400, height: 300 },
+    { x: 700, y: 400, width: 400, height: 300 },
+  ];
+  const ledges = computeLedges({ workAreas: WA, windows, petHeight: 100, minWidth: 80 });
+  assert.deepStrictEqual(ledges.filter((l) => l.kind === "window").map((l) => [l.left, l.right, l.y]), [[700, 1100, 400]]);
 });
 
 test("classifyActivity: typing, calls, fullscreen and agent work are busy; 5 min idle is away", () => {

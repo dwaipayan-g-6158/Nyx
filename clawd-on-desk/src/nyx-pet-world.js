@@ -16,6 +16,7 @@ const GWL_EXSTYLE = -20;
 const DWMWA_EXTENDED_FRAME_BOUNDS = 9;
 const DWMWA_CLOAKED = 14;
 const MIN_WINDOW_PX = 120;
+const STABLE_MS = 200; // a rect unchanged this long is settled: a window still opening, snapping or dragged is not
 
 let koffiTypes = null; // koffi type names are process-global: declare them once
 
@@ -70,7 +71,9 @@ function createWindowRectProbe(options = {}) {
           if (fn.DwmRect(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, r, 16) !== 0) return true;
           const physical = { x: r.left, y: r.top, width: r.right - r.left, height: r.bottom - r.top };
           if (physical.width < MIN_WINDOW_PX || physical.height < MIN_WINDOW_PX) return true;
-          out.push(toDip(physical));
+          let id = null;
+          try { id = Number(koffi.address(hwnd)); } catch { /* the rect is still useful without an id */ }
+          out.push({ ...toDip(physical), id: Number.isFinite(id) ? id : null });
         } catch { /* skip this window */ }
         return true;
       }, koffi.pointer(koffiTypes.proc));
@@ -84,6 +87,31 @@ function createWindowRectProbe(options = {}) {
   }
 
   return { list };
+}
+
+// Remembers when each window's rect last changed, by window id, so a window that is opening, snapping,
+// resizing or being dragged can be told from one that has settled. observe() returns the windows with a
+// `stable` flag. A window without an id cannot be followed and counts as stable.
+function createTerrainTracker({ stableMs = STABLE_MS } = {}) {
+  let seen = new Map(); // id -> { sig, changedAt }
+  function observe(windows, nowMs) {
+    const next = new Map();
+    const out = (windows || []).map((win) => {
+      if (win.id == null) return { ...win, stable: true };
+      const sig = `${win.x},${win.y},${win.width},${win.height}`;
+      const prev = seen.get(win.id);
+      const entry = prev && prev.sig === sig ? prev : { sig, changedAt: nowMs };
+      next.set(win.id, entry);
+      return { ...win, stable: nowMs - entry.changedAt >= stableMs };
+    });
+    seen = next;
+    return out;
+  }
+  return { observe };
+}
+
+function isUsableRect(win) {
+  return !!win && [win.x, win.y, win.width, win.height].every(Number.isFinite) && win.width > 0 && win.height > 0;
 }
 
 // Subtracts [a, b] from a list of disjoint [left, right] spans.
@@ -102,11 +130,12 @@ function workAreaContaining(workAreas, x, y) {
 }
 
 // Ledges a pet of petHeight (visible px) and minWidth can stand on, as
-// { left, right, y, kind: "floor" | "window", displayIndex }.
+// { left, right, y, kind: "floor" | "window", displayIndex }; a window ledge also has windowId (or null) and stable.
 // A window's top edge counts where no window above it in z-order covers the
 // band the pet stands in, it lies inside one work area, and the pet fits
 // between it and the work area's top.
-function computeLedges({ workAreas = [], windows = [], petHeight = 100, minWidth = 80 }) {
+function computeLedges({ workAreas = [], windows: allWindows = [], petHeight = 100, minWidth = 80 }) {
+  const windows = allWindows.filter(isUsableRect);
   const ledges = [];
   workAreas.forEach((wa, displayIndex) => {
     ledges.push({ left: wa.x, right: wa.x + wa.width, y: wa.y + wa.height, kind: "floor", displayIndex });
@@ -127,7 +156,7 @@ function computeLedges({ workAreas = [], windows = [], petHeight = 100, minWidth
     }
     for (const [left, right] of spans) {
       if (right - left >= minWidth) {
-        ledges.push({ left, right, y, kind: "window", displayIndex: workAreas.indexOf(wa) });
+        ledges.push({ left, right, y, kind: "window", displayIndex: workAreas.indexOf(wa), windowId: win.id == null ? null : win.id, stable: win.stable !== false });
       }
     }
   });
@@ -151,6 +180,7 @@ function ledgeBelow(ledges, x, y) {
 
 module.exports = {
   createWindowRectProbe,
+  createTerrainTracker,
   computeLedges,
   ledgeAt,
   ledgeBelow,
