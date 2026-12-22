@@ -583,3 +583,82 @@ for (const [name, getCursor] of [["throws", () => { throw new Error("no cursor")
     life.dispose();
   });
 }
+
+// --- A pet resting on a window: its home follows the window's rescue ---
+
+// Home on a window top: feet at y 700 (window y 500), over the window 400..900.
+function windowHomeWorld(overrides = {}) {
+  const w = fakeWorld(overrides);
+  w.world.windows = [{ id: 5, x: 400, y: 700, width: 500, height: 300 }];
+  w.world.bounds = { x: 500, y: 500, width: 200, height: 200 };
+  w.world.home = { x: 500, y: 500 };
+  return w;
+}
+
+test("a pet resting on a window drops to the ledge below when that window closes, and that spot becomes home", async () => {
+  const w = windowHomeWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(3000);
+  assert.strictEqual(w.world.bounds.y, 500, "stays while the window is there");
+  w.world.windows = [];
+  await w.advance(2500);
+  assert.strictEqual(w.world.bounds.y, 840, "on the floor");
+  assert.deepStrictEqual(w.world.home, { x: w.world.bounds.x, y: 840 }, "the new spot is home");
+  assert.strictEqual(life.stats().rescues, 1);
+  life.dispose();
+});
+
+test("while the owner is busy a pet on a closed window stays still, and rescues itself when busy ends", async () => {
+  const w = windowHomeWorld();
+  w.world.level = "busy";
+  w.world.idleMs = 500;
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(2000);
+  w.world.windows = [];
+  await w.advance(5000);
+  assert.strictEqual(w.world.bounds.y, 500, "did not move while busy");
+  assert.strictEqual(life.stats().rescues, 0);
+  w.world.level = "present";
+  await w.advance(3000);
+  assert.strictEqual(w.world.bounds.y, 840);
+  assert.strictEqual(life.stats().rescues, 1);
+  life.dispose();
+});
+
+test("a home on the floor or in mid-air is never followed: the windows are not read again", async () => {
+  for (const home of [{ x: 500, y: 840 }, { x: 500, y: 300 }]) {
+    const w = fakeWorld();
+    w.world.level = "busy"; // no trips, so only the home check could read the windows
+    w.world.idleMs = 500;
+    w.world.bounds = { x: home.x, y: home.y, width: 200, height: 200 };
+    w.world.home = { ...home };
+    let reads = 0;
+    const list = w.deps.listWindows;
+    w.deps.listWindows = () => { reads++; return list(); };
+    const life = createPetLife(w.deps);
+    life.setEnabled(true);
+    await w.advance(3000);
+    const early = reads;
+    await w.advance(30000);
+    assert.ok(early <= 2, `at most the first look at where home is: ${early}`);
+    assert.strictEqual(reads, early, "no more reads at home");
+    assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, home, "never moved");
+    life.dispose();
+  }
+});
+
+test("the home window is checked about once a second, not every tick", async () => {
+  const w = windowHomeWorld();
+  w.world.level = "busy";
+  w.world.idleMs = 500;
+  let reads = 0;
+  const list = w.deps.listWindows;
+  w.deps.listWindows = () => { reads++; return list(); };
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(10000);
+  assert.ok(reads >= 5 && reads <= 12, `reads in 10 s: ${reads}`);
+  life.dispose();
+});
