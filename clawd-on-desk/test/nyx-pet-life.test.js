@@ -826,3 +826,22 @@ test("sleep and wake end a trip and hold the next one back", async () => {
   assert.ok(w.trips() >= 2, "trips resume");
   w.life.dispose();
 });
+
+test("a rescue at home that busy interrupts is taken up again when busy ends", async () => {
+  const w = windowHomeWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(3000); // home is classified as a window top
+  w.world.windows = [];
+  assert.ok(await advanceUntil(w.advance, () => w.world.bounds.y > 500, 3000, 20), "the rescue began");
+  w.world.level = "busy"; // the owner starts typing while the pet is in the air
+  w.world.idleMs = 300;
+  await w.advance(6000);
+  assert.ok(w.world.bounds.y < 840, "no rescue while busy");
+  w.world.level = "present";
+  w.world.idleMs = 3000;
+  await w.advance(4000);
+  assert.strictEqual(w.world.bounds.y, 840, "on the floor once busy ends, not floating where the window was");
+  assert.deepStrictEqual(w.world.home, { x: w.world.bounds.x, y: 840 });
+  life.dispose();
+});

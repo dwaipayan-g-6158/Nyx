@@ -549,8 +549,10 @@ function createPetLife(deps) {
     if (landed && b) {
       call("setHome", { x: b.x, y: b.y });
       lastSeen = { x: b.x, y: b.y };
+      homeOnWindow = undefined; // the new spot is classified afresh
     }
-    homeOnWindow = undefined;
+    // An interrupted or unneeded rescue keeps the home a window top, so the follower tries again later: the pet
+    // must not be walked back to where the window was and treat that mid-air spot as its home.
     if (homing && homing.token === token) homing = null;
     finishMotion();
   }
