@@ -161,3 +161,25 @@ describe("createPetBehaviors", () => {
     assert.strictEqual(s.live().length, 0);
   });
 });
+
+describe("cursor tilt steps aside for a theme with look art (petlife tier C)", () => {
+  it("(f) no tilt poll while the theme has look art, the poll comes back when it has not", () => {
+    let lookArt = true;
+    const s = setup({ nyxCursorFollow: true }, { hasLookArt: () => lookArt });
+    s.b.refresh();
+    assert.strictEqual(s.intervals.length, 0, "the pet looks at the cursor itself");
+    lookArt = false;
+    s.b.refresh();
+    assert.strictEqual(s.live().length, 1, "a theme without look art keeps the tilt");
+    lookArt = true;
+    s.b.refresh();
+    assert.strictEqual(s.live().length, 0);
+    assert.deepStrictEqual(s.sent.filter((m) => m[0] === "mood:tilt").at(-1)[1], { deg: 0 }, "and levels the pet");
+  });
+
+  it("(f) without the probe the tilt is as before", () => {
+    const s = setup({ nyxCursorFollow: true });
+    s.b.refresh();
+    assert.strictEqual(s.live().length, 1);
+  });
+});

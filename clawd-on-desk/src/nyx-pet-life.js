@@ -19,7 +19,8 @@ const PET_ROUND_CHANCE = 0.2; // of the trips it would start while the setting i
 const ROUND_SETTLE_MS = 250; // a window listed for the first time settles after 200 ms (nyx-pet-world.js STABLE_MS)
 const ZOOMIES_FROM_HOUR = 18; // zoomies in the evening: from 18:00 up to, not including, 22:00
 const ZOOMIES_TO_HOUR = 22;
-const { HIDE_MIN_MS, HIDE_MAX_MS, PEEK_MIN_MS, PEEK_MAX_MS, PEEK_HOLD_MS, FOUND_POLL_MS, TUCK_FRACTION, PEEK_FRACTION, hideFeet, coverRects, clipRects, foundBy, pickHidingSpot, planZoomies } = require("./nyx-pet-play");
+const LOOK_STOP_PX = 360; // looking starts inside LOOK_RADIUS_PX (300) and stops beyond this: no flicker at the edge
+const { HIDE_MIN_MS, HIDE_MAX_MS, PEEK_MIN_MS, PEEK_MAX_MS, PEEK_HOLD_MS, FOUND_POLL_MS, TUCK_FRACTION, PEEK_FRACTION, LOOK_RADIUS_PX, hideFeet, coverRects, clipRects, foundBy, pickHidingSpot, planZoomies, lookAngle } = require("./nyx-pet-play");
 
 const LIVELINESS = Object.freeze({
   calm: { quietMs: 90000, tripMinMs: 180000, tripMaxMs: 360000, minLegs: 1, maxLegs: 2, visitChance: 0.1 },
@@ -324,6 +325,7 @@ function createPetLife(deps) {
   const fxState = { held: false, faded: false, clipped: false }; // a squash or topple held on the pet, the pet faded out, or clipped behind windows
   let roundActive = false; // a round of hide and seek, from its acceptance until its tail has run
   let lastPetRoundAt = -Infinity; // when the pet last started a round itself (the owner's rounds do not count)
+  let lookFile = null; // the look art the pet shows toward the cursor now (null: not looking)
   let zoomiesDay = null; // the calendar day the pet last had its zoomies (in memory: a restart forgets it)
   let zoomiesOwed = false; // the owner came back from away and the pet has not had its zoomies for it yet
   const hideState = { covers: [], sentKey: null, inputIgnored: false };
@@ -1288,6 +1290,8 @@ function createPetLife(deps) {
     lastLevel = level;
     if (gate && watchdog()) return;
     if (!trip && !homing && !moving && atHome()) ladderStep = 0;
+    if (lookFile && (trip || homing || moving)) lookFile = null; // the art belongs to the trip now
+    if (!gate) stopLook();
 
     if (trip) {
       if (!gate || level === "busy" || call("canAnimate") === false) {
@@ -1326,6 +1330,7 @@ function createPetLife(deps) {
       homeCheckAt = now();
       if (followHomeWindow()) return;
     }
+    updateLook(level);
     // Read the windows a little before a trip may start, so each rect has settled in the tracker by then.
     if (level === "present" && idleMs >= cfg().quietMs - 1000 && now() >= nextTripAt - 1000 && call("canAnimate") !== false) readWindows();
     if (level === "present" && idleMs >= cfg().quietMs && now() >= nextTripAt && call("canAnimate") !== false && !cursorNearPet()) {
@@ -1333,6 +1338,31 @@ function createPetLife(deps) {
       if (petStartsRound(level)) return;
       void startTrip();
     }
+  }
+
+  // Cursor looking (the host's cursorLook dep: nyxCursorFollow on and a theme with no eye tracking): an idle pet at home
+  // looks toward a cursor within LOOK_RADIUS_PX and stops beyond LOOK_STOP_PX, only with look art in the theme. It runs on
+  // the brain tick and has no timer of its own; a trip, a round or any other art replaces it.
+  function updateLook(level) {
+    const wanted = call("cursorLook") === true && level === "present" && call("canAnimate") !== false;
+    const f = wanted ? frame() : null;
+    const cursor = f ? call("getCursor") : null;
+    if (!f || !cursor || !Number.isFinite(cursor.x) || !Number.isFinite(cursor.y)) return stopLook();
+    if (lookFile && call("getCurrentState") !== "roam") lookFile = null; // something else changed the art: show the look again
+    const centre = { x: f.feet.x, y: f.feet.y - f.height / 2 };
+    if (Math.hypot(cursor.x - centre.x, cursor.y - centre.y) > (lookFile ? LOOK_STOP_PX : LOOK_RADIUS_PX)) return stopLook();
+    const file = call("resolveFile", "look", { angle: lookAngle(centre, cursor) });
+    if (!file) return stopLook();
+    if (file !== lookFile) {
+      lookFile = file;
+      call("showMotion", file);
+    }
+  }
+
+  function stopLook() {
+    if (lookFile === null) return;
+    lookFile = null;
+    finishMotion();
   }
 
   // Zoomies: 6-10 s of runs along the ledge the pet stands on, once a calendar day, after the owner came back from
@@ -1387,6 +1417,7 @@ function createPetLife(deps) {
       homeCheckAt = 0;
       brainTimer = setIntervalFn(brain, BRAIN_MS);
     } else {
+      lookFile = null;
       if (brainTimer) clearIntervalFn(brainTimer);
       brainTimer = null;
       cancel(trip);

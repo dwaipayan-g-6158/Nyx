@@ -3964,6 +3964,8 @@ nyxPetBehaviors = createPetBehaviors({
       return !!(theme && theme.eyeTracking && theme.eyeTracking.enabled);
     },
     isGateOpen: () => isNyxPetGateOpen(),
+    // The pet life engine looks at the cursor (cursorLook below) when pet life is on and the theme has look art.
+    hasLookArt: () => _settingsController.get("nyxPetLife") !== false && !!resolveMotionFile(getActiveTheme(), "look", { angle: 0 }),
   },
   send: (ch, p) => { if (win && !win.isDestroyed()) win.webContents.send(ch, p); },
   roam: _roam,
@@ -3976,7 +3978,7 @@ try {
   _settingsController.subscribeKey("nyxLowResource", () => {
     try { nyxMoodEngine.refreshGate(); } catch {}
   });
-  for (const key of ["nyxIdleStretch", "nyxSitOnTaskbar", "nyxCursorFollow"]) {
+  for (const key of ["nyxIdleStretch", "nyxSitOnTaskbar", "nyxCursorFollow", "nyxPetLife"]) {
     _settingsController.subscribeKey(key, () => {
       try { nyxPetBehaviors.refresh(); } catch (err) { console.warn("Nyx: pet behaviours refresh failed:", err && err.message); }
     });
@@ -4091,6 +4093,12 @@ nyxPetLife = createPetLife({
   playHide: () => _settingsController.get("nyxPetPlayHide") === true,
   // Zoomies come once a calendar day, after the owner returns or in the evening (src/nyx-pet-life.js).
   clock: () => new Date(),
+  // Look toward a near cursor: the setting is on and the theme has no eye tracking of its own.
+  cursorLook: () => {
+    if (_settingsController.get("nyxCursorFollow") !== true) return false;
+    const theme = getActiveTheme();
+    return !(theme && theme.eyeTracking && theme.eyeTracking.enabled);
+  },
   getCursor: () => screen.getCursorScreenPoint(),
   // Squash, lean and fade for the pet render window (src/nyx-pet-fx.js).
   playFx: (payload) => { if (win && !win.isDestroyed()) win.webContents.send("pet:fx", payload); },

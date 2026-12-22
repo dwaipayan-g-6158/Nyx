@@ -99,7 +99,9 @@ function createPetBehaviors(options = {}) {
   }
 
   function syncCursorFollow(p) {
-    const want = p.nyxCursorFollow === true && !probe("hasEyeTracking", false) && probe("isGateOpen", false);
+    // A theme with look art is looked after by the pet life engine (it shows the look frame toward the cursor); the tilt
+    // is for the themes without one.
+    const want = p.nyxCursorFollow === true && !probe("hasEyeTracking", false) && !probe("hasLookArt", false) && probe("isGateOpen", false);
     if (want && pollTimer === null) {
       pollTimer = setIntervalFn(poll, CURSOR_POLL_MS);
     } else if (!want) {

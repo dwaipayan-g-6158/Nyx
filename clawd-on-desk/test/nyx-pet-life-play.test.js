@@ -572,3 +572,139 @@ test("without a clock dep nothing changes: no zoomies and a seeded run draws the
   const a = await run({ clock: undefined });
   assert.deepStrictEqual(a, without, "deterministic");
 });
+
+// --- Cursor looking: an idle pet at home looks toward a cursor within about 300 px ---
+
+// The fake pet's visible centre is (600, 965): the cursor is placed at a distance from there.
+const CENTRE = { x: 600, y: 965 };
+
+function lookWorld(extra = {}) {
+  const cur = { x: 3500, y: 50 };
+  const w = fakeWorld({
+    random: mulberry32(3),
+    liveliness: () => "calm", // no trips for the first minute and a half: the pet stays at home
+    cursorLook: () => true,
+    getCursor: () => cur,
+    ...extra,
+  });
+  w.cur = cur;
+  w.looks = () => w.world.shown.filter((f) => f.startsWith("look"));
+  return w;
+}
+
+async function lookRun(extra, setup) {
+  const w = lookWorld(extra);
+  if (setup) setup(w);
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(600);
+  return { w, life };
+}
+
+test("the pet looks toward a cursor 299 px away, with the angle of where it is, and not at 301", async () => {
+  const near = await lookRun({}, (w) => { w.cur.x = CENTRE.x + 299; w.cur.y = CENTRE.y; });
+  await near.w.advance(1500);
+  assert.deepStrictEqual(near.w.looks(), ["look-r.svg"], "to the right, once");
+  assert.strictEqual(near.w.world.state, "roam");
+  near.life.dispose();
+  const up = await lookRun({}, (w) => { w.cur.x = CENTRE.x; w.cur.y = CENTRE.y - 299; });
+  await up.w.advance(1500);
+  assert.deepStrictEqual(up.w.looks(), ["look-u.svg"], "straight up");
+  up.life.dispose();
+  const far = await lookRun({}, (w) => { w.cur.x = CENTRE.x + 301; w.cur.y = CENTRE.y; });
+  await far.w.advance(3000);
+  assert.deepStrictEqual(far.w.looks(), []);
+  assert.strictEqual(far.w.world.state, "idle");
+  far.life.dispose();
+});
+
+test("it keeps looking out to 360 px, stops beyond that, and starts again inside 300", async () => {
+  const { w, life } = await lookRun({}, (x) => { x.cur.x = CENTRE.x + 250; x.cur.y = CENTRE.y; });
+  await w.advance(1200);
+  assert.strictEqual(w.world.state, "roam", "looking");
+  w.cur.x = CENTRE.x + 330;
+  await w.advance(1500);
+  assert.strictEqual(w.world.state, "roam", "still looking at 330 px");
+  w.cur.x = CENTRE.x + 361;
+  await w.advance(1500);
+  assert.strictEqual(w.world.state, "idle", "stopped beyond 360 px");
+  w.cur.x = CENTRE.x + 330;
+  await w.advance(1500);
+  assert.strictEqual(w.world.state, "idle", "not started again at 330 px");
+  w.cur.x = CENTRE.x + 280;
+  await w.advance(1500);
+  assert.strictEqual(w.world.state, "roam", "looking again inside 300 px");
+  life.dispose();
+});
+
+test("a look follows the cursor from one direction to another without restarting the same art", async () => {
+  const { w, life } = await lookRun({}, (x) => { x.cur.x = CENTRE.x + 200; x.cur.y = CENTRE.y; });
+  await w.advance(3000);
+  w.cur.x = CENTRE.x;
+  w.cur.y = CENTRE.y - 200;
+  await w.advance(3000);
+  assert.deepStrictEqual(w.looks(), ["look-r.svg", "look-u.svg"]);
+  life.dispose();
+});
+
+test("busy, away or a pet that may not animate stops the look", async () => {
+  for (const [label, change] of [
+    ["busy", (w) => { w.world.level = "busy"; w.world.idleMs = 300; }],
+    ["away", (w) => { w.world.level = "away"; w.world.idleMs = 3600000; }],
+    ["not allowed to animate", (w) => { w.deps.canAnimate = () => false; }],
+  ]) {
+    const { w, life } = await lookRun({}, (x) => { x.cur.x = CENTRE.x + 200; x.cur.y = CENTRE.y; });
+    await w.advance(1200);
+    assert.strictEqual(w.world.state, "roam", label + ": looking first");
+    change(w);
+    await w.advance(1500);
+    assert.strictEqual(w.world.state, "idle", label + ": stopped");
+    life.dispose();
+  }
+});
+
+test("a trip replaces the look, and the look comes back when the pet is home again", async () => {
+  const { w, life } = await lookRun({ liveliness: () => "hyper" }, (x) => { x.cur.x = CENTRE.x + 250; x.cur.y = CENTRE.y; });
+  await w.advance(1200);
+  assert.deepStrictEqual(w.looks(), ["look-r.svg"], "looking first");
+  assert.ok(await advanceUntil(w.advance, () => w.world.shown.some((f) => /^(run|jump)/.test(f)), 30000, 100), "a trip started: " + w.world.shown.join(","));
+  w.cur.x = 3500;
+  w.cur.y = 50;
+  assert.ok(await advanceUntil(w.advance, () => w.world.bounds.x === 500 && w.world.bounds.y === 840 && w.world.state === "idle", 120000, 100), "home and idle");
+  const before = w.looks().length;
+  w.cur.x = CENTRE.x + 250;
+  w.cur.y = CENTRE.y;
+  await w.advance(1500);
+  assert.ok(w.looks().length > before && w.world.state === "roam", "looking again at home");
+  life.dispose();
+});
+
+test("no look without cursorLook, without look art or while the cursor is not known", async () => {
+  for (const [label, extra] of [
+    ["cursorLook off", { cursorLook: () => false }],
+    ["cursorLook missing", { cursorLook: undefined }],
+    ["no look art", { resolveFile: (kind, options) => (kind === "look" ? null : resolveMotionFile(CODEX_THEME, kind, options)) }],
+    ["no cursor", { getCursor: () => null }],
+  ]) {
+    const { w, life } = await lookRun(extra, (x) => { x.cur.x = CENTRE.x + 200; x.cur.y = CENTRE.y; });
+    await w.advance(3000);
+    assert.deepStrictEqual(w.looks(), [], label);
+    assert.strictEqual(w.world.state, "idle", label);
+    life.dispose();
+  }
+});
+
+test("a direction the theme has no look art for shows nothing, and a theme with all of it shows each", async () => {
+  const left = await lookRun({}, (x) => { x.cur.x = CENTRE.x - 200; x.cur.y = CENTRE.y; });
+  await left.w.advance(2000);
+  assert.deepStrictEqual(left.w.looks(), [], "the fake theme has look art for right and up only");
+  assert.strictEqual(left.w.world.state, "idle");
+  left.life.dispose();
+});
+
+test("with look art but the pet away from home there is no look", async () => {
+  const { w, life } = await lookRun({}, (x) => { x.cur.x = CENTRE.x + 200; x.cur.y = CENTRE.y; x.world.bounds = { x: 800, y: 840, width: 200, height: 200 }; });
+  await w.advance(600);
+  assert.deepStrictEqual(w.looks(), [], "the walk home is not interrupted by a look");
+  life.dispose();
+});
