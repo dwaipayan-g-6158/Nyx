@@ -990,6 +990,12 @@ function createPetLife(deps) {
   // The owner asked for a round (the pet's menu or the tray): true when one started. Whatever the pet was doing ends.
   // False, and nothing changes, when pet life is off, the pet may not animate, the effects channel is missing, a round
   // is on, or no window top is within its reach.
+  // The cheap check the pet's menus make before they offer Find me: not whether a window can be reached (that costs a
+  // window listing), whether a request would be taken up at all.
+  function canHideAndSeek() {
+    return enabled && !roundActive && typeof deps.playFx === "function" && call("isGateOpen") !== false && calmGuard();
+  }
+
   function hideAndSeek(source = "owner") {
     if (!enabled || roundActive || typeof deps.playFx !== "function") return false;
     if (call("isGateOpen") === false || !calmGuard()) return false;
@@ -1403,6 +1409,7 @@ function createPetLife(deps) {
     allowIdleFlourish: () => !enabled || (activity().level === "present" && !trip && !homing && !moving),
     isBusyMoving: () => !!(trip || homing || moving),
     hideAndSeek,
+    canHideAndSeek,
     stats: () => ({ rescues: stats.rescues, refusals: stats.refusals, rides: stats.rides, rounds: stats.rounds, ladder: [...stats.ladder], polls: stats.polls, pollMs, pollMsP95: probeP95() }),
     dispose: () => setEnabled(false),
     _brain: brain,

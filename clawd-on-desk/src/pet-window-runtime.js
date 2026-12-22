@@ -617,7 +617,7 @@ function createPetWindowRuntime(options = {}) {
     // setShape: native hit region, no per-pixel alpha dependency.
     // hitWin has no visual content, so clipping is irrelevant.
     hitWin.setShape([{ x: 0, y: 0, width: initialHitWindowBounds.width, height: initialHitWindowBounds.height }]);
-    hitWin.setIgnoreMouseEvents(false); // PERMANENT: never toggle outside settings preview protection.
+    hitWin.setIgnoreMouseEvents(false); // PERMANENT: only settings preview protection and setHitInputIgnored (a hiding pet) toggle this.
     if (isMac) hitWin.setFocusable(false);
     hitWin.showInactive();
     keepOutOfTaskbar(hitWin);
@@ -792,6 +792,24 @@ function createPetWindowRuntime(options = {}) {
     scheduleHwndRecovery();
   }
 
+  // While the pet hides behind a window (petlife hide and seek) the input window ignores the mouse, so it cannot
+  // swallow a click meant for the window the pet is behind. Giving the mouse back does what the settings preview
+  // protection does on its way out: re-assert the topmost level and the window handle. Windows only: the other
+  // platforms never ran this window with a toggle.
+  function setHitInputIgnored(on) {
+    if (!isWin) return;
+    const hitWin = getHitWindow();
+    if (!isLiveWindow(hitWin) || typeof hitWin.setIgnoreMouseEvents !== "function") return;
+    if (on) {
+      hitWin.setIgnoreMouseEvents(true);
+      return;
+    }
+    hitWin.setIgnoreMouseEvents(false);
+    hitWin.setAlwaysOnTop(true, topmostLevel);
+    reassertWinTopmost();
+    scheduleHwndRecovery();
+  }
+
   function syncFloatingWindowsAfterPetBoundsChange() {
     if (settingsSizePreviewSyncFrozen) return;
     syncHitWin();
@@ -883,6 +901,7 @@ function createPetWindowRuntime(options = {}) {
     resolveStartupPlacement,
     beginSettingsSizePreviewProtection,
     endSettingsSizePreviewProtection,
+    setHitInputIgnored,
     syncFloatingWindowsAfterPetBoundsChange,
     handleDisplayMetricsChanged,
     handleDisplayRemoved,

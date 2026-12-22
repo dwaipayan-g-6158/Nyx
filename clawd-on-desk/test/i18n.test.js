@@ -108,3 +108,12 @@ describe("i18n locales", () => {
     }
   });
 });
+
+describe("Find me label", () => {
+  it("is defined in every language and only English says Find me", () => {
+    assert.strictEqual(i18n.en.findMe, "Find me");
+    for (const lang of ["ko", "ja"]) {
+      assert.ok(i18n[lang].findMe && i18n[lang].findMe !== i18n.en.findMe, lang);
+    }
+  });
+});

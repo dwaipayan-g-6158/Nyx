@@ -628,3 +628,35 @@ describe("pet-window-runtime setPetHidden contract (#416)", () => {
     assert.equal(h.runtime.isPetHidden(), false);
   });
 });
+
+describe("pet-window-runtime: hit window input while the pet hides", () => {
+  it("setHitInputIgnored(true) makes the input window ignore the mouse and nothing else", () => {
+    const h = createRuntime();
+    h.runtime.setHitInputIgnored(true);
+    assert.deepEqual(h.hitWin.calls, [["setIgnoreMouseEvents", true]]);
+    assert.deepEqual(h.calls.filter((c) => c[0] === "reassertWinTopmost" || c[0] === "scheduleHwndRecovery"), []);
+  });
+
+  it("setHitInputIgnored(false) listens again and re-asserts the topmost level and the window handle", () => {
+    const h = createRuntime();
+    h.runtime.setHitInputIgnored(false);
+    assert.deepEqual(h.hitWin.calls, [["setIgnoreMouseEvents", false], ["setAlwaysOnTop", true, "pop-up-menu"]]);
+    assert.ok(h.calls.some((c) => c[0] === "reassertWinTopmost"));
+    assert.ok(h.calls.some((c) => c[0] === "scheduleHwndRecovery"));
+  });
+
+  it("does nothing off Windows, with no input window and with a destroyed one", () => {
+    const mac = createRuntime({ isWin: false, isMac: true });
+    mac.runtime.setHitInputIgnored(true);
+    mac.runtime.setHitInputIgnored(false);
+    assert.deepEqual(mac.hitWin.calls, []);
+    const none = createRuntime();
+    none.setHitWin(null);
+    assert.doesNotThrow(() => none.runtime.setHitInputIgnored(true));
+    assert.doesNotThrow(() => none.runtime.setHitInputIgnored(false));
+    const dead = createRuntime();
+    dead.hitWin.destroyed = true;
+    assert.doesNotThrow(() => dead.runtime.setHitInputIgnored(true));
+    assert.deepEqual(dead.hitWin.calls, []);
+  });
+});

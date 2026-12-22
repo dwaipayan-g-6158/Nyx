@@ -2,6 +2,8 @@ const assert = require("node:assert");
 const Module = require("node:module");
 const { describe, it } = require("node:test");
 
+const { i18n } = require("../src/i18n");
+
 const MENU_MODULE_PATH = require.resolve("../src/menu");
 
 function loadMenuWithElectron(fakeElectron, fakeTaskbar = null) {
@@ -164,5 +166,60 @@ describe("context menu hide pet action (#460)", () => {
 
     assert.strictEqual(restoredPet, false, "hidden pet must stay hidden after the menu closes");
     assert.deepStrictEqual(keepCalls, [ownerWindow], "only the owner window should be re-asserted");
+  });
+});
+
+describe("Find me in the pet's menus (petlife tier C)", () => {
+  function tray() {
+    return { contextMenu: null, setContextMenu(m) { this.contextMenu = m; }, setToolTip() {} };
+  }
+
+  it("shows Find me right after Sleep in the context menu and calls findMe", () => {
+    const initMenu = loadMenuWithElectron(fakeElectron());
+    let calls = 0;
+    const ctx = buildBaseCtx({ findMe: () => { calls += 1; }, canFindMe: () => true });
+    initMenu(ctx).buildContextMenu();
+    const items = ctx.contextMenu.template;
+    const sleep = items.findIndex((item) => item.label === "Sleep (Do Not Disturb)");
+    assert.ok(sleep !== -1);
+    assert.strictEqual(items[sleep + 1].label, "Find me");
+    assert.notStrictEqual(items[sleep + 1].enabled, false);
+    items[sleep + 1].click();
+    assert.strictEqual(calls, 1);
+  });
+
+  it("disables Find me while canFindMe says no, and leaves it out of a context that has no findMe", () => {
+    const initMenu = loadMenuWithElectron(fakeElectron());
+    const off = buildBaseCtx({ findMe: () => {}, canFindMe: () => false });
+    initMenu(off).buildContextMenu();
+    assert.strictEqual(off.contextMenu.template.find((item) => item.label === "Find me").enabled, false);
+    const none = buildBaseCtx();
+    initMenu(none).buildContextMenu();
+    assert.ok(!none.contextMenu.template.some((item) => item.label === "Find me"));
+  });
+
+  it("shows Find me right after Sleep in the tray menu too", () => {
+    const initMenu = loadMenuWithElectron(fakeElectron());
+    let calls = 0;
+    const ctx = buildBaseCtx({ tray: tray(), findMe: () => { calls += 1; }, canFindMe: () => true });
+    initMenu(ctx).buildTrayMenu();
+    const items = ctx.tray.contextMenu.template;
+    const sleep = items.findIndex((item) => item.label === "Sleep (Do Not Disturb)");
+    assert.ok(sleep !== -1);
+    assert.strictEqual(items[sleep + 1].label, "Find me");
+    items[sleep + 1].click();
+    assert.strictEqual(calls, 1);
+  });
+
+  it("speaks Korean and Japanese", () => {
+    const initMenu = loadMenuWithElectron(fakeElectron());
+    for (const lang of ["ko", "ja"]) {
+      const ctx = buildBaseCtx({ lang, findMe: () => {}, canFindMe: () => true });
+      initMenu(ctx).buildContextMenu();
+      const labels = ctx.contextMenu.template.map((item) => item.label);
+      assert.ok(i18n[lang].findMe, lang + " defines the label");
+      assert.ok(labels.includes(i18n[lang].findMe), lang + " shows its own label");
+      assert.ok(!labels.includes("Find me"), lang + " does not show the English one");
+    }
   });
 });

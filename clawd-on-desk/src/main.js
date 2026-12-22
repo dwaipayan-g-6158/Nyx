@@ -3237,6 +3237,8 @@ const _menuCtx = {
   ensureUserThemesDir: () => themeLoader.ensureUserThemesDir(),
   openSettingsWindow: () => openSettings(),
   openMinicpmChat: () => openMinicpmChat(),
+  findMe: () => { try { if (nyxPetLife) nyxPetLife.hideAndSeek(); } catch (err) { console.warn("Nyx: find me failed:", err && err.message); } },
+  canFindMe: () => { try { return !!nyxPetLife && nyxPetLife.canHideAndSeek(); } catch { return false; } },
   // The call pill can hide to the tray; while a call is recorded the tray offers to show it again.
   isCallRecording: () => {
     const brief = nyxUi.modules.brief;
@@ -4089,6 +4091,8 @@ nyxPetLife = createPetLife({
   getCursor: () => screen.getCursorScreenPoint(),
   // Squash, lean and fade for the pet render window (src/nyx-pet-fx.js).
   playFx: (payload) => { if (win && !win.isDestroyed()) win.webContents.send("pet:fx", payload); },
+  // The input window ignores the mouse while the pet hides behind a window.
+  setInputIgnored: (on) => petWindowRuntime.setHitInputIgnored(on),
   reducedMotion: () => _settingsController.get("nyxReducedMotion") === true,
   log: (message) => console.log(`Nyx: ${message}`),
 });

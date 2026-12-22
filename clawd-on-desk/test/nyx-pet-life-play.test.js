@@ -275,3 +275,23 @@ test("without setInputIgnored a round still works", async () => {
   assert.ok(await advanceUntil(w.advance, () => hidden(w), 8000));
   life.dispose();
 });
+
+test("canHideAndSeek is true only while pet life is on, calm and not already in a round", async () => {
+  const { w, life } = await startRound();
+  assert.strictEqual(life.canHideAndSeek(), true);
+  w.world.level = "busy";
+  w.world.idleMs = 300;
+  assert.strictEqual(life.canHideAndSeek(), false, "busy");
+  w.world.level = "present";
+  w.world.idleMs = 120000;
+  assert.strictEqual(life.canHideAndSeek(), true);
+  assert.strictEqual(life.hideAndSeek(), true);
+  assert.strictEqual(life.canHideAndSeek(), false, "a round is on");
+  life.setEnabled(false);
+  assert.strictEqual(life.canHideAndSeek(), false, "disabled");
+  const noFx = hideWorld({ playFx: undefined });
+  const l2 = createPetLife(noFx.deps);
+  l2.setEnabled(true);
+  assert.strictEqual(l2.canHideAndSeek(), false, "no effects channel");
+  l2.dispose();
+});
