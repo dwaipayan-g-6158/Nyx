@@ -40,6 +40,14 @@ const RUNG4_GAP_MS = 10000; // placing the pet at home is the last resort: not a
 // The watchdog: caps on a trip and on a walk home, and how long a walk home may make no progress.
 const WATCHDOG = Object.freeze({ tripCapMs: 180000, homingCapMs: 60000, stallMs: 5000 });
 const HOME_TOLERANCE_PX = 6;
+// Effects on the pet's body (src/nyx-pet-fx.js): squash before and after a jump, a lean when a run stops, a fade
+// when the watchdog places the pet. They need no art, so they work on every pet.
+const WINDUP_MS_MIN = 120;
+const WINDUP_MS_MAX = 250;
+const LAND_MS = 160;
+const STOP_LEAN_MS = 260;
+const STOP_LEAN_DEG = 8;
+const FADE_MS = 125;
 const MIN_STROLL_PX = 120;
 const JUMP_REACH_X = 700;
 const JUMP_REACH_Y = 520;
@@ -205,6 +213,7 @@ function createPetLife(deps) {
   let pollMs = TERRAIN_POLL_MS;
   const probeTimes = [];
   let ladderStep = 0;
+  const fxState = { held: false, faded: false }; // a squash or topple held on the pet, or the pet faded out
   let lastRung4At = -Infinity;
   let progress = null; // { best, at }: the closest the walk home has been to home, and when
   const stats = { rescues: 0, refusals: 0, ladder: [0, 0, 0, 0], polls: 0 };
@@ -377,6 +386,32 @@ function createPetLife(deps) {
     });
   }
 
+  // Effects are sent only when the pet may animate and reduced motion is off, one payload per effect.
+  function fxOn() {
+    return typeof deps.playFx === "function" && call("reducedMotion") !== true && calmGuard();
+  }
+
+  function fx(payload) {
+    if (!fxOn()) return false;
+    if (payload.kind === "windup" || payload.kind === "topple") fxState.held = true;
+    else if (payload.kind === "land") fxState.held = false;
+    else if (payload.kind === "fade") fxState.faded = payload.to < 1;
+    call("playFx", payload);
+    return true;
+  }
+
+  function fxReset() {
+    if (typeof deps.playFx !== "function") return;
+    fxState.held = false;
+    fxState.faded = false;
+    call("playFx", { kind: "reset" });
+  }
+
+  // Whatever motion ended, no squash is left held and no fade left on the pet.
+  function fxSettle() {
+    if (fxState.held || fxState.faded) fxReset();
+  }
+
   function show(kind, options) {
     const file = call("resolveFile", kind, options || {});
     if (file) call("showMotion", file);
@@ -472,6 +507,7 @@ function createPetLife(deps) {
       ? await glide(token, to, clamp(Math.sqrt(dist) * 40, 250, 900), { gravity: true, guard: calmGuard })
       : await glide(token, to, clamp(350 + dist * 0.8, 350, 900), { arc: 40 + Math.max(0, b.y - to.y) * 0.4, guard: calmGuard });
     token.onWindow = pick.ledge.kind === "window";
+    if (ok) fx({ kind: "land", ms: LAND_MS });
     return ok;
   }
 
@@ -513,7 +549,9 @@ function createPetLife(deps) {
       if (!(await lookToward(token, feet, leg.to))) return false;
       show(leg.type, { dx });
       const speed = leg.type === "run" ? RUN_PX_PER_S : WALK_PX_PER_S;
-      return glide(token, to, (dist / speed) * 1000, { guard: legGuard(token, f) });
+      const arrived = await glide(token, to, (dist / speed) * 1000, { guard: legGuard(token, f) });
+      if (arrived && leg.type === "run" && Math.abs(dx) > 1) fx({ kind: "lean", deg: Math.sign(dx) * STOP_LEAN_DEG, ms: STOP_LEAN_MS });
+      return arrived;
     }
     if (leg.type === "jump") {
       // Never a failed jump at a target that is gone or moving: look at it a moment, then the trip ends.
@@ -527,6 +565,8 @@ function createPetLife(deps) {
         return false;
       }
       if (!(await lookToward(token, feet, leg.to))) return false;
+      const windup = clamp(WINDUP_MS_MIN + dist * 0.1, WINDUP_MS_MIN, WINDUP_MS_MAX);
+      if (fx({ kind: "windup", ms: windup }) && !(await wait(token, windup))) return false;
       show("jump", { dx });
       const rise = Math.max(0, b.y - to.y);
       const arc = leg.long ? 160 + rise * 0.5 : 60 + rise * 0.6 + Math.abs(dx) * 0.1;
@@ -595,6 +635,7 @@ function createPetLife(deps) {
   function landed(token, leg, f, ok) {
     if (!ok || !leg.ledge) return ok;
     token.onWindow = leg.ledge.kind === "window";
+    fx({ kind: "land", ms: LAND_MS });
     return groundOk(token, f, true);
   }
 
@@ -627,10 +668,12 @@ function createPetLife(deps) {
     token.cancelled = true;
     if (token.timer) clearTimeoutFn(token.timer);
     if (typeof token.settle === "function") token.settle(false);
+    fxSettle();
   }
 
   function finishMotion() {
     if (call("getCurrentState") === "roam") call("endMotion");
+    fxSettle();
   }
 
   async function startTrip() {
@@ -736,8 +779,17 @@ function createPetLife(deps) {
     else {
       const h = home();
       const size = petSize();
-      if (h) moveWindow(h.x, h.y, size);
-      finishMotion();
+      if (h && fx({ kind: "fade", to: 0, ms: FADE_MS })) {
+        // Out, placed, back in, rather than a pop: the pet is gone for FADE_MS, then comes back at home.
+        setTimeoutFn(() => {
+          if (enabled) moveWindow(h.x, h.y, size);
+          fx({ kind: "fade", to: 1, ms: FADE_MS }) || fxReset();
+          finishMotion();
+        }, FADE_MS);
+      } else {
+        if (h) moveWindow(h.x, h.y, size);
+        finishMotion();
+      }
     }
   }
 

@@ -981,3 +981,118 @@ test("a display change, sleep or wake leaves another module's art alone while pe
   assert.strictEqual(w.world.state, "roam");
   life.dispose();
 });
+
+// --- Tier B, Task 2: wind-up, landing squash, stop lean, fade on placement ---
+
+function fxWorld(world = {}) {
+  const fx = [];
+  const w = world.make ? world.make(fx) : fakeWorld({ playFx: (p) => fx.push({ ...p, at: w.deps.now(), x: w.world.bounds.x, y: w.world.bounds.y }), ...(world.overrides || {}) });
+  w.fx = fx;
+  return w;
+}
+
+function climbFxWorld(overrides = {}) {
+  const draws = [0, 0.99, 0.5, 0, 0.5, 0];
+  let i = 0;
+  const fx = [];
+  const w = fakeWorld({ random: () => (i < draws.length ? draws[i++] : 0.99), playFx: (p) => fx.push({ ...p, at: w.deps.now(), x: w.world.bounds.x, y: w.world.bounds.y }), ...overrides });
+  w.world.windows = [{ id: 77, x: 400, y: 700, width: 500, height: 300 }];
+  w.fx = fx;
+  return w;
+}
+
+test("a jump starts with a 120-250 ms squash during which the pet has not left the ground, and lands with a squash", async () => {
+  const w = climbFxWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(8000);
+  assert.ok(await advanceUntil(w.advance, () => w.fx.some((e) => e.kind === "windup"), 5000), "a wind-up was sent");
+  const wind = w.fx.find((e) => e.kind === "windup");
+  assert.ok(wind.ms >= 120 && wind.ms <= 250, "wind-up ms " + wind.ms);
+  assert.strictEqual(wind.y, 840, "on the floor when the squash starts");
+  await w.advance(wind.ms - 30);
+  assert.strictEqual(w.world.bounds.y, 840, "still on the floor while the squash plays");
+  await w.advance(200);
+  assert.ok(w.world.bounds.y < 840, "airborne after it");
+  assert.ok(await advanceUntil(w.advance, () => w.world.bounds.y === 500, 3000), "landed on the window top");
+  await w.advance(100);
+  const land = w.fx.find((e) => e.kind === "land");
+  assert.ok(land && land.at > wind.at, "a landing squash followed");
+  life.dispose();
+});
+
+test("a run that stops leans the pet the way it was heading", async () => {
+  const w = fxWorld({ make: (fx) => { let i = 0; const x = fakeWorld({ random: () => (i < DASH_DRAWS.length ? DASH_DRAWS[i++] : 0.99), playFx: (p) => fx.push({ ...p, x: x.world.bounds.x }) }); return x; } });
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(8000);
+  assert.ok(await advanceUntil(w.advance, () => w.world.shown.length > 0, 3000), "the trip started");
+  const startX = w.world.bounds.x;
+  assert.ok(await advanceUntil(w.advance, () => w.fx.some((e) => e.kind === "lean"), 12000), "a lean was sent when the run stopped");
+  const lean = w.fx.find((e) => e.kind === "lean");
+  assert.ok(Math.abs(lean.deg) > 0 && Math.abs(lean.deg) <= 14, "lean " + lean.deg);
+  assert.strictEqual(Math.sign(lean.deg), Math.sign(lean.x - startX), "leans the way it ran");
+  life.dispose();
+});
+
+test("under reduced motion no effect is sent, not even for a rescue fall", async () => {
+  const fx = [];
+  const w = windowHomeWorld({ reducedMotion: () => true, playFx: (p) => fx.push(p) });
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(3000);
+  w.world.windows = [];
+  await w.advance(2500);
+  assert.strictEqual(w.world.bounds.y, 840, "the rescue still happened");
+  assert.deepStrictEqual(fx, []);
+  life.dispose();
+});
+
+test("a rescue lands with a squash when motion is allowed", async () => {
+  const fx = [];
+  const w = windowHomeWorld({ playFx: (p) => fx.push(p) });
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(3000);
+  w.world.windows = [];
+  await w.advance(2500);
+  assert.strictEqual(w.world.bounds.y, 840);
+  assert.ok(fx.some((e) => e.kind === "land"), JSON.stringify(fx));
+  life.dispose();
+});
+
+test("busy cancelling a trip in the middle of a wind-up resets the effect", async () => {
+  const w = climbFxWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(8000);
+  assert.ok(await advanceUntil(w.advance, () => w.fx.some((e) => e.kind === "windup"), 5000), "winding up");
+  w.world.level = "busy";
+  w.world.idleMs = 300;
+  await w.advance(1500);
+  assert.strictEqual(w.fx[w.fx.length - 1].kind, "reset", "nothing left held: " + JSON.stringify(w.fx.map((e) => e.kind)));
+  life.dispose();
+});
+
+test("the watchdog's last rung fades the pet out, places it home and fades it in", async () => {
+  const fx = [];
+  const w = fakeWorld({ playFx: (p) => fx.push({ ...p, y: w.world.bounds.y, x: w.world.bounds.x }) });
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await w.advance(2000);
+  w.world.bounds.x = NaN;
+  await w.advance(1500);
+  assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 1]);
+  const kinds = fx.map((e) => e.kind + (e.to !== undefined ? ":" + e.to : ""));
+  assert.deepStrictEqual(kinds.slice(0, 2), ["fade:0", "fade:1"], JSON.stringify(kinds));
+  assert.ok(Number.isFinite(fx[1].x) && fx[1].x === w.world.home.x, "placed home between the two fades");
+  life.dispose();
+});
+
+test("a world without playFx behaves as before (no throw, no wait)", async () => {
+  const w = climbWorld();
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  await climbed(w);
+  life.dispose();
+});
