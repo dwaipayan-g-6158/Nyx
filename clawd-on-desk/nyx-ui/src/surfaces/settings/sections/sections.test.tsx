@@ -175,6 +175,12 @@ describe("Reminders", () => {
     expect(await screen.findByText("Tasks unavailable")).toBeInTheDocument();
   });
 
+  it("opens the Reminders window from Open Reminders", async () => {
+    const { user, bridge } = await show("reminders", "Reminders", { "tasks.list": [] });
+    await user.click(screen.getByRole("button", { name: "Open Reminders" }));
+    await waitFor(() => expect(bridge.payloads("app", "openSurface")).toEqual([{ id: "reminders" }]));
+  });
+
   it("does not crash on a tasks answer that is not a list", async () => {
     await show("reminders", "Reminders", { "tasks.list": { oops: true } });
     expect(await screen.findByText("Tasks unavailable")).toBeInTheDocument();

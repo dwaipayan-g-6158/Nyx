@@ -1,4 +1,4 @@
-import { CalendarClock, ChevronRight, Plus, Trash2 } from "lucide-react";
+import { CalendarClock, ChevronRight, Plus, Repeat, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { TasksPort } from "@/lib/chat/ports";
@@ -27,7 +27,12 @@ function TaskRow({ task, now, onToggle, onRemove }: { task: Task; now: number; o
   const overdue = !task.done && task.due !== null && task.due < now;
   return (
     <li className="group/task flex items-start gap-2.5 rounded-md px-2 py-1.5 hover:bg-accent/60">
-      <Checkbox aria-label={task.text} checked={task.done} onCheckedChange={onToggle} className="mt-0.5" />
+      {task.repeat ? (
+        // A repeating reminder is never "done": the host refuses the tick. Skip, edit and delete live in the Reminders window.
+        <Repeat role="img" aria-label={"Repeats " + task.repeat} className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      ) : (
+        <Checkbox aria-label={task.text} checked={task.done} onCheckedChange={onToggle} className="mt-0.5" />
+      )}
       <div className="min-w-0 flex-1">
         <p className={"text-[13px] leading-5 break-words " + (task.done ? "text-muted-foreground line-through" : "text-foreground")}>{task.text}</p>
         <div className="flex flex-wrap items-center gap-1.5 empty:hidden">

@@ -196,8 +196,8 @@ function createPaletteNatives(options = {}) {
   // Without a recognised time the task is still saved, but nothing will remind the owner: say so
   // (the page shows a message instead of closing).
   function createReminder(payload) {
-    const { text, due } = parseDue(payload && payload.text, now());
-    const task = tasksService().add(due === null ? { text } : { text, due });
+    const { text, due, repeat } = parseDue(payload && payload.text, now());
+    const task = tasksService().add(due === null ? { text } : { text, due, ...(repeat ? { repeat } : {}) });
     if (due !== null) return { task, scheduled: true };
     return { task, scheduled: false, message: NO_TIME };
   }

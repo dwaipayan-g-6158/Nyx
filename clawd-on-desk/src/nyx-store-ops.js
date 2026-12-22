@@ -6,6 +6,7 @@ const LIMIT = 200;
 const DAY = 86400000;
 const CATEGORIES = ["personal", "preferences", "projects", "general"];
 const SETTINGS = ["recall", "incognito", "historyDays"];
+const TASK_REPEATS = ["daily", "weekdays", "weekly", "monthly"];
 
 function emptyDoc() {
   return {
@@ -53,7 +54,17 @@ const ITEMS = {
     check(text(t.text, 180, "task text").length > 0, "task text required");
     check(t.due == null || Number.isFinite(t.due), "task due must be a number or null");
     check(t.source === undefined || t.source === "manual" || t.source === "brief", "invalid task source");
-    return { id: id(t.id), text: t.text, due: t.due ?? null, done: t.done === true, source: t.source ?? "manual", createdAt: time(t.createdAt, "createdAt") };
+    // The optional repeat, repeatDay and snoozed fields are written only when set, so an older vault reads unchanged. A value
+    // this version does not know (a later Nyx wrote it) is dropped instead of refused: one odd field must never make the vault unreadable.
+    const repeat = TASK_REPEATS.includes(t.repeat) && t.due != null ? t.repeat : undefined;
+    const repeatDay = repeat === "monthly" && Number.isInteger(t.repeatDay) && t.repeatDay >= 1 && t.repeatDay <= 31 ? t.repeatDay : undefined;
+    const snoozed = Number.isFinite(t.snoozed) ? t.snoozed : undefined;
+    return {
+      id: id(t.id), text: t.text, due: t.due ?? null, done: t.done === true, source: t.source ?? "manual", createdAt: time(t.createdAt, "createdAt"),
+      ...(repeat ? { repeat } : {}),
+      ...(repeatDay ? { repeatDay } : {}),
+      ...(snoozed !== undefined ? { snoozed } : {}),
+    };
   },
   conversations: c => {
     const messages = c.messages ?? [];
@@ -161,4 +172,4 @@ function needsPrune(doc, now) {
   return doc.conversations.some(c => !c.pinned && (lastActivity(c) < cutoff || c.messages.some(m => m.at < cutoff)));
 }
 
-module.exports = { emptyDoc, applyOps, validateDoc, pruneDoc, needsPrune, LIMIT, CATEGORIES };
+module.exports = { emptyDoc, applyOps, validateDoc, pruneDoc, needsPrune, LIMIT, CATEGORIES, TASK_REPEATS };

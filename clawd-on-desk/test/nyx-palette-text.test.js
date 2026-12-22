@@ -61,3 +61,90 @@ test("buildSnipPrompt frames the text and cuts it at 3000 characters", () => {
 
   assert.ok(!buildSnipPrompt("y".repeat(3000)).endsWith("[truncated]"), "exactly 3000 is not cut");
 });
+
+// ---- repeats, day words, weekdays and a bare clock time (the window's quick add) ----
+
+// NOW is Thursday 17 December 2026, 10:00.
+const at = (y, m, d, h = 9, min = 0) => new Date(y, m, d, h, min).getTime();
+
+test("every day, weekday, week and month repeat from the next run", () => {
+  assert.deepEqual(parseDue("water plants every day", NOW), { text: "water plants", due: at(2026, 11, 18), repeat: "daily" });
+  assert.deepEqual(parseDue("water plants every day at 11am", NOW), { text: "water plants", due: at(2026, 11, 17, 11), repeat: "daily" });
+  assert.deepEqual(parseDue("stretch every weekday at 10", NOW), { text: "stretch", due: at(2026, 11, 18, 10), repeat: "weekdays" });
+  assert.deepEqual(parseDue("review every week", NOW), { text: "review", due: at(2026, 11, 24), repeat: "weekly" });
+  assert.deepEqual(parseDue("remind me to pay rent every month", NOW), { text: "pay rent", due: at(2027, 0, 17), repeat: "monthly" });
+});
+
+test("every weekday skips the weekend and every month clamps to a shorter month", () => {
+  const friday = new Date(2026, 11, 18, 18, 0).getTime();
+  assert.deepEqual(parseDue("stretch every weekday", friday), { text: "stretch", due: at(2026, 11, 21), repeat: "weekdays" });
+  const jan31 = new Date(2027, 0, 31, 10, 0).getTime();
+  assert.deepEqual(parseDue("pay rent every month", jan31), { text: "pay rent", due: at(2027, 1, 28), repeat: "monthly" });
+});
+
+test("every <weekday> repeats weekly from the next such day", () => {
+  assert.deepEqual(parseDue("report every monday at 8:30am", NOW), { text: "report", due: at(2026, 11, 21, 8, 30), repeat: "weekly" });
+  assert.deepEqual(parseDue("sync every thursday", NOW), { text: "sync", due: at(2026, 11, 24), repeat: "weekly" });
+  assert.deepEqual(parseDue("sync every thursday at 3pm", NOW), { text: "sync", due: at(2026, 11, 17, 15), repeat: "weekly" });
+});
+
+test("daily, weekly and monthly count as the last word only", () => {
+  assert.deepEqual(parseDue("water plants daily", NOW), { text: "water plants", due: at(2026, 11, 18), repeat: "daily" });
+  assert.deepEqual(parseDue("send the report weekly.", NOW), { text: "send the report", due: at(2026, 11, 24), repeat: "weekly" });
+  assert.deepEqual(parseDue("pay rent monthly", NOW), { text: "pay rent", due: at(2027, 0, 17), repeat: "monthly" });
+  assert.deepEqual(parseDue("check the daily report", NOW), { text: "check the daily report", due: null });
+});
+
+test("daily, weekly and monthly followed by a time repeat, wherever they stand", () => {
+  assert.deepEqual(parseDue("water plants daily at 8am", NOW), { text: "water plants", due: at(2026, 11, 18, 8), repeat: "daily" });
+  assert.deepEqual(parseDue("daily at 17:30 stand-up notes", NOW), { text: "stand-up notes", due: at(2026, 11, 17, 17, 30), repeat: "daily" });
+  assert.deepEqual(parseDue("send the report weekly at 9", NOW), { text: "send the report", due: at(2026, 11, 24, 9), repeat: "weekly" });
+  assert.deepEqual(parseDue("pay rent monthly at 8am", NOW), { text: "pay rent", due: at(2027, 0, 17, 8), repeat: "monthly" });
+  // A period word that is not directly followed by a time stays text, and so does an impossible time.
+  assert.deepEqual(parseDue("weekly sync at 10", NOW), { text: "weekly sync at 10", due: null });
+  assert.deepEqual(parseDue("check the daily report at 25", NOW), { text: "check the daily report at 25", due: null });
+  assert.deepEqual(parseDue("water plants daily at 25", NOW), { text: "water plants daily at 25", due: null });
+});
+
+test("tonight, a bare tomorrow and weekdays", () => {
+  assert.deepEqual(parseDue("gym tonight", NOW), { text: "gym", due: at(2026, 11, 17, 20) });
+  assert.deepEqual(parseDue("gym tonight at 9", NOW), { text: "gym", due: at(2026, 11, 17, 21) });
+  assert.deepEqual(parseDue("call Sam tomorrow", NOW), { text: "call Sam", due: at(2026, 11, 18) });
+  assert.deepEqual(parseDue("prepare notes for tomorrow.", NOW), { text: "prepare notes", due: at(2026, 11, 18) });
+  assert.deepEqual(parseDue("call Ana on friday about rent", NOW), { text: "call Ana about rent", due: at(2026, 11, 18) });
+  assert.deepEqual(parseDue("send invoice by monday", NOW), { text: "send invoice", due: at(2026, 11, 21) });
+  assert.deepEqual(parseDue("team lunch friday at 12:30pm", NOW), { text: "team lunch", due: at(2026, 11, 18, 12, 30) });
+  assert.deepEqual(parseDue("dentist thursday at 3pm", NOW), { text: "dentist", due: at(2026, 11, 17, 15) });
+  assert.deepEqual(parseDue("dentist thursday at 9am", NOW), { text: "dentist", due: at(2026, 11, 24, 9) }, "a time that has passed today means next week");
+});
+
+test("a bare clock time is the next one, today or tomorrow", () => {
+  assert.deepEqual(parseDue("standup at 5pm", NOW), { text: "standup", due: at(2026, 11, 17, 17) });
+  assert.deepEqual(parseDue("standup at 17:30", NOW), { text: "standup", due: at(2026, 11, 17, 17, 30) });
+  assert.deepEqual(parseDue("stretch at 9:15am", NOW), { text: "stretch", due: at(2026, 11, 18, 9, 15) });
+});
+
+test("ordinary text is never read as a time", () => {
+  for (const text of [
+    "tell Sam about tomorrow's demo",
+    "look at 5 invoices",
+    "friday drinks list",
+    "on call rota",
+    "plan next monday",
+    "buy a monthly pass for the gym on the way",
+    "meet at 5 sharp",
+  ]) assert.deepEqual(parseDue(text, NOW), { text, due: null }, text);
+});
+
+test("a repeat or day word with an impossible time, or a time that is gone, leaves the text whole", () => {
+  assert.deepEqual(parseDue("water plants every day at 25", NOW), { text: "water plants every day at 25", due: null });
+  assert.deepEqual(parseDue("gym tonight at 13pm", NOW), { text: "gym tonight at 13pm", due: null });
+  const late = new Date(2026, 11, 17, 21, 0).getTime();
+  assert.deepEqual(parseDue("gym tonight", late), { text: "gym tonight", due: null });
+});
+
+test("a plain result has no repeat key", () => {
+  assert.equal("repeat" in parseDue("call Ana in 10 minutes", NOW), false);
+  assert.equal("repeat" in parseDue("send deck tomorrow at 9am", NOW), false);
+  assert.equal("repeat" in parseDue("call Sam tomorrow", NOW), false);
+});

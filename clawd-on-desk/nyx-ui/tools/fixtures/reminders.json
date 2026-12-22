@@ -1,0 +1,60 @@
+{
+  "tasks.list": [
+    {
+      "id": "t1",
+      "text": "Send the Q3 deck to Sam",
+      "due": 1578281400000,
+      "done": false,
+      "source": "manual",
+      "createdAt": 1
+    },
+    {
+      "id": "r1",
+      "text": "Stretch and drink water",
+      "due": 1893990600000,
+      "done": false,
+      "source": "manual",
+      "createdAt": 2,
+      "repeat": "weekdays"
+    },
+    {
+      "id": "r2",
+      "text": "Pay rent",
+      "due": 1896147000000,
+      "done": false,
+      "source": "manual",
+      "createdAt": 3,
+      "repeat": "monthly",
+      "repeatDay": 1
+    },
+    {
+      "id": "t2",
+      "text": "Call the dentist",
+      "due": 1896429600000,
+      "done": false,
+      "source": "manual",
+      "createdAt": 4,
+      "snoozed": 1896424200000
+    },
+    {
+      "id": "t3",
+      "text": "Follow up on the pricing question",
+      "due": null,
+      "done": false,
+      "source": "brief",
+      "createdAt": 5
+    },
+    {
+      "id": "t4",
+      "text": "Water the plants",
+      "due": null,
+      "done": true,
+      "source": "manual",
+      "createdAt": 6
+    }
+  ],
+  "tasks.parse": {
+    "text": "Call Sam",
+    "due": null
+  }
+}

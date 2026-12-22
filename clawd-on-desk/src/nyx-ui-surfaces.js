@@ -150,6 +150,21 @@ const SURFACES = Object.freeze({
     backgroundThrottling: false,
     skipTaskbar: true,
   }),
+  // The Reminders window (bug list 12): a standard window the owner keeps open or comes back to, with a taskbar button like
+  // Settings. It opens centred; a clicked reminder toast opens it on the tasks that fired (nyx-ui-tasks.js openWindow).
+  reminders: surface({
+    width: 560,
+    height: 660,
+    frame: true,
+    transparent: false,
+    alwaysOnTop: false,
+    anchor: "center",
+    idleCloseMs: 600000,
+    material: "mica",
+    resizable: true,
+    minWidth: 420,
+    minHeight: 480,
+  }),
   // Plan C2 Task 6 (request 2): the call-brief window.
   brief: surface({
     width: 960,

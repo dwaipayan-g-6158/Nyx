@@ -21,7 +21,7 @@ If you upgraded from 0.19.x you do not see this wizard again, and your settings 
 
 - **Open the chat** with one click on the pet, or with `Ctrl+Shift+M` from any app. The same shortcut closes it.
 - **Three sizes.** Use the header to switch between **Compact** (a small window for quick questions; Nyx's short notes about what a coding agent just did appear here as a toast), **Conversation** (the full chat) and **Workspace** (the chat plus a side panel with **Sources** and **Tasks**). The window can be resized, and Nyx remembers the size of each mode.
-- **Toasts open the chat on their text.** When the chat is closed, Nyx shows a quiet Windows notification for what a coding agent just did, and another for a reminder that is due. Click one and the chat opens (in Compact size if it was closed) with that text shown as a note from Nyx at the end of the conversation. The note is only shown: it is not sent to the model and is not saved. The one-line toast inside an open chat is not clickable.
+- **Toasts open the chat on their text.** When the chat is closed, Nyx shows a quiet Windows notification for what a coding agent just did. Click it and the chat opens (in Compact size if it was closed) with that text shown as a note from Nyx at the end of the conversation. A notification for a reminder that is due opens the [Reminders window](#reminders-and-tasks) on that reminder instead. The note is only shown: it is not sent to the model and is not saved. The one-line toast inside an open chat is not clickable.
 - **Status.** The header shows **Ready**, **Waking up** (the engine is starting) or **Offline** (the engine is not running; Nyx shows a banner with what to do).
 - **Send** with `Enter`; `Shift+Enter` starts a new line. `Esc` ends voice input first, then stops a reply that is being written, then stops speech, and closes the window when none of those is happening.
 - **Replies** are shown as formatted text, with tables and highlighted code. Hover a message for **Copy**, **Read aloud** and, on the last reply, **Regenerate**.
@@ -78,8 +78,12 @@ Voice input and spoken replies are optional.
 
 ## Reminders and tasks
 
-- **Create a reminder** from the command palette (`Ctrl+Shift+Alt+Space`, then **Create reminder**). Nyx understands "in 10 minutes", "in 2 hours", "in 3 days", "today at 5pm" and "tomorrow at 9:30". If it cannot find a time it saves the text as a task without a reminder time. A reminder is up to 180 characters.
-- **Tasks** appear in the **Tasks** panel in Workspace mode. Reminders are tasks with a time; when one is due the pet shows its reminder mood.
+- **The Reminders window.** The radial menu's **Reminders**, the command palette's **Open reminders** and **Settings > Reminders > Open Reminders** open a window of their own, with a taskbar button like Settings. Type a reminder in the box at the top and Nyx shows the time it read before you press **Add**; the quick times (In 10 min, In 1 hour, Tonight, Tomorrow 9 AM), the **Custom time** box and the **Repeat** list override what you typed. The list is grouped into Overdue, Today, Tomorrow, Later, No time and Done (collapsed). A reminder is up to 180 characters.
+- **Times Nyx understands** (in the Reminders window and the command palette's **Create reminder**, `Ctrl+Shift+Alt+Space`): "in 10 minutes", "in 2 hours", "in 3 days", "today at 5pm", "tomorrow at 9:30", "tonight" (8 PM, or "tonight at 9"), a weekday ("friday", "on friday at 3pm"), "at 5pm" or "at 17:30" (the next time that is on the clock), and repeats: "every day", "every weekday", "every week", "every month", "every monday", "daily", "weekly", "monthly", each with an optional "at 8am". Without a time of day the reminder is at 9 AM. A bare "at 5" is not read as a time, and "next friday" is not understood; pick the time yourself instead. If Nyx finds no time it saves the text as a task without a reminder time.
+- **Edit, snooze, skip, delete.** Each row has buttons for **Snooze** (10 minutes, 1 hour or tomorrow 9 AM: one extra alert, the reminder keeps its own time), **Edit** (text, time and repeat), **Delete** and, on a repeating reminder, **Skip next run**. **Undo** brings back a deleted reminder for a few seconds.
+- **Repeats.** A repeating reminder shows its next run, and its row has a repeat icon instead of a checkbox: it is never "done". After it fires, it moves to the next run, and a run Nyx missed while it was off is not replayed. A monthly reminder on the 31st stays on the last day of shorter months.
+- **When one is due** Nyx shows a notification. Click it and the Reminders window opens with a **Due now** card on top: **Done**, **Snooze** or **Dismiss**. Windows notifications from Nyx cannot carry buttons of their own.
+- **Tasks** also appear in the **Tasks** panel in Workspace mode, from the same list. A repeating reminder there has a repeat icon instead of a checkbox. Reminders are tasks with a time; when one is due the pet shows its reminder mood.
 - Commitments from a call brief can be added to the same list (see [Call briefs](#call-briefs)).
 - **Settings > Reminders** has **Mute sounds**, **Volume** and how long notice bubbles stay on screen.
 
@@ -90,7 +94,7 @@ Voice input and spoken replies are optional.
 - **Size, theme and motion.** **Settings > Appearance** has the pet size, the System, Light or Dark theme, **High contrast** and **Reduce motion**.
 - **Gestures.** One click opens the chat. A double-click starts voice input. Three quick clicks make the pet annoyed and four or more make it flail. Pressing and holding for half a second, or right-clicking, opens the radial menu.
 - **Moods.** The pet shows what Nyx is doing: idle, listening, thinking, speaking, reading, remembering, success, confused, error, sleeping and reminder. A mood is drawn as a small overlay, so it works on every pet. Coding-agent states that need your attention take priority over a mood.
-- **Radial menu.** The ring holds Voice, Screen, Reminders, Settings, Memory and Document. Move with the arrow keys, press `L` for a list view and `Esc` to close. **More** has mini mode, sleep and wake, hide or show the pet, send to another display, start on login, call briefs, the dashboard and quit.
+- **Radial menu.** The ring holds Voice, Screen, Reminders (opens the Reminders window), Settings, Memory and Document. Move with the arrow keys, press `L` for a list view and `Esc` to close. **More** has mini mode, sleep and wake, hide or show the pet, send to another display, start on login, call briefs, the dashboard and quit.
 - **Command palette.** `Ctrl+Shift+Alt+Space` opens it. Type to filter actions or type a question and press Enter to ask Nyx. Esc closes it.
 - The original Nyx pet is not in this release; its art is not finished.
 
@@ -178,7 +182,7 @@ The tray menu's **Settings...** opens these sections:
 | Privacy | What is stored locally, **Check for updates automatically** and the network list. |
 | Call briefs | Offer, default consent mode, possible objections and signals, Write briefs with Claude, retention, recording policy, delete all calls. |
 | Shortcuts | Change, reset and clear global shortcuts. |
-| Reminders | Mute, volume, notice bubble time. |
+| Reminders | Mute, volume, notice bubble time, and **Open Reminders**. |
 | Advanced | The chat switch (**Try the new chat**), **Open classic settings**, diagnostics (version, engine address, logs folder) and **Reset settings...**. |
 | About | Version, licence, copyright and a link to the source. |
 

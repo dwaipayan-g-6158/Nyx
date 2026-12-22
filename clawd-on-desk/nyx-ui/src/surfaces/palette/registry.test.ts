@@ -63,7 +63,7 @@ describe("collectActions", () => {
 describe("allActions (the files in actions/)", () => {
   it("includes the A3 seeds with unique ids", () => {
     const ids = allActions.map((a) => a.id);
-    expect(ids).toEqual(expect.arrayContaining(["voice.start", "screen.explain", "document.analyse", "memory.review", "memory.remember", "reminder.create", "settings.open"]));
+    expect(ids).toEqual(expect.arrayContaining(["voice.start", "screen.explain", "document.analyse", "memory.review", "memory.remember", "reminder.create", "reminders.open", "settings.open"]));
     expect(new Set(ids).size).toBe(ids.length);
   });
 

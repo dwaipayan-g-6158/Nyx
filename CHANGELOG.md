@@ -4,6 +4,16 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+### Added
+- **A Reminders window of its own.** The radial menu's Reminders (also the command palette's Open reminders and Settings > Reminders > Open Reminders) opens a framed window with a taskbar button instead of the chat's side panel. Type a reminder and Nyx shows the time it read before you add it ("call Sam tomorrow at 9am", "stretch every weekday at 10", "water the plants daily at 8am", "gym on friday", "pills tonight"); quick times, a custom time and a repeat list override it. The list is grouped into Overdue, Today, Tomorrow, Later, No time and Done.
+- **Repeating reminders.** Daily, every weekday, weekly and monthly (a monthly reminder on the 31st keeps the last day of shorter months). A run missed while Nyx was off fires once and is not replayed. A repeating reminder is never marked done: skip its next run, edit it or delete it.
+- **Edit, snooze and undo.** Change a reminder's text, time or repeat in place; snooze one for 10 minutes, 1 hour or until tomorrow 9 AM without moving its own time; skip the next run of a repeating one; **Undo** brings back a deleted reminder for a few seconds.
+- A reminder notification now opens the Reminders window on the reminder that fired, with a **Due now** card (Done, Snooze, Dismiss). Windows notifications from Nyx cannot carry buttons of their own.
+- The command palette's Create reminder understands the same phrases: "tonight", a weekday, "at 5pm", "every day" and the rest.
+
+### Changed
+- The chat's Workspace Tasks tab shows a repeat icon in place of the checkbox on a repeating reminder.
+
 ### Fixed
 - Opening the chat no longer puts a Nyx button on the Windows taskbar. The command palette, the radial ring, the drop card and the call pill stay off it too; Settings, Call briefs, the pet gallery and setup keep theirs. A chat that was minimized comes back when you open it again.
 

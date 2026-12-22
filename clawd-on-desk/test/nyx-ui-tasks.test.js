@@ -7,7 +7,7 @@ const os = require("node:os");
 const path = require("node:path");
 const { createStore } = require("../src/nyx-store");
 const { EventEmitter } = require("node:events");
-const { create, createTasksService, createTaskScheduler, createDefaultNotify } = require("../src/nyx-ui-tasks");
+const { create, createTasksService, createTaskScheduler, createDefaultNotify, nextOccurrence } = require("../src/nyx-ui-tasks");
 const { resetNyxBrandIcon } = require("../src/nyx-brand-icon");
 const tools = require("../src/nyx-tools");
 
@@ -305,7 +305,7 @@ test("reminders fire silently while a call is recorded (deps.isQuiet)", t => {
   quiet = false;
   real.update(doc => { doc.tasks.push({ id: "q2", text: "call Bo", due, done: false, source: "manual", createdAt: 2 }); return doc; });
   mod.scheduler.tick();
-  assert.deepEqual(got, [["call Ana", { silent: true }], ["call Bo", { silent: false }]]);
+  assert.deepEqual(got, [["call Ana", { silent: true, ids: ["q1"] }], ["call Bo", { silent: false, ids: ["q2"] }]]);
 });
 
 // ---- the default reminder toast ----
@@ -448,4 +448,274 @@ test("without an injected notifier a due task shows the Electron toast and a cli
   shown[1].emit("click");
   shown[0].emit("click");
   assert.deepEqual(clicks, ["pay rent", "call Ana"]);
+});
+
+// ---- repeat, edit, snooze, skip and undo ----
+
+// 2027-01-15 is a Friday. Local times, so the checks hold in any time zone.
+const local = (y, m, d, h = 9, min = 0) => new Date(y, m, d, h, min).getTime();
+
+test("add keeps a repeat, remembers the day of a monthly one, and refuses a repeat without a time", t => {
+  const clock = { now: local(2027, 0, 10, 8) };
+  const { service } = setup(t, clock);
+  const daily = service.add({ text: "Stretch", due: local(2027, 0, 10, 9), repeat: "daily" });
+  assert.equal(daily.repeat, "daily");
+  assert.equal("repeatDay" in daily, false);
+  const monthly = service.add({ text: "Pay rent", due: local(2027, 0, 31), repeat: "monthly" });
+  assert.deepEqual([monthly.repeat, monthly.repeatDay], ["monthly", 31]);
+  assert.equal("repeat" in service.add({ text: "Once", due: local(2027, 0, 11), repeat: null }), false);
+  assert.throws(() => service.add({ text: "x", repeat: "daily" }), /needs a due time/);
+  assert.throws(() => service.add({ text: "x", due: local(2027, 0, 11), repeat: "yearly" }), /repeat must be/);
+});
+
+test("update changes text, time and repeat and keeps what it is not given", t => {
+  const clock = { now: local(2027, 0, 10, 8) };
+  const { service, real, events } = setup(t, clock);
+  const task = service.add({ text: "Pay rent", due: local(2027, 0, 31), repeat: "monthly" });
+  events.length = 0;
+  assert.equal(service.update({ id: task.id, text: "  Pay the rent " }).text, "Pay the rent");
+  const kept = real.read().tasks[0];
+  assert.deepEqual([kept.repeat, kept.repeatDay, kept.due], ["monthly", 31, local(2027, 0, 31)], "a text edit leaves the day alone");
+  const moved = service.update({ id: task.id, due: local(2027, 1, 15) });
+  assert.deepEqual([moved.due, moved.repeatDay], [local(2027, 1, 15), 15]);
+  const once = service.update({ id: task.id, repeat: null });
+  assert.equal("repeat" in once, false);
+  assert.equal("repeatDay" in once, false);
+  assert.equal(service.update({ id: task.id, due: null }).due, null);
+  assert.equal(events.length, 4);
+  assert.throws(() => service.update({ id: task.id, text: "" }), /text must be/);
+  assert.throws(() => service.update({ id: task.id, due: clock.now }), /due must be in the future/);
+  assert.throws(() => service.update({ id: task.id, repeat: "daily" }), /needs a due time/);
+  assert.throws(() => service.update({ id: task.id, repeat: "never" }), /repeat must be/);
+  assert.throws(() => service.update({ id: "nope", text: "x" }), /not found/);
+  assert.equal(real.read().tasks[0].text, "Pay the rent", "a refused update changes nothing");
+});
+
+test("a new time re-arms a reminder that already fired", t => {
+  const clock = { now: local(2027, 0, 10, 8) };
+  const { service, store } = setup(t, clock);
+  const task = service.add({ text: "Call Ana", due: local(2027, 0, 10, 9) });
+  clock.now = local(2027, 0, 10, 9, 5);
+  const calls = [];
+  assert.equal(scheduler(store, clock, calls).tick(), 1);
+  service.update({ id: task.id, due: local(2027, 0, 10, 10) });
+  clock.now = local(2027, 0, 10, 10, 1);
+  assert.equal(scheduler(store, clock, calls).tick(), 1);
+  assert.deepEqual(calls, ["Call Ana", "Call Ana"]);
+});
+
+test("snooze adds one alert later and leaves the time and the repeat alone", t => {
+  const clock = { now: local(2027, 0, 10, 8) };
+  const { service, real, store } = setup(t, clock);
+  const daily = service.add({ text: "Stretch", due: local(2027, 0, 10, 9), repeat: "daily" });
+  clock.now = local(2027, 0, 10, 9, 5);
+  const calls = [];
+  assert.equal(scheduler(store, clock, calls).tick(), 1);
+  assert.equal(real.read().tasks[0].due, local(2027, 0, 11, 9));
+  assert.equal(service.snooze({ id: daily.id, until: local(2027, 0, 10, 9, 15) }).snoozed, local(2027, 0, 10, 9, 15));
+  assert.equal(scheduler(store, clock, calls, {}).tick(local(2027, 0, 10, 9, 14)), 0);
+  assert.equal(scheduler(store, clock, calls, {}).tick(local(2027, 0, 10, 9, 15)), 1);
+  const after = real.read().tasks[0];
+  assert.deepEqual([after.snoozed, after.due, after.repeat], [undefined, local(2027, 0, 11, 9), "daily"]);
+  assert.deepEqual(calls, ["Stretch", "Stretch"]);
+  assert.throws(() => service.snooze({ id: daily.id, until: clock.now }), /until must be in the future/);
+  assert.throws(() => service.snooze({ id: "nope", until: clock.now + MIN }), /not found/);
+  const once = service.add({ text: "One off", due: local(2027, 0, 12, 9) });
+  service.toggle(once.id);
+  assert.throws(() => service.snooze({ id: once.id, until: clock.now + MIN }), /finished/);
+});
+
+test("skip moves a repeating reminder past its next run; a one-off cannot be skipped", t => {
+  const clock = { now: local(2027, 0, 15, 8) };
+  const { service } = setup(t, clock);
+  const weekdays = service.add({ text: "Stand-up", due: local(2027, 0, 15, 9), repeat: "weekdays" });
+  assert.equal(service.skip(weekdays.id).due, local(2027, 0, 18, 9), "Friday's run is skipped, the next is Monday's");
+  const once = service.add({ text: "Once", due: local(2027, 0, 16, 9) });
+  assert.throws(() => service.skip(once.id), /Only a repeating/);
+  assert.throws(() => service.skip("nope"), /not found/);
+});
+
+test("a repeating reminder cannot be marked done; toggling a one-off clears its snooze", t => {
+  const clock = { now: local(2027, 0, 10, 8) };
+  const { service, real } = setup(t, clock);
+  const daily = service.add({ text: "Stretch", due: local(2027, 0, 11, 9), repeat: "daily" });
+  assert.throws(() => service.toggle(daily.id), /can't be marked done/);
+  assert.equal(real.read().tasks[0].done, false);
+  const once = service.add({ text: "Once", due: local(2027, 0, 11, 9) });
+  service.snooze({ id: once.id, until: local(2027, 0, 10, 12) });
+  const done = service.toggle(once.id);
+  assert.deepEqual([done.done, "snoozed" in done], [true, false]);
+});
+
+test("restore puts a deleted task back with its id and does not refire one whose time has passed", t => {
+  const clock = { now: local(2027, 0, 10, 8) };
+  const { service, real, store } = setup(t, clock);
+  const task = service.add({ text: "Call Ana", due: local(2027, 0, 10, 9) });
+  clock.now = local(2027, 0, 10, 9, 5);
+  const calls = [];
+  assert.equal(scheduler(store, clock, calls).tick(), 1);
+  const copy = service.list()[0];
+  service.remove(task.id);
+  assert.deepEqual(real.read().tasks, []);
+  const back = service.restore(copy);
+  assert.deepEqual(back, copy);
+  assert.equal(real.read().meta.notified[task.id], copy.due);
+  assert.equal(scheduler(store, clock, calls).tick(), 0, "the restored reminder is not announced again");
+  assert.throws(() => service.restore(copy), /already in the list/);
+  assert.throws(() => service.restore({ id: "z", text: "" }), /text must be/);
+  assert.throws(() => service.restore(null), /needs a task with an id/);
+  const repeating = service.add({ text: "Pay rent", due: local(2027, 0, 31), repeat: "monthly" });
+  service.remove(repeating.id);
+  assert.deepEqual(service.restore(service.add({ text: "x" }) && repeating).repeatDay, 31);
+});
+
+test("parse reads the time and repeat out of a line without touching the store", t => {
+  const clock = { now: local(2027, 0, 10, 8) };
+  const { service, real } = setup(t, clock);
+  assert.deepEqual(service.parse("call Sam tomorrow at 9am"), { text: "call Sam", due: local(2027, 0, 11, 9) });
+  assert.deepEqual(service.parse({ text: "stretch every weekday" }), { text: "stretch", due: local(2027, 0, 11, 9), repeat: "weekdays" });
+  assert.throws(() => service.parse(7), /needs text/);
+  assert.deepEqual(real.read().tasks, []);
+});
+
+test("nextOccurrence counts from the due time and never answers with a run that has passed", () => {
+  const friday = local(2027, 0, 15);
+  assert.equal(nextOccurrence(friday, "daily", undefined, friday), local(2027, 0, 16));
+  assert.equal(nextOccurrence(friday, "daily", undefined, local(2027, 0, 20, 10)), local(2027, 0, 21), "missed days are not replayed");
+  assert.equal(nextOccurrence(friday, "weekdays", undefined, friday), local(2027, 0, 18));
+  assert.equal(nextOccurrence(friday, "weekly", undefined, friday), local(2027, 0, 22));
+  assert.equal(nextOccurrence(friday, "monthly", undefined, friday), local(2027, 1, 15));
+  assert.equal(nextOccurrence(local(2027, 0, 31), "monthly", 31, local(2027, 0, 31)), local(2027, 1, 28), "the 31st becomes the last day of a short month");
+  assert.equal(nextOccurrence(local(2027, 1, 28), "monthly", 31, local(2027, 1, 28)), local(2027, 2, 31), "and goes back to the 31st");
+  assert.throws(() => nextOccurrence(friday, "yearly", undefined, friday), /unknown repeat/);
+});
+
+test("a daily reminder keeps its wall-clock time across a change of clocks", t => {
+  const before = process.env.TZ;
+  process.env.TZ = "America/New_York";
+  t.after(() => { if (before === undefined) delete process.env.TZ; else process.env.TZ = before; });
+  if (new Date(2027, 0, 15, 12).getTimezoneOffset() === new Date(2027, 6, 15, 12).getTimezoneOffset()) {
+    t.skip("this platform did not take TZ, so there is no change of clocks to test");
+    return;
+  }
+  const saturday = new Date(2027, 2, 13, 9, 0).getTime();
+  const sunday = nextOccurrence(saturday, "daily", undefined, saturday);
+  assert.equal(new Date(sunday).getHours(), 9);
+  assert.equal(sunday - saturday, 23 * 3600000, "the clocks went forward: 23 hours, still 9:00");
+});
+
+test("a repeating reminder fires once and moves on in the same write, even after several missed runs", t => {
+  const clock = { now: local(2027, 0, 20, 10) };
+  const { real, store } = setup(t, clock);
+  seed(real, [row("r", { text: "Stretch", due: local(2027, 0, 15), repeat: "daily" })]);
+  const calls = [];
+  assert.equal(scheduler(store, clock, calls).tick(), 1);
+  assert.deepEqual(calls, ["Stretch"]);
+  const after = real.read();
+  assert.equal(after.tasks[0].due, local(2027, 0, 21));
+  assert.deepEqual(after.meta.notified, {});
+  assert.equal(scheduler(store, clock, calls).tick(), 0);
+  clock.now = local(2027, 0, 21, 9, 1);
+  assert.equal(scheduler(store, clock, calls).tick(), 1);
+  assert.equal(real.read().tasks[0].due, local(2027, 0, 22));
+  assert.equal(calls.length, 2);
+});
+
+test("a snooze that has run out fires even for a task that is not due", t => {
+  const clock = { now: NOW };
+  const { real, store } = setup(t, clock);
+  seed(real, [row("u", { text: "Undated", snoozed: NOW - 1 }), row("d", { done: true, snoozed: NOW - 1 })]);
+  const calls = [];
+  assert.equal(scheduler(store, clock, calls).tick(), 1);
+  assert.deepEqual(calls, ["Undated"]);
+  assert.equal("snoozed" in real.read().tasks[0], false);
+});
+
+test("the scheduler tells notify which tasks fired", t => {
+  const { real, store } = setup(t);
+  seed(real, [row("a", { text: "A", due: NOW - 1 }), row("b", { text: "B", due: NOW - 2 })]);
+  const got = [];
+  createTaskScheduler({ store, notify: (text, ids) => got.push([text, ids]), now: () => NOW }).tick();
+  assert.deepEqual(got, [["A", ["a"]], ["B", ["b"]]]);
+  const flood = setup(t);
+  seed(flood.real, [1, 2, 3, 4].map(i => row("f" + i, { due: NOW - i })));
+  const floodGot = [];
+  createTaskScheduler({ store: flood.store, notify: (text, ids) => floodGot.push([text, ids]), now: () => NOW }).tick();
+  assert.deepEqual(floodGot, [["4 tasks are due", ["f1", "f2", "f3", "f4"]]]);
+});
+
+test("the scheduler reports a change to the list only when a repeat moved or a snooze ended", t => {
+  const { real, store } = setup(t);
+  let changed = 0;
+  const tick = () => createTaskScheduler({ store, notify: () => {}, now: () => NOW, onChange: () => { changed += 1; } }).tick();
+  seed(real, [row("once", { due: NOW - 1 })]);
+  tick();
+  assert.equal(changed, 0, "a one-off only gets a mark in the metadata, the list is the same");
+  seed(real, [row("rep", { due: NOW - 1, repeat: "daily" })]);
+  tick();
+  assert.equal(changed, 1, "a repeat moved to its next run");
+  seed(real, [row("snz", { snoozed: NOW - 1 })]);
+  tick();
+  assert.equal(changed, 2, "a snooze ended");
+  tick();
+  assert.equal(changed, 2, "nothing was due");
+});
+
+test("the module pushes tasks:changed after a tick moved a repeat, so an open window stops showing the old run", t => {
+  const { mod, sent, real } = moduleSetup(t);
+  const base = Date.now();
+  seed(real, [row("rep", { due: base - 1000, repeat: "daily" })]);
+  sent.length = 0;
+  assert.equal(mod.scheduler.tick(base), 1);
+  assert.deepEqual(sent.map(([domain, event]) => [domain, event]), [["tasks", "changed"]]);
+  assert.ok(sent[0][2].find(x => x.id === "rep").due > base, "the pushed list already holds the next run");
+});
+
+test("the module's handlers edit, snooze, skip, restore and parse, and broadcast every change", async t => {
+  const { mod, sent } = moduleSetup(t);
+  const due = Date.now() + 60 * MIN;
+  const task = await mod.handlers.add({ text: "Stand-up", due, repeat: "weekdays" }, {});
+  assert.equal((await mod.handlers.update({ id: task.id, text: "Daily stand-up" }, {})).text, "Daily stand-up");
+  assert.equal((await mod.handlers.snooze({ id: task.id, until: due - MIN }, {})).snoozed, due - MIN);
+  assert.ok((await mod.handlers.skip(task.id, {})).due > due);
+  await mod.handlers.remove(task.id, {});
+  assert.equal((await mod.handlers.restore(task, {})).id, task.id);
+  assert.equal((await mod.handlers.parse("water plants in 5 minutes", {})).text, "water plants");
+  assert.deepEqual(sent.map(args => args[1]), ["changed", "changed", "changed", "changed", "changed", "changed"]);
+});
+
+test("openWindow opens a new window on the fired tasks and pushes them to one that is open", t => {
+  const calls = [];
+  let open = false;
+  const host = {
+    isOpen: id => { calls.push(["isOpen", id]); return open; },
+    open: (...args) => { calls.push(["open", ...args]); open = true; },
+    send: (...args) => calls.push(["send", ...args]),
+    broadcast: () => {},
+  };
+  const { mod } = moduleSetup(t, { deps: { host } });
+  mod.openWindow(["a", "b", 7, "", "x".repeat(101)]);
+  assert.deepEqual(calls.filter(c => c[0] !== "isOpen"), [["open", "reminders", { query: { focus: "a,b" } }]]);
+  calls.length = 0;
+  assert.deepEqual(mod.handlers.openWindow({ focus: ["c"] }), { ok: true });
+  assert.deepEqual(calls.filter(c => c[0] !== "isOpen"), [["open", "reminders"], ["send", "reminders", "tasks", "focus", { ids: ["c"] }]]);
+  calls.length = 0;
+  mod.openWindow();
+  assert.deepEqual(calls.filter(c => c[0] !== "isOpen"), [["open", "reminders"]], "an open window with nothing to focus is only brought forward");
+  open = false;
+  calls.length = 0;
+  mod.openWindow();
+  assert.deepEqual(calls.filter(c => c[0] !== "isOpen"), [["open", "reminders", undefined]]);
+  assert.throws(() => moduleSetup(t).mod.openWindow(), /not ready/);
+});
+
+test("clicking a toast passes the ids it was shown for", () => {
+  const { Notification, shown } = fakeNotifications();
+  const clicks = [];
+  const notify = createDefaultNotify({ Notification, onClick: (text, ids) => clicks.push([text, ids]) });
+  notify("Call Ana", { ids: ["a"] });
+  notify("Pay rent");
+  shown[0].emit("click");
+  shown[1].emit("click");
+  assert.deepEqual(clicks, [["Call Ana", ["a"]], ["Pay rent", undefined]]);
 });

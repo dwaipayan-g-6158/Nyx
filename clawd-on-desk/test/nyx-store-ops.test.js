@@ -75,6 +75,16 @@ test("tasks and conversations get defaults and validation", () => {
   assert.throws(() => applyOps(emptyDoc(), [{ op: "add", collection: "conversations", value: { messages: [{ role: "system", content: "x", at: 1 }] } }], ctx), /role/);
 });
 
+test("a task keeps its optional repeat, repeatDay and snoozed, and drops what it does not know", () => {
+  const add = (value) => applyOps(emptyDoc(), [{ op: "add", collection: "tasks", value }], ctx).tasks[0];
+  assert.deepEqual(add({ text: "Pay rent", due: 5000, repeat: "monthly", repeatDay: 31, snoozed: 6000 }), { id: "n1", text: "Pay rent", due: 5000, done: false, source: "manual", createdAt: 1000, repeat: "monthly", repeatDay: 31, snoozed: 6000 });
+  assert.deepEqual(add({ text: "Stretch", due: 5000, repeat: "weekdays", repeatDay: 3 }), { id: "n1", text: "Stretch", due: 5000, done: false, source: "manual", createdAt: 1000, repeat: "weekdays" }, "repeatDay is for monthly only");
+  assert.equal("repeat" in add({ text: "Later", due: 5000, repeat: "yearly" }), false, "an unknown repeat is dropped, not refused");
+  assert.equal("repeat" in add({ text: "No time", repeat: "daily" }), false, "a repeat needs a due time");
+  assert.equal("repeatDay" in add({ text: "Pay", due: 5000, repeat: "monthly", repeatDay: 40 }), false);
+  assert.equal("snoozed" in add({ text: "Odd", snoozed: "soon" }), false);
+});
+
 const DAY = 86400000;
 const NOW = 100 * DAY;
 const conv = (id, ageDays, extra = {}) => ({ id, title: id, pinned: false, createdAt: NOW - ageDays * DAY, updatedAt: NOW - ageDays * DAY, messages: [], ...extra });

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { BellIcon, CircleCheckIcon, CircleIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 import type { NyxBridge } from "@/lib/bridge";
 import type { T } from "@/i18n";
@@ -132,6 +133,11 @@ export default function Reminders({ bridge, settings, t }: SectionProps) {
         </Row>
       </Group>
       <Group title={t("settings.reminders.upcoming")}>
+        <Row label={t("settings.reminders.open")} description={t("settings.reminders.openDesc")} icon={<BellIcon aria-hidden="true" />}>
+          <Button variant="outline" size="sm" onClick={() => void bridge.app.openSurface("reminders").catch(() => {})}>
+            {t("settings.reminders.open")}
+          </Button>
+        </Row>
         <TaskList tasks={tasks} t={t} />
       </Group>
     </>

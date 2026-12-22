@@ -125,6 +125,8 @@ export const en = {
   "settings.reminders.unavailableDesc": "Reminders could not be read right now.",
   "settings.reminders.done": "Done",
   "settings.reminders.due": "Due {when}",
+  "settings.reminders.open": "Open Reminders",
+  "settings.reminders.openDesc": "Add, repeat, snooze and edit reminders in their own window.",
 
   "settings.engine.title": "AI Engine",
   "settings.engine.subtitle": "Nyx thinks on this PC with one small local model, and can ask Claude first when you add a key below. A profile changes how the local model runs, not what it is.",

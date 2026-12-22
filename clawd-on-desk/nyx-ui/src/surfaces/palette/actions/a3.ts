@@ -48,6 +48,13 @@ const actions: PaletteAction[] = [
     input: { placeholder: "Remind me to... (try \u201Cin 10 minutes\u201D)" },
   },
   {
+    id: "reminders.open",
+    title: "Open reminders",
+    section: "Actions",
+    keywords: ["reminders", "tasks", "todo", "list", "upcoming", "snooze", "repeat"],
+    invoke: { domain: "app", method: "openSurface", payload: { id: "reminders" } },
+  },
+  {
     id: "settings.open",
     title: "Open settings",
     section: "Actions",

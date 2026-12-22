@@ -33,7 +33,18 @@ export type ChatParams = {
 };
 
 export type Note = { id: string; text: string; category: string; tags: string[]; pinned: boolean; createdAt: number };
-export type Task = { id: string; text: string; due: number | null; done: boolean; source: "manual" | "brief"; createdAt: number };
+export type Task = {
+  id: string;
+  text: string;
+  due: number | null;
+  done: boolean;
+  source: "manual" | "brief";
+  createdAt: number;
+  /** A repeating reminder; its due time is the next run. */
+  repeat?: "daily" | "weekdays" | "weekly" | "monthly";
+  repeatDay?: number;
+  snoozed?: number;
+};
 /**
  * `localOnly`: set by an older Nyx once a turn read a snip; such a chat stays on the local model for good. `snipped`: a turn of this
  * chat read a screen snip, so it stays out of long-term memory; it can still use Claude.

@@ -101,6 +101,16 @@ describe("TasksPanel", () => {
     expect(screen.getByText("From call brief")).toBeInTheDocument();
   });
 
+  it("shows a repeat icon instead of a checkbox for a repeating reminder", async () => {
+    const tasks = fakeTasks([task("r", "Stretch", now + HOUR, { repeat: "daily" }), task("a", "Water plants", null)]);
+    render(<TasksPanel tasks={tasks as TasksPanelPort} />);
+    await settle();
+    expect(screen.queryByRole("checkbox", { name: "Stretch" })).toBeNull();
+    expect(screen.getByRole("img", { name: "Repeats daily" })).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Water plants" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete Stretch" })).toBeInTheDocument();
+  });
+
   it("toggling a task calls toggle", async () => {
     const tasks = fakeTasks([task("a", "Water plants", null)]);
     render(<TasksPanel tasks={tasks as TasksPanelPort} />);

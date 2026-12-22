@@ -41,7 +41,7 @@ describe("RADIAL_ITEMS", () => {
     const invokes = Object.fromEntries(RADIAL_ITEMS.map((item) => [item.id, item.invoke]));
     expect(invokes.voice).toEqual({ domain: "chat", method: "startVoice" });
     expect(invokes.screen).toEqual({ domain: "chat", method: "snipAndOpen" });
-    expect(invokes.reminders).toEqual({ domain: "chat", method: "open", payload: { mode: "workspace" } });
+    expect(invokes.reminders).toEqual({ domain: "app", method: "openSurface", payload: { id: "reminders" } });
     expect(invokes.settings).toEqual({ domain: "palette", method: "openSettings" });
     expect(invokes.memory).toEqual({ domain: "palette", method: "openMemory" });
     expect(invokes.document).toEqual({ domain: "palette", method: "analyseDocument" });
@@ -96,13 +96,14 @@ describe("Radial ring", () => {
     expect(bridge.payloads("chat", "startVoice")).toEqual([undefined]);
   });
 
-  it("clicking an item does the same; Reminders opens the chat workspace", async () => {
+  it("clicking an item does the same; Reminders opens its own window", async () => {
     const user = userEvent.setup();
     const { bridge, storage } = setup();
     render(<Radial bridge={bridge} storage={storage} />);
     await user.click(screen.getByRole("menuitem", { name: "Reminders" }));
     await waitFor(() => expect(calls(bridge)).toContain("app.closeSurface"));
-    expect(bridge.payloads("chat", "open")).toEqual([{ mode: "workspace" }]);
+    expect(bridge.payloads("app", "openSurface")).toEqual([{ id: "reminders" }]);
+    expect(bridge.payloads("chat", "open")).toEqual([]);
   });
 
   it("Escape closes the surface and does nothing else, and tells the shell it handled the key", async () => {

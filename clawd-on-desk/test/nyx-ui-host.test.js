@@ -156,7 +156,7 @@ test("a second open restores a minimized window before it focuses it", () => {
 
 test("the overlays that belong to the pet stay out of the taskbar and the windows the owner keeps open do not", () => {
   const overlays = ["chat", "palette", "radial", "dropcard", "call"];
-  const windows = ["hello", "settings", "onboarding", "gallery", "brief"];
+  const windows = ["hello", "settings", "onboarding", "gallery", "brief", "reminders"];
   for (const id of overlays) {
     const { host } = makeHost();
     assert.equal(host.open(id).options.skipTaskbar, true, id);
@@ -458,7 +458,7 @@ test("an external surface calls its registered opener instead of creating a wind
 
 test("every surface definition is complete and matches its team plan", () => {
   const { SURFACES } = require("../src/nyx-ui-surfaces");
-  assert.deepEqual(Object.keys(SURFACES).sort(), ["brief", "call", "chat", "classic-settings", "dropcard", "gallery", "hello", "onboarding", "palette", "radial", "settings"]);
+  assert.deepEqual(Object.keys(SURFACES).sort(), ["brief", "call", "chat", "classic-settings", "dropcard", "gallery", "hello", "onboarding", "palette", "radial", "reminders", "settings"]);
   for (const [id, def] of Object.entries(SURFACES)) {
     assert.equal(Object.isFrozen(def), true, id);
     if (def.external) continue;

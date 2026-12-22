@@ -1,0 +1,3 @@
+/* The empty text of a datetime-local field varies with the language and clips in a narrow field; show "No time" instead until it is focused or set. */
+.nyx-datetime::-webkit-calendar-picker-indicator { opacity: 0.6; cursor: pointer; }
+.nyx-datetime[data-empty]:not(:focus)::-webkit-datetime-edit { color: transparent; }

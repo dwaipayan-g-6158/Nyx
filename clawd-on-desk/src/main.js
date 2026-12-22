@@ -712,9 +712,15 @@ const nyxUiDeps = {
   getPrefs: () => _settingsController.getSnapshot(),
   // Called as the chat window opens (nyx-ui-chat.js); late-bound, the HUD is created further down.
   onChatOpen: () => { if (hudChatGuard) hudChatGuard.onChatOpen(); },
-  // A clicked reminder toast (nyx-ui-tasks.js): the new chat opens on the task's text.
-  // With the nyxUiChat flag off the old chat opens, without the text.
-  onNotifyClick: (text) => {
+  // A clicked reminder toast (nyx-ui-tasks.js): the Reminders window opens on the tasks the toast was about.
+  // If it cannot open, the new chat opens on the task's text, or the old chat (without the text) with the nyxUiChat flag off.
+  onNotifyClick: (text, ids) => {
+    try {
+      nyxUi.modules.tasks.openWindow(ids);
+      return;
+    } catch (err) {
+      console.warn("Nyx UI: the reminders window did not open:", err && err.message);
+    }
     const chat = nyxChat();
     if (chat) chat.openWithNote("Reminder: " + text);
     else openMinicpmChat();

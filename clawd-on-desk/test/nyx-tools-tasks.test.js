@@ -182,6 +182,20 @@ test("a bound update lists open dated tasks soonest first, cancels by id and kee
   assert.equal(store.read().tasks.some(x => ["past", "nan", "str"].includes(x.text)), false);
 });
 
+test("a bound reminders() lists a repeating reminder under its next run, and cancelling removes it", t => {
+  const { store, file, service, scheduler, notified, base } = bound(t);
+  const adapter = reminders(file, () => {});
+  const added = service.add({ text: "stand-up", due: base + 60000, repeat: "daily" });
+  assert.deepEqual(adapter.update().map(x => [x.text, x.when]), [["stand-up", base + 60000]]);
+  assert.equal(scheduler.tick(base + 120000), 1);
+  assert.deepEqual(notified, ["stand-up"]);
+  const [next] = adapter.update();
+  assert.equal(next.text, "stand-up");
+  assert.ok(next.when > base + 120000, "the run that fired is gone and the next one is listed");
+  assert.deepEqual(adapter.update({ cancel: added.id }), []);
+  assert.equal(store.read().tasks.length, 0);
+});
+
 test("a bound update enforces the 40 reminder limit", t => {
   const { file, base } = bound(t);
   const adapter = reminders(file, () => {});
