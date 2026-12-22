@@ -14,6 +14,8 @@
 
 const { computeLedges, ledgeAt, ledgeBelow, createTerrainTracker } = require("./nyx-pet-world");
 const { pickRescue, nearCursor, CURSOR_PLAN_MARGIN_PX, CURSOR_YIELD_MARGIN_PX } = require("./nyx-pet-rescue");
+const ROUND_SETTLE_MS = 250; // a window listed for the first time settles after 200 ms (nyx-pet-world.js STABLE_MS)
+const { HIDE_MIN_MS, HIDE_MAX_MS, PEEK_MIN_MS, PEEK_MAX_MS, PEEK_HOLD_MS, FOUND_POLL_MS, TUCK_FRACTION, PEEK_FRACTION, hideFeet, coverRects, clipRects, foundBy, pickHidingSpot } = require("./nyx-pet-play");
 
 const LIVELINESS = Object.freeze({
   calm: { quietMs: 90000, tripMinMs: 180000, tripMaxMs: 360000, minLegs: 1, maxLegs: 2, visitChance: 0.1 },
@@ -315,10 +317,12 @@ function createPetLife(deps) {
   let ladderStep = 0;
   let tripCount = 0; // rotates the trip purpose
   const missteps = createMisstepLimiter(now);
-  const fxState = { held: false, faded: false }; // a squash or topple held on the pet, or the pet faded out
+  const fxState = { held: false, faded: false, clipped: false }; // a squash or topple held on the pet, the pet faded out, or clipped behind windows
+  let roundActive = false; // a round of hide and seek, from its acceptance until its tail has run
+  const hideState = { covers: [], sentKey: null, inputIgnored: false };
   let lastRung4At = -Infinity;
   let progress = null; // { best, at }: the closest the walk home has been to home, and when
-  const stats = { rescues: 0, refusals: 0, ladder: [0, 0, 0, 0], polls: 0, rides: 0 };
+  const stats = { rescues: 0, refusals: 0, ladder: [0, 0, 0, 0], polls: 0, rides: 0, rounds: 0 };
   let homeRide = null; // the window a home on a window top sits on, as last seen settled: { id, rect }
   let terrainAt = -Infinity;
   let terrainWindows = [];
@@ -434,6 +438,7 @@ function createPetLife(deps) {
   function moveWindow(x, y, size) {
     call("moveWindow", x, y, size || undefined);
     lastSeen = { x, y };
+    if (fxState.clipped) refreshClip(x, y, size);
   }
 
   // The highest the window may go: an arc must not carry the visible pet above the top of the screen it is on. The
@@ -528,12 +533,50 @@ function createPetLife(deps) {
     if (typeof deps.playFx !== "function") return;
     fxState.held = false;
     fxState.faded = false;
+    fxState.clipped = false;
+    hideState.covers = [];
+    hideState.sentKey = null;
     call("playFx", { kind: "reset" });
   }
 
-  // Whatever motion ended, no squash is left held and no fade left on the pet.
+  // Whatever motion ended, no squash is left held, no fade and no clip left on the pet, and the input window listens again.
   function fxSettle() {
-    if (fxState.held || fxState.faded) fxReset();
+    if (fxState.held || fxState.faded || fxState.clipped) fxReset();
+    releaseInput();
+  }
+
+  // The pet is drawn behind these window rectangles (screen coordinates, topmost first): the renderer clips it out of
+  // them, relative to the pet window, and the clip follows the pet window whenever it moves. Not an effect that
+  // reduced motion or busy gates: without it the pet would be drawn over the window it hides behind.
+  function setCovers(covers) {
+    hideState.covers = covers;
+    fxState.clipped = true;
+    hideState.sentKey = null;
+    const b = call("getBounds");
+    if (b) refreshClip(b.x, b.y, null);
+  }
+
+  function refreshClip(x, y, size) {
+    const s = size || petSize();
+    if (!s) return;
+    const rects = clipRects(hideState.covers, { x, y, width: s.width, height: s.height });
+    const key = JSON.stringify(rects);
+    if (key === hideState.sentKey) return;
+    hideState.sentKey = key;
+    call("playFx", { kind: "clip", rects });
+  }
+
+  // While the pet is hidden the input window ignores the mouse, so it cannot swallow a click meant for the window.
+  function ignoreInput() {
+    if (hideState.inputIgnored) return;
+    hideState.inputIgnored = true;
+    call("setInputIgnored", true);
+  }
+
+  function releaseInput() {
+    if (!hideState.inputIgnored) return;
+    hideState.inputIgnored = false;
+    call("setInputIgnored", false);
   }
 
   function show(kind, options) {
@@ -562,8 +605,9 @@ function createPetLife(deps) {
     return !!(f && cursor && nearCursor(f.feet, f.halfWidth, f.height, cursor, CURSOR_YIELD_MARGIN_PX));
   }
 
+  // A round ignores the cursor's nearness: the owner has just chosen Find me with the cursor on the pet or its menu.
   function tripGuard() {
-    return calmGuard() && !cursorNearPet();
+    return calmGuard() && (roundActive || !cursorNearPet());
   }
 
   // The ledge under the pet's feet right now (null when there is none).
@@ -823,6 +867,147 @@ function createPetLife(deps) {
 
   // The window the home sits on is still there, where it was, only under another window: raising a window over the
   // perch does not move home (the window is gone, or its top has moved, only when this is false).
+  // --- Hide and seek (petlife tier C) ---
+
+  // The part of the pet that shows above the hiding window's top edge, as a rectangle on screen.
+  function showingPart(ledge) {
+    const b = call("getBounds");
+    const box = b && call("getVisibleBox", b);
+    if (!box) return null;
+    const bottom = Math.min(box.bottom, ledge.y);
+    return { left: box.left, right: box.right, top: box.top, bottom: bottom > box.top ? bottom : box.top + 1 };
+  }
+
+  // Tucked below the edge of the hiding window, clipped out of it and everything above it. Resolves how the round
+  // ended: "found" (the cursor came within 80 px of the part that shows), "timeout", "window" (the hiding window
+  // moved, resized or went), "busy" or "cancelled".
+  async function hideBehind(token, ledge, x, f) {
+    const id = ledge.windowId;
+    const rect0 = readRect(id);
+    if (!rect0) return "window";
+    setCovers(coverRects(readWindows(true), id));
+    ignoreInput();
+    show("perch");
+    const tuck = windowForFeet(f, hideFeet(ledge, x, f.height, TUCK_FRACTION));
+    const ended = () => (token.cancelled ? "cancelled" : "busy");
+    if (!(await glide(token, tuck, 450, { guard: calmGuard }))) return ended();
+    const deadline = now() + HIDE_MIN_MS + random() * (HIDE_MAX_MS - HIDE_MIN_MS);
+    let nextPeek = now() + PEEK_MIN_MS + random() * (PEEK_MAX_MS - PEEK_MIN_MS);
+    let coverAt = now();
+    for (;;) {
+      if (!(await wait(token, FOUND_POLL_MS))) return ended();
+      if (!calmGuard()) return "busy";
+      const r = readRect(id);
+      if (!r || r.x !== rect0.x || r.y !== rect0.y || r.width !== rect0.width || r.height !== rect0.height) return "window";
+      if (now() - coverAt >= pollMs) {
+        coverAt = now();
+        setCovers(coverRects(readWindows(), id));
+      }
+      const part = showingPart(ledge);
+      if (part && foundBy(call("getCursor"), part)) return "found";
+      if (now() >= deadline) return "timeout";
+      if (now() >= nextPeek) {
+        nextPeek = now() + PEEK_MIN_MS + random() * (PEEK_MAX_MS - PEEK_MIN_MS);
+        if (call("reducedMotion") === true) continue; // a peek is motion
+        const up = windowForFeet(f, hideFeet(ledge, x, f.height, PEEK_FRACTION));
+        if (!(await glide(token, up, 150, { guard: calmGuard }))) return ended();
+        if (!(await wait(token, PEEK_HOLD_MS))) return ended();
+        if (!(await glide(token, tuck, 150, { guard: calmGuard }))) return ended();
+      }
+    }
+  }
+
+  // A round of hide and seek as a trip: jump to the window top (and walk to the spot), hide, and when it is over come
+  // out and walk home. Home is never changed.
+  async function runRound(first, f, source, settle) {
+    const token = { cancelled: false, timer: null, onWindow: false, terrain: null };
+    const under = ledgeAt(ledges(f, false), f.feet.x, f.feet.y);
+    token.onWindow = !!under && under.kind === "window";
+    token.ride = rideSnapshot(under);
+    trip = { token, startedAt: now(), round: true };
+    stats.rounds++;
+    try {
+      let spot = first;
+      if (settle) {
+        // A window seen for the first time is not settled for 200 ms: the pet stays put until the second look, then
+        // picks again from the windows that really are.
+        const calm = await wait(token, ROUND_SETTLE_MS, calmGuard);
+        spot = calm ? pickHidingSpot({ ledges: ledges(f, true), from: f.feet, halfWidth: f.halfWidth, height: f.height, cursor: call("getCursor"), random }) : null;
+        if (!spot) {
+          log("pet life: hide and seek ended before it began: no settled window to hide behind");
+          return;
+        }
+      }
+      const { ledge, x, route } = spot;
+      log(`pet life: hide and seek (${source}), ${route.length} hops to window ${ledge.windowId}`);
+      let ok = true;
+      for (const hop of route) {
+        ok = await runLeg(token, { type: "jump", to: hop.to, ledge: hop.ledge }, f);
+        if (!ok) break;
+      }
+      const at = route.length ? route[route.length - 1].to : f.feet;
+      if (ok && Math.abs(x - at.x) >= 2) ok = await runLeg(token, { type: "walk", gait: "walk", to: { x, y: ledge.y } }, f);
+      if (!ok) {
+        fxSettle();
+        if (token.terrain && !token.cancelled) await handleTerrainLoss(token, f);
+      } else {
+        const result = await hideBehind(token, ledge, x, f);
+        log(`pet life: round ended (${result})`);
+        if (result === "found" || result === "timeout") {
+          const top = windowForFeet(f, { x, y: ledge.y });
+          const rose = await glide(token, top, result === "found" ? 250 : 400, { guard: calmGuard });
+          fxSettle(); // the clip comes off and the input window listens again
+          if (rose && result === "found") {
+            show("jump");
+            if (await glide(token, top, 350, { arc: 40, guard: calmGuard })) {
+              fxLand();
+              show("wave");
+              await wait(token, call("motionDuration", "wave") || 700);
+            }
+          } else if (rose) {
+            show("perch");
+            await wait(token, 1500);
+          }
+        } else if (result === "window") {
+          fxSettle();
+          token.onWindow = true;
+          token.terrain = "lost";
+          await handleTerrainLoss(token, f);
+        } else {
+          fxSettle();
+        }
+      }
+      if (!token.cancelled && trip && trip.token === token) await goHome(token, { animate: calmGuard() });
+    } finally {
+      fxSettle();
+      if (trip && trip.token === token) trip = null;
+      roundActive = false;
+      if (!(homing && homing.animate)) finishMotion();
+      nextTripAt = now() + cfg().tripMinMs + random() * (cfg().tripMaxMs - cfg().tripMinMs);
+    }
+  }
+
+  // The owner asked for a round (the pet's menu or the tray): true when one started. Whatever the pet was doing ends.
+  // False, and nothing changes, when pet life is off, the pet may not animate, the effects channel is missing, a round
+  // is on, or no window top is within its reach.
+  function hideAndSeek(source = "owner") {
+    if (!enabled || roundActive || typeof deps.playFx !== "function") return false;
+    if (call("isGateOpen") === false || !calmGuard()) return false;
+    const f = frame();
+    if (!f) return false;
+    // Accepted on the windows as first seen, settled or not: refusing a window only because it was just listed would make
+    // Find me fail on its first use. runRound waits for the settle before the pet moves.
+    const all = ledges(f, true);
+    const settle = all.some((l) => l.kind === "window" && l.stable === false);
+    const spot = pickHidingSpot({ ledges: all.map((l) => ({ ...l, stable: true })), from: f.feet, halfWidth: f.halfWidth, height: f.height, cursor: call("getCursor"), random });
+    if (!spot) return false;
+    roundActive = true;
+    if (trip) { cancel(trip); trip = null; }
+    if (homing) { cancel(homing); homing = null; }
+    void runRound(spot, f, source, settle);
+    return true;
+  }
+
   function homeWindowCovered(f) {
     if (homeWindowId == null) return false;
     const w = terrainWindows.find((x) => x.id === homeWindowId);
@@ -917,6 +1102,7 @@ function createPetLife(deps) {
   }
 
   function finishMotion() {
+    if (roundActive) return; // a round ends its own motion when its tail has run
     if (call("getCurrentState") === "roam") call("endMotion");
     fxSettle();
   }
@@ -1216,7 +1402,8 @@ function createPetLife(deps) {
     // tick.js: an idle flourish only while the owner is quiet and the pet is home.
     allowIdleFlourish: () => !enabled || (activity().level === "present" && !trip && !homing && !moving),
     isBusyMoving: () => !!(trip || homing || moving),
-    stats: () => ({ rescues: stats.rescues, refusals: stats.refusals, rides: stats.rides, ladder: [...stats.ladder], polls: stats.polls, pollMs, pollMsP95: probeP95() }),
+    hideAndSeek,
+    stats: () => ({ rescues: stats.rescues, refusals: stats.refusals, rides: stats.rides, rounds: stats.rounds, ladder: [...stats.ladder], polls: stats.polls, pollMs, pollMsP95: probeP95() }),
     dispose: () => setEnabled(false),
     _brain: brain,
     _mayMisstep: mayMisstep,
