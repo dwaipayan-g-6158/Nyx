@@ -89,7 +89,7 @@ const {
 } = require("./settings-size-preview-session");
 const { registerSettingsIpc } = require("./settings-ipc");
 const { parseOpenArgs, routeDevOpen } = require("./nyx-dev-open");
-const { createNyxUiHost } = require("./nyx-ui-host");
+const { createNyxUiHost, placeNextToPet } = require("./nyx-ui-host");
 const { registerNyxUiIpc } = require("./nyx-ui-ipc");
 const { registerAll: registerNyxUiDomains } = require("./nyx-ui-domains");
 const { getSurface: getNyxUiSurface } = require("./nyx-ui-surfaces");
@@ -103,7 +103,7 @@ const { createPetLife } = require("./nyx-pet-life");
 const { createWindowRectProbe } = require("./nyx-pet-world");
 const { createInputIdleProbe, createTypingProbe, classifyActivity } = require("./nyx-activity");
 const { resolveMotionFile, motionDuration } = require("./nyx-pet-motion");
-const { createPetHop } = require("./nyx-pet-hop");
+const { createPetHop, pickBeside } = require("./nyx-pet-hop");
 const { classifyDrop } = require("./nyx-drop-router");
 const { createPetActionRouter, voiceStateMood, createGateWatcher } = require("./nyx-pet-actions");
 const { applyEnvAtBoot: applyNyxRuntimeEnvAtBoot } = require("./nyx-runtime-apply");
@@ -355,6 +355,8 @@ let nyxMoodEngine = null;
 let nyxPetBehaviors = null;
 // The pet steps aside while the radial ring is open (created after the mini module, below).
 let petHop = null;
+let petVisit = null; // the pet comes to the pointer for a meeting (a second use of nyx-pet-hop.js)
+const PET_VISIT_MS = 700;
 let nyxPetLife = null; // src/nyx-pet-life.js, created after the roam module
 let nyxPetGateWatcher = null;
 let nyxLastForegroundFullscreen = false; // recorded by the topmost watchdog's probe calls
@@ -687,7 +689,8 @@ const nyxUiDeps = {
   getPetBounds: () => petBoundsForSurfaces(),
   // The radial ring (nyx-ui-radial.js): the pet hops aside once the ring is placed and home before an action that
   // moves or removes it. The hop back itself follows the ring's close (see petHop below).
-  onRadialPlaced: (bounds) => { if (petHop) petHop.hop(bounds); },
+  // Not while the pet is visiting for a meeting: moving it again would lose the way home.
+  onRadialPlaced: (bounds) => { if (petHop && !(petVisit && petVisit.isHopped())) petHop.hop(bounds); },
   beforeRadialAction: () => { if (petHop) petHop.restoreNow(); },
   // Every pet theme on this PC (Settings > Appearance lists them).
   listPets: () => themeLoader.listThemesWithMetadata(),
@@ -730,6 +733,20 @@ const nyxUiDeps = {
     const brief = nyxUi.modules.brief;
     return !!(brief && typeof brief.isQuiet === "function" && brief.isQuiet());
   },
+  // Meeting reminders (nyx-ui-calendar.js).
+  isInMeeting: () => {
+    const brief = nyxUi.modules.brief;
+    return !!(brief && typeof brief.isInMeeting === "function" && brief.isInMeeting());
+  },
+  isFullscreen: () => _isForegroundFullscreen() === true,
+  // The ring fits the pet's visible part, not its (much larger, partly empty) window.
+  countdown: (info) => {
+    if (!win || win.isDestroyed()) return;
+    if (!info || _mini.getMiniMode()) { win.webContents.send("pet:countdown", null); return; }
+    win.webContents.send("pet:countdown", { ...info, pet: petArtInWindow() });
+  },
+  visitPet: () => visitPetForMeeting(),
+  returnPet: () => { if (petVisit) petVisit.back(); },
 };
 const nyxUi = registerNyxUiDomains(nyxUiIpc, nyxUiDeps);
 
@@ -3873,6 +3890,7 @@ for (const name of ["enterMiniMode", "enterMiniViaMenu"]) {
   const original = _mini[name];
   _mini[name] = (...args) => {
     if (petHop) petHop.restoreNow();
+    if (petVisit) petVisit.restoreNow();
     return original(...args);
   };
 }
@@ -3931,6 +3949,23 @@ petHop = createPetHop({
   getHitRect: (bounds) => getHitRectScreen(bounds),
   getWorkArea: (rect) => getNearestWorkArea(rect.x + rect.width / 2, rect.y + rect.height / 2),
   isBlocked: () => petWindowRuntime.isPetHidden() || _mini.getMiniMode() || _mini.getMiniTransitioning() || petWindowRuntime.isDragLocked(),
+  reducedMotion: () => _settingsController.get("nyxReducedMotion") === true,
+});
+petVisit = createPetHop({
+  getBounds: () => getPetWindowBounds(),
+  getPetSize: () => nyxPetSizeAt(getPetWindowBounds()),
+  applyPosition: (x, y, size) => applyNyxPetMove(x, y, size),
+  syncHitWin: () => syncHitWin(),
+  repositionAnchoredSurfaces: () => repositionAnchoredFloatingSurfaces(),
+  pickTarget: (at, pet) => {
+    const area = getNearestWorkArea(at.x, at.y);
+    const hit = getHitRectScreen(pet);
+    return pickBeside({ cursor: at, pet, hit, area, cardBoundsFor: (b) => placeNextToPet(b, area, 360, 220) });
+  },
+  outMs: PET_VISIT_MS,
+  backMs: 500,
+  // A hidden pet still goes home, so it never reappears at the visit spot and takes it for its place.
+  isBlocked: () => _mini.getMiniMode() || _mini.getMiniTransitioning() || petWindowRuntime.isDragLocked(),
   reducedMotion: () => _settingsController.get("nyxReducedMotion") === true,
 });
 // Every way the ring closes (blur, Escape, an item, the page crashing) ends here; the host reports it as the ring
@@ -4009,7 +4044,32 @@ const nyxTyping = createTypingProbe({
   onError: (err) => console.warn("Nyx: keyboard activity unavailable, any input counts as busy:", err && err.message),
 });
 function isNyxPetHopAway() {
-  return !!(petHop && petHop.homeBounds());
+  return !!((petHop && petHop.homeBounds()) || (petVisit && petVisit.homeBounds()));
+}
+// Where the pet is drawn, in render window px. The theme's content box when it has one, else the middle half of the
+// art frame (a sprite is centred in its frame; a theme's click box need not be).
+function petArtInWindow() {
+  const frame = getObjRect(getPetWindowBounds());
+  if (!frame) return null;
+  const theme = getActiveTheme();
+  const box = theme && theme.layout && theme.layout.contentBox;
+  const vb = theme && theme.viewBox;
+  const part = box && vb
+    ? { x: (box.x - vb.x) / vb.width, y: (box.y - vb.y) / vb.height, w: box.width / vb.width, h: box.height / vb.height }
+    : { x: 0.25, y: 0.25, w: 0.5, h: 0.5 };
+  const at = win.getBounds();
+  return { x: frame.x + frame.w * part.x - at.x, y: frame.y + frame.h * part.y - at.y, width: frame.w * part.w, height: frame.h * part.h };
+}
+// The pet comes beside the pointer for a meeting. Returns how long it will take, or 0 when it stays where it is: hidden,
+// in mini mode or being dragged, or something anchored to it (a permission bubble, the chat) would be dragged along.
+// Typing or a working agent does not stop it: that is when a reminder is needed.
+function visitPetForMeeting() {
+  if (!petVisit || petVisit.isHopped() || !isNyxPetGateOpen() || petWindowRuntime.isDragLocked() || _mini.getMiniTransitioning()) return 0;
+  if (pendingPermissions.length || nyxUiHost.isOpen("chat") || (petHop && petHop.homeBounds())) return 0;
+  if (nyxPetLife && nyxPetLife.isInRound()) return 0;
+  if (nyxPetLife) nyxPetLife.onDragStart(); // ends a trip or a walk home; home is unchanged
+  const cursor = screen.getCursorScreenPoint();
+  return petVisit.hop({ x: cursor.x, y: cursor.y, width: 1, height: 1 }) ? PET_VISIT_MS : 0;
 }
 function isNyxPetLifeGateOpen() {
   return isNyxPetGateOpen()
@@ -4117,10 +4177,10 @@ nyxPetLife = createPetLife({
 // The screen module is usable only once the app is ready.
 app.whenReady().then(() => {
   for (const event of ["display-removed", "display-added", "display-metrics-changed"]) {
-    screen.on(event, () => { try { nyxPetLife.onDisplaysChanged(); } catch {} });
+    screen.on(event, () => { try { if (petVisit) petVisit.restoreNow(); nyxPetLife.onDisplaysChanged(); } catch {} });
   }
   // A trip planned before the PC slept is planned on screens and windows that may have changed.
-  powerMonitor.on("suspend", () => { try { nyxPetLife.onSuspend(); } catch {} });
+  powerMonitor.on("suspend", () => { try { if (petVisit) petVisit.restoreNow(); nyxPetLife.onSuspend(); } catch {} });
   powerMonitor.on("resume", () => { try { nyxPetLife.onResume(); } catch {} });
 });
 
@@ -4376,6 +4436,7 @@ if (!gotTheLock) {
     isQuitting = true;
     // Whatever way Nyx quits, the position it stores is home, not the spot the pet hopped to.
     if (petHop) { petHop.restoreNow(); petHop.dispose(); }
+    if (petVisit) { petVisit.restoreNow(); petVisit.dispose(); }
     if (systemWakeRecovery) systemWakeRecovery.dispose();
     releasePowerSaveBlocker();
     flushRuntimeStateToPrefs();

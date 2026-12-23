@@ -131,7 +131,7 @@ export const en = {
   "settings.reminders.openDesc": "Add, repeat, snooze and edit reminders in their own window.",
   "settings.calendar.title": "Zoho Calendar",
   "settings.calendar.link": "Private iCal link",
-  "settings.calendar.help": "In Zoho Calendar, open your calendar's settings, then Sharing and permissions, Private URL, iCal, and paste the link here. Nyx reminds you 5 minutes before each meeting. The link opens your whole calendar, so Nyx keeps it encrypted on this PC.",
+  "settings.calendar.help": "In Zoho Calendar, open your calendar's settings, then Sharing and permissions, Private URL, iCal, and paste the link here. Nyx starts a countdown ring around the pet 5 minutes before each meeting and brings you Join 1 minute before. The link opens your whole calendar, so Nyx keeps it encrypted on this PC.",
   "settings.calendar.connect": "Connect",
   "settings.calendar.connecting": "Connecting",
   "settings.calendar.connected": "Connected to {host}, link ending {tail}",
@@ -143,6 +143,8 @@ export const en = {
   "settings.calendar.nextAt": "Next meeting, {when}",
   "settings.calendar.nextNoLink": "Next meeting, {when}. It has no join link.",
   "settings.calendar.failed": "Nyx could not do that. Try again.",
+  "settings.calendar.voice": "Say when a meeting starts",
+  "settings.calendar.voiceDesc": "Speaks one line in the Windows voice, without the meeting's name. Stays quiet while you are in a call.",
 
   "settings.engine.title": "AI Engine",
   "settings.engine.subtitle": "Nyx thinks on this PC with one small local model, and can ask Claude first when you add a key below. A profile changes how the local model runs, not what it is.",

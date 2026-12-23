@@ -5,11 +5,12 @@ import { Input } from "@/components/ui/input";
 import type { NyxBridge } from "@/lib/bridge";
 import { calendarState, createCalendarApi, type CalendarState } from "@/lib/bridge/calendar";
 import type { T } from "@/i18n";
-import { Group, Row } from "../ui";
+import { Group, Row, SwitchRow } from "../ui";
+import type { SectionProps } from "../sections";
 
 const when = (ms: number) => new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(ms));
 
-export default function ZohoCalendarGroup({ bridge, t }: { bridge: NyxBridge; t: T }) {
+export default function ZohoCalendarGroup({ bridge, settings, t }: { bridge: NyxBridge; settings?: SectionProps["settings"]; t: T }) {
   const api = useRef(createCalendarApi(bridge)).current;
   const [state, setState] = useState<CalendarState | null>(null);
   const [link, setLink] = useState("");
@@ -76,6 +77,14 @@ export default function ZohoCalendarGroup({ bridge, t }: { bridge: NyxBridge; t:
                 : undefined
             }
           />
+          {settings ? (
+            <SwitchRow
+              label={t("settings.calendar.voice")}
+              description={t("settings.calendar.voiceDesc")}
+              checked={settings.snapshot?.nyxMeetingVoice === true}
+              onChange={(next) => void settings.update("nyxMeetingVoice", next)}
+            />
+          ) : null}
         </>
       ) : (
         <form className="px-4 py-3" onSubmit={connect}>

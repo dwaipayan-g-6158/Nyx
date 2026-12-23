@@ -94,8 +94,10 @@ Nyx can remind you of the meetings in your Zoho Calendar and open their join lin
 1. In Zoho Calendar, open your calendar's settings, then **Sharing and permissions > Private URL**, and copy the **iCal** link.
 2. In Nyx, open **Settings > Reminders**, paste the link under **Zoho Calendar** and choose **Connect**.
 
-- **What you get.** 5 minutes before a meeting, a card beside the pet and a Windows notification. The card has **Join** (when the meeting has a Zoho Meeting, Teams, Zoom, Google Meet or Webex link), **Remind me at start** and **Dismiss**. It closes by itself 5 minutes after the start. All-day events do not remind.
-- **Quiet states.** With Do Not Disturb on, the pet hidden or a call being recorded you get the notification only (silent during a recording); click it to open the card.
+- **5 minutes before.** A ring appears around the pet and fills toward the start. No sound and no window.
+- **1 minute before.** The pet comes over beside your mouse pointer and a card opens next to it with **Join** (when the meeting has a Zoho Meeting, Teams, Zoom, Google Meet or Webex link), **Remind me at start** and **Dismiss**. It goes back when the card closes, by itself 5 minutes after the start. With the chat open, a permission bubble waiting or the pet in mini mode, the card opens where the pet is. All-day events do not remind.
+- **At the start (off by default).** Turn on **Say when a meeting starts** in the same settings group and Nyx says "Your next meeting is starting." in the Windows voice, without the meeting's name. Muting sounds silences it too.
+- **Quiet states.** While you are in a meeting (a Teams or Zoho Meeting window is up), a call is being recorded or Do Not Disturb is on, you get the ring only: no card, no name, no sound. With the pet hidden, an app full screen or the PC locked, you get a Windows notification instead; click it to open the card.
 - **Delay.** Nyx reads the calendar at start and every 15 minutes (**Check now** reads it at once). A meeting added or moved less than about 15 minutes before it starts can be missed, and Zoho itself may take a while to publish a change.
 - **Limits.** Nyx must be running and the PC awake. A meeting you declined may still remind. One calendar at a time.
 - **The link works like a password.** Anyone who has it can read your whole calendar. Nyx keeps it encrypted on this PC and shows only its host and last four characters. To replace it, choose **Reset** next to Private URL in Zoho, then **Remove** in Nyx and paste the new one.

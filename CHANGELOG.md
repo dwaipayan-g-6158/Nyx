@@ -4,6 +4,9 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+### Added
+- **Meeting reminders from Zoho Calendar.** Add the calendar's private iCal link under Settings > Reminders (kept encrypted on this PC). A ring fills around the pet for the last 5 minutes; a minute before the start the pet comes beside the pointer with a card holding **Join**; an optional spoken line at the start is off by default. In a meeting, while recording or on Do Not Disturb only the ring shows; with the pet hidden, an app full screen or the PC locked a Windows notification is sent instead.
+
 ## [2.4.0] - 2026-12-23
 
 ### Added

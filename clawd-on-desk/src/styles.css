@@ -217,3 +217,53 @@ html, body {
     translate: none;
   }
 }
+
+/* Meeting countdown ring (nyx-pet-countdown.js): behind the pet, sized and placed around it by the script. */
+#nyx-countdown {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 98vmin;
+  height: 98vmin;
+  pointer-events: none;
+}
+
+#nyx-countdown[hidden] {
+  display: none;
+}
+
+#nyx-countdown svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+#nyx-countdown circle {
+  fill: none;
+  stroke-width: 5;
+}
+
+.nyx-countdown-track {
+  stroke: rgba(11, 13, 20, 0.55);
+}
+
+.nyx-countdown-arc {
+  stroke: #22D3EE;
+}
+
+#nyx-countdown span {
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  transform: translateX(-50%);
+  padding: 0 6px;
+  border-radius: 99px;
+  background: #22D3EE;
+  color: #06202A;
+  font: 700 11px/14px "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  white-space: nowrap;
+}
+
+#pet-hide-clip {
+  position: relative;
+}

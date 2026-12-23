@@ -1128,6 +1128,13 @@ if (typeof NyxPetFx !== "undefined" && container) {
   window.electronAPI.onPetFx?.((payload) => petFx.play(payload));
 }
 
+// The meeting countdown ring (nyx-pet-countdown.js).
+const countdownEl = document.getElementById("nyx-countdown");
+if (typeof NyxPetCountdown !== "undefined" && countdownEl) {
+  const countdown = NyxPetCountdown.createCountdown({ element: countdownEl });
+  window.electronAPI.onCountdown?.((payload) => countdown.show(payload));
+}
+
 // Kimi CLI permission hold: re-trigger the current animation so it loops
 // while the user is reviewing the permission prompt.
 window.electronAPI.onKimiPermissionPulse(() => {

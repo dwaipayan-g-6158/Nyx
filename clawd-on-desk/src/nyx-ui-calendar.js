@@ -11,7 +11,8 @@ const { parseFeed } = require("./nyx-calendar-feed");
 
 const SURFACE = "meeting";
 const MIN = 60000;
-const LEAD_MS = 5 * MIN; // how long before the start a meeting reminds
+const LEAD_MS = 5 * MIN; // how long before the start the ring around the pet begins
+const NEAR_MS = MIN; // how long before the start the pet comes over with the card
 const GRACE_MS = 5 * MIN; // how long after the start it still does, and its card stays
 const CLICKED_MS = 2 * MIN; // a card opened from an old notification stays at least this long
 const REFRESH_MS = 15 * MIN;
@@ -21,6 +22,8 @@ const BEHIND_MS = 30 * MIN;
 const AHEAD_MS = 48 * 60 * MIN;
 const TIMEOUT_MS = 45000;
 const MAX_BYTES = 40 * 1024 * 1024;
+// Spoken at the start when the setting is on. It names no meeting: others may hear it.
+const SPOKEN = "Your next meeting is starting.";
 
 const MSG = Object.freeze({
   badLink: "That is not a Zoho Calendar private iCal link.",
@@ -57,8 +60,13 @@ function create(deps) {
   let generation = 0; // bumped when the link changes, so a late answer for the old one is dropped
   let timer = null;
   let unsubscribe = null;
-  const reminded = new Set();
+  const carded = new Set(); // the card has been raised
+  const toasted = new Set();
+  const spoken = new Set();
+  const done = new Set(); // joined or dismissed: no ring and nothing more
   const atStart = new Set();
+  const logged = new Set(); // why a card was held back, once per meeting
+  let speech = null;
   const card = new Map(); // key -> when it leaves the card
 
   function links() {
@@ -93,17 +101,42 @@ function create(deps) {
     if (typeof deps.broadcast === "function") deps.broadcast("calendar", "changed", state());
   }
 
-  // Closes the card window once nothing is left on it, and tells the open windows.
+  // A hook into the pet: a missing or failing one never stops a reminder.
+  function pet(name, ...args) {
+    try { return typeof deps[name] === "function" ? deps[name](...args) : undefined; } catch (err) { log(name, "failed", err && err.message); return undefined; }
+  }
+
+  // The ring around the pet counts down to the earliest meeting that is close and not yet joined or dismissed.
+  // It carries times only, never a name.
+  function ring() {
+    const t = now();
+    const next = meetings.filter((m) => !done.has(m.key) && t >= m.start - LEAD_MS && t < m.start + GRACE_MS)
+      .sort((a, b) => a.start - b.start)[0];
+    pet("countdown", next ? { start: next.start, lead: LEAD_MS } : null);
+  }
+
+  // Closes the card window once nothing is left on it, sends the pet home and tells the open windows.
   function sync() {
     for (const key of card.keys()) if (!find(key)) card.delete(key);
-    if (!card.size && deps.host.isOpen(SURFACE)) {
-      deps.host.close(SURFACE);
-      setMood("idle");
+    if (!card.size) {
+      pet("returnPet");
+      if (deps.host.isOpen(SURFACE)) {
+        deps.host.close(SURFACE);
+        setMood("idle");
+      }
     }
+    ring();
     push();
   }
 
-  function openCard(keys) {
+  function showWindow() {
+    if (!card.size || deps.host.isOpen(SURFACE)) return;
+    try { deps.host.open(SURFACE); } catch (err) { log("the meeting card did not open", err && err.message); }
+    setMood("reminder");
+  }
+
+  // wait: how long the pet needs to arrive; the window is placed beside the pet as it opens.
+  function openCard(keys, wait = 0) {
     let added = false;
     for (const key of Array.isArray(keys) ? keys : []) {
       const meeting = find(key);
@@ -112,10 +145,8 @@ function create(deps) {
       added = true;
     }
     if (!added) return;
-    if (!deps.host.isOpen(SURFACE)) {
-      try { deps.host.open(SURFACE); } catch (err) { log("the meeting card did not open", err && err.message); }
-      setMood("reminder");
-    }
+    if (wait > 0) (deps.setTimeout || setTimeout)(() => { showWindow(); push(); }, wait);
+    else showWindow();
     push();
   }
 
@@ -131,29 +162,60 @@ function create(deps) {
     try { notifier(text, { silent: flag("isQuiet"), ids: keys }); } catch (err) { log("notification failed", err && err.message); }
   }
 
-  function remind(due) {
+  function toast(due) {
     const keys = due.map((m) => m.key);
     const wait = Math.round((due[0].start - now()) / MIN);
     const when = wait > 0 ? "in " + wait + " min" : "starting now";
     notify(due.length > 1 ? due.length + " meetings " + when : due[0].title + " - " + when, keys);
-    // isQuiet: a call is being recorded, and the card would open over the recording indicator.
-    if (!flag("isDnd") && !flag("isPetHidden") && !flag("isQuiet")) openCard(keys);
   }
 
+  // Three stages, each done once. In a call, while recording or on Do Not Disturb only the ring shows; with the pet
+  // hidden or an app full screen the pet cannot reach the owner, so a Windows notification goes instead.
   function remindDue() {
     const t = now();
     for (const [key, until] of card) if (t >= until) card.delete(key);
-    const due = meetings.filter((m) => {
-      if (t >= m.start + GRACE_MS) return false;
-      if (atStart.has(m.key)) return t >= m.start;
-      return !reminded.has(m.key) && t >= m.start - LEAD_MS;
-    });
-    for (const m of due) {
-      atStart.delete(m.key);
-      reminded.add(m.key);
+    const live = meetings.filter((m) => !done.has(m.key) && t >= m.start - LEAD_MS && t < m.start + GRACE_MS);
+    const recording = flag("isQuiet");
+    const busy = recording || flag("isInMeeting") || flag("isDnd");
+    const unreachable = flag("isPetHidden") || flag("isFullscreen");
+    if (unreachable && !flag("isDnd")) {
+      const due = live.filter((m) => !toasted.has(m.key));
+      for (const m of due) toasted.add(m.key);
+      if (due.length) {
+        toast(due);
+        log("notification instead of the pet:", flag("isPetHidden") ? "it is hidden" : "an app is full screen or the PC is locked");
+      }
+    } else if (busy) {
+      const held = live.filter((m) => t >= m.start - NEAR_MS && !carded.has(m.key) && !logged.has(m.key));
+      for (const m of held) logged.add(m.key);
+      if (held.length) log("ring only:", recording ? "a call is recorded" : flag("isDnd") ? "Do Not Disturb" : "a meeting window is up");
+    } else {
+      const due = live.filter((m) => (atStart.has(m.key) ? t >= m.start : !carded.has(m.key) && t >= m.start - NEAR_MS));
+      for (const m of due) {
+        atStart.delete(m.key);
+        carded.add(m.key);
+      }
+      if (due.length) {
+        const travel = Number(pet("visitPet")) || 0;
+        openCard(due.map((m) => m.key), travel);
+        log(travel ? "card shown, the pet is coming to the pointer" : "card shown beside the pet");
+      }
+      const starting = live.filter((m) => t >= m.start && !spoken.has(m.key));
+      for (const m of starting) spoken.add(m.key);
+      if (starting.length) say();
     }
-    if (due.length) remind(due);
     sync();
+  }
+
+  function say() {
+    const prefs = pet("getPrefs");
+    if (!prefs || prefs.nyxMeetingVoice !== true || prefs.soundMuted === true) return;
+    try {
+      if (!speech) speech = deps.speech || require("./nyx-speech").createSpeech();
+      Promise.resolve(speech.speak({ text: SPOKEN, voice: "", rate: 0 })).catch((err) => log("speech failed", err && err.message));
+    } catch (err) {
+      log("speech failed", err && err.message);
+    }
   }
 
   async function download(url) {
@@ -184,7 +246,7 @@ function create(deps) {
     checkedAt = now();
     error = null;
     const keys = new Set(list.map((m) => m.key));
-    for (const set of [reminded, atStart]) for (const key of set) if (!keys.has(key)) set.delete(key);
+    for (const set of [carded, toasted, spoken, done, atStart, logged]) for (const key of set) if (!keys.has(key)) set.delete(key);
     log("checked, meetings ahead:", list.length);
   }
 
@@ -223,8 +285,7 @@ function create(deps) {
     checkedAt = null;
     attemptedAt = null;
     error = null;
-    reminded.clear();
-    atStart.clear();
+    for (const set of [carded, toasted, spoken, done, atStart, logged]) set.clear();
     card.clear();
   }
 
@@ -257,6 +318,7 @@ function create(deps) {
       if (!meeting || !meeting.joinUrl) return { ok: false };
       try { await deps.shell.openExternal(meeting.joinUrl); } catch { return { ok: false }; }
       atStart.delete(meeting.key);
+      done.add(meeting.key);
       card.delete(meeting.key);
       sync();
       return { ok: true };
@@ -274,6 +336,7 @@ function create(deps) {
       return state();
     },
     dismiss: () => {
+      for (const key of card.keys()) done.add(key);
       card.clear();
       sync();
       return state();
@@ -288,9 +351,10 @@ function create(deps) {
       if (deps.host && typeof deps.host.onSurfaceClosed === "function") {
         unsubscribe = deps.host.onSurfaceClosed((id) => {
           if (id !== SURFACE || !card.size) return;
+          for (const key of card.keys()) done.add(key);
           card.clear();
           setMood("idle");
-          push();
+          sync();
         });
       }
       timer = (deps.setInterval || setInterval)(tick, TICK_MS);
@@ -300,6 +364,9 @@ function create(deps) {
     dispose() {
       if (timer !== null) (deps.clearInterval || clearInterval)(timer);
       timer = null;
+      if (speech && typeof speech.stop === "function") speech.stop();
+      pet("countdown", null);
+      pet("returnPet");
       if (typeof unsubscribe === "function") unsubscribe();
       unsubscribe = null;
     },

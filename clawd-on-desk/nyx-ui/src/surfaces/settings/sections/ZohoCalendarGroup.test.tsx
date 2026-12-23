@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fakeBridge } from "@/lib/fake-bridge";
 import { createT } from "@/i18n";
 import "@/lib/test-dom";
@@ -50,6 +50,15 @@ describe("Zoho Calendar settings", () => {
     await user.click(screen.getByRole("button", { name: "Remove" }));
     expect(await screen.findByLabelText("Private iCal link")).toBeInTheDocument();
     await waitFor(() => expect(bridge.payloads("calendar", "checkNow")).toHaveLength(1));
+  });
+
+  it("offers the spoken line, off unless the setting is on", async () => {
+    const update = vi.fn(async () => {});
+    render(<ZohoCalendarGroup bridge={fakeBridge({ "calendar.getState": on })} settings={{ snapshot: {}, update } as never} t={createT("en")} />);
+    const toggle = await screen.findByRole("switch", { name: "Say when a meeting starts" });
+    expect(toggle).not.toBeChecked();
+    await userEvent.setup().click(toggle);
+    expect(update).toHaveBeenCalledWith("nyxMeetingVoice", true);
   });
 
   it("shows nothing without the calendar domain", async () => {

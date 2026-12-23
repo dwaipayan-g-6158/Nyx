@@ -133,7 +133,7 @@ export default function Reminders({ bridge, settings, t }: SectionProps) {
           )}
         </Row>
       </Group>
-      <ZohoCalendarGroup bridge={bridge} t={t} />
+      <ZohoCalendarGroup bridge={bridge} settings={settings} t={t} />
       <Group title={t("settings.reminders.upcoming")}>
         <Row label={t("settings.reminders.open")} description={t("settings.reminders.openDesc")} icon={<BellIcon aria-hidden="true" />}>
           <Button variant="outline" size="sm" onClick={() => void bridge.app.openSurface("reminders").catch(() => {})}>

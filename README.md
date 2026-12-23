@@ -22,7 +22,7 @@ New to Nyx? Read the [User guide](docs/USER-GUIDE.md). What changed in 2.0 is in
 - **A redesigned chat** with three window sizes, saved and pinned conversations, incognito, documents, screen snips and voice.
 - **A new Settings window**, a **command palette** and a **radial quick-action menu**.
 - **Pets and moods.** Pick a pet, install more from the Petdex gallery, and watch it react while it listens, thinks, speaks, reads, remembers and reminds you.
-- **Meeting reminders.** Paste the private iCal link of your Zoho Calendar and Nyx reminds you 5 minutes before each meeting, with a **Join** button for Zoho Meeting, Teams, Zoom, Google Meet and Webex links.
+- **Meeting reminders.** Paste the private iCal link of your Zoho Calendar and a countdown ring fills around the pet in the last 5 minutes, and a minute before the start the pet comes over with a **Join** button for Zoho Meeting, Teams, Zoom, Google Meet and Webex links.
 - **Call briefs.** Nyx offers to take notes on a Teams or Zoho Meeting call and, after you stop, builds a brief of commitments, metrics and a follow-up email draft on this PC.
 - **Coding-agent awareness.** The pet still reacts to Claude Code, Codex and the other agents the original desk pet supports, and still narrates what an agent just did.
 - **Personalities.** Companion, Professional, Architect, Creative, Minimalist or your own description change how Nyx talks. The bundled neko persona adapter still works (say "switch to neko" in the chat).

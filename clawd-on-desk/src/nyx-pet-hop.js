@@ -47,6 +47,38 @@ function gapToRect(point, rect) {
   return Math.hypot(dx, dy);
 }
 
+// Room kept between the pet and the pointer on a visit, and how near the pet must already be to stay where it is.
+const BESIDE_GAP = 56;
+const BESIDE_NEAR = 240;
+
+// Where the pet window goes so that its visible part stands beside the pointer (a meeting reminder): right, left, below
+// or above it, never under it, and never where the card that opens beside the pet (cardBoundsFor) would cover it.
+// Null when the pet is already near or no side has room.
+function pickBeside({ cursor, pet, hit, area, cardBoundsFor }) {
+  const visible = toRect(hit);
+  if (!visible || !isRect(area) || !cursor || !isNumber(cursor.x) || !isNumber(cursor.y)) return null;
+  if (gapToRect(cursor, visible) < BESIDE_NEAR) return null;
+  const { width: w, height: h } = visible;
+  const within = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const midY = () => within(cursor.y - h / 2, area.y + EDGE_MARGIN, area.y + area.height - EDGE_MARGIN - h);
+  const midX = () => within(cursor.x - w / 2, area.x + EDGE_MARGIN, area.x + area.width - EDGE_MARGIN - w);
+  const spots = [
+    { x: cursor.x + BESIDE_GAP, y: midY() },
+    { x: cursor.x - BESIDE_GAP - w, y: midY() },
+    { x: midX(), y: cursor.y + BESIDE_GAP },
+    { x: midX(), y: cursor.y - BESIDE_GAP - h },
+  ];
+  for (const spot of spots) {
+    if (spot.x < area.x + EDGE_MARGIN || spot.y < area.y + EDGE_MARGIN) continue;
+    if (spot.x + w > area.x + area.width - EDGE_MARGIN || spot.y + h > area.y + area.height - EDGE_MARGIN) continue;
+    const window = { x: Math.round(spot.x - (visible.x - pet.x)), y: Math.round(spot.y - (visible.y - pet.y)), width: pet.width, height: pet.height };
+    const card = cardBoundsFor ? cardBoundsFor(window) : null;
+    if (card && gapToRect(cursor, card) < EDGE_MARGIN) continue;
+    return { x: window.x, y: window.y };
+  }
+  return null;
+}
+
 function createPetHop(deps = {}) {
   const getBounds = deps.getBounds;
   const applyPosition = deps.applyPosition;
@@ -61,6 +93,8 @@ function createPetHop(deps = {}) {
   const cancel = deps.cancel || ((handle) => clearTimeout(handle));
   const now = deps.now || Date.now;
   const ringRadius = isNumber(deps.ringRadius) ? deps.ringRadius : RING_RADIUS;
+  const outMs = isNumber(deps.outMs) ? deps.outMs : HOP_OUT_MS;
+  const backMs = isNumber(deps.backMs) ? deps.backMs : HOP_BACK_MS;
 
   let phase = "idle"; // idle | out | hopped | back
   let home = null;    // the pet's bounds before the hop
@@ -181,7 +215,8 @@ function createPetHop(deps = {}) {
     const live = liveBounds();
     if (!live) return false;
     // The ring was centred on the pet as the surfaces saw it: home while the pet is still on its way back.
-    const target = pickTarget(ring, phase === "back" ? home : live);
+    // deps.pickTarget: a second use of the hop (the meeting visit) chooses its own spot.
+    const target = (deps.pickTarget || pickTarget)(ring, phase === "back" ? home : live);
     if (!target) return false;
     const origin = phase === "back" ? home : { x: live.x, y: live.y, width: live.width, height: live.height };
     stopTimer();
@@ -195,7 +230,7 @@ function createPetHop(deps = {}) {
       phase = "hopped";
       return true;
     }
-    animate({ x: live.x, y: live.y }, target, HOP_OUT_MS, HOP_PEAK_PX, easeOut, () => { phase = "hopped"; });
+    animate({ x: live.x, y: live.y }, target, outMs, HOP_PEAK_PX, easeOut, () => { phase = "hopped"; });
     return phase !== "idle";
   }
 
@@ -213,7 +248,7 @@ function createPetHop(deps = {}) {
       return true;
     }
     phase = "back";
-    animate({ x: live.x, y: live.y }, to, HOP_BACK_MS, BACK_PEAK_PX, easeInOut, forget);
+    animate({ x: live.x, y: live.y }, to, backMs, BACK_PEAK_PX, easeInOut, forget);
     return phase !== "idle";
   }
 
@@ -233,4 +268,4 @@ function createPetHop(deps = {}) {
   };
 }
 
-module.exports = { createPetHop, HOP_OUT_MS, HOP_BACK_MS, RING_RADIUS };
+module.exports = { createPetHop, pickBeside, HOP_OUT_MS, HOP_BACK_MS, RING_RADIUS };

@@ -14,7 +14,7 @@ const stamp = (ms) => ":" + new Date(ms).toISOString().replace(/[-:]|\.\d{3}/g, 
 const meeting = (uid, start, extra = ["CONFERENCE;VALUE=URI:" + JOIN]) => vevent({ uid, start: stamp(start), summary: "Secret client " + uid, extra });
 
 function rig({ events = [meeting("a", START)], at = START - 20 * MIN, saved = URL_OK, flags = {} } = {}) {
-  const r = { now: at, events, status: 200, opened: [], toasts: [], pushes: [], logs: [], fetches: 0, open: false, closed: null, flags };
+  const r = { now: at, events, status: 200, opened: [], toasts: [], visits: 0, returns: 0, spoken: [], ring: null, pushes: [], logs: [], fetches: 0, open: false, closed: null, flags };
   let link = saved;
   r.domain = create({
     link: {
@@ -33,6 +33,14 @@ function rig({ events = [meeting("a", START)], at = START - 20 * MIN, saved = UR
     setInterval: (fn) => { r.tick = fn; return 1; },
     clearInterval: () => {},
     notify: (text, opts) => r.toasts.push({ text, ...opts }),
+    countdown: (value) => { r.ring = value; },
+    visitPet: () => { r.visits += 1; return r.flags.travel || 0; },
+    returnPet: () => { r.returns += 1; },
+    isInMeeting: () => !!flags.meeting,
+    isFullscreen: () => !!flags.fullscreen,
+    getPrefs: () => ({ nyxMeetingVoice: !!flags.voice }),
+    speech: { speak: async ({ text }) => r.spoken.push(text), stop: () => {} },
+    setTimeout: (fn) => { r.arrive = fn; },
     setMood: () => {},
     shell: { openExternal: async (url) => r.opened.push(url) },
     host: {
@@ -58,60 +66,116 @@ async function started(options) {
   return r;
 }
 
-test("a meeting raises one card and one notification five minutes before it starts", async () => {
+test("five minutes before, only the ring starts; one minute before the pet comes over with the card", async () => {
   const r = await started();
-  assert.equal(r.open, false);
+  assert.equal(r.ring, null);
   await r.to(START - 5 * MIN);
-  await r.to(START - 4 * MIN);
+  assert.deepEqual(r.ring, { start: START, lead: 5 * MIN });
+  assert.equal(r.open, false);
+  assert.equal(r.visits, 0);
+  await r.to(START - MIN);
+  await r.to(START - MIN + 15000);
   assert.equal(r.open, true);
-  assert.equal(r.toasts.length, 1);
-  assert.match(r.toasts[0].text, /Secret client a.*5 min/);
+  assert.equal(r.visits, 1);
+  assert.deepEqual(r.toasts, [], "no Windows notification while the pet can reach the owner");
   assert.deepEqual(r.call("getState").card.map((m) => [m.start, m.joinable]), [[START, true]]);
   assert.ok(!JSON.stringify(r.pushes).includes(JOIN), "no link reaches a window");
+  assert.ok(!JSON.stringify(r.ring).includes("Secret"), "the ring carries no name");
 });
 
-test("Join opens the meeting's own link and closes the card", async () => {
+test("the card opens only once the pet has arrived", async () => {
+  const r = await started({ at: START - MIN, flags: { travel: 700 } });
+  assert.equal(r.open, false);
+  assert.equal(r.call("getState").card.length, 1);
+  r.arrive();
+  assert.equal(r.open, true);
+});
+
+test("the start is spoken once, with no name, only when the setting is on and it was not joined", async () => {
+  const off = await started({ at: START - MIN });
+  await off.to(START);
+  assert.deepEqual(off.spoken, []);
+  const on = await started({ at: START - MIN, flags: { voice: true } });
+  await on.to(START);
+  await on.to(START + 15000);
+  assert.deepEqual(on.spoken, ["Your next meeting is starting."]);
+  const joined = await started({ at: START - MIN, flags: { voice: true } });
+  await joined.call("join", { key: joined.call("getState").card[0].key });
+  await joined.to(START);
+  assert.deepEqual(joined.spoken, []);
+});
+
+test("Join opens the meeting's own link, closes the card, ends the ring and sends the pet home", async () => {
   const r = await started({ at: START - MIN });
   const [card] = r.call("getState").card;
+  const returns = r.returns;
   assert.deepEqual(await r.call("join", { key: card.key }), { ok: true });
   assert.deepEqual(r.opened, [JOIN]);
   assert.equal(r.open, false);
+  assert.equal(r.ring, null);
+  assert.ok(r.returns > returns);
   assert.equal((await r.call("join", { key: "nope" })).ok, false);
 });
 
-test("Remind me at start closes the card and raises it again at the start", async () => {
-  const r = await started({ at: START - 4 * MIN });
-  r.call("snooze");
-  assert.equal(r.open, false);
-  await r.to(START - MIN);
-  assert.equal(r.toasts.length, 1);
-  await r.to(START);
-  assert.equal(r.open, true);
-  assert.equal(r.toasts.length, 2);
-  assert.match(r.toasts[1].text, /starting now/);
+test("dismissing, or closing the card window, ends the reminder", async () => {
+  for (const end of [(r) => r.call("dismiss"), (r) => { r.open = false; r.closed("meeting"); }]) {
+    const r = await started({ at: START - MIN, flags: { voice: true } });
+    end(r);
+    await r.to(START);
+    assert.equal(r.open, false);
+    assert.equal(r.ring, null);
+    assert.deepEqual(r.spoken, []);
+  }
 });
 
-test("the card closes five minutes after the start, and a late discovery still reminds until then", async () => {
+test("Remind me at start closes the card and raises it again at the start", async () => {
+  const r = await started({ at: START - MIN });
+  r.call("snooze");
+  assert.equal(r.open, false);
+  assert.ok(r.ring, "the ring stays");
+  await r.to(START - 30000);
+  assert.equal(r.open, false);
+  await r.to(START);
+  assert.equal(r.open, true);
+  assert.equal(r.visits, 2);
+});
+
+test("the card and ring end five minutes after the start, and a late discovery still reminds until then", async () => {
   const r = await started({ at: START + 2 * MIN });
   assert.equal(r.open, true);
   await r.to(START + 5 * MIN);
   assert.equal(r.open, false);
+  assert.equal(r.ring, null);
   const late = await started({ at: START + 6 * MIN });
-  assert.equal(late.toasts.length, 0);
+  assert.equal(late.open, false);
 });
 
-test("meetings due together share one card and one notification", async () => {
-  const r = await started({ events: [meeting("a", START), meeting("b", START, [])], at: START - 5 * MIN });
-  assert.equal(r.toasts.length, 1);
-  assert.match(r.toasts[0].text, /2 meetings/);
+test("meetings due together share one card", async () => {
+  const r = await started({ events: [meeting("a", START), meeting("b", START, [])], at: START - MIN });
+  assert.equal(r.visits, 1);
   assert.deepEqual(r.call("getState").card.map((m) => m.joinable), [true, false]);
 });
 
-test("Do Not Disturb, a hidden pet and a recorded call keep the card away; clicking the notification opens it without joining", async () => {
-  for (const flags of [{ dnd: true }, { hidden: true }, { quiet: true }]) {
-    const r = await started({ at: START - 5 * MIN, flags });
-    assert.equal(r.open, false);
-    assert.equal(r.toasts[0].silent, !!flags.quiet);
+test("in a call, while recording or on Do Not Disturb only the ring shows, and the card follows when that ends", async () => {
+  for (const name of ["meeting", "quiet", "dnd"]) {
+    const flags = { [name]: true, voice: true };
+    const r = await started({ at: START - MIN, flags });
+    await r.to(START);
+    assert.ok(r.ring);
+    assert.deepEqual([r.open, r.visits, r.toasts.length, r.spoken.length], [false, 0, 0, 0], name);
+    flags[name] = false;
+    await r.to(START + MIN);
+    assert.equal(r.open, true);
+  }
+});
+
+test("a hidden pet or a full-screen app gets one Windows notification; clicking it opens the card without joining", async () => {
+  for (const name of ["hidden", "fullscreen"]) {
+    const r = await started({ at: START - 5 * MIN, flags: { [name]: true } });
+    await r.to(START);
+    assert.equal(r.toasts.length, 1);
+    assert.match(r.toasts[0].text, /Secret client a.*5 min/);
+    assert.deepEqual([r.open, r.visits], [false, 0]);
     r.domain.openCard(r.toasts[0].ids);
     assert.equal(r.open, true);
     assert.deepEqual(r.opened, []);
@@ -119,12 +183,12 @@ test("Do Not Disturb, a hidden pet and a recorded call keep the card away; click
 });
 
 test("a moved meeting reminds again at its new time, and a cancelled one leaves the card", async () => {
-  const r = await started({ at: START - 5 * MIN });
+  const r = await started({ at: START - MIN });
   r.events = [meeting("a", START + 60 * MIN)];
   await r.call("checkNow");
   assert.equal(r.open, false);
-  await r.to(START + 55 * MIN);
-  assert.equal(r.toasts.length, 2);
+  await r.to(START + 59 * MIN);
+  assert.equal(r.open, true);
   r.events = [];
   await r.call("checkNow");
   assert.equal(r.open, false);
@@ -136,7 +200,7 @@ test("the list is refreshed every fifteen minutes and kept when a check fails", 
   await r.to(r.now + 14 * MIN);
   assert.equal(r.fetches, 1);
   r.status = "offline";
-  await r.to(START - 5 * MIN);
+  await r.to(START - MIN);
   assert.equal(r.fetches, 2);
   assert.equal(r.open, true, "the meeting found earlier still reminds");
   assert.match(r.call("getState").error, /reach Zoho/);
