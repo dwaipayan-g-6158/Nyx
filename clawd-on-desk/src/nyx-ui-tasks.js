@@ -334,7 +334,12 @@ function create(deps) {
     const open = () => {
       opening = false;
       if (!cardTasks().length || !canShow()) return;
-      try { host().open(CARD); setMood("reminder"); } catch (err) { log("Nyx tasks: the reminder card did not open:", err && err.message); }
+      try {
+        host().open(CARD);
+        // An unseen card must not close itself and take the reminder with it.
+        if (typeof host().hold === "function") host().hold(CARD, "reminder");
+        setMood("reminder");
+      } catch (err) { log("Nyx tasks: the reminder card did not open:", err && err.message); }
     };
     const travel = Number(pet("visitPet", "tasks")) || 0;
     if (travel > 0) {

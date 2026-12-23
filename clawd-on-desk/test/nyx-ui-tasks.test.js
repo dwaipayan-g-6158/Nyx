@@ -287,12 +287,13 @@ test("start does not bind when the migration cannot write; a successful start ke
 // ---- the reminder card ----
 
 function cardSetup(t, flags = {}) {
-  const r = { open: new Set(), visits: [], returns: [], moods: [], closed: null };
+  const r = { open: new Set(), visits: [], returns: [], moods: [], held: [], closed: null };
   const host = {
     open: id => { r.open.add(id); },
     close: id => { if (r.open.delete(id) && r.closed) r.closed(id); },
     isOpen: id => r.open.has(id),
     onSurfaceClosed: fn => { r.closed = fn; return () => {}; },
+    hold: id => { r.held.push(id); return () => {}; },
   };
   const made = moduleSetup(t, { deps: {
     host,
@@ -316,6 +317,7 @@ test("a due reminder brings the pet with a card, and no Windows notification", t
   mod.scheduler.tick();
   assert.deepEqual([r.open.has("due"), r.visits, r.moods], [true, ["tasks"], ["reminder"]]);
   assert.deepEqual(mod.handlers.dueState().map(x => x.text), ["call Ana"]);
+  assert.deepEqual(r.held, ["due"], "the card waits for the owner: it never closes for being idle");
 });
 
 test("a reminder is held while the pet cannot show it and fires when it can", t => {
