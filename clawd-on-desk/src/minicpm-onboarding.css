@@ -8,7 +8,7 @@
   --text: var(--nyx-text);
   --text-dim: var(--nyx-muted);
   --accent: var(--nyx-primary);
-  --accent-soft: rgba(139, 92, 246, 0.22);
+  --accent-soft: rgba(232, 56, 27, 0.22);
   /* Softer mint-green so the wizard reads calmly even with several
      success states on screen. --ok is the tinted accent (text/border);
      --ok-soft is the panel background; --ok-border is the divider. */
@@ -26,7 +26,7 @@
 @media (prefers-color-scheme: light) {
   :root {
     --border: rgba(0,0,0,0.08);
-    --accent-soft: rgba(139, 92, 246, 0.14);
+    --accent-soft: rgba(232, 56, 27, 0.14);
     --ok: #86efac;
     --ok-strong: #16a34a;
     --ok-text: #166534;

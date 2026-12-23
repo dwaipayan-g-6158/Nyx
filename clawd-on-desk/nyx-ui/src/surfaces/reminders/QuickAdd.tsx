@@ -109,7 +109,7 @@ export function QuickAdd({ api, now }: { api: TasksApi; now: number }) {
         <button
           type="submit"
           disabled={!typed || busy}
-          className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md bg-primary px-3.5 text-sm font-medium text-white hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+          className="inline-flex h-9 shrink-0 items-center gap-1 rounded-md bg-primary px-3.5 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
         >
           <Plus aria-hidden className="size-4" />
           {S.add}

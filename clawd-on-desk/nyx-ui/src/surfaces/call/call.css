@@ -8,8 +8,8 @@
 }
 
 [data-nyx-surface="call"] .call-notice {
-  background: color-mix(in srgb, var(--nyx-primary) 8%, var(--nyx-surface));
-  border: 1px solid color-mix(in srgb, var(--nyx-primary) 22%, transparent);
+  background: var(--nyx-surface-2);
+  border: 1px solid var(--nyx-border);
 }
 
 [data-nyx-surface="call"] .call-mode {

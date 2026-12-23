@@ -52,7 +52,7 @@ function Row({ icon: Icon, children }: { icon: React.ComponentType<{ className?:
   );
 }
 
-const itemClass = "group/item gap-3 rounded-lg px-2.5 py-2 data-[selected=true]:bg-primary/10";
+const itemClass = "group/item gap-3 rounded-lg px-2.5 py-2 data-[selected=true]:bg-foreground/[0.07]";
 
 export default function Palette({ bridge, actions = allActions, storage }: { bridge: NyxBridge; actions?: PaletteAction[]; storage?: Store }) {
   const api = useMemo(() => createPaletteApi(bridge), [bridge]);

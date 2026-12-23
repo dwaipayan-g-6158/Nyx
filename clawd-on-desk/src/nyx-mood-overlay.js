@@ -17,7 +17,7 @@
   const LEVEL_STALE_MS = 500;
   const STRETCH_MS = 1200;
   const CYAN = "#22D3EE";
-  const LAVENDER = "#C4B5FD";
+  const CORAL = "#FF9B85";
   const BAR_ENVELOPE = [0.45, 0.7, 0.9, 1, 0.9, 0.7, 0.45];
   const BAR_WIDTH = 6;
   const BAR_GAP = 4;
@@ -80,7 +80,7 @@
       });
     }
     if (Array.isArray(frame.dots) && frame.dots.length) {
-      ctx.fillStyle = LAVENDER;
+      ctx.fillStyle = CORAL;
       for (const d of frame.dots) {
         ctx.globalAlpha = d.a;
         ctx.beginPath();

@@ -21,9 +21,9 @@ const statusOf = (S: ChatStrings): Record<HealthState["kind"], { label: string; 
   error: { label: S.statusError, tone: "bg-[var(--nyx-danger)] shadow-[0_0_0_3px_color-mix(in_srgb,var(--nyx-danger)_20%,transparent)]" },
 });
 
-// Claude wears the accent; the local model after a failed Claude call is quieter, with only its icon in amber to say something went wrong.
+// Claude has full-strength text and an accent icon (a red-tinted chip would read as an error); the local model after a failed Claude call is quieter, with only its icon in amber to say something went wrong.
 const chipTone = {
-  claude: "border-[color-mix(in_srgb,var(--nyx-primary)_32%,transparent)] bg-[color-mix(in_srgb,var(--nyx-primary)_13%,transparent)] text-[var(--nyx-primary-soft)]",
+  claude: "border-border bg-secondary text-foreground [&>svg]:text-[var(--nyx-primary-soft)]",
   fallback: "border-border bg-secondary text-muted-foreground [&>svg]:text-amber-500",
 };
 

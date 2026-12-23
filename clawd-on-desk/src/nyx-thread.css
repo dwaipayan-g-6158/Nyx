@@ -10,7 +10,7 @@
 #topbar,#composer-tools,.assistant footer { display:flex;align-items:center;gap:4px;flex:none }
 #topbar { border-bottom:1px solid var(--line);padding:10px 12px; font-size:12px; }
 #topbar strong { font-size:16px;letter-spacing:-.4px;margin-right:auto;display:flex;align-items:center;gap:8px }
-#topbar strong::before {content:'✦';background:linear-gradient(140deg,#8367ed,#4432ac);color:white;display:grid;place-items:center;width:29px;height:29px;border-radius:10px;}
+#topbar strong::before {content:'';background:url(../assets/svg/nyx-logo.svg) center/contain no-repeat;width:29px;height:29px;}
 #topbar button { min-height:32px }
 #close-chat { font-size:18px }
 #thread-search { border:1px solid var(--border);background:var(--surface);color:inherit;padding:7px 10px;margin:8px 12px 0;border-radius:9px }

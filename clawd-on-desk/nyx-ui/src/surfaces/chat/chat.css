@@ -4,8 +4,8 @@
    and prefers-reduced-motion (nyx-tokens.css). */
 
 [data-nyx-surface="chat"] {
-  --chat-user-bg: color-mix(in srgb, var(--nyx-primary) 16%, var(--nyx-surface));
-  --chat-user-border: color-mix(in srgb, var(--nyx-primary) 28%, transparent);
+  --chat-user-bg: var(--nyx-surface-2);
+  --chat-user-border: var(--nyx-border);
   --chat-code-bg: #0F121C;
   --chat-code-bar: #171C2A;
   --hl-keyword: #C4B5FD;
@@ -20,8 +20,8 @@
 }
 
 [data-theme="light"] [data-nyx-surface="chat"] {
-  --chat-user-bg: color-mix(in srgb, var(--nyx-primary) 10%, #FFFFFF);
-  --chat-user-border: color-mix(in srgb, var(--nyx-primary) 22%, transparent);
+  --chat-user-bg: #E9EEF5;
+  --chat-user-border: var(--nyx-border);
   --chat-code-bg: #F6F8FB;
   --chat-code-bar: #EDF1F6;
   --hl-keyword: #6D28D9;
@@ -37,8 +37,8 @@
 
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) [data-nyx-surface="chat"] {
-    --chat-user-bg: color-mix(in srgb, var(--nyx-primary) 10%, #FFFFFF);
-    --chat-user-border: color-mix(in srgb, var(--nyx-primary) 22%, transparent);
+    --chat-user-bg: #E9EEF5;
+    --chat-user-border: var(--nyx-border);
     --chat-code-bg: #F6F8FB;
     --chat-code-bar: #EDF1F6;
     --hl-keyword: #6D28D9;
@@ -70,8 +70,8 @@
 .nyx-send:disabled { background: var(--nyx-surface-2); color: var(--nyx-muted); box-shadow: none; }
 
 .nyx-composer:focus-within {
-  border-color: color-mix(in srgb, var(--nyx-primary) 60%, var(--nyx-border));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nyx-primary) 18%, transparent);
+  border-color: var(--nyx-muted);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--nyx-muted) 20%, transparent);
 }
 
 .nyx-banner-warn {
@@ -129,7 +129,7 @@
   font-size: 12px; color: var(--nyx-muted);
 }
 .nyx-code-copy:hover { background: var(--nyx-surface-2); color: var(--nyx-text); }
-.nyx-code-copy:focus-visible { outline: 2px solid var(--nyx-primary); outline-offset: -2px; }
+.nyx-code-copy:focus-visible { outline: 2px solid var(--nyx-muted); outline-offset: -2px; }
 .nyx-code-copy svg { width: 13px; height: 13px; }
 .nyx-code pre { margin: 0; padding: 12px 14px; overflow-x: auto; scrollbar-width: thin; }
 .nyx-code pre code {

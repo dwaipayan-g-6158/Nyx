@@ -9,7 +9,10 @@
  *
  * Light accent hexes are darker than the dark ones so each token still reaches
  * 4.5:1 on the light background. --nyx-primary-soft is the quieter accent tone
- * for text, icons and focus rings: Lavender in dark, a deeper violet in light.
+ * for text and icons: coral in dark, a deeper red in light. --nyx-primary is the logo
+ * red, for main actions and selection only. Focus rings use --nyx-muted, because a red
+ * outline reads as an error, and --nyx-danger leans to rose so Delete never looks like
+ * the main action.
  */
 
 :root,
@@ -21,11 +24,12 @@
   --nyx-text: #F8FAFC;
   --nyx-muted: #94A3B8;
   --nyx-border: #2A3247;
-  --nyx-primary: #8B5CF6;
-  --nyx-primary-soft: #C4B5FD;
+  --nyx-primary: #E8381B;
+  --nyx-on-primary: #FFFFFF;
+  --nyx-primary-soft: #FF9B85;
   --nyx-ai: #22D3EE;
   --nyx-ok: #34D399;
-  --nyx-danger: #F87171;
+  --nyx-danger: #FB7185;
   --nyx-radius-sm: 6px;
   --nyx-radius-md: 10px;
   --nyx-radius-lg: 16px;
@@ -40,11 +44,12 @@
   --nyx-text: #0B0D14;
   --nyx-muted: #475569;
   --nyx-border: #CBD5E1;
-  --nyx-primary: #7C3AED;
-  --nyx-primary-soft: #6D28D9;
+  --nyx-primary: #C92A0F;
+  --nyx-on-primary: #FFFFFF;
+  --nyx-primary-soft: #A8220B;
   --nyx-ai: #0E7490;
   --nyx-ok: #047857;
-  --nyx-danger: #B91C1C;
+  --nyx-danger: #BE123C;
   --nyx-radius-sm: 6px;
   --nyx-radius-md: 10px;
   --nyx-radius-lg: 16px;
@@ -60,11 +65,12 @@
     --nyx-text: #0B0D14;
     --nyx-muted: #475569;
     --nyx-border: #CBD5E1;
-    --nyx-primary: #7C3AED;
-    --nyx-primary-soft: #6D28D9;
+    --nyx-primary: #C92A0F;
+    --nyx-on-primary: #FFFFFF;
+    --nyx-primary-soft: #A8220B;
     --nyx-ai: #0E7490;
     --nyx-ok: #047857;
-    --nyx-danger: #B91C1C;
+    --nyx-danger: #BE123C;
     --nyx-radius-sm: 6px;
     --nyx-radius-md: 10px;
     --nyx-radius-lg: 16px;
@@ -84,6 +90,7 @@
     --nyx-muted: GrayText;
     --nyx-border: CanvasText;
     --nyx-primary: Highlight;
+    --nyx-on-primary: HighlightText;
     --nyx-primary-soft: LinkText;
     --nyx-ai: LinkText;
     --nyx-ok: CanvasText;
