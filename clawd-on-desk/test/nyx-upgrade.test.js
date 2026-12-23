@@ -143,7 +143,8 @@ test("prefs from 0.19.2 load unlocked with every override kept, before and after
   assert.equal(loaded.snapshot.autoUpdateCheck, false);
   assert.equal(again.snapshot.autoUpdateCheck, false);
   // A release may add shortcut actions (the palette); they join the map, and every stored accelerator stays.
-  for (const [action, accelerator] of Object.entries(stored.shortcuts)) assert.equal(loaded.snapshot.shortcuts[action], accelerator, action);
+  // v13 also takes Ctrl+Shift+T away from the thinking toggle; a browser needs it.
+  for (const [action, accelerator] of Object.entries(stored.shortcuts)) assert.equal(loaded.snapshot.shortcuts[action], action === "toggleThinking" ? null : accelerator, action);
   const changed = Object.keys(stored).filter((key) => key !== "shortcuts" && JSON.stringify(stored[key]) !== JSON.stringify(loaded.snapshot[key]));
   assert.deepEqual(changed.sort(), ["autoUpdateCheck", "version"]);
 });
