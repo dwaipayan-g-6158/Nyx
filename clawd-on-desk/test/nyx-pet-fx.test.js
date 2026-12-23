@@ -164,3 +164,14 @@ test("a clip is not motion: it applies under reduced motion too", () => {
   fx.play({ kind: "windup", ms: 150 });
   assert.strictEqual(c.calls.length, 0, "motion still does not play");
 });
+
+test("a clip is drawn on the clip target when there is one, sized by it, and the container keeps none", () => {
+  const container = clipContainer(10, 10);
+  const target = clipContainer(200, 200);
+  const fx = createFxController({ container, clipTarget: target, reducedMotion: () => false });
+  fx.play({ kind: "clip", rects: [{ x: 0, y: 90, w: 200, h: 110 }] });
+  assert.strictEqual(target.style.clipPath, "path(evenodd, 'M0 0H200V200H0Z M0 90H200V200H0Z')");
+  assert.strictEqual(container.style.clipPath, "", "not on the layer that rotates");
+  fx.play({ kind: "reset" });
+  assert.strictEqual(target.style.clipPath, "");
+});

@@ -1121,6 +1121,7 @@ window.electronAPI.onMoodTilt?.((payload) => {
 if (typeof NyxPetFx !== "undefined" && container) {
   const petFx = NyxPetFx.createFxController({
     container,
+    clipTarget: document.getElementById("pet-hide-clip"),
     reducedMotion: () => typeof window.matchMedia === "function"
       && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   });

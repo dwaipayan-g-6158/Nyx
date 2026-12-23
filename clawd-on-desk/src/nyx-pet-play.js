@@ -46,7 +46,31 @@ function coverRects(windowsTopFirst, hidingId) {
   return [];
 }
 
-// The covers that touch the pet window, relative to it and clamped to it, as { x, y, w, h }.
+// Disjoint rectangles with the same union as the given ones. The renderer draws the pet outside the union with an even-odd
+// path, where a point under two overlapping rectangles would be crossed twice and drawn: windows overlap all the time.
+function unionRects(rects) {
+  const xs = [...new Set(rects.flatMap((r) => [r.x, r.x + r.w]))].sort((a, b) => a - b);
+  const out = [];
+  for (let i = 0; i < xs.length - 1; i++) {
+    const x0 = xs[i];
+    const x1 = xs[i + 1];
+    const spans = rects.filter((r) => r.x < x1 && r.x + r.w > x0).map((r) => [r.y, r.y + r.h]).sort((a, b) => a[0] - b[0]);
+    const merged = [];
+    for (const s of spans) {
+      const last = merged[merged.length - 1];
+      if (last && s[0] <= last[1]) last[1] = Math.max(last[1], s[1]);
+      else merged.push([s[0], s[1]]);
+    }
+    for (const [y0, y1] of merged) {
+      const left = out.find((o) => o.x + o.w === x0 && o.y === y0 && o.y + o.h === y1);
+      if (left) left.w = x1 - left.x;
+      else out.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+    }
+  }
+  return out;
+}
+
+// The covers that touch the pet window, relative to it and clamped to it, as disjoint { x, y, w, h }.
 function clipRects(covers, bounds) {
   const out = [];
   for (const c of covers || []) {
@@ -57,7 +81,7 @@ function clipRects(covers, bounds) {
     const bottom = Math.min(c.y + c.height, bounds.y + bounds.height) - bounds.y;
     if (right > left && bottom > top) out.push({ x: left, y: top, w: right - left, h: bottom - top });
   }
-  return out;
+  return unionRects(out);
 }
 
 // The cursor is within radius of the rectangle that shows ({ left, right, top, bottom }).

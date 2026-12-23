@@ -30,10 +30,12 @@
     return Math.min(hi, Math.max(lo, n));
   }
 
-  const CLIP_MAX_RECTS = 16;
+  const CLIP_MAX_RECTS = 64; // the engine sends disjoint rectangles: a cascade of ten windows is a few dozen at most
 
   function createFxController(d = {}) {
     const container = d.container || null;
+    // The layer a clip is drawn on: one that is not rotated by the tilt and lean, or the cut edge would tilt with them.
+    const clipTarget = d.clipTarget || container;
     const reducedMotion = d.reducedMotion || (() => false);
     const running = new Set(); // animations still playing or held
     let held = []; // windup and topple stay until the next effect
@@ -78,9 +80,9 @@
     // The pet is clipped out of rects, so it looks to be behind the windows they belong to. Not motion: it applies
     // under reduced motion as well.
     function setClip(rects) {
-      if (!container || !container.style) return;
-      const W = Number(container.clientWidth);
-      const H = Number(container.clientHeight);
+      if (!clipTarget || !clipTarget.style) return;
+      const W = Number(clipTarget.clientWidth);
+      const H = Number(clipTarget.clientHeight);
       const holes = [];
       for (const r of rects) {
         if (!r || typeof r !== "object" || ![r.x, r.y, r.w, r.h].every(Number.isFinite) || r.w <= 0 || r.h <= 0) continue;
@@ -89,8 +91,8 @@
         holes.push(`M${x} ${y}H${x + Math.round(r.w)}V${y + Math.round(r.h)}H${x}Z`);
         if (holes.length >= CLIP_MAX_RECTS) break;
       }
-      if (!holes.length || !(W > 0) || !(H > 0)) { container.style.clipPath = ""; return; }
-      container.style.clipPath = `path(evenodd, 'M0 0H${W}V${H}H0Z ${holes.join(" ")}')`;
+      if (!holes.length || !(W > 0) || !(H > 0)) { clipTarget.style.clipPath = ""; return; }
+      clipTarget.style.clipPath = `path(evenodd, 'M0 0H${W}V${H}H0Z ${holes.join(" ")}')`;
     }
 
     function play(payload) {

@@ -24,6 +24,14 @@ html, body {
   background: transparent;
 }
 
+/* Hide-and-seek clip layer (pet life): the pet window clips the pet out of the windows it hides behind. Outside
+   #pet-clip so the seam clip keeps its own layer, and outside #pet-container so the tilt and lean do not rotate the cut. */
+#pet-hide-clip {
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
 #pet-container {
   width: 100%;
   height: 100%;

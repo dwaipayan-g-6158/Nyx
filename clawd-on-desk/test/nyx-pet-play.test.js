@@ -119,3 +119,23 @@ test("lookAngle is degrees clockwise from up", () => {
   assert.strictEqual(Math.round(lookAngle(from, { x: 500, y: 900 })), 180);
   assert.strictEqual(Math.round(lookAngle(from, { x: 100, y: 500 })), 270);
 });
+
+test("clipRects: windows that overlap (a cascade) become disjoint rectangles with the same union", () => {
+  const bounds = { x: 1000, y: 600, width: 200, height: 200 };
+  const covers = [
+    { x: 1000, y: 740, width: 300, height: 300 }, // above, topmost
+    { x: 900, y: 700, width: 200, height: 300 }, // the hiding window
+    { x: 1050, y: 700, width: 60, height: 40 }, // inside both
+    { x: 1000, y: 740, width: 300, height: 300 }, // an exact duplicate
+  ];
+  const rects = clipRects(covers, bounds);
+  const inCovers = (px, py) => covers.some((c) => px >= c.x - bounds.x && px < c.x - bounds.x + c.width && py >= c.y - bounds.y && py < c.y - bounds.y + c.height);
+  for (let py = 0; py < 200; py += 5) {
+    for (let px = 0; px < 200; px += 5) {
+      const n = rects.filter((r) => px >= r.x && px < r.x + r.w && py >= r.y && py < r.y + r.h).length;
+      assert.strictEqual(n, inCovers(px, py) ? 1 : 0, `point ${px},${py} is in ${n} rectangles`);
+    }
+  }
+  assert.ok(rects.length <= 4, "no more pieces than needed: " + JSON.stringify(rects));
+  assert.deepStrictEqual(clipRects([{ x: 900, y: 590, width: 400, height: 300 }], { x: 1000, y: 500, width: 200, height: 200 }), [{ x: 0, y: 90, w: 200, h: 110 }], "one window is still one rectangle");
+});
