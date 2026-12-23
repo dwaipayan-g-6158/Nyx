@@ -169,6 +169,16 @@ test("in a call, while recording or on Do Not Disturb only the ring shows, and t
   }
 });
 
+test("in a meeting, a full-screen app or a hidden pet brings no notification either", async () => {
+  for (const busy of ["meeting", "quiet", "dnd"]) {
+    for (const away of ["fullscreen", "hidden"]) {
+      const r = await started({ at: START - 5 * MIN, flags: { [busy]: true, [away]: true } });
+      await r.to(START);
+      assert.deepEqual([r.toasts.length, r.open, r.visits], [0, false, 0], busy + " " + away);
+    }
+  }
+});
+
 test("a hidden pet or a full-screen app gets one Windows notification; clicking it opens the card without joining", async () => {
   for (const name of ["hidden", "fullscreen"]) {
     const r = await started({ at: START - 5 * MIN, flags: { [name]: true } });

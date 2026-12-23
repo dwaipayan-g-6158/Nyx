@@ -1794,3 +1794,24 @@ test("a window that vanishes from the handle read ends the ride as gone", async 
   assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 0]);
   life.dispose();
 });
+
+test("a meeting visit that interrupts a trip leaves the saved home alone", async () => {
+  const w = fakeWorld();
+  const homes = [];
+  w.deps.setHome = (h) => { homes.push(h); w.world.home = h; };
+  const life = createPetLife(w.deps);
+  life.setEnabled(true);
+  for (let i = 0; i < 600 && Math.abs(w.world.bounds.x - 500) < 60; i++) await w.advance(100);
+  const at = { ...w.world.bounds };
+  assert.ok(Math.abs(at.x - 500) >= 60, "a trip is under way");
+  life.onDragStart(); // what the host does before the visit
+  w.world.gate = false;
+  Object.assign(w.world.bounds, { x: 1200, y: 300 });
+  await w.advance(120000);
+  Object.assign(w.world.bounds, at); // the visit returns the pet
+  w.world.gate = true;
+  await w.advance(5000);
+  assert.deepStrictEqual(homes.filter((h) => h.x !== 500 || h.y !== 840), []);
+  assert.deepStrictEqual(w.world.home, { x: 500, y: 840 });
+  life.dispose();
+});

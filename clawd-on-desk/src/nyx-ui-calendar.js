@@ -169,8 +169,8 @@ function create(deps) {
     notify(due.length > 1 ? due.length + " meetings " + when : due[0].title + " - " + when, keys);
   }
 
-  // Three stages, each done once. In a call, while recording or on Do Not Disturb only the ring shows; with the pet
-  // hidden or an app full screen the pet cannot reach the owner, so a Windows notification goes instead.
+  // Three stages, each done once. In a meeting, while recording or on Do Not Disturb only the ring shows. Otherwise,
+  // with the pet hidden or an app full screen the pet cannot reach the owner, so a Windows notification goes instead.
   function remindDue() {
     const t = now();
     for (const [key, until] of card) if (t >= until) card.delete(key);
@@ -178,17 +178,18 @@ function create(deps) {
     const recording = flag("isQuiet");
     const busy = recording || flag("isInMeeting") || flag("isDnd");
     const unreachable = flag("isPetHidden") || flag("isFullscreen");
-    if (unreachable && !flag("isDnd")) {
+    // Busy comes first: during a meeting nothing with a name may appear, a notification included.
+    if (busy) {
+      const held = live.filter((m) => t >= m.start - NEAR_MS && !carded.has(m.key) && !logged.has(m.key));
+      for (const m of held) logged.add(m.key);
+      if (held.length) log("ring only:", recording ? "a call is recorded" : flag("isDnd") ? "Do Not Disturb" : "a meeting window is up");
+    } else if (unreachable) {
       const due = live.filter((m) => !toasted.has(m.key));
       for (const m of due) toasted.add(m.key);
       if (due.length) {
         toast(due);
         log("notification instead of the pet:", flag("isPetHidden") ? "it is hidden" : "an app is full screen or the PC is locked");
       }
-    } else if (busy) {
-      const held = live.filter((m) => t >= m.start - NEAR_MS && !carded.has(m.key) && !logged.has(m.key));
-      for (const m of held) logged.add(m.key);
-      if (held.length) log("ring only:", recording ? "a call is recorded" : flag("isDnd") ? "Do Not Disturb" : "a meeting window is up");
     } else {
       const due = live.filter((m) => (atStart.has(m.key) ? t >= m.start : !carded.has(m.key) && t >= m.start - NEAR_MS));
       for (const m of due) {

@@ -347,6 +347,10 @@ function createPetWindowRuntime(options = {}) {
     return petGeometryMain.getUpdateBubbleAnchorRect(bounds);
   }
 
+  function getContentRectScreen(bounds) {
+    return petGeometryMain.getContentRectScreen(bounds);
+  }
+
   function getSessionHudAnchorRect(bounds) {
     return petGeometryMain.getSessionHudAnchorRect(bounds);
   }
@@ -871,6 +875,7 @@ function createPetWindowRuntime(options = {}) {
     getAssetPointerPayload,
     getHitRectScreen,
     getUpdateBubbleAnchorRect,
+    getContentRectScreen,
     getSessionHudAnchorRect,
     getPetWindowBounds,
     applyPetWindowBounds,

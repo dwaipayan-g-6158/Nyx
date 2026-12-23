@@ -691,7 +691,7 @@ const nyxUiDeps = {
   // moves or removes it. The hop back itself follows the ring's close (see petHop below).
   // Not while the pet is visiting for a meeting: moving it again would lose the way home.
   onRadialPlaced: (bounds) => { if (petHop && !(petVisit && petVisit.isHopped())) petHop.hop(bounds); },
-  beforeRadialAction: () => { if (petHop) petHop.restoreNow(); },
+  beforeRadialAction: () => { if (petHop) petHop.restoreNow(); if (petVisit) petVisit.restoreNow(); },
   // Every pet theme on this PC (Settings > Appearance lists them).
   listPets: () => themeLoader.listThemesWithMetadata(),
   // (rect) -> work area of the display nearest the rect's centre (A1 R4).
@@ -4049,16 +4049,12 @@ function isNyxPetHopAway() {
 // Where the pet is drawn, in render window px. The theme's content box when it has one, else the middle half of the
 // art frame (a sprite is centred in its frame; a theme's click box need not be).
 function petArtInWindow() {
-  const frame = getObjRect(getPetWindowBounds());
-  if (!frame) return null;
-  const theme = getActiveTheme();
-  const box = theme && theme.layout && theme.layout.contentBox;
-  const vb = theme && theme.viewBox;
-  const part = box && vb
-    ? { x: (box.x - vb.x) / vb.width, y: (box.y - vb.y) / vb.height, w: box.width / vb.width, h: box.height / vb.height }
-    : { x: 0.25, y: 0.25, w: 0.5, h: 0.5 };
+  const bounds = getPetWindowBounds();
   const at = win.getBounds();
-  return { x: frame.x + frame.w * part.x - at.x, y: frame.y + frame.h * part.y - at.y, width: frame.w * part.w, height: frame.h * part.h };
+  const content = petWindowRuntime.getContentRectScreen(bounds);
+  if (content) return { x: content.left - at.x, y: content.top - at.y, width: content.right - content.left, height: content.bottom - content.top };
+  const frame = getObjRect(bounds);
+  return frame ? { x: frame.x + frame.w / 4 - at.x, y: frame.y + frame.h / 4 - at.y, width: frame.w / 2, height: frame.h / 2 } : null;
 }
 // The pet comes beside the pointer for a meeting. Returns how long it will take, or 0 when it stays where it is: hidden,
 // in mini mode or being dragged, or something anchored to it (a permission bubble, the chat) would be dragged along.

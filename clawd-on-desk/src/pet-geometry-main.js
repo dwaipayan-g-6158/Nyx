@@ -74,6 +74,13 @@ function createPetGeometryMain(options = {}) {
     return hit || getFullHitRect(bounds);
   }
 
+  // Where the art is, for a theme that declares a content box; null otherwise.
+  function getContentRectScreen(bounds) {
+    const theme = getActiveTheme();
+    if (!bounds || !theme) return null;
+    return hitGeometry.getContentRectScreen(theme, bounds, getCurrentState(), getCurrentFile(theme));
+  }
+
   function getUpdateBubbleAnchorRect(bounds) {
     if (!bounds) return getHitRectScreen(bounds);
     const theme = getActiveTheme();
@@ -109,6 +116,7 @@ function createPetGeometryMain(options = {}) {
     getObjRect,
     getAssetPointerPayload,
     getHitRectScreen,
+    getContentRectScreen,
     getUpdateBubbleAnchorRect,
     getSessionHudAnchorRect,
   };
