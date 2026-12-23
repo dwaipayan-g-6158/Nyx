@@ -16,6 +16,8 @@ const { computeLedges, ledgeAt, ledgeBelow, createTerrainTracker } = require("./
 const { pickRescue, nearCursor, CURSOR_PLAN_MARGIN_PX, CURSOR_YIELD_MARGIN_PX } = require("./nyx-pet-rescue");
 const PET_ROUND_GAP_MS = 48 * 3600 * 1000; // a pet-started round at most this often
 const PET_ROUND_CHANCE = 0.2; // of the trips it would start while the setting is on and the gap has passed
+const REQUEST_RETRY_MS = 250; // a refused Find me request is tried again this often...
+const REQUEST_TRIES = 8; // ...this many times
 const ROUND_SETTLE_MS = 250; // a window listed for the first time settles after 200 ms (nyx-pet-world.js STABLE_MS)
 const ZOOMIES_FROM_HOUR = 18; // zoomies in the evening: from 18:00 up to, not including, 22:00
 const ZOOMIES_TO_HOUR = 22;
@@ -325,6 +327,7 @@ function createPetLife(deps) {
   const fxState = { held: false, faded: false, clipped: false }; // a squash or topple held on the pet, the pet faded out, or clipped behind windows
   let roundActive = false; // a round of hide and seek, from its acceptance until its tail has run
   let lastPetRoundAt = -Infinity; // when the pet last started a round itself (the owner's rounds do not count)
+  let requestTimer = null; // a Find me request waiting to be tried again
   let lookFile = null; // the look art the pet shows toward the cursor now (null: not looking)
   let zoomiesDay = null; // the calendar day the pet last had its zoomies (in memory: a restart forgets it)
   let zoomiesOwed = false; // the owner came back from away and the pet has not had its zoomies for it yet
@@ -897,6 +900,7 @@ function createPetLife(deps) {
     const id = ledge.windowId;
     const rect0 = readRect(id);
     if (!rect0) return "window";
+    if (trip && trip.token === token) trip.hide = { ledge, x, f }; // cancel() puts the pet back on the window top from here
     setCovers(coverRects(readWindows(true), id));
     ignoreInput();
     show("perch");
@@ -987,8 +991,10 @@ function createPetLife(deps) {
           await handleTerrainLoss(token, f);
         } else {
           fxSettle();
+          if (result === "busy") popOut(trip && trip.hide, token); // typing: up on the window top, then home
         }
       }
+      if (trip && trip.token === token) trip.hide = null;
       if (!token.cancelled && trip && trip.token === token) await goHome(token, { animate: calmGuard() });
     } finally {
       fxSettle();
@@ -1002,10 +1008,21 @@ function createPetLife(deps) {
   // The owner asked for a round (the pet's menu or the tray): true when one started. Whatever the pet was doing ends.
   // False, and nothing changes, when pet life is off, the pet may not animate, the effects channel is missing, a round
   // is on, or no window top is within its reach.
-  // The cheap check the pet's menus make before they offer Find me: not whether a window can be reached (that costs a
-  // window listing), whether a request would be taken up at all.
-  function canHideAndSeek() {
-    return enabled && !roundActive && typeof deps.playFx === "function" && call("isGateOpen") !== false && calmGuard();
+  // Find me chosen from a menu: the menu's own window may still hold the focus when the click arrives (the pet may not
+  // animate while a Nyx window has it), so a refused request is tried again for about two seconds. True when a round
+  // started at once.
+  function requestHideAndSeek() {
+    if (hideAndSeek("owner")) return true;
+    if (!enabled || roundActive || requestTimer !== null) return false;
+    let tries = 0;
+    const again = () => {
+      requestTimer = null;
+      if (!enabled || roundActive) return;
+      if (hideAndSeek("owner")) return;
+      if (++tries < REQUEST_TRIES) requestTimer = setTimeoutFn(again, REQUEST_RETRY_MS);
+    };
+    requestTimer = setTimeoutFn(again, REQUEST_RETRY_MS);
+    return false;
   }
 
   function hideAndSeek(source = "owner") {
@@ -1119,6 +1136,19 @@ function createPetLife(deps) {
     if (token.timer) clearTimeoutFn(token.timer);
     if (typeof token.settle === "function") token.settle(false);
     fxSettle();
+    popOut(handle.hide, token);
+  }
+
+  // A round cut short (the gate closed, pet life switched off) must not leave the pet tucked below the edge of the window
+  // it hid behind, drawn over that window's title bar with nothing clipping it any more: it is put on the window top.
+  // Not when the owner has hold of the pet (a drag) or the screens changed under it: those have their own way home.
+  function popOut(hide, token) {
+    if (!hide || token.noPop) return;
+    const b = call("getBounds");
+    if (!b) return;
+    const top = windowForFeet(hide.f, { x: hide.x, y: hide.ledge.y });
+    if (b.y <= top.y + 2) return;
+    moveWindow(b.x, top.y, token.size);
   }
 
   function finishMotion() {
@@ -1399,6 +1429,7 @@ function createPetLife(deps) {
   // setting is on and every other condition holds, so a seeded run with the setting off draws exactly what it did.
   function petStartsRound(level) {
     if (call("playHide") !== true || call("liveliness") === "calm" || level !== "present") return false;
+    if (call("reducedMotion") === true) return false; // a round jumps; the pet does not do that unprompted under Reduce motion
     if (now() - lastPetRoundAt < PET_ROUND_GAP_MS) return false;
     if (!(random() < PET_ROUND_CHANCE)) return false;
     if (!hideAndSeek("pet")) return false;
@@ -1418,6 +1449,7 @@ function createPetLife(deps) {
       brainTimer = setIntervalFn(brain, BRAIN_MS);
     } else {
       lookFile = null;
+      if (requestTimer !== null) { clearTimeoutFn(requestTimer); requestTimer = null; }
       if (brainTimer) clearIntervalFn(brainTimer);
       brainTimer = null;
       cancel(trip);
@@ -1430,6 +1462,7 @@ function createPetLife(deps) {
 
   // The owner grabbed the pet: stop everything; the drop sets the new home.
   function onDragStart() {
+    if (trip) trip.token.noPop = true;
     cancel(trip);
     cancel(homing);
     trip = null;
@@ -1447,6 +1480,7 @@ function createPetLife(deps) {
 
   // A display changed or the PC slept: whatever a trip or a walk home planned on the old screens is void.
   function endForNewTerrain() {
+    if (trip) trip.token.noPop = true;
     cancel(trip);
     cancel(homing);
     trip = null;
@@ -1497,9 +1531,9 @@ function createPetLife(deps) {
     allowIdleFlourish: () => !enabled || (activity().level === "present" && !trip && !homing && !moving),
     isBusyMoving: () => !!(trip || homing || moving),
     hideAndSeek,
-    canHideAndSeek,
+    requestHideAndSeek,
     isInRound: () => roundActive,
-    stats: () => ({ rescues: stats.rescues, refusals: stats.refusals, rides: stats.rides, rounds: stats.rounds, zoomies: stats.zoomies, ladder: [...stats.ladder], polls: stats.polls, pollMs, pollMsP95: probeP95() }),
+    stats: () => ({ rescues: stats.rescues, refusals: stats.refusals, rides: stats.rides, rounds: stats.rounds, zoomies: stats.zoomies, requestPending: requestTimer !== null, ladder: [...stats.ladder], polls: stats.polls, pollMs, pollMsP95: probeP95() }),
     dispose: () => setEnabled(false),
     _brain: brain,
     _mayMisstep: mayMisstep,

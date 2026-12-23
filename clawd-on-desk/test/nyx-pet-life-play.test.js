@@ -276,26 +276,6 @@ test("without setInputIgnored a round still works", async () => {
   life.dispose();
 });
 
-test("canHideAndSeek is true only while pet life is on, calm and not already in a round", async () => {
-  const { w, life } = await startRound();
-  assert.strictEqual(life.canHideAndSeek(), true);
-  w.world.level = "busy";
-  w.world.idleMs = 300;
-  assert.strictEqual(life.canHideAndSeek(), false, "busy");
-  w.world.level = "present";
-  w.world.idleMs = 120000;
-  assert.strictEqual(life.canHideAndSeek(), true);
-  assert.strictEqual(life.hideAndSeek(), true);
-  assert.strictEqual(life.canHideAndSeek(), false, "a round is on");
-  life.setEnabled(false);
-  assert.strictEqual(life.canHideAndSeek(), false, "disabled");
-  const noFx = hideWorld({ playFx: undefined });
-  const l2 = createPetLife(noFx.deps);
-  l2.setEnabled(true);
-  assert.strictEqual(l2.canHideAndSeek(), false, "no effects channel");
-  l2.dispose();
-});
-
 // --- Pet-started rounds: the setting nyxPetPlayHide (off by default) ---
 
 const HOUR = 3600 * 1000;
@@ -707,4 +687,95 @@ test("with look art but the pet away from home there is no look", async () => {
   await w.advance(600);
   assert.deepStrictEqual(w.looks(), [], "the walk home is not interrupted by a look");
   life.dispose();
+});
+
+// --- Review fixes: leaving the hiding place, the menu request, reduced motion ---
+
+test("a closed gate (Sleep, a fullscreen app) mid-round puts the pet up on the window top, not left tucked over the window", async () => {
+  const { w, life } = await startRound();
+  life.hideAndSeek();
+  assert.ok(await advanceUntil(w.advance, () => hidden(w), 8000));
+  await w.advance(700);
+  assert.ok(w.world.bounds.y > 560, "tucked: " + w.world.bounds.y);
+  w.world.gate = false;
+  await w.advance(1200);
+  assert.deepStrictEqual(clipOf(w.fx), []);
+  assert.strictEqual(w.inputCalls[w.inputCalls.length - 1], false);
+  assert.ok(w.world.bounds.y <= 500 + 2, "on the window top, feet at 700: " + w.world.bounds.y);
+  w.world.gate = true;
+  assert.ok(await advanceUntil(w.advance, () => w.world.bounds.x === 500 && w.world.bounds.y === 840 && w.world.state === "idle", 60000, 100), "and home when the gate opens");
+  assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 0]);
+  life.dispose();
+});
+
+test("busy mid-round puts the pet on the window top before it goes home", async () => {
+  const { w, life } = await startRound();
+  life.hideAndSeek();
+  assert.ok(await advanceUntil(w.advance, () => hidden(w), 8000));
+  await w.advance(700);
+  w.world.level = "busy";
+  w.world.idleMs = 300;
+  assert.ok(await advanceUntil(w.advance, () => w.inputCalls[w.inputCalls.length - 1] === false, 2000, 25));
+  assert.ok(w.world.bounds.y <= 500 + 12, "on the window top, not walked home from under its edge: " + w.world.bounds.y);
+  life.dispose();
+});
+
+test("a drag mid-round does not move the pet: the owner has hold of it", async () => {
+  const { w, life } = await startRound();
+  life.hideAndSeek();
+  assert.ok(await advanceUntil(w.advance, () => hidden(w), 8000));
+  await w.advance(700);
+  const before = { ...w.world.bounds };
+  life.onDragStart();
+  w.world.gate = false; // the gate stays closed while the owner holds the pet
+  await w.advance(1500);
+  assert.deepStrictEqual(w.world.bounds, before);
+  assert.deepStrictEqual(clipOf(w.fx), []);
+  assert.strictEqual(w.inputCalls[w.inputCalls.length - 1], false);
+  life.dispose();
+});
+
+test("a pet-started round never happens under reduced motion: it would jump unprompted", async () => {
+  const { w, life } = await playWorld({ playHide: () => true, reducedMotion: () => true });
+  await w.advance(20 * 60 * 1000);
+  assert.strictEqual(life.stats().rounds, 0);
+  assert.deepStrictEqual(w.fx.filter((e) => e.kind === "clip"), []);
+  life.dispose();
+});
+
+test("a Find me request from a menu is retried while the menu's own window still holds the focus", async () => {
+  let focused = true;
+  const { w, life } = await startRound({ canAnimate: () => !focused });
+  assert.strictEqual(life.requestHideAndSeek(), false, "refused for now");
+  await w.advance(600);
+  focused = false;
+  assert.ok(await advanceUntil(w.advance, () => hidden(w), 9000), "and taken up when the focus has gone");
+  assert.strictEqual(life.stats().rounds, 1);
+  life.dispose();
+});
+
+test("a Find me request that stays refused gives up after about two seconds and leaves no timer behind", async () => {
+  const { w, life } = await startRound({ canAnimate: () => false });
+  assert.strictEqual(life.requestHideAndSeek(), false);
+  assert.strictEqual(life.requestHideAndSeek(), false, "a second request does not stack a second retry");
+  await w.advance(3000);
+  assert.strictEqual(life.stats().rounds, 0);
+  const pending = () => life.stats().requestPending === true;
+  assert.strictEqual(pending(), false, "no retry left pending");
+  life.dispose();
+});
+
+test("a Find me request that is taken up at once starts exactly one round, and disabling pet life cancels a pending retry", async () => {
+  const { w, life } = await startRound();
+  assert.strictEqual(life.requestHideAndSeek(), true);
+  assert.strictEqual(life.requestHideAndSeek(), false, "a round is on");
+  await w.advance(1000);
+  assert.strictEqual(life.stats().rounds, 1);
+  life.dispose();
+  const off = await startRound({ canAnimate: () => false });
+  off.life.requestHideAndSeek();
+  off.life.setEnabled(false);
+  off.w.advance(3000);
+  assert.strictEqual(off.life.stats().rounds, 0);
+  assert.strictEqual(off.life.stats().requestPending, false);
 });

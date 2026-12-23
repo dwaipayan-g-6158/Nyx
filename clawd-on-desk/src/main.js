@@ -3237,8 +3237,11 @@ const _menuCtx = {
   ensureUserThemesDir: () => themeLoader.ensureUserThemesDir(),
   openSettingsWindow: () => openSettings(),
   openMinicpmChat: () => openMinicpmChat(),
-  findMe: () => { try { if (nyxPetLife) nyxPetLife.hideAndSeek(); } catch (err) { console.warn("Nyx: find me failed:", err && err.message); } },
-  canFindMe: () => { try { return !!nyxPetLife && nyxPetLife.canHideAndSeek(); } catch { return false; } },
+  // The request is retried for about two seconds: the menu's own window can still hold the focus when the click arrives.
+  findMe: () => { try { if (nyxPetLife) nyxPetLife.requestHideAndSeek(); } catch (err) { console.warn("Nyx: find me failed:", err && err.message); } },
+  // The setting, not the engine's state: a menu is built when the app starts and again only on a few events, so anything
+  // that changes by the second (typing, focus) would leave the item stale. The engine refuses when the moment is wrong.
+  canFindMe: () => _settingsController.get("nyxPetLife") !== false,
   // The call pill can hide to the tray; while a call is recorded the tray offers to show it again.
   isCallRecording: () => {
     const brief = nyxUi.modules.brief;
@@ -3983,6 +3986,10 @@ try {
       try { nyxPetBehaviors.refresh(); } catch (err) { console.warn("Nyx: pet behaviours refresh failed:", err && err.message); }
     });
   }
+  // Find me in the menus is greyed out while pet life is off.
+  _settingsController.subscribeKey("nyxPetLife", () => {
+    try { rebuildAllMenus(); } catch (err) { console.warn("Nyx: menu rebuild failed:", err && err.message); }
+  });
 } catch (err) {
   console.warn("Nyx: pet pref subscriptions failed:", err && err.message);
 }
