@@ -1498,6 +1498,7 @@ function createPetLife(deps) {
     isBusyMoving: () => !!(trip || homing || moving),
     hideAndSeek,
     canHideAndSeek,
+    isInRound: () => roundActive,
     stats: () => ({ rescues: stats.rescues, refusals: stats.refusals, rides: stats.rides, rounds: stats.rounds, zoomies: stats.zoomies, ladder: [...stats.ladder], polls: stats.polls, pollMs, pollMsP95: probeP95() }),
     dispose: () => setEnabled(false),
     _brain: brain,

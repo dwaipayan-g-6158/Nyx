@@ -4,6 +4,17 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-23
+
+### Added
+- **Find me** (the pet's right-click menu and the tray, right after Sleep). The pet jumps onto a window top, tucks behind that window's top edge and hides. It is never really behind the window: the pet window stays on top and clips the pet out of the window it hides behind and every window above it, so it cannot be lost under one. It peeks over the edge for a fifth of a second every 12 to 18 seconds. Move the cursor within 80 px of the part that shows and it hops out and waves; if you never find it, it comes out on its own after 20 to 60 seconds. No score, no message. Typing, a call, a drag, a display change, sleep, switching pet life off, or the hiding window moving, resizing, closing or minimizing ends the round at once and the pet comes back out and goes home. While it hides, the pet's input window ignores the mouse, so a click goes to the window it is behind. The item does nothing when no window is within the pet's reach.
+- **Let Nyx start hide and seek** (Settings > General, off by default). With it on, the pet starts a round itself in place of a trip, at most once in 48 hours, never on the Calm setting and never while you type. Rounds you start from the menu are not limited.
+- **Zoomies.** Six to ten seconds of runs back and forth along the ledge the pet stands on, with a lean at each stop, ending where they began. Once a calendar day, after you come back from being away or in the evening between 18:00 and 22:00, never on Calm and never while you type. With Reduce motion on, it is one hop in place. A ledge with less than 300 px to run on, or the cursor on it, skips them and the day is not used.
+- **The pet looks at the cursor.** With Cursor follow on, a theme that has look art and no eye tracking, and the pet idle at home, it looks toward the cursor while it is within about 300 px and stops beyond 360 px. Themes without look art keep the tilt they had.
+
+### Changed
+- With pet life on, a theme that has look art no longer tilts toward the cursor: the look replaces the tilt. With pet life off, or a theme without look art, the tilt is as before.
+
 ## [2.3.0] - 2026-12-23
 
 ### Added

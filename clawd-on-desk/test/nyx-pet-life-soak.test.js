@@ -13,6 +13,7 @@ const HOURS = Number(process.env.NYX_PET_SOAK_HOURS) || 24;
 const SEED = Number(process.env.NYX_PET_SOAK_SEED) || 20261223;
 const STEP_MS = 250;
 const PET = 200;
+const CLOCK_START = new Date(2026, 11, 23, 8, 0, 0).getTime();
 
 test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, display changes and sleep (seed ${SEED})`, { timeout: 600000 }, async (t) => {
   const rnd = mulberry32(SEED);
@@ -20,7 +21,9 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
   const logs = [];
   // What the renderer would be holding on the pet, from the effects the engine sends (src/nyx-pet-fx.js: windup and
   // topple are held until a landing or a reset, a fade stays until the next fade or a reset).
-  const fxState = { held: false, faded: false, count: 0 };
+  const fxState = { held: false, faded: false, clipped: false, count: 0 };
+  let inputIgnored = false; // the input window ignores the mouse (the pet is hiding)
+  let inputCalls = 0;
   const fxLog = [];
   const noteFx = (p) => {
     fxState.count++;
@@ -28,7 +31,8 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
     if (fxLog.length > 12) fxLog.shift();
     if (p.kind === "windup" || p.kind === "topple") fxState.held = true;
     else if (p.kind === "land") fxState.held = false;
-    else if (p.kind === "reset") { fxState.held = false; fxState.faded = false; }
+    else if (p.kind === "reset") { fxState.held = false; fxState.faded = false; fxState.clipped = false; }
+    else if (p.kind === "clip") fxState.clipped = Array.isArray(p.rects) && p.rects.length > 0;
     else if (p.kind === "fade") fxState.faded = p.to < 1;
   };
   let areas = WA;
@@ -39,7 +43,11 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
     getWorkAreas: () => areas,
     getCursor: () => w.world.cursor,
     playFx: noteFx,
+    setInputIgnored: (on) => { inputIgnored = on === true; inputCalls++; },
+    clock: () => new Date(CLOCK_START + w.deps.now()), // a day that starts at 08:00: it has an evening in it
+    cursorLook: () => true,
     rideWindows: () => SEED % 2 === 1, // odd seeds ride dragged windows, even seeds step off
+    playHide: () => SEED % 2 === 1, // and odd seeds let the pet start a round of hide and seek itself
     clampHome: (h) => ({ x: Math.min(Math.max(h.x, 0), right() - PET), y: Math.min(h.y, 840) }),
   });
   w.world.cursor = { x: 100, y: 100 };
@@ -78,10 +86,11 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
   };
 
   const total = HOURS * 3600000;
-  const next = { window: 0, cursor: 0, activity: range(60000, 600000), display: range(2, 5) * 3600000, suspend: range(2, 4) * 3600000, drag: range(40, 90) * 60000 };
+  const next = { window: 0, cursor: 0, round: range(10, 30) * 60000, activity: range(60000, 600000), display: range(2, 5) * 3600000, suspend: range(2, 4) * 3600000, drag: range(40, 90) * 60000 };
   let lastEventAt = 0;
   let busyFor = 0;
   let leftOn = 0; // steps in a row an idle pet has had an effect left on it
+  let clipLeft = 0; // steps in a row the pet has been clipped, or the input window ignored, with no round on
   let prevDist = 0;
   const dist = () => Math.hypot(w.world.bounds.x - w.world.home.x, w.world.bounds.y - w.world.home.y);
   const started = Date.now();
@@ -103,6 +112,10 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
       if (w.world.level === "present") setActivity(roll < 0.7 ? "busy" : "away");
       else setActivity("present");
       next.activity = now + (w.world.level === "busy" ? range(20000, 300000) : range(60000, 1200000));
+    }
+    if (now >= next.round) {
+      life.hideAndSeek(); // the owner chose Find me: refused when busy, away or with no window in reach
+      next.round = now + range(10, 30) * 60000;
     }
     if (now >= next.display) {
       areas = areas.length === 2 ? [WA[0]] : WA;
@@ -144,6 +157,10 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
     const airborne = /jump|fall/.test(w.world.shown[w.world.shown.length - 1] || "");
     leftOn = (fxState.held && !airborne) || (fxState.faded && w.world.state === "idle") ? leftOn + 1 : 0;
     assert.ok(leftOn < 4, `an effect is left on the pet at ${now} ms (held ${fxState.held}, faded ${fxState.faded}, art ${w.world.shown[w.world.shown.length - 1]})${context()}`);
+    // Hide and seek leaves nothing behind: a clip on the pet, or the input window ignoring the mouse, for a whole second
+    // after the round is over is a leak (the owner could not grab the pet, or the pet would stay half drawn).
+    clipLeft = !life.isInRound() && (fxState.clipped || inputIgnored) ? clipLeft + 1 : 0;
+    assert.ok(clipLeft < 4, `the pet is still clipped or its input window still ignores the mouse after a round, at ${now} ms (clip ${fxState.clipped}, input ignored ${inputIgnored})${context()}`);
     busyFor = w.world.level === "busy" ? busyFor + STEP_MS : 0;
     const d = dist();
     if (busyFor >= 2000 && now - lastEventAt > 6000) {
@@ -159,7 +176,10 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
   assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home, "home at the end");
   const stats = life.stats();
   assert.ok(!fxState.held && !fxState.faded, "no effect left on the resting pet at the end");
-  t.diagnostic(`${HOURS} simulated h in ${((Date.now() - started) / 1000).toFixed(1)} s; ${JSON.stringify(stats)}; effects ${fxState.count}; missteps ${logs.filter((m) => m.includes("misstep")).length}; ride ${SEED % 2 === 1 ? "on" : "off"}`);
+  assert.ok(!fxState.clipped && !inputIgnored, "no clip and a listening input window at the end");
+  if (HOURS >= 2) assert.ok(stats.rounds > 0, "the soak played hide and seek at least once");
+  if (HOURS >= 24) assert.ok(stats.zoomies > 0, "the soak had zoomies at least once");
+  t.diagnostic(`${HOURS} simulated h in ${((Date.now() - started) / 1000).toFixed(1)} s; ${JSON.stringify(stats)}; effects ${fxState.count}; missteps ${logs.filter((m) => m.includes("misstep")).length}; ride and pet-started rounds ${SEED % 2 === 1 ? "on" : "off"}; input toggles ${inputCalls}`);
   assert.deepStrictEqual(stats.ladder, [0, 0, 0, 0], "the watchdog never had to step in");
   const failed = logs.filter((m) => m.includes(" failed: "));
   assert.deepStrictEqual(failed, [], "no dependency call threw");
