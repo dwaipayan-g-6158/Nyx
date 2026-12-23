@@ -228,7 +228,7 @@ function createPaletteNatives(options = {}) {
 function create(deps) {
   // Late reads: main.js builds the host and the logger around registration.
   const lateHost = {
-    open: (id) => deps.host.open(id),
+    open: (id, opts) => deps.host.open(id, opts),
     close: (id) => deps.host.close(id),
     isOpen: (id) => deps.host.isOpen(id),
     broadcast: (domain, event, data) => deps.host.broadcast(domain, event, data),

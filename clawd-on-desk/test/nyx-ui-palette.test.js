@@ -391,3 +391,17 @@ test("create exposes the native actions as domain methods", () => {
   const mod = create({ host: makeHost() });
   for (const name of ["analyseDocument", "explainSnip", "createReminder", "openSettings", "openMemory"]) assert.equal(typeof mod.handlers[name], "function", name);
 });
+
+test("openMemory through create() keeps the section, closed or already open", () => {
+  const host = makeHost();
+  const calls = [];
+  let open = false;
+  host.open = (...args) => { calls.push(args); open = true; };
+  host.close = (id) => { calls.push(["close", id]); open = false; };
+  host.isOpen = () => open;
+  const mod = create({ host });
+  mod.handlers.openMemory();
+  mod.handlers.openMemory();
+  const memory = ["settings", { query: { section: "memory" } }];
+  assert.deepEqual(calls, [memory, ["close", "settings"], memory]);
+});
