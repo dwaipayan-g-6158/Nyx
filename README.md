@@ -97,7 +97,7 @@ Global shortcuts work from any app. Each can be changed or cleared in **Settings
 | Action | Default |
 | --- | --- |
 | Open or close the chat | `Ctrl+Shift+M` |
-| Show or hide thinking in the chat | `Ctrl+Shift+T` |
+| Show or hide thinking in the chat | Not set |
 | Start or stop voice input | `Ctrl+Shift+Space` |
 | Open the command palette | `Ctrl+Shift+Alt+Space` |
 | Show or hide the pet | `Ctrl+Shift+Alt+C` |

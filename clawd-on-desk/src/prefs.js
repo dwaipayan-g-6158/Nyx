@@ -46,7 +46,7 @@ const {
 const { DEFAULT_THEME_ID } = require("./default-theme");
 const { isMovementOverrideSlot } = require("./theme-schema");
 
-const CURRENT_VERSION = 12;
+const CURRENT_VERSION = 13;
 // Nyx 1.0 enum ids (plan A2 Tasks 1 and 4). Inlined here so prefs.js keeps no
 // dependency on the team modules; nyx-profile.js / nyx-personality.js should
 // import these rather than redefine them.
@@ -658,6 +658,14 @@ function migrate(raw) {
     if (!("theme" in out)) out.theme = "cybercat";
     out.autoUpdateCheck = false;
     out.version = 12;
+  }
+  // v12 -> v13: Ctrl+Shift+T reopens closed browser tabs, so "show or hide thinking" lost it as a default. The old
+  // default is stored in every file, so it is cleared here; a key the user chose is kept.
+  if (out.version < 13) {
+    if (out.shortcuts && out.shortcuts.toggleThinking === "CommandOrControl+Shift+T") {
+      out.shortcuts = { ...out.shortcuts, toggleThinking: null };
+    }
+    out.version = 13;
   }
   if ((typeof out.version === "number" ? out.version : 0) < CURRENT_VERSION) {
     out.version = CURRENT_VERSION;

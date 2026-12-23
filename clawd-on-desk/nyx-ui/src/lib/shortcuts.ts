@@ -81,7 +81,7 @@ export function formatPartial(modifiers: string[]): string {
 export const SHORTCUT_DEFAULTS = {
   togglePet: "CommandOrControl+Shift+Alt+C",
   toggleChat: "CommandOrControl+Shift+M",
-  toggleThinking: "CommandOrControl+Shift+T",
+  toggleThinking: null,
   pushToTalk: "CommandOrControl+Shift+Space",
   togglePalette: "CommandOrControl+Shift+Alt+Space",
   permissionAllow: "CommandOrControl+Shift+Y",

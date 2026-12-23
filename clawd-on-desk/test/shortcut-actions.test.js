@@ -49,7 +49,7 @@ describe("shortcut-actions metadata", () => {
       permissionAllow: "CommandOrControl+Shift+Y",
       permissionDeny: "CommandOrControl+Shift+N",
       toggleChat: "CommandOrControl+Shift+M",
-      toggleThinking: "CommandOrControl+Shift+T",
+      toggleThinking: null,
       pushToTalk: "CommandOrControl+Shift+Space",
       togglePalette: "CommandOrControl+Shift+Alt+Space",
     });
@@ -223,7 +223,7 @@ describe("normalizeShortcuts", () => {
         permissionAllow: "CommandOrControl+Shift+Y",
         permissionDeny: "CommandOrControl+Shift+N",
         toggleChat: "CommandOrControl+Shift+M",
-        toggleThinking: "CommandOrControl+Shift+T",
+        toggleThinking: null,
         pushToTalk: "CommandOrControl+Shift+Space",
         togglePalette: "CommandOrControl+Shift+Alt+Space",
       }
@@ -242,7 +242,7 @@ describe("normalizeShortcuts", () => {
         permissionAllow: null,
         permissionDeny: null,
         toggleChat: "CommandOrControl+Shift+M",
-        toggleThinking: "CommandOrControl+Shift+T",
+        toggleThinking: null,
         pushToTalk: "CommandOrControl+Shift+Space",
         togglePalette: "CommandOrControl+Shift+Alt+Space",
       }
@@ -272,7 +272,7 @@ describe("normalizeShortcuts", () => {
         permissionAllow: "CommandOrControl+Shift+Y",
         permissionDeny: "CommandOrControl+Shift+N",
         toggleChat: "CommandOrControl+Shift+M",
-        toggleThinking: "CommandOrControl+Shift+T",
+        toggleThinking: null,
         pushToTalk: "CommandOrControl+Shift+Space",
         togglePalette: "CommandOrControl+Shift+Alt+Space",
       }

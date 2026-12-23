@@ -684,7 +684,7 @@ describe("prefs.validate", () => {
       permissionAllow: "CommandOrControl+Shift+Y",
       permissionDeny: "CommandOrControl+Shift+N",
       toggleChat: "CommandOrControl+Shift+M",
-      toggleThinking: "CommandOrControl+Shift+T",
+      toggleThinking: null,
       pushToTalk: "CommandOrControl+Shift+Space",
       togglePalette: "CommandOrControl+Shift+Alt+Space",
     });
@@ -701,7 +701,7 @@ describe("prefs.validate", () => {
       permissionAllow: "CommandOrControl+Shift+Y",
       permissionDeny: "CommandOrControl+Shift+N",
       toggleChat: "CommandOrControl+Shift+M",
-      toggleThinking: "CommandOrControl+Shift+T",
+      toggleThinking: null,
       pushToTalk: "CommandOrControl+Shift+Space",
       togglePalette: "CommandOrControl+Shift+Alt+Space",
     });
@@ -720,7 +720,7 @@ describe("prefs.validate", () => {
       permissionAllow: "CommandOrControl+Shift+Y",
       permissionDeny: "CommandOrControl+Shift+N",
       toggleChat: "CommandOrControl+Shift+M",
-      toggleThinking: "CommandOrControl+Shift+T",
+      toggleThinking: null,
       pushToTalk: "CommandOrControl+Shift+Space",
       togglePalette: "CommandOrControl+Shift+Alt+Space",
     });
@@ -739,7 +739,7 @@ describe("prefs.validate", () => {
       permissionAllow: "CommandOrControl+Shift+Y",
       permissionDeny: "CommandOrControl+Shift+N",
       toggleChat: "CommandOrControl+Shift+M",
-      toggleThinking: "CommandOrControl+Shift+T",
+      toggleThinking: null,
       pushToTalk: "CommandOrControl+Shift+Space",
       togglePalette: "CommandOrControl+Shift+Alt+Space",
     });
@@ -1684,13 +1684,13 @@ describe("prefs Nyx 1.0 keys", () => {
 });
 
 describe("prefs.migrate v11 → v12 (Nyx 1.0: cybercat pin, update checks off)", () => {
-  it("is CURRENT_VERSION 12", () => {
-    assert.strictEqual(prefs.CURRENT_VERSION, 12);
+  it("is CURRENT_VERSION 13", () => {
+    assert.strictEqual(prefs.CURRENT_VERSION, 13);
   });
 
   it("turns automatic update checks off for an upgrading profile", () => {
     const validated = prefs.validate(prefs.migrate({ version: 11, autoUpdateCheck: true, theme: "calico" }));
-    assert.strictEqual(validated.version, 12);
+    assert.strictEqual(validated.version, prefs.CURRENT_VERSION);
     assert.strictEqual(validated.autoUpdateCheck, false);
   });
 
@@ -1709,5 +1709,21 @@ describe("prefs.migrate v11 → v12 (Nyx 1.0: cybercat pin, update checks off)",
     const upgraded = prefs.migrate({ version: 12, autoUpdateCheck: true });
     assert.strictEqual(upgraded.autoUpdateCheck, true);
     assert.strictEqual("theme" in upgraded, false);
+  });
+});
+
+describe("v13 frees Ctrl+Shift+T", () => {
+  const thinking = (version, accelerator) =>
+    prefs.validate(prefs.migrate({ version, shortcuts: { toggleThinking: accelerator } })).shortcuts.toggleThinking;
+
+  it("clears the old default", () => {
+    assert.strictEqual(thinking(12, "CommandOrControl+Shift+T"), null);
+    const fixture = require("./fixtures/profile-0.19.2/clawd-prefs.json");
+    assert.strictEqual(prefs.validate(prefs.migrate(structuredClone(fixture))).shortcuts.toggleThinking, null);
+  });
+
+  it("keeps a key the owner chose, and leaves a v13 file alone", () => {
+    assert.strictEqual(thinking(12, "CommandOrControl+Shift+K"), "CommandOrControl+Shift+K");
+    assert.strictEqual(thinking(13, "CommandOrControl+Shift+T"), "CommandOrControl+Shift+T");
   });
 });

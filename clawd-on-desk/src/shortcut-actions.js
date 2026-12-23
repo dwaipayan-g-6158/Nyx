@@ -32,7 +32,7 @@
     }),
     toggleThinking: Object.freeze({
       persistent: true,
-      defaultAccelerator: "CommandOrControl+Shift+T",
+      defaultAccelerator: null,
       labelKey: "shortcutLabelToggleThinking",
     }),
     pushToTalk: Object.freeze({
