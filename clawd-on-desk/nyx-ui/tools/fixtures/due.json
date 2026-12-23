@@ -1,0 +1,21 @@
+{
+  "tasks.dueState": [
+    {
+      "id": "t1",
+      "text": "Call the platform team about the release",
+      "due": 1893492000000,
+      "done": false,
+      "source": "manual",
+      "createdAt": 1893490000000
+    },
+    {
+      "id": "t2",
+      "text": "Stretch",
+      "due": 1893492000000,
+      "done": false,
+      "source": "manual",
+      "createdAt": 1893490000000,
+      "repeat": "daily"
+    }
+  ]
+}

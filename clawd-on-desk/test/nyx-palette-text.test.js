@@ -148,3 +148,7 @@ test("a plain result has no repeat key", () => {
   assert.equal("repeat" in parseDue("send deck tomorrow at 9am", NOW), false);
   assert.equal("repeat" in parseDue("call Sam tomorrow", NOW), false);
 });
+
+test("a time said before the task leaves no stray 'to'", () => {
+  assert.equal(parseDue("remind me in 5 minutes to call Ana", 0).text, "call Ana");
+});

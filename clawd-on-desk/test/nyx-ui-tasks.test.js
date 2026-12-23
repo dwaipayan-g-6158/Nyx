@@ -6,9 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { createStore } = require("../src/nyx-store");
-const { EventEmitter } = require("node:events");
-const { create, createTasksService, createTaskScheduler, createDefaultNotify, nextOccurrence } = require("../src/nyx-ui-tasks");
-const { resetNyxBrandIcon } = require("../src/nyx-brand-icon");
+const { create, createTasksService, createTaskScheduler, nextOccurrence } = require("../src/nyx-ui-tasks");
 const tools = require("../src/nyx-tools");
 
 const NOW = 1_800_000_000_000;
@@ -286,168 +284,79 @@ test("start does not bind when the migration cannot write; a successful start ke
   assert.equal(fs.existsSync(path.join(ok.dir, "nyx-reminders.json")), false, "the legacy file is not written");
 });
 
-test("without an injected notifier the Electron one is used lazily and a failure is logged, not thrown", t => {
-  const logs = [];
-  const { real, mod } = moduleSetup(t, { deps: { notify: undefined, log: (...a) => logs.push(a.join(" ")) } });
-  seed(real, [row("a", { due: Date.now() - 1000 })]);
-  assert.equal(mod.scheduler.tick(), 1);
-  assert.equal(logs.length, 1, "Notification is not available under node:test");
-  assert.match(logs[0], /notification failed/);
-});
+// ---- the reminder card ----
 
-test("reminders fire silently while a call is recorded (deps.isQuiet)", t => {
-  let quiet = true;
-  const got = [];
-  const { real, mod } = moduleSetup(t, { deps: { notify: (text, opts) => got.push([text, opts]), isQuiet: () => quiet } });
+function cardSetup(t, flags = {}) {
+  const r = { open: new Set(), visits: [], returns: [], moods: [], closed: null };
+  const host = {
+    open: id => { r.open.add(id); },
+    close: id => { if (r.open.delete(id) && r.closed) r.closed(id); },
+    isOpen: id => r.open.has(id),
+    onSurfaceClosed: fn => { r.closed = fn; return () => {}; },
+  };
+  const made = moduleSetup(t, { deps: {
+    host,
+    visitPet: who => { r.visits.push(who); return 0; },
+    returnPet: who => { r.returns.push(who); },
+    setMood: mood => { r.moods.push(mood); },
+    isDnd: () => !!flags.dnd,
+    isPetHidden: () => !!flags.hidden,
+    isFullscreen: () => !!flags.fullscreen,
+    isInMeeting: () => !!flags.meeting,
+    isQuiet: () => !!flags.quiet,
+  } });
+  made.mod.start();
   const due = Date.now() - 1000;
-  real.update(doc => { doc.tasks.push({ id: "q1", text: "call Ana", due, done: false, source: "manual", createdAt: 1 }); return doc; });
-  mod.scheduler.tick();
-  quiet = false;
-  real.update(doc => { doc.tasks.push({ id: "q2", text: "call Bo", due, done: false, source: "manual", createdAt: 2 }); return doc; });
-  mod.scheduler.tick();
-  assert.deepEqual(got, [["call Ana", { silent: true, ids: ["q1"] }], ["call Bo", { silent: false, ids: ["q2"] }]]);
-});
-
-// ---- the default reminder toast ----
-
-// A stand-in for Electron's Notification: an EventEmitter with show().
-function fakeNotifications() {
-  const shown = [];
-  class FakeNotification extends EventEmitter {
-    constructor(options) {
-      super();
-      this.options = options;
-      this.shows = 0;
-      shown.push(this);
-    }
-    show() { this.shows += 1; }
-  }
-  return { Notification: FakeNotification, shown };
+  made.real.update(doc => { doc.tasks.push({ id: "c1", text: "call Ana", due, done: false, source: "manual", createdAt: 1 }); return doc; });
+  return { ...made, r };
 }
 
-test("the reminder toast shows the task text", () => {
-  const { Notification, shown } = fakeNotifications();
-  const icon = { image: true };
-  const notify = createDefaultNotify({ Notification, icon });
-  notify("Call Ana");
-  assert.equal(shown.length, 1);
-  assert.deepEqual(shown[0].options, { title: "Nyx reminder", body: "Call Ana", silent: false, icon });
-  assert.equal(shown[0].shows, 1);
-});
-
-test("clicking it calls onClick with the text", () => {
-  const { Notification, shown } = fakeNotifications();
-  const clicks = [];
-  const notify = createDefaultNotify({ Notification, onClick: text => clicks.push(text) });
-  notify("Call Ana");
-  notify("Pay rent");
-  shown[1].emit("click");
-  assert.deepEqual(clicks, ["Pay rent"]);
-  shown[0].emit("click");
-  assert.deepEqual(clicks, ["Pay rent", "Call Ana"]);
-});
-
-test("it keeps a reference to a shown toast until click, close or failed", () => {
-  const { Notification, shown } = fakeNotifications();
-  const notify = createDefaultNotify({ Notification, onClick: () => {} });
-  assert.equal(notify.live, 0);
-  notify("a");
-  notify("b");
-  notify("c");
-  notify("d");
-  assert.equal(notify.live, 4);
-  shown[0].emit("click");
-  assert.equal(notify.live, 3);
-  shown[1].emit("close");
-  assert.equal(notify.live, 2);
-  shown[2].emit("failed");
-  assert.equal(notify.live, 1);
-  shown[0].emit("close");
-  assert.equal(notify.live, 1, "a second event for the same toast releases nothing else");
-  assert.throws(() => { notify.live = 9; }, TypeError, "live is read-only");
-});
-
-test("it keeps at most ten live toasts, dropping the oldest", () => {
-  const { Notification, shown } = fakeNotifications();
-  const clicks = [];
-  const notify = createDefaultNotify({ Notification, onClick: text => clicks.push(text) });
-  for (let i = 0; i < 12; i += 1) notify("t" + i);
-  assert.equal(notify.live, 10);
-  shown[11].emit("click");
-  assert.equal(notify.live, 9);
-  assert.deepEqual(clicks, ["t11"]);
-});
-
-test("a toast that fails while it is being shown is released", () => {
-  const { Notification, shown } = fakeNotifications();
-  Notification.prototype.show = function show() { this.emit("failed", {}, "no toast support"); };
-  const notify = createDefaultNotify({ Notification });
-  notify("a");
-  assert.equal(shown.length, 1);
-  assert.equal(notify.live, 0);
-});
-
-test("a toast whose show() throws is released before the error goes on", () => {
-  const { Notification, shown } = fakeNotifications();
-  const notify = createDefaultNotify({ Notification });
-  notify("kept");
-  assert.equal(notify.live, 1);
-  Notification.prototype.show = function show() { throw new Error("no toast support"); };
-  assert.throws(() => notify("broken"), /no toast support/);
-  assert.equal(shown.length, 2);
-  assert.equal(notify.live, 1, "only the toast that could not be shown is dropped");
-});
-
-test("it works without onClick", () => {
-  const { Notification, shown } = fakeNotifications();
-  const notify = createDefaultNotify({ Notification });
-  notify("Call Ana");
-  assert.doesNotThrow(() => shown[0].emit("click"));
-  assert.equal(notify.live, 0);
-});
-
-test("a throwing onClick does not escape the click event", () => {
-  const { Notification, shown } = fakeNotifications();
-  const notify = createDefaultNotify({ Notification, onClick: () => { throw new Error("no window"); } });
-  notify("Call Ana");
-  assert.doesNotThrow(() => shown[0].emit("click"));
-  assert.equal(notify.live, 0);
-});
-
-test("it is silent when opts.silent", () => {
-  const { Notification, shown } = fakeNotifications();
-  const notify = createDefaultNotify({ Notification });
-  notify("loud");
-  notify("quiet", { silent: true });
-  notify("loud again", { silent: false });
-  assert.deepEqual(shown.map(toast => toast.options.silent), [false, true, false]);
-});
-
-test("without an injected notifier a due task shows the Electron toast and a click goes to deps.onNotifyClick", t => {
-  const key = require.resolve("electron");
-  const had = require.cache[key];
-  const { Notification, shown } = fakeNotifications();
-  let reads = 0;
-  const exports = { get Notification() { reads += 1; return Notification; }, nativeImage: { createFromPath: () => ({ isEmpty: () => false }) } };
-  require.cache[key] = { id: key, filename: key, loaded: true, exports };
-  resetNyxBrandIcon();
-  t.after(() => {
-    if (had) require.cache[key] = had;
-    else delete require.cache[key];
-    resetNyxBrandIcon();
-  });
-  const clicks = [];
-  const { real, mod } = moduleSetup(t, { deps: { notify: undefined, onNotifyClick: text => clicks.push(text) } });
-  const due = Date.now() - 1000;
-  real.update(doc => { doc.tasks.push({ id: "w1", text: "call Ana", due, done: false, source: "manual", createdAt: 1 }); return doc; });
+test("a due reminder brings the pet with a card, and no Windows notification", t => {
+  const { mod, r } = cardSetup(t);
   mod.scheduler.tick();
-  real.update(doc => { doc.tasks.push({ id: "w2", text: "pay rent", due, done: false, source: "manual", createdAt: 2 }); return doc; });
+  assert.deepEqual([r.open.has("due"), r.visits, r.moods], [true, ["tasks"], ["reminder"]]);
+  assert.deepEqual(mod.handlers.dueState().map(x => x.text), ["call Ana"]);
+});
+
+test("a reminder is held while the pet cannot show it and fires when it can", t => {
+  for (const name of ["dnd", "hidden", "fullscreen", "meeting", "quiet"]) {
+    const flags = { [name]: true };
+    const { mod, r } = cardSetup(t, flags);
+    assert.equal(mod.scheduler.tick(), 0, name);
+    assert.equal(r.open.size, 0, name);
+    flags[name] = false;
+    mod.scheduler.tick();
+    assert.equal(r.open.has("due"), true, name);
+  }
+});
+
+test("Done, Snooze and Dismiss empty the card and send the pet home", t => {
+  for (const act of [
+    mod => mod.handlers.dueDone("c1"),
+    mod => mod.handlers.dueSnooze({ id: "c1", until: Date.now() + 10 * MIN }),
+    mod => mod.handlers.dueDismiss(),
+  ]) {
+    const { mod, r } = cardSetup(t);
+    mod.scheduler.tick();
+    act(mod);
+    assert.equal(r.open.has("due"), false);
+    assert.ok(r.returns.includes("tasks"));
+    mod.scheduler.tick();
+    assert.equal(r.open.has("due"), false, "it does not come back");
+  }
+});
+
+test("a meeting card takes over, and the reminder card returns when it closes", t => {
+  const { mod, r } = cardSetup(t);
   mod.scheduler.tick();
-  assert.deepEqual(shown.map(toast => [toast.options.title, toast.options.body]), [["Nyx reminder", "call Ana"], ["Nyx reminder", "pay rent"]]);
-  assert.equal(reads, 1, "one notifier is built and reused, so its toast references outlive a single tick");
-  shown[1].emit("click");
-  shown[0].emit("click");
-  assert.deepEqual(clicks, ["pay rent", "call Ana"]);
+  r.open.add("meeting");
+  r.open.delete("due");
+  r.closed("due");
+  mod.scheduler.tick();
+  assert.equal(r.open.has("due"), false);
+  r.open.delete("meeting");
+  mod.scheduler.tick();
+  assert.equal(r.open.has("due"), true);
 });
 
 // ---- repeat, edit, snooze, skip and undo ----
@@ -707,15 +616,4 @@ test("openWindow opens a new window on the fired tasks and pushes them to one th
   mod.openWindow();
   assert.deepEqual(calls.filter(c => c[0] !== "isOpen"), [["open", "reminders", undefined]]);
   assert.throws(() => moduleSetup(t).mod.openWindow(), /not ready/);
-});
-
-test("clicking a toast passes the ids it was shown for", () => {
-  const { Notification, shown } = fakeNotifications();
-  const clicks = [];
-  const notify = createDefaultNotify({ Notification, onClick: (text, ids) => clicks.push([text, ids]) });
-  notify("Call Ana", { ids: ["a"] });
-  notify("Pay rent");
-  shown[0].emit("click");
-  shown[1].emit("click");
-  assert.deepEqual(clicks, [["Call Ana", ["a"]], ["Pay rent", undefined]]);
 });

@@ -11,6 +11,8 @@ const TEAMS_VIEWS = new Set([
   "chat", "activity", "calendar", "teams", "calls", "files", "apps", "communities", "onedrive", "settings", "microsoft teams",
 ]);
 const BROWSERS = new Set(["chrome.exe", "msedge.exe", "firefox.exe", "brave.exe"]);
+// A browser window stays when its meeting tab is left, so its title has to keep saying it.
+const LEFT_MS = 120000;
 const ZOHO_EXCLUDE = ["sign in", "schedule", "recordings", "google search"];
 
 function matchMeeting(win) {
@@ -45,7 +47,10 @@ function create(deps) {
     try {
       if (current) {
         const seen = deps.probe.inspect(current.handle);
-        if (seen && seen.alive) current.goneSince = null;
+        if (seen && seen.alive) {
+          current.goneSince = null;
+          if (matchMeeting({ exe: current.exe, title: seen.title })) current.matchedAt = now();
+        }
         else if (current.goneSince == null) current.goneSince = now();
         if (current.goneSince != null && now() - current.goneSince > endGraceMs) {
           const ended = { app: current.app, id: current.id, reason: "closed" };
@@ -59,7 +64,7 @@ function create(deps) {
       if (!fg || forgotten.has(fg.id)) return;
       const m = matchMeeting(fg);
       if (!m) return;
-      current = { app: m.app, id: fg.id, handle: fg.handle, goneSince: null };
+      current = { app: m.app, id: fg.id, handle: fg.handle, goneSince: null, exe: fg.exe, matchedAt: now() };
       deps.onMeeting({ app: m.app, id: fg.id, handle: fg.handle });
     } catch {
       // A probe hiccup skips this tick.
@@ -78,6 +83,8 @@ function create(deps) {
       timer = null;
     },
     current: () => (current ? { app: current.app, id: current.id } : null),
+    // Whether the owner still seems to be in it (reminders are held while so).
+    inMeeting: () => !!current && (!BROWSERS.has(String(current.exe).toLowerCase()) || now() - current.matchedAt <= LEFT_MS),
     forget(id) {
       forgotten.add(String(id));
     },

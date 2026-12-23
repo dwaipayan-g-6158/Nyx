@@ -93,3 +93,23 @@ test("a probe that throws does not break the tick", () => {
   const det = create({ probe: { foreground: () => { throw new Error("ffi"); }, inspect: () => ({ alive: false, title: "" }) }, onMeeting() {}, onEnded() {} });
   assert.doesNotThrow(() => det.tick());
 });
+
+test("a browser meeting tab that was left stops counting as a meeting; a Teams window keeps counting", () => {
+  for (const [exe, title, after] of [["msedge.exe", "Zoho Meeting - Weekly sync", false], ["ms-teams.exe", "Q3 review | Microsoft Teams", true]]) {
+    let t = 0;
+    let shown = title;
+    const det = create({ now: () => t, onMeeting: () => {}, onEnded: () => {}, probe: {
+      foreground: () => ({ id: "1", handle: 1, exe, title: shown }),
+      inspect: () => ({ alive: true, title: shown }),
+    } });
+    det.tick();
+    assert.equal(det.inMeeting(), true);
+    shown = "Inbox - Mail";
+    t += 60000; det.tick();
+    assert.equal(det.inMeeting(), true, "a short look elsewhere");
+    t += 120000; det.tick();
+    assert.equal(det.inMeeting(), after, exe);
+    shown = title; t += 3000; det.tick();
+    assert.equal(det.inMeeting(), true, "back on the meeting");
+  }
+});

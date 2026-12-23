@@ -40,10 +40,7 @@ const DOC_ACTIONS = Object.freeze(["summarize", "extract", "ask", "risks", "rewr
 const MAX_ASK_CHARS = 8000;
 const MAX_DOCUMENT_FILES = 8;
 const DEFAULT_CTX_TOKENS = 4096;
-const NARRATION_GAP_MS = 5000;
-const NARRATION_REPEAT_MS = 60000;
 const NARRATION_MAX_CHARS = 200;
-const KEEP_TOASTS = 10;
 // The radial ring fades out in 140 ms (nyx-ui-surfaces.js); the snip freezes the screen, so it starts after that.
 const SNIP_AFTER_RING_MS = 200;
 // Expired snips are deleted at start and then this often, so a Nyx that runs for weeks keeps none past three days.
@@ -59,8 +56,6 @@ function create(deps) {
   let sweepTimer = null;
   // The saved chat used last and when (this run only): the chat window resumes it when it opens again soon after.
   // New chat and deleting a chat clear it. Nothing about it is written to disk.
-  let lastToast = { text: "", at: -Infinity };
-  const toasts = new Set();
 
   // -- late values ------------------------------------------------------------
 
@@ -428,41 +423,11 @@ function create(deps) {
     return true;
   }
 
-  function defaultNotify({ title, body, onClick }) {
-    const { Notification } = require("electron");
-    if (!Notification || (typeof Notification.isSupported === "function" && !Notification.isSupported())) return;
-    const note = new Notification({ title, body, silent: true, icon: require("./nyx-brand-icon").nyxBrandIcon() });
-    // Electron drops a notification that nothing references before its click arrives.
-    toasts.add(note);
-    if (toasts.size > KEEP_TOASTS) toasts.delete(toasts.values().next().value);
-    const done = () => toasts.delete(note);
-    note.on("click", () => { done(); onClick(); });
-    note.on("close", done);
-    note.on("failed", done);
-    note.show();
-  }
-
-  // Returns true when the line was delivered to the open chat or shown as a notification.
+  // A coding agent's one-line news, in the open chat only. With the chat closed the pet's own animation says it.
   function narrate(payload) {
     const text = payload && typeof payload.text === "string" ? payload.text.replace(/\s+/g, " ").trim().slice(0, NARRATION_MAX_CHARS) : "";
-    if (!text || !enabled()) return false;
-    if (controller && controller.isOpen()) {
-      deps.host.broadcast("chat", "narration", { text });
-      return true;
-    }
-    const at = typeof deps.now === "function" ? deps.now() : Date.now();
-    if (at - lastToast.at < NARRATION_GAP_MS || (text === lastToast.text && at - lastToast.at < NARRATION_REPEAT_MS)) return false;
-    try {
-      (typeof deps.notify === "function" ? deps.notify : defaultNotify)({
-        title: "Nyx",
-        body: text,
-        onClick: () => { if (typeof payload.onClick === "function") { try { payload.onClick(); } catch { /* the target is gone */ } } },
-      });
-    } catch (err) {
-      if (typeof deps.log === "function") deps.log("Nyx chat: narration notification failed:", err && err.message);
-      return false;
-    }
-    lastToast = { text, at };
+    if (!text || !enabled() || !controller || !controller.isOpen()) return false;
+    deps.host.broadcast("chat", "narration", { text });
     return true;
   }
 

@@ -107,7 +107,7 @@ function parseDue(input, now) {
   if (!typed) return { text: "", due: null };
   const none = { text: typed, due: null };
   const found = (match, due, repeat) => (due > now
-    ? { text: without(typed, match) || typed, due, ...(repeat ? { repeat } : {}) }
+    ? { text: (LEADING.test(String(input)) ? without(typed, match).replace(/^to\s+/i, "") : without(typed, match)) || typed, due, ...(repeat ? { repeat } : {}) }
     : none);
   const nextBefore = (match) => AFTER_NEXT.test(typed.slice(0, match.index));
 

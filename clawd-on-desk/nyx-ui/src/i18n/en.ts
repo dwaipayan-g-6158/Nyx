@@ -78,7 +78,7 @@ export const en = {
   "settings.privacy.updatesDesc": "Off by default. When on, Nyx asks GitHub for the latest version every 12 hours.",
   "settings.privacy.network": "Network",
   "settings.privacy.calendar": "Zoho Calendar",
-  "settings.privacy.calendarDesc": "Only if you add a calendar link under Reminders: Nyx downloads that calendar from Zoho every 15 minutes. Nothing is sent but the request for it.",
+  "settings.privacy.calendarDesc": "Only if you add a calendar link under Reminders: Nyx downloads that calendar from Zoho every 5 minutes. Nothing is sent but the request for it.",
 
   "settings.calls.title": "Call briefs",
   "settings.calls.subtitle": "Notes and follow-ups from your Teams and Zoho Meeting calls, kept on this PC.",
@@ -135,7 +135,7 @@ export const en = {
   "settings.calendar.connect": "Connect",
   "settings.calendar.connecting": "Connecting",
   "settings.calendar.connected": "Connected to {host}, link ending {tail}",
-  "settings.calendar.checked": "Last checked {when}. Nyx checks every 15 minutes.",
+  "settings.calendar.checked": "Last checked {when}. Nyx checks every 5 minutes.",
   "settings.calendar.notChecked": "Not checked yet.",
   "settings.calendar.checkNow": "Check now",
   "settings.calendar.remove": "Remove",

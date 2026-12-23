@@ -104,14 +104,14 @@ export type MemoryPort = {
 };
 export type TasksPort = {
   list(): Promise<Task[]>;
-  add(o: { text: string; due?: number; source?: "manual" | "brief" }): Promise<Task>;
-  toggle(id: string): Promise<Task>;
+  add(o: { text: string; due?: number; source?: "manual" | "brief"; repeat?: "daily" | "weekdays" | "weekly" | "monthly" }): Promise<Task>;  toggle(id: string): Promise<Task>;
   remove(id: string): Promise<void>;
 };
 export type ChatPorts = {
   chat: ChatApi;
   store: StorePort;
-  tasks: TasksPort;
+  // The chat alone reads the time out of a typed "remind me"; the Tasks panel has its own picker.
+  tasks: TasksPort & { parse(text: string): Promise<{ text: string; due: number | null; repeat?: "daily" | "weekdays" | "weekly" | "monthly" }> };
   memory: MemoryPort;
   mood: MoodPort;
   personality: { getInstructions(): Promise<string> };
@@ -125,6 +125,7 @@ export function createChatPorts(bridge: Pick<NyxBridge, "invoke">): ChatPorts {
     tasks: {
       list: () => call("tasks", "list"),
       add: (o) => call("tasks", "add", o),
+      parse: (text) => call("tasks", "parse", { text }),
       toggle: (id) => call("tasks", "toggle", id),
       remove: (id) => call("tasks", "remove", id),
     },

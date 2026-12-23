@@ -18,7 +18,9 @@ const FOCUS_MAX = 20;
 const SKIP_LIMIT = 5000;
 const REPEAT_DONE = "A repeating reminder can't be marked done: skip it, edit its repeat or delete it";
 const FLOOD = 3;
-const KEEP_TOASTS = 10;
+const CARD = "due";
+// While any of these holds, the pet cannot show a reminder, so it is held.
+const HOLD = ["isQuiet", "isInMeeting", "isDnd", "isPetHidden", "isFullscreen"];
 
 const taskId = () => "t-" + crypto.randomUUID();
 
@@ -228,8 +230,10 @@ function createTasksService({ store, now = Date.now, newId = taskId, emit = () =
 // written only when something fires (an idle tick reads the cache and writes nothing).
 // onChange runs after a tick that changed what the task list shows (a repeat moved on or a snooze ended); a plain
 // "notified" mark lives in the metadata and changes nothing a window displays.
-function createTaskScheduler({ store, notify, now = Date.now, log = () => {}, onChange = () => {} }) {
+function createTaskScheduler({ store, notify, now = Date.now, log = () => {}, onChange = () => {}, canFire = () => true }) {
   function tick(at = now()) {
+    // Nothing is marked while held, so a restart loses no reminder.
+    if (!canFire()) return 0;
     const doc = store.read();
     if (doc.meta.storeError) return 0;
     const marks = doc.meta.notified && typeof doc.meta.notified === "object" ? doc.meta.notified : {};
@@ -268,7 +272,7 @@ function createTaskScheduler({ store, notify, now = Date.now, log = () => {}, on
     if (listChanged) {
       try { onChange(); } catch (err) { log("Nyx tasks: could not announce the change:", err && err.message); }
     }
-    // The ids go with each message so a click on the toast can open the window on those tasks.
+    // The ids go with each message so the card can show those tasks.
     const messages = due.length > FLOOD
       ? [{ message: due.length + " tasks are due", ids: due.map(task => task.id) }]
       : due.map(task => ({ message: task.text, ids: [task.id] }));
@@ -278,35 +282,6 @@ function createTaskScheduler({ store, notify, now = Date.now, log = () => {}, on
     return due.length;
   }
   return { tick };
-}
-
-// The reminder toast. Silent while a call is recorded: the loopback track would record the chime.
-// A click calls onClick(text, ids), ids being the ids of the tasks the toast is about. Electron drops a notification that nothing references before its
-// click arrives, so shown toasts stay in a set until click, close or failed (at most KEEP_TOASTS).
-// `live` is the size of that set.
-function createDefaultNotify({ Notification, onClick, icon }) {
-  const toasts = new Set();
-  const notify = (text, opts) => {
-    const toast = new Notification({ title: "Nyx reminder", body: text, silent: !!(opts && opts.silent), icon });
-    toasts.add(toast);
-    if (toasts.size > KEEP_TOASTS) toasts.delete(toasts.values().next().value);
-    const done = () => toasts.delete(toast);
-    toast.on("click", () => {
-      done();
-      // An exception out of a main-process event handler opens Electron's error dialog.
-      try { if (typeof onClick === "function") onClick(text, opts && opts.ids); } catch { /* the window could not open */ }
-    });
-    toast.on("close", done);
-    toast.on("failed", done);
-    try {
-      toast.show();
-    } catch (err) {
-      done();
-      throw err;
-    }
-  };
-  Object.defineProperty(notify, "live", { get: () => toasts.size });
-  return notify;
 }
 
 const idOf = payload => (payload && typeof payload === "object" ? payload.id : payload);
@@ -319,29 +294,83 @@ function create(deps) {
     const send = deps.broadcast || (deps.host && deps.host.broadcast);
     if (send) send("tasks", event, payload);
   };
-  const service = createTasksService({ store, emit: broadcast });
-  // Built on first use, once: the toast set must outlive a single call.
-  let fallbackNotify = null;
-  const notify = (text, opts) => {
-    if (deps.notify) return deps.notify(text, opts);
-    if (!fallbackNotify) {
-      fallbackNotify = createDefaultNotify({
-        Notification: require("electron").Notification,
-        onClick: deps.onNotifyClick,
-        icon: require("./nyx-brand-icon").nyxBrandIcon(),
-      });
-    }
-    return fallbackNotify(text, opts);
+  const service = createTasksService({ store, emit: (event, payload) => { broadcast(event, payload); settle(); } });
+
+  // The reminder card: ids on it, or waiting for the pet. Kept in memory; a fired task stays open in the list.
+  const due = new Set();
+  let opening = false;
+  const host = () => (deps.host && typeof deps.host.isOpen === "function" ? deps.host : null);
+  // A missing or failing hook into the pet never stops a reminder.
+  const pet = (name, ...args) => {
+    try { return typeof deps[name] === "function" ? deps[name](...args) : undefined; } catch (err) { log("Nyx tasks:", name, "failed", err && err.message); return undefined; }
   };
+  const setMood = mood => {
+    try { (deps.setMood || require("./nyx-mood").setMood)(mood); } catch { /* the pet keeps its mood */ }
+  };
+  // Not over a meeting card: they open in the same place.
+  const canShow = () => !HOLD.some(name => pet(name) === true) && !(host() && host().isOpen("meeting"));
+  const cardTasks = () => (due.size ? service.list().filter(task => due.has(task.id) && !task.done) : []);
+  function push() {
+    const send = deps.broadcast || (deps.host && deps.host.broadcast);
+    if (send && host() && host().isOpen(CARD)) send("tasks", "due", cardTasks());
+  }
+
+  // Empties the card once nothing on it is open any more.
+  function settle() {
+    if (!due.size) return;
+    if (cardTasks().length) push();
+    else clearCard();
+  }
+
+  function clearCard() {
+    due.clear();
+    if (host() && host().isOpen(CARD)) host().close(CARD);
+    pet("returnPet", "tasks");
+    setMood("idle");
+  }
+
+  function raise() {
+    if (!host() || opening || host().isOpen(CARD) || !cardTasks().length || !canShow()) return;
+    const open = () => {
+      opening = false;
+      if (!cardTasks().length || !canShow()) return;
+      try { host().open(CARD); setMood("reminder"); } catch (err) { log("Nyx tasks: the reminder card did not open:", err && err.message); }
+    };
+    const travel = Number(pet("visitPet", "tasks")) || 0;
+    if (travel > 0) {
+      opening = true;
+      (deps.setTimeout || setTimeout)(open, travel);
+    } else open();
+  }
+
+  function handled(id, change) {
+    change();
+    due.delete(id);
+    if (!due.size) clearCard();
+    else settle();
+    return cardTasks();
+  }
   const scheduler = createTaskScheduler({
     store,
-    notify: (text, ids) => notify(text, { silent: typeof deps.isQuiet === "function" && deps.isQuiet() === true, ids }),
+    canFire: canShow,
+    notify: (text, ids) => {
+      if (deps.notify) deps.notify(text, { ids });
+      for (const id of ids) due.add(id);
+      push();
+    },
     log,
     // The tick moves a repeating reminder on in the store; an open Reminders window is told so it does not keep the old run.
     onChange: () => broadcast("changed", service.list()),
   });
+  // The 10 second tick also raises a card that a meeting card had pushed aside.
+  const fire = scheduler.tick;
+  scheduler.tick = at => {
+    const fired = fire(at);
+    raise();
+    return fired;
+  };
 
-  // Opens the Reminders window, on the given tasks when a toast was clicked: a new window gets ?focus=<id,id>, an open one a push.
+  // Opens the Reminders window, on the given tasks: a new window gets ?focus=<id,id>, an open one a push.
   function openWindow(focus) {
     const host = deps.host;
     if (!host || typeof host.open !== "function") throw new Error("The window host is not ready");
@@ -366,6 +395,10 @@ function create(deps) {
       restore: payload => service.restore(payload),
       parse: payload => service.parse(payload),
       remove: payload => service.remove(idOf(payload)),
+      dueState: () => cardTasks(),
+      dueDone: payload => handled(idOf(payload), () => service.toggle(idOf(payload))),
+      dueSnooze: payload => handled(idOf(payload), () => service.snooze(payload)),
+      dueDismiss: () => { clearCard(); return []; },
       openWindow: payload => {
         openWindow(payload && payload.focus);
         return { ok: true };
@@ -389,8 +422,14 @@ function create(deps) {
         return;
       }
       tools.bindTasks({ service, scheduler });
+      if (deps.host && typeof deps.host.onSurfaceClosed === "function") {
+        deps.host.onSurfaceClosed(id => {
+          // A meeting card closes this one to take its place; anything else that closes it is the owner.
+          if (id === CARD && due.size && !deps.host.isOpen("meeting")) clearCard();
+        });
+      }
     },
   };
 }
 
-module.exports = { create, createTasksService, createTaskScheduler, createDefaultNotify, nextOccurrence };
+module.exports = { create, createTasksService, createTaskScheduler, nextOccurrence };

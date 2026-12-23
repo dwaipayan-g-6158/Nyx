@@ -1,0 +1,11 @@
+/* The card for the owner's own reminders. The window is opaque, frameless and always on top; the page fills it. */
+[data-nyx-surface="due"] {
+  height: 100vh;
+  overflow: hidden;
+  background: var(--nyx-surface);
+  border: 1px solid var(--nyx-border);
+}
+
+[data-nyx-surface="due"] .due-list > li + li {
+  border-top: 1px solid var(--nyx-border);
+}

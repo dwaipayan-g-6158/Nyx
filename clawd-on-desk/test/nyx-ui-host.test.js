@@ -469,7 +469,7 @@ test("an external surface calls its registered opener instead of creating a wind
 
 test("every surface definition is complete and matches its team plan", () => {
   const { SURFACES } = require("../src/nyx-ui-surfaces");
-  assert.deepEqual(Object.keys(SURFACES).sort(), ["brief", "call", "chat", "classic-settings", "dropcard", "gallery", "hello", "meeting", "onboarding", "palette", "radial", "reminders", "settings"]);
+  assert.deepEqual(Object.keys(SURFACES).sort(), ["brief", "call", "chat", "classic-settings", "dropcard", "due", "gallery", "hello", "meeting", "onboarding", "palette", "radial", "reminders", "settings"]);
   for (const [id, def] of Object.entries(SURFACES)) {
     assert.equal(Object.isFrozen(def), true, id);
     if (def.external) continue;

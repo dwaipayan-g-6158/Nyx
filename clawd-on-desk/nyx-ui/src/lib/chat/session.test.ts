@@ -5,7 +5,7 @@ import { createConversations } from "./conversations";
 import type { ChatPorts } from "./ports";
 import { createMoodDriver } from "./mood";
 import { estimateTokens } from "./context";
-import { createSession, INCOGNITO_REMEMBER, REMEMBER_FAILED, sessionSubmit, voiceMaySend, type SessionState } from "./session";
+import { createSession, INCOGNITO_REMEMBER, INCOGNITO_REMIND, REMIND_NEEDS_TIME, REMEMBER_FAILED, sessionSubmit, voiceMaySend, type SessionState } from "./session";
 import { snipTurn } from "./snip";
 import { createSpeaker } from "./speaker";
 import { createVoiceLoop, NO_SPEECH_MS } from "./voice-loop";
@@ -240,6 +240,41 @@ describe("createSession", () => {
     const failing = setup({ memory: { add: vi.fn(async () => { throw new Error("full"); }) } });
     await failing.s.send("remember I like tea");
     expect(failing.last().content).toBe(REMEMBER_FAILED);
+  });
+
+  it('"remind me" saves a reminder with the host\'s reading of the time, without asking the model', async () => {
+    const { s, ports, side, last } = setup();
+    const add = vi.fn(async () => ({}));
+    const due = new Date(2026, 11, 24, 15, 0).getTime();
+    (ports as { tasks: unknown }).tasks = { parse: vi.fn(async () => ({ text: "call Ana", due, repeat: "daily" })), add };
+    await s.send("Please remind me to call Ana daily at 3pm");
+    expect(add).toHaveBeenCalledWith({ text: "call Ana", due, repeat: "daily" });
+    expect(last().content).toContain("call Ana");
+    expect(side.requests).toHaveLength(0);
+  });
+
+  it('"remind me" without a time saves nothing and says so; incognito saves nothing', async () => {
+    const add = vi.fn(async () => ({}));
+    const tasks = { parse: vi.fn(async () => ({ text: "call Ana", due: null })), add };
+    const open = setup();
+    (open.ports as { tasks: unknown }).tasks = tasks;
+    await open.s.send("remind me to call Ana");
+    expect(open.last().content).toBe(REMIND_NEEDS_TIME);
+    const hidden = setup({ incognito: true });
+    (hidden.ports as { tasks: unknown }).tasks = tasks;
+    await hidden.s.send("remind me to call Ana at 3pm");
+    expect(hidden.last().content).toBe(INCOGNITO_REMIND);
+    expect(add).not.toHaveBeenCalled();
+  });
+
+  it('a question that starts "remind me" goes to the model and saves nothing', async () => {
+    const { s, ports, side } = setup();
+    const tasks = { parse: vi.fn(async () => ({ text: "", due: null })), add: vi.fn() };
+    (ports as { tasks: unknown }).tasks = tasks;
+    await s.send("Remind me what a monad is");
+    await s.send("Remind me about closures");
+    expect(side.requests).toHaveLength(2);
+    expect(tasks.add).not.toHaveBeenCalled();
   });
 
   it("a rejecting recallCandidates, observe or personality never fails the turn", async () => {

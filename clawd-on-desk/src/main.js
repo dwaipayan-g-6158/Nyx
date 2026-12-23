@@ -357,6 +357,7 @@ let nyxPetBehaviors = null;
 let petHop = null;
 let petVisit = null; // the pet comes to the pointer for a meeting (a second use of nyx-pet-hop.js)
 const PET_VISIT_MS = 700;
+let petVisitOwner = null;
 let nyxPetLife = null; // src/nyx-pet-life.js, created after the roam module
 let nyxPetGateWatcher = null;
 let nyxLastForegroundFullscreen = false; // recorded by the topmost watchdog's probe calls
@@ -715,19 +716,6 @@ const nyxUiDeps = {
   getPrefs: () => _settingsController.getSnapshot(),
   // Called as the chat window opens (nyx-ui-chat.js); late-bound, the HUD is created further down.
   onChatOpen: () => { if (hudChatGuard) hudChatGuard.onChatOpen(); },
-  // A clicked reminder toast (nyx-ui-tasks.js): the Reminders window opens on the tasks the toast was about.
-  // If it cannot open, the new chat opens on the task's text, or the old chat (without the text) with the nyxUiChat flag off.
-  onNotifyClick: (text, ids) => {
-    try {
-      nyxUi.modules.tasks.openWindow(ids);
-      return;
-    } catch (err) {
-      console.warn("Nyx UI: the reminders window did not open:", err && err.message);
-    }
-    const chat = nyxChat();
-    if (chat) chat.openWithNote("Reminder: " + text);
-    else openMinicpmChat();
-  },
   // True while a call is recorded (plan C2 request 9): reminders and voice replies stay silent.
   isQuiet: () => {
     const brief = nyxUi.modules.brief;
@@ -745,8 +733,12 @@ const nyxUiDeps = {
     if (!info || _mini.getMiniMode()) { win.webContents.send("pet:countdown", null); return; }
     win.webContents.send("pet:countdown", { ...info, pet: petArtInWindow() });
   },
-  visitPet: () => visitPetForMeeting(),
-  returnPet: () => { if (petVisit) petVisit.back(); },
+  // The meeting card and the reminder card share the visit; only whoever called the pet last sends it home.
+  visitPet: (who) => {
+    petVisitOwner = who;
+    return petVisit && petVisit.isHopped() ? 0 : visitPetForMeeting();
+  },
+  returnPet: (who) => { if (petVisit && who === petVisitOwner) petVisit.back(); },
 };
 const nyxUi = registerNyxUiDomains(nyxUiIpc, nyxUiDeps);
 
@@ -1924,20 +1916,10 @@ _minicpmChat = require("./minicpm-chat")({
       const chat = nyxChat();
       return chat ? chat.toggle() : undefined;
     },
-    // Coding-agent narration as a one-line toast in the new chat.
-    // chat.narrate shows the toast in an open chat and a quiet notification when it is closed.
-    // Clicking the notification jumps to the agent's terminal (or Codex thread), like a Session HUD
-    // row; a session that is gone or cannot be focused opens the Sessions Dashboard instead.
-    narrate: ({ text, sessionId }) => {
+    // Coding-agent narration as a one-line toast in the open chat.
+    narrate: ({ text }) => {
       const chat = nyxChat();
-      if (!chat) return false;
-      const id = typeof sessionId === "string" && sessionId ? sessionId : null;
-      return chat.narrate({
-        text,
-        onClick: () => {
-          if (!id || !focusDashboardSession(id, { requestSource: "narration-toast" })) showDashboard();
-        },
-      });
+      return chat ? chat.narrate({ text }) : false;
     },
     // A persona swap reaches the open chat: a notice, and a fresh model context.
     personaChanged: (info) => {

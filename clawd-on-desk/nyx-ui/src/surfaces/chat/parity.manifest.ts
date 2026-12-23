@@ -674,11 +674,9 @@ export const PARITY: ParityRow[] = [
     feature: "Narration opens the bubble by itself when it is closed",
     old: ["behaviour: narration opens the bubble"],
     status: "changed",
-    now: "A closed chat shows narration as a quiet system notification (no window, never takes focus; one per 5 s); clicking it opens the chat in Compact. An open chat still gets the one-line toast",
+    now: "A closed chat shows nothing: the pet's own animation says it, and Nyx sends no Windows notification. An open chat still gets the one-line toast",
     tests: [
-      "test/nyx-ui-chat.test.js::narration while the chat is closed is a quiet notification, never a window that takes focus",
-      "test/nyx-ui-chat.test.js::closed-chat narration is throttled, de-duplicated, bounded and ignored when empty or with the flag off",
-      "test/nyx-ui-chat.test.js::narration goes to the open chat window as chat:narration and shows no notification",
+      "test/nyx-ui-chat.test.js::narration while the chat is closed shows nothing: the pet already reacts to the agent",
     ],
   },
   {

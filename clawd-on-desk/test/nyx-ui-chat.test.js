@@ -780,36 +780,12 @@ test("narration goes to the open chat window as chat:narration and shows no noti
   assert.deepEqual(toasts, []);
 });
 
-test("narration while the chat is closed is a quiet notification, never a window that takes focus", () => {
-  const { mod, host, toasts, log } = narrationSetup();
-  assert.equal(mod.isOpen(), false);
-  assert.equal(mod.narrate({ text: "  Claude  needs\nyour answer  " }), true);
-  assert.equal(host.opened, 0, "the chat window stays closed");
-  assert.equal(toasts.length, 1);
-  assert.equal(toasts[0].title, "Nyx");
-  assert.equal(toasts[0].body, "Claude needs your answer");
-  assert.deepEqual(host.broadcasts, []);
-  assert.deepEqual(log.filter(([n]) => n.startsWith("legacy")), []);
-});
-
-test("clicking the narration toast runs the caller's onClick and never opens the chat", () => {
+test("narration while the chat is closed shows nothing: the pet already reacts to the agent", () => {
   const { mod, host, toasts } = narrationSetup();
-  let clicks = 0;
-  assert.equal(mod.narrate({ text: "Claude finished", onClick: () => { clicks += 1; } }), true);
-  toasts[0].onClick();
-  assert.equal(clicks, 1, "the caller's target (the agent's terminal) is used");
-  assert.equal(host.opened, 0, "no chat window repeating the line");
-  assert.deepEqual(host.broadcasts, []);
-});
-
-test("a narration toast without onClick, or whose onClick throws, opens nothing and does not throw", () => {
-  const { mod, host, toasts, clock } = narrationSetup();
-  assert.equal(mod.narrate({ text: "one" }), true);
-  clock.at += 10_000;
-  assert.equal(mod.narrate({ text: "two", onClick: () => { throw new Error("terminal gone"); } }), true);
-  toasts[0].onClick();
-  toasts[1].onClick();
+  assert.equal(mod.narrate({ text: "Claude needs your answer" }), false);
   assert.equal(host.opened, 0);
+  assert.deepEqual(host.broadcasts, []);
+  assert.deepEqual(toasts, []);
 });
 
 test("openWithNote opens a closed chat in compact mode with the note", async () => {
@@ -833,34 +809,6 @@ test("openWithNote with the flag off hands over to the old chat", () => {
   mod.openWithNote("Reminder: call Ana");
   assert.equal(host.opened, 0);
   assert.deepEqual(log.filter(([n]) => n.startsWith("legacy")), [["legacy.open"]]);
-});
-
-test("closed-chat narration is throttled, de-duplicated, bounded and ignored when empty or with the flag off", () => {
-  const { mod, toasts, clock } = narrationSetup();
-  assert.equal(mod.narrate({ text: "one" }), true);
-  clock.at += 1000;
-  assert.equal(mod.narrate({ text: "two" }), false, "inside the 5 s gap");
-  clock.at += 5000;
-  assert.equal(mod.narrate({ text: "one" }), false, "same text within a minute");
-  assert.equal(mod.narrate({ text: "three" }), true);
-  clock.at += 6000;
-  assert.equal(mod.narrate({ text: "x".repeat(500) }), true);
-  assert.equal(toasts.at(-1).body.length, 200);
-  for (const bad of [undefined, null, {}, { text: "" }, { text: "   " }, { text: 5 }]) {
-    clock.at += 10_000;
-    assert.equal(mod.narrate(bad), false);
-  }
-  assert.equal(toasts.length, 3);
-  const off = narrationSetup({ getPrefs: () => ({ nyxUiChat: false }) });
-  assert.equal(off.mod.narrate({ text: "nope" }), false);
-  assert.deepEqual(off.toasts, []);
-});
-
-test("a notification that cannot be shown does not throw into the narration queue", () => {
-  const logged = [];
-  const { mod } = narrationSetup({ notify: () => { throw new Error("no toast support"); }, log: (...args) => logged.push(args.join(" ")) });
-  assert.equal(mod.narrate({ text: "hello" }), false);
-  assert.match(logged.join("\n"), /no toast support/);
 });
 
 test("results are structured-cloneable", async () => {

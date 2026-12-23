@@ -151,7 +151,7 @@ const SURFACES = Object.freeze({
     skipTaskbar: true,
   }),
   // The Reminders window (bug list 12): a standard window the owner keeps open or comes back to, with a taskbar button like
-  // Settings. It opens centred; a clicked reminder toast opens it on the tasks that fired (nyx-ui-tasks.js openWindow).
+  // Settings. It opens centred; openWindow (nyx-ui-tasks.js) can open it on particular tasks.
   reminders: surface({
     width: 560,
     height: 660,
@@ -168,6 +168,20 @@ const SURFACES = Object.freeze({
   // The meeting reminder card (nyx-ui-calendar.js). It opens without taking the keyboard, so a key meant for
   // another window can't join a meeting. The domain closes it, at the latest ten minutes after it opened.
   meeting: surface({
+    width: 360,
+    height: 220,
+    frame: false,
+    transparent: false,
+    alwaysOnTop: true,
+    anchor: "pet",
+    idleCloseMs: 1800000,
+    material: "none",
+    resizable: false,
+    skipTaskbar: true,
+    showInactive: true,
+  }),
+  // The card for the owner's own reminders (nyx-ui-tasks.js), beside the pet like the meeting card.
+  due: surface({
     width: 360,
     height: 220,
     frame: false,

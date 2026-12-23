@@ -50,6 +50,9 @@ export type SessionState = {
 export const INCOGNITO_REMEMBER = "Incognito is on, so I won't save that.";
 export const REMEMBER_SAVED = "Saved on this device. Manage notes in Memory.";
 export const REMEMBER_FAILED = "I couldn't save that.";
+export const INCOGNITO_REMIND = "Incognito is on, so I won't save a reminder.";
+export const REMIND_NEEDS_TIME = "When should I remind you? Try “remind me in 10 minutes to call Ana”.";
+export const REMIND_FAILED = "I couldn't save that reminder.";
 export const MODEL_UNREACHABLE = "I couldn’t reach the model, so I searched the file instead.";
 const NOTE_CHARS = 500;
 const MERGE_PART_CHARS = 1200;
@@ -428,6 +431,27 @@ export function createSession(o: {
         return finishLiteral(id, REMEMBER_SAVED);
       } catch {
         return finishLiteral(id, REMEMBER_FAILED, false);
+      }
+    }
+
+    // "Remind me what a monad is" is a question for the model, not a reminder.
+    const remind = text.match(/^(?:please\s+)?(remind me\b(?!\s+(?:what|how|why|who|where|which|whether|of)\b).*)$/is)?.[1];
+    if (remind) {
+      // With no time in it, only "remind me to ..." is plainly asking for one; anything else goes to the model.
+      const parsed = await o.ports.tasks.parse(remind).catch(() => null);
+      if (id !== turnId) return false;
+      if (parsed && (parsed.due !== null || /^remind me to\b/i.test(remind))) {
+        mood("remembering");
+        if (quiet) return finishLiteral(id, INCOGNITO_REMIND);
+        const { text: what, due, repeat } = parsed;
+        if (due === null) return finishLiteral(id, REMIND_NEEDS_TIME);
+        try {
+          await o.ports.tasks.add({ text: what, due, ...(repeat ? { repeat } : {}) });
+        } catch {
+          return finishLiteral(id, REMIND_FAILED, false);
+        }
+        const when = new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" }).format(new Date(due));
+        return finishLiteral(id, "Reminder set for " + when + (repeat ? ", repeating " + repeat : "") + ": " + what);
       }
     }
 

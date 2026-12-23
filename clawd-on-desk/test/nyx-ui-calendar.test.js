@@ -45,8 +45,8 @@ function rig({ events = [meeting("a", START)], at = START - 20 * MIN, saved = UR
     shell: { openExternal: async (url) => r.opened.push(url) },
     host: {
       open: () => { r.open = true; },
-      close: () => { r.open = false; if (r.closed) r.closed("meeting"); },
-      isOpen: () => r.open,
+      close: (id) => { if (id !== "meeting") return; r.open = false; if (r.closed) r.closed("meeting"); },
+      isOpen: (id) => id === "meeting" && r.open,
       onSurfaceClosed: (fn) => { r.closed = fn; return () => {}; },
     },
     broadcast: (domain, event, data) => r.pushes.push(data),
@@ -169,26 +169,22 @@ test("in a call, while recording or on Do Not Disturb only the ring shows, and t
   }
 });
 
-test("in a meeting, a full-screen app or a hidden pet brings no notification either", async () => {
-  for (const busy of ["meeting", "quiet", "dnd"]) {
-    for (const away of ["fullscreen", "hidden"]) {
-      const r = await started({ at: START - 5 * MIN, flags: { [busy]: true, [away]: true } });
-      await r.to(START);
-      assert.deepEqual([r.toasts.length, r.open, r.visits], [0, false, 0], busy + " " + away);
-    }
-  }
-});
-
-test("a hidden pet or a full-screen app gets one Windows notification; clicking it opens the card without joining", async () => {
+test("a hidden pet or a full-screen app holds the card and shows it when the pet is back, unless the meeting is over", async () => {
   for (const name of ["hidden", "fullscreen"]) {
-    const r = await started({ at: START - 5 * MIN, flags: { [name]: true } });
-    await r.to(START);
-    assert.equal(r.toasts.length, 1);
-    assert.match(r.toasts[0].text, /Secret client a.*5 min/);
-    assert.deepEqual([r.open, r.visits], [false, 0]);
-    r.domain.openCard(r.toasts[0].ids);
-    assert.equal(r.open, true);
-    assert.deepEqual(r.opened, []);
+    const long = vevent({ uid: "a", start: stamp(START), end: stamp(START + 30 * MIN), summary: "Secret client a" });
+    const flags = { [name]: true };
+    const r = await started({ at: START - MIN, flags, events: [long] });
+    await r.to(START + 10 * MIN);
+    assert.deepEqual([r.open, r.visits, r.toasts.length], [false, 0, 0], name);
+    flags[name] = false;
+    await r.to(START + 20 * MIN);
+    assert.equal(r.open, true, name);
+
+    const late = { [name]: true };
+    const over = await started({ at: START - MIN, flags: late, events: [long] });
+    late[name] = false;
+    await over.to(START + 31 * MIN);
+    assert.equal(over.open, false, name + " after the end");
   }
 });
 
@@ -205,9 +201,9 @@ test("a moved meeting reminds again at its new time, and a cancelled one leaves 
   assert.equal(r.call("getState").next, null);
 });
 
-test("the list is refreshed every fifteen minutes and kept when a check fails", async () => {
+test("the list is refreshed every five minutes and kept when a check fails", async () => {
   const r = await started();
-  await r.to(r.now + 14 * MIN);
+  await r.to(r.now + 4 * MIN);
   assert.equal(r.fetches, 1);
   r.status = "offline";
   await r.to(START - MIN);

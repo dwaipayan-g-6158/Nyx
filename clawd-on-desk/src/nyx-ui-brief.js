@@ -596,7 +596,7 @@ function create(deps) {
     // Plan C2 request 9: reminders and voice replies stay silent while a call is recorded.
     isQuiet: () => quiet,
     // Nyx pet life: a Teams or Zoho Meeting window is up (detection only, nothing recorded).
-    isInMeeting: () => !!(detector && detector.current()),
+    isInMeeting: () => !!(detector && detector.inMeeting()),
     openBriefs,
     _meeting: onMeeting,
     _ended: onEnded,
