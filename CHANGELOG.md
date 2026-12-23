@@ -4,6 +4,8 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-24
+
 ### Changed
 - Nyx sends no Windows notifications. A due reminder brings the pet to the pointer with a card holding **Done** and **Snooze**. While the pet cannot show it (hidden, an app full screen, the PC locked, a meeting, a recorded call or Do Not Disturb) it is held, and shown afterwards; a meeting that has ended is dropped. Coding-agent news appears in the open chat only; approval bubbles are unchanged.
 - The Zoho calendar is read every 5 minutes instead of 15, so a meeting added shortly before it starts is less likely to be missed.
