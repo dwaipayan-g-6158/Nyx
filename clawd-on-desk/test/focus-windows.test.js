@@ -253,7 +253,7 @@ describe("Windows terminal focus", () => {
       assert.ok(cmd.indexOf("Select-ClawdWtTab -pids") < cmd.indexOf("reason = 'wt-hwnd-from-hook'"));
       // A cached window must not override a tab that was just selected.
       assert.match(cmd, /if \(-not \$focused -and \$cachedHwnd -ne \[IntPtr\]::Zero\)/);
-      assert.match(cmd, /Write-ClawdFocusResult \$focusToken \$reason \$selectedTargetHwnd \$foregroundHwnd \$confirmed \$tabStatus/);
+      assert.match(cmd, /Write-ClawdFocusResult \$focusToken \$reason \$selectedTargetHwnd \$foregroundHwnd \$confirmed \$tabStatus \$desktop/);
     } finally {
       cleanup();
     }
@@ -286,6 +286,37 @@ describe("Windows terminal focus", () => {
       // A dead process no longer ends the walk: the next live pid of the hook's chain takes its place.
       assert.match(cmd, /if \(-not \$proc\) \{[\s\S]*?\$knownPids[\s\S]*?continue[\s\S]*?\}/);
       assert.match(cmd, /if \(-not \$proc -or \$proc\.ProcessName -eq 'explorer'\) \{ break \}/);
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("looks for a non-terminal session's own window before the recorded terminal window", () => {
+    const { initFocus, cleanup } = loadFocusWithMock();
+    try {
+      const cmd = initFocus({}).__test.makeFocusCmd(2736, ["repo"], null, "852730", "tok", ["repo"], [2736]);
+      const early = cmd.indexOf("if (-not $focused -and $tabStatus -ne 'not-wt' -and $wtHwndFromHook");
+      const walk = cmd.indexOf("for ($i = 0; $i -lt 8; $i++)");
+      const late = cmd.indexOf("if (-not $focused -and $tabStatus -eq 'not-wt' -and $wtHwndFromHook");
+      assert.ok(early >= 0 && early < walk, "terminal sessions keep the recorded window first");
+      assert.ok(late > walk, "other sessions use it only after the process walk");
+      assert.ok(late < cmd.indexOf("$reason -eq 'no-parent-window') {"), "and before any title guess");
+    } finally {
+      cleanup();
+    }
+  });
+
+  it("retries the tab once the window's desktop is on screen, and reports the desktop", () => {
+    const { initFocus, cleanup } = loadFocusWithMock();
+    try {
+      const focus = initFocus({});
+      const helper = focus.__test.PS_FOCUS_ADDTYPE;
+      const cmd = focus.__test.makeFocusCmd(1316, ["repo"], null, null, "tok", ["repo"], [9416]);
+      assert.match(helper, /IVirtualDesktopManager|a5cd92ff-29be-454c-8d04-d82879fb3f1b/);
+      assert.match(helper, /TargetElsewhere = OnCurrentDesktop\(hWnd\) == 0;[\s\S]*?SetForegroundWindow\(hWnd\)/);
+      assert.match(cmd, /if \(\$desktop -eq 'switched' -and \$tabStatus -eq 'none'\)/);
+      assert.match(cmd, /Write-ClawdFocusResult \$focusToken \$reason \$selectedTargetHwnd \$foregroundHwnd \$confirmed \$tabStatus \$desktop/);
+      assert.strictEqual(focus.__test.parseFocusHelperResult('{"reason":"x","desktop":"switched"}').desktop, "switched");
     } finally {
       cleanup();
     }

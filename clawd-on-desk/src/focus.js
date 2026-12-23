@@ -83,7 +83,22 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using System.Runtime.InteropServices;
+[ComImport, Guid("a5cd92ff-29be-454c-8d04-d82879fb3f1b"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IVirtualDesktopManager {
+    [PreserveSig] int IsWindowOnCurrentVirtualDesktop(IntPtr hWnd, out bool onCurrent);
+}
 public class WinFocus {
+    // Set by Focus: the window was on another virtual desktop when it was asked for.
+    public static bool TargetElsewhere;
+    // 1 on the current virtual desktop, 0 on another one, -1 when Windows cannot say.
+    public static int OnCurrentDesktop(IntPtr hWnd) {
+        try {
+            var manager = (IVirtualDesktopManager)Activator.CreateInstance(
+                Type.GetTypeFromCLSID(new Guid("aa509086-5ca9-4c25-8f95-589d3c07b48a")));
+            bool on;
+            return manager.IsWindowOnCurrentVirtualDesktop(hWnd, out on) == 0 ? (on ? 1 : 0) : -1;
+        } catch { return -1; }
+    }
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
     [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr hWnd);
@@ -108,6 +123,7 @@ public class WinFocus {
     public static void Focus(IntPtr hWnd) {
         if (hWnd == IntPtr.Zero) return;
         if (IsIconic(hWnd)) ShowWindow(hWnd, 9);
+        TargetElsewhere = OnCurrentDesktop(hWnd) == 0;
         keybd_event(0x12, 0, 0, UIntPtr.Zero);
         keybd_event(0x12, 0, 2, UIntPtr.Zero);
         SetForegroundWindow(hWnd);
@@ -221,7 +237,7 @@ public class WinFocus {
 }
 "@
 
-function Write-ClawdFocusResult([string]$token, [string]$reason, [IntPtr]$targetHwnd, [IntPtr]$foregroundHwnd, [bool]$confirmed, [string]$tab = '') {
+function Write-ClawdFocusResult([string]$token, [string]$reason, [IntPtr]$targetHwnd, [IntPtr]$foregroundHwnd, [bool]$confirmed, [string]$tab = '', [string]$desktop = '') {
     if (-not $token) { $token = '' }
     if (-not $reason) { $reason = 'unknown' }
     $status = if ($confirmed) { 'confirmed' } else { 'unconfirmed' }
@@ -234,6 +250,7 @@ function Write-ClawdFocusResult([string]$token, [string]$reason, [IntPtr]$target
         status = $status
     }
     if ($tab) { $fields['tab'] = $tab }
+    if ($desktop) { $fields['desktop'] = $desktop }
     Write-Output ('${FOCUS_RESULT_PREFIX}' + ($fields | ConvertTo-Json -Compress))
 }
 # The leading status glyph of a tab title (a spinner or star Claude Code prefixes) changes between reads, so tabs are
@@ -537,6 +554,7 @@ $reason = 'no-parent-window'
 $selectedTargetHwnd = [IntPtr]::Zero
 $pendingConsoleHwnd = [IntPtr]::Zero
 $consoleShimSkipped = $false
+[WinFocus]::TargetElsewhere = $false
 $wtHwndFromHookInvalid = $false
 $tabPids = @(${tabPidList})
 $knownPids = @(${tabPidList})
@@ -559,7 +577,9 @@ if (-not $focused -and $cachedHwnd -ne [IntPtr]::Zero) {
     $focused = $true
     $reason = 'cached-window'
 }
-if (-not $focused -and $wtHwndFromHook -ne [IntPtr]::Zero) {
+# A session outside Windows Terminal (tab status 'not-wt', such as the Codex app) still carries the terminal that was
+# in front when its prompt was sent: its own window is looked for first, and that terminal is the last resort.
+if (-not $focused -and $tabStatus -ne 'not-wt' -and $wtHwndFromHook -ne [IntPtr]::Zero) {
     if ([WinFocus]::IsUsableWindowsTerminalWindow($wtHwndFromHook)) {
         [WinFocus]::Focus($wtHwndFromHook)
         $selectedTargetHwnd = $wtHwndFromHook
@@ -606,6 +626,12 @@ for ($i = 0; $i -lt 8; $i++) {
     $curPid = $cim.ParentProcessId
 }
 }
+if (-not $focused -and $tabStatus -eq 'not-wt' -and $wtHwndFromHook -ne [IntPtr]::Zero -and [WinFocus]::IsUsableWindowsTerminalWindow($wtHwndFromHook)) {
+    [WinFocus]::Focus($wtHwndFromHook)
+    $selectedTargetHwnd = $wtHwndFromHook
+    $focused = $true
+    $reason = 'wt-hwnd-from-hook'
+}
 if (-not $focused -and $reason -eq 'no-parent-window') {${wtTitleMatch}
 }
 if (-not $focused -and $pendingConsoleHwnd -ne [IntPtr]::Zero) {
@@ -645,8 +671,31 @@ if ($focused -and $selectedTargetHwnd -ne [IntPtr]::Zero) {
         Start-Sleep -Milliseconds 25
     }
 }
+$desktop = ''
+if ($focused -and $selectedTargetHwnd -ne [IntPtr]::Zero) {
+    $desktop = 'same'
+    if ([WinFocus]::TargetElsewhere) {
+        for ($i = 0; $i -lt 20 -and [WinFocus]::OnCurrentDesktop($selectedTargetHwnd) -ne 1; $i++) { Start-Sleep -Milliseconds 25 }
+        $desktop = if ([WinFocus]::OnCurrentDesktop($selectedTargetHwnd) -eq 1) { 'switched' } else { 'failed' }
+    }
+}
+# Windows Terminal lists no tabs for a window on another desktop, so look once more now that it is on screen.
+if ($desktop -eq 'switched' -and $tabStatus -eq 'none') {
+    for ($i = 0; $i -lt 3; $i++) {
+        Start-Sleep -Milliseconds 150
+        $tabResult = Select-ClawdWtTab -pids $tabPids -sourcePid ([int]$focusCacheSourcePid)
+        if ($tabResult.status -ne 'none') { break }
+    }
+    $tabStatus = [string]$tabResult.status
+    if ($tabResult.status -eq 'selected') {
+        $selectedTargetHwnd = $tabResult.hwnd
+        Save-ClawdFocusCache $tabResult.hwnd
+        $reason = 'wt-tab-selected'
+        $foregroundHwnd = [WinFocus]::GetForegroundWindow()
+    }
+}
 $confirmed = $focused -and $selectedTargetHwnd -ne [IntPtr]::Zero -and $foregroundHwnd -eq $selectedTargetHwnd
-Write-ClawdFocusResult $focusToken $reason $selectedTargetHwnd $foregroundHwnd $confirmed $tabStatus
+Write-ClawdFocusResult $focusToken $reason $selectedTargetHwnd $foregroundHwnd $confirmed $tabStatus $desktop
 `;
 }
 
@@ -857,6 +906,7 @@ function normalizeFocusResultPayload(payload) {
     confirmed,
     status: confirmed ? "confirmed" : "unconfirmed",
     ...(tab ? { tab } : {}),
+    ...(["same", "switched", "failed"].includes(raw.desktop) ? { desktop: raw.desktop } : {}),
   };
 }
 
@@ -948,6 +998,7 @@ function handleFocusHelperLine(line) {
     `targetHwnd=${safeLogValue(result.targetHwnd)}`,
     `foregroundHwnd=${safeLogValue(result.foregroundHwnd)}`,
     `tab=${safeLogValue(result.tab)}`,
+    `desktop=${safeLogValue(result.desktop)}`,
   ].join(" "));
   if (result.token) completeWindowsFocusRequest(result.token, result);
 }
