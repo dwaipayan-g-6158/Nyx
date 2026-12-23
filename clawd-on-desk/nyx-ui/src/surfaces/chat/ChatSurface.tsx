@@ -41,7 +41,7 @@ function EmptyState({ compact, onPick }: { compact: boolean; onPick: (t: string)
   const picks = compact ? S.suggestions.slice(0, 2) : S.suggestions;
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-hidden px-6 pb-6 text-center [@media(max-height:330px)]:gap-1 [@media(max-height:330px)]:pb-2">
-      <NyxMark size={compact ? 40 : 48} state="idle" className="nyx-mark-hero [@media(max-height:330px)]:hidden" />
+      <NyxMark size={compact ? 40 : 48} state="idle" className="[@media(max-height:330px)]:hidden" />
       <div>
         <h1 className="text-[17px] font-semibold tracking-tight">{S.emptyTitle}</h1>
         <p className="mt-1 text-[13px] text-muted-foreground">{S.emptyBody}</p>

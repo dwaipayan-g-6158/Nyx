@@ -4,6 +4,9 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+### Changed
+- A new logo everywhere: the n of Nyx standing up, with two eyes in its shoulder. It replaces the violet orb in the app icon and installer, the taskbar and desktop shortcut, the tray (its alert dot is now top left), About, the chat avatar, onboarding, the phone page and the README banner. It blinks and glances now and then, and its eyes scan while Nyx thinks; both stop with Reduce motion on.
+
 ## [2.6.0] - 2026-12-24
 
 ### Changed

@@ -78,11 +78,11 @@ test("every Nyx raster has the size its surface needs", () => {
   }
 });
 
-test("Windows icons and the tray are squircles with transparent corners; macOS and phone icons are full-bleed", () => {
+test("Windows icons and the tray stand free on transparency; macOS and phone icons are full-bleed", () => {
   for (const name of ["icons/256x256.png", "tray-icon.png", "source/icon-master.png"]) {
     const png = readPng(asset(...name.split("/")));
     assert.equal(png.at(0, 0)[3], 0, name + " corner should be transparent");
-    assert.equal(png.at(png.width >> 1, png.height >> 1)[3], 255, name + " centre should be opaque");
+    assert.equal(png.at(png.width >> 2, png.height >> 1)[3], 255, name + " body should be opaque");
   }
   for (const file of [asset("icon.png"), asset("dock-icon.png"), path.join(ROOT, "pwa", "icons", "icon-512.png")]) {
     const png = readPng(file);
@@ -144,31 +144,23 @@ test("the About hero is the vector logo with the click-shake hook, not a raster"
 test("generated logo files match scripts/nyx-logo-art.cjs (run npm run render:icons after editing it)", () => {
   const read = (...p) => fs.readFileSync(path.join(ROOT, ...p), "utf8").replace(/\r\n/g, "\n");
   assert.equal(read("assets", "svg", "nyx-logo.svg"), art.aboutHeroSvg() + "\n");
-  assert.equal(read("assets", "source", "nyx-logo", "nyx-logo.svg"), art.tileSvg({ variant: "squircle", prefix: "nyx", size: 512 }) + "\n");
+  assert.equal(read("assets", "source", "nyx-logo", "nyx-logo.svg"), art.logoSvg({ size: 512 }) + "\n");
   assert.equal(read("assets", "source", "nyx-logo", "nyx-glyph.svg"), art.glyphSvg({ size: 512 }) + "\n");
   assert.ok(read("nyx-ui", "src", "styles", "nyx-logo.css").includes(art.ANIMATION_CSS));
   const ts = read("nyx-ui", "src", "components", "nyx-logo-art.generated.ts");
-  for (const piece of [art.SQUIRCLE, art.EAR_L, art.EAR_R]) assert.ok(ts.includes(piece));
-  for (const stop of Object.values(art.GRAD).flat()) assert.ok(ts.includes(JSON.stringify(stop[1])));
+  for (const value of [art.RED, art.WHITE, art.FULL, art.LITE]) assert.ok(ts.includes(JSON.stringify(value, null, 2)));
 });
 
-test("the React logo draws the same shapes as the art module", () => {
+test("the React logo draws the art module's shapes, not its own", () => {
   const tsx = fs.readFileSync(path.join(ROOT, "nyx-ui", "src", "components", "NyxLogo.tsx"), "utf8");
-  const svg = art.tileSvg({ prefix: "x" });
-  for (const piece of [
-    'cx="50" cy="57" r="34"',
-    'cx="38" cy="40" rx="15" ry="8"',
-    'rotate(-28 38 40)',
-    'x="35" y="48" width="10" height="18" rx="5"',
-    'x="55" y="48" width="10" height="18" rx="5"',
-    'translate(11 11) scale(.78)',
-    'stdDeviation="2.6"',
-    "#22D3EE",
-  ]) {
-    assert.ok(svg.includes(piece), "art module lost " + piece);
-    assert.ok(tsx.includes(piece), "NyxLogo.tsx is out of step with the art module: " + piece);
-  }
-  assert.ok(tsx.includes("translate(5.5 5.5) scale(.89)") && art.tileSvg({ prefix: "x", lite: true }).includes("translate(5.5 5.5) scale(.89)"));
+  assert.match(tsx, /import \{ FULL, LITE, RED, WHITE \} from "\.\/nyx-logo-art\.generated"/);
+  assert.ok(!/ d="|#[0-9a-f]{3,6}/i.test(tsx), "NyxLogo.tsx should not hold paths or colours of its own");
+});
+
+test("the alert badge and the eyes do not overlap", () => {
+  const badge = art.logoSvg({ flash: true, lite: true }).match(/<circle cx="(\d+)" cy="\d+" r="(\d+)"[^>]*stroke-width="(\d+)"/);
+  const right = Number(badge[1]) + Number(badge[2]) + Number(badge[3]) / 2;
+  assert.ok(right < Math.min(...art.LITE.eyes.map((e) => e.x)), "badge ends at " + right);
 });
 
 test("About shows no copyright line or footer, and the package keeps only the upstream credit", () => {

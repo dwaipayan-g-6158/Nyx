@@ -59,8 +59,6 @@
 
 .nyx-close:hover { background: #C42B1C; color: #FFFFFF; }
 
-.nyx-mark-hero { filter: drop-shadow(0 6px 16px color-mix(in srgb, var(--nyx-primary) 38%, transparent)); }
-
 .nyx-bubble-user {
   background: var(--chat-user-bg);
   border: 1px solid var(--chat-user-border);
