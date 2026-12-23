@@ -22,6 +22,7 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
   // What the renderer would be holding on the pet, from the effects the engine sends (src/nyx-pet-fx.js: windup and
   // topple are held until a landing or a reset, a fade stays until the next fade or a reset).
   const fxState = { held: false, faded: false, clipped: false, count: 0 };
+  let clipOverlaps = 0; // clip payloads with two rectangles that overlap (the renderer's even-odd path would draw the pet there)
   let inputIgnored = false; // the input window ignores the mouse (the pet is hiding)
   let inputCalls = 0;
   const fxLog = [];
@@ -32,7 +33,13 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
     if (p.kind === "windup" || p.kind === "topple") fxState.held = true;
     else if (p.kind === "land") fxState.held = false;
     else if (p.kind === "reset") { fxState.held = false; fxState.faded = false; fxState.clipped = false; }
-    else if (p.kind === "clip") fxState.clipped = Array.isArray(p.rects) && p.rects.length > 0;
+    else if (p.kind === "clip") {
+      fxState.clipped = Array.isArray(p.rects) && p.rects.length > 0;
+      const r = p.rects || [];
+      for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) {
+        if (r[i].x < r[j].x + r[j].w && r[j].x < r[i].x + r[i].w && r[i].y < r[j].y + r[j].h && r[j].y < r[i].y + r[i].h) clipOverlaps++;
+      }
+    }
     else if (p.kind === "fade") fxState.faded = p.to < 1;
   };
   let areas = WA;
@@ -86,8 +93,10 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
   };
 
   const total = HOURS * 3600000;
-  const next = { window: 0, cursor: 0, round: range(10, 30) * 60000, activity: range(60000, 600000), display: range(2, 5) * 3600000, suspend: range(2, 4) * 3600000, drag: range(40, 90) * 60000 };
+  const next = { window: 0, cursor: 0, gate: range(1, 3) * 3600000, focus: range(30, 90) * 60000, round: range(10, 30) * 60000, activity: range(60000, 600000), display: range(2, 5) * 3600000, suspend: range(2, 4) * 3600000, drag: range(40, 90) * 60000 };
   let lastEventAt = 0;
+  let gateOpenAt = 0; // when a closed gate (Sleep, a fullscreen app) opens again
+  let focusFreeAt = 0; // when a Nyx window, holding the focus, lets go
   let busyFor = 0;
   let leftOn = 0; // steps in a row an idle pet has had an effect left on it
   let clipLeft = 0; // steps in a row the pet has been clipped, or the input window ignored, with no round on
@@ -117,6 +126,18 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
       life.hideAndSeek(); // the owner chose Find me: refused when busy, away or with no window in reach
       next.round = now + range(10, 30) * 60000;
     }
+    if (now >= next.gate) {
+      w.world.gate = false;
+      gateOpenAt = now + range(5000, 120000);
+      next.gate = gateOpenAt + range(1, 3) * 3600000;
+    }
+    if (!w.world.gate && now >= gateOpenAt) w.world.gate = true;
+    if (now >= next.focus) {
+      w.world.canAnimate = false;
+      focusFreeAt = now + range(3000, 60000);
+      next.focus = focusFreeAt + range(30, 90) * 60000;
+    }
+    if (!w.world.canAnimate && now >= focusFreeAt) w.world.canAnimate = true;
     if (now >= next.display) {
       areas = areas.length === 2 ? [WA[0]] : WA;
       life.onDisplaysChanged();
@@ -135,7 +156,8 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
       if (tops.length && rnd() < 0.5) {
         // dropped on a window top: its home then follows that window
         const win = tops[Math.floor(rnd() * tops.length)];
-        w.world.bounds = { x: Math.round(win.x + range(0, win.width - PET)), y: win.y - PET, width: PET, height: PET };
+        // A drop is where the owner can see the pet: a window left on a screen that was unplugged is not one (the pointer is on a screen).
+        w.world.bounds = { x: Math.min(Math.round(win.x + range(0, win.width - PET)), right() - PET), y: win.y - PET, width: PET, height: PET };
       } else {
         w.world.bounds = { x: Math.round(range(0, right() - PET)), y: Math.round(range(200, 840)), width: PET, height: PET };
       }
@@ -161,6 +183,7 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
     // after the round is over is a leak (the owner could not grab the pet, or the pet would stay half drawn).
     clipLeft = !life.isInRound() && (fxState.clipped || inputIgnored) ? clipLeft + 1 : 0;
     assert.ok(clipLeft < 4, `the pet is still clipped or its input window still ignores the mouse after a round, at ${now} ms (clip ${fxState.clipped}, input ignored ${inputIgnored})${context()}`);
+    assert.strictEqual(clipOverlaps, 0, `a clip payload had overlapping rectangles at ${now} ms${context()}`);
     busyFor = w.world.level === "busy" ? busyFor + STEP_MS : 0;
     const d = dist();
     if (busyFor >= 2000 && now - lastEventAt > 6000) {
@@ -171,6 +194,8 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
 
   // Quiet end: the owner works for two minutes and the pet is home.
   dragging = null;
+  w.world.gate = true;
+  w.world.canAnimate = true;
   setActivity("busy");
   await w.advance(120000);
   assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home, "home at the end");
