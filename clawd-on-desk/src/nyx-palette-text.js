@@ -14,7 +14,12 @@ const DAY_WORD = DAY_NAMES.join("|");
 const AT = "at\\s+(\\d{1,2})(?::(\\d{2}))?\\s*(am|pm)?\\b";
 
 const LEADING = /^\s*remind\s+me\s+(?:to\s+)?/i;
-const RELATIVE = /\bin\s+(\d{1,4})\s*(minutes?|mins?|hours?|hrs?|days?)\b/i;
+// The amounts people write out. Anything else is typed in digits.
+const WORDS = Object.freeze({
+  a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  fifteen: 15, twenty: 20, thirty: 30, "forty-five": 45,
+});
+const RELATIVE = new RegExp("\\bin\\s+(half\\s+an?(?=\\s+hour)|\\d{1,4}|(?:" + Object.keys(WORDS).join("|") + ")(?=\\s))\\s*(minutes?|mins?|hours?|hrs?|days?)\\b", "i");
 // "every day|weekday|week|month|<weekday>" counts anywhere, with an optional "at <time>".
 const EVERY = new RegExp("\\bevery\\s+(day|weekday|week|month|" + DAY_WORD + ")\\b(?:\\s+" + AT + ")?", "i");
 // "daily|weekly|monthly at <time>" repeats too ("water the plants daily at 8am"); a bare "daily" in the middle of a sentence does not.
@@ -113,7 +118,9 @@ function parseDue(input, now) {
 
   const relative = RELATIVE.exec(typed);
   if (relative) {
-    const due = now + Number(relative[1]) * UNIT_MS[unitOf(relative[2])];
+    const said = relative[1].toLowerCase();
+    const amount = said.startsWith("half") ? 0.5 : WORDS[said] ?? Number(said);
+    const due = now + amount * UNIT_MS[unitOf(relative[2])];
     return found(relative, due);
   }
 

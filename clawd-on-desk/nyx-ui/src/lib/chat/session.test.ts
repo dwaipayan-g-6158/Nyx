@@ -267,6 +267,14 @@ describe("createSession", () => {
     expect(add).not.toHaveBeenCalled();
   });
 
+  it("a time Nyx cannot read is asked for, not sent to the model", async () => {
+    const { s, ports, side, last } = setup();
+    (ports as { tasks: unknown }).tasks = { parse: vi.fn(async () => ({ text: "in a bit to test", due: null })), add: vi.fn() };
+    await s.send("Remind me in a bit to test");
+    expect(last().content).toBe(REMIND_NEEDS_TIME);
+    expect(side.requests).toHaveLength(0);
+  });
+
   it('a question that starts "remind me" goes to the model and saves nothing', async () => {
     const { s, ports, side } = setup();
     const tasks = { parse: vi.fn(async () => ({ text: "", due: null })), add: vi.fn() };

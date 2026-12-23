@@ -437,10 +437,10 @@ export function createSession(o: {
     // "Remind me what a monad is" is a question for the model, not a reminder.
     const remind = text.match(/^(?:please\s+)?(remind me\b(?!\s+(?:what|how|why|who|where|which|whether|of)\b).*)$/is)?.[1];
     if (remind) {
-      // With no time in it, only "remind me to ..." is plainly asking for one; anything else goes to the model.
+      // With no time Nyx can read, a request to be reminded is asked for one; "remind me about ..." goes to the model.
       const parsed = await o.ports.tasks.parse(remind).catch(() => null);
       if (id !== turnId) return false;
-      if (parsed && (parsed.due !== null || /^remind me to\b/i.test(remind))) {
+      if (parsed && (parsed.due !== null || /^remind me (?:to|in|at|on|after|tomorrow|tonight|every)\b/i.test(remind))) {
         mood("remembering");
         if (quiet) return finishLiteral(id, INCOGNITO_REMIND);
         const { text: what, due, repeat } = parsed;

@@ -9,7 +9,7 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 - The Zoho calendar is read every 5 minutes instead of 15, so a meeting added shortly before it starts is less likely to be missed.
 
 ### Fixed
-- "Remind me ..." typed in the chat now saves a reminder.
+- "Remind me ..." typed in the chat now saves a reminder, also with the time in words ("in two minutes", "in half an hour").
 - A Zoho Meeting tab that was left no longer keeps Nyx thinking a meeting is on until the browser window closes.
 
 ## [2.5.0] - 2026-12-23

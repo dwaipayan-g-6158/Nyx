@@ -152,3 +152,15 @@ test("a plain result has no repeat key", () => {
 test("a time said before the task leaves no stray 'to'", () => {
   assert.equal(parseDue("remind me in 5 minutes to call Ana", 0).text, "call Ana");
 });
+
+test("a relative time written in words is read", () => {
+  const min = 60000;
+  for (const [said, after] of [
+    ["Remind me in two minutes to test.", 2 * min], ["remind me in a minute to test", min], ["remind me in an hour to test", 60 * min],
+    ["remind me in half an hour to test", 30 * min], ["remind me in fifteen mins to test", 15 * min], ["remind me in forty-five minutes to test", 45 * min],
+  ]) {
+    const got = parseDue(said, 1000);
+    assert.equal(got.due, 1000 + after, said);
+    assert.match(got.text, /^test\.?$/, said);
+  }
+});
