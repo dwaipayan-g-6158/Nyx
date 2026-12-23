@@ -183,7 +183,7 @@ const SURFACES = Object.freeze({
   // The card for the owner's own reminders (nyx-ui-tasks.js), beside the pet like the meeting card.
   due: surface({
     width: 360,
-    height: 220,
+    height: 128,
     frame: false,
     transparent: false,
     alwaysOnTop: true,

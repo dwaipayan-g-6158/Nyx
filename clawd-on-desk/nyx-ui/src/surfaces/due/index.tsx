@@ -1,14 +1,23 @@
 import { useEffect, useRef, useState } from "react";
-import { BellRing, X } from "lucide-react";
+import { Check, Clock, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { NyxBridge } from "@/lib/bridge";
 import type { Task } from "@/lib/bridge/tasks";
-import { snoozeTimes } from "../reminders/model";
+import { useFitHeight } from "@/lib/useFitHeight";
+import { formatClock, REPEAT_LABEL, snoozeTimes } from "../reminders/model";
 import "./due.css";
+
+const SHORT: Record<string, string> = { "10m": "10 min", "1h": "1 hour" };
+
+const meta = (task: Task) => {
+  if (task.repeat) return "Reminder · " + REPEAT_LABEL[task.repeat].toLowerCase();
+  return task.due === null ? "Reminder" : "Reminder for " + formatClock(task.due);
+};
 
 export default function DueSurface({ bridge }: { bridge: NyxBridge }) {
   const call = useRef((method: string, payload?: unknown) => bridge.invoke("tasks", method, payload) as Promise<Task[]>).current;
   const [tasks, setTasks] = useState<Task[] | null>(null);
+  const fit = useFitHeight(bridge, 360, 360);
 
   useEffect(() => {
     const off = bridge.on("tasks", "due", (data) => setTasks(data as Task[]));
@@ -18,42 +27,38 @@ export default function DueSurface({ bridge }: { bridge: NyxBridge }) {
 
   if (!tasks) return null;
   const act = (method: string, payload?: unknown) => void call(method, payload).then(setTasks, () => {});
+  const snooze = (task: Task, id: string) => act("dueSnooze", { id: task.id, until: snoozeTimes(Date.now()).find((c) => c.id === id)!.at });
 
   return (
-    <section className="flex h-full flex-col p-4" aria-labelledby="due-title">
-      <header className="flex items-center gap-3">
-        <div className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/15 text-[var(--nyx-primary-soft)]">
-          <BellRing className="size-[18px]" aria-hidden="true" />
-        </div>
-        <h1 id="due-title" className="min-w-0 flex-1 text-sm leading-5 font-semibold">
-          Reminder
-        </h1>
-        <Button variant="ghost" size="icon-xs" className="-mr-1.5" aria-label="Dismiss" onClick={() => act("dueDismiss")}>
-          <X />
-        </Button>
-      </header>
+    <section ref={fit} className="due-card relative" aria-labelledby="due-title">
+      <h1 id="due-title" className="sr-only">
+        Reminder
+      </h1>
+      <Button variant="ghost" size="icon-sm" className="absolute top-2 right-2 text-muted-foreground" aria-label="Dismiss" onClick={() => act("dueDismiss")}>
+        <X />
+      </Button>
 
-      <ul className="due-list mt-3 min-h-0 flex-1 overflow-y-auto" tabIndex={0} aria-label="Reminders">
+      <ul className="due-list max-h-[356px] overflow-y-auto" tabIndex={0} aria-label="Reminders">
         {tasks.map((task) => (
-          <li key={task.id} className="py-1.5">
-            <p className="line-clamp-2 text-[13px] leading-4 font-medium break-words">{task.text}</p>
-            <div className="mt-1.5 flex flex-wrap gap-1.5">
+          <li key={task.id} className="px-4 pt-3.5 pb-3">
+            <p className="line-clamp-3 pr-8 text-base leading-[22px] font-semibold tracking-[-0.01em] text-balance break-words">{task.text}</p>
+            <p className="mt-0.5 text-xs leading-4 text-muted-foreground tabular-nums">{meta(task)}</p>
+            <div className="mt-3 flex items-center gap-1">
               {task.repeat ? null : (
-                <Button size="sm" aria-label={"Done: " + task.text} onClick={() => act("dueDone", { id: task.id })}>
+                <Button size="sm" className="mr-auto rounded-full px-3.5" aria-label={"Done: " + task.text} onClick={() => act("dueDone", { id: task.id })}>
+                  <Check aria-hidden="true" />
                   Done
                 </Button>
               )}
+              <Clock className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              <span className="mr-0.5 text-xs text-muted-foreground" aria-hidden="true">
+                Snooze
+              </span>
               {snoozeTimes(Date.now())
                 .slice(0, 2)
                 .map((choice) => (
-                  <Button
-                    key={choice.id}
-                    variant="outline"
-                    size="sm"
-                    aria-label={"Snooze " + task.text + " for " + choice.label}
-                    onClick={() => act("dueSnooze", { id: task.id, until: snoozeTimes(Date.now()).find((c) => c.id === choice.id)!.at })}
-                  >
-                    Snooze {choice.label.replace("minutes", "min")}
+                  <Button key={choice.id} variant="ghost" size="sm" className="rounded-full px-2.5" aria-label={"Snooze " + task.text + " for " + choice.label} onClick={() => snooze(task, choice.id)}>
+                    {SHORT[choice.id] ?? choice.label}
                   </Button>
                 ))}
             </div>

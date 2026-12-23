@@ -1,4 +1,4 @@
-/* The card for the owner's own reminders. The window is opaque, frameless and always on top; the page fills it. */
+/* The card for the owner's own reminders. The window is opaque and frameless and takes the card's height. */
 [data-nyx-surface="due"] {
   height: 100vh;
   overflow: hidden;
@@ -9,3 +9,16 @@
 [data-nyx-surface="due"] .due-list > li + li {
   border-top: 1px solid var(--nyx-border);
 }
+
+[data-nyx-surface="due"] .due-card {
+  animation: due-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes due-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-nyx-surface="due"] .due-card { animation: none; }
+}
+[data-motion="reduce"] [data-nyx-surface="due"] .due-card { animation: none; }

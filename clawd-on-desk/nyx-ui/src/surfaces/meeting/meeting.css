@@ -9,3 +9,16 @@
 [data-nyx-surface="meeting"] .meeting-list > li + li {
   border-top: 1px solid var(--nyx-border);
 }
+
+[data-nyx-surface="meeting"] .meeting-card {
+  animation: meeting-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes meeting-in {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-nyx-surface="meeting"] .meeting-card { animation: none; }
+}
+[data-motion="reduce"] [data-nyx-surface="meeting"] .meeting-card { animation: none; }
