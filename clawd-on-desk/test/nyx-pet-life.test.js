@@ -133,6 +133,9 @@ test("planTrip with reduced motion only walks and sits", () => {
 });
 
 
+// The engine counts a pet within 6 px of home as home (HOME_TOLERANCE_PX) and leaves it there.
+const nearHome = (world) => Math.hypot(world.bounds.x - world.home.x, world.bounds.y - world.home.y) <= 6;
+
 test("pet life takes a trip while the owner is quiet and comes back home", async () => {
   const { world, deps, advance } = fakeWorld();
   const life = createPetLife(deps);
@@ -142,7 +145,7 @@ test("pet life takes a trip while the owner is quiet and comes back home", async
   // Settle: the owner turns busy so any trip ends, and the pet goes home.
   world.level = "busy";
   await advance(30000);
-  assert.deepStrictEqual({ x: world.bounds.x, y: world.bounds.y }, world.home);
+  assert.ok(nearHome(world), "home, within the 6 px that count as home");
   assert.strictEqual(world.state, "idle");
   life.dispose();
 });
@@ -351,7 +354,7 @@ test("every frame of a trip and of the walk home sets the pet's size, so the rea
   await advance(30000);
   assert.deepStrictEqual(sizes.filter((s) => !s || s.width !== 200 || s.height !== 200), [], "every frame carried the size");
   assert.deepStrictEqual({ w: world.bounds.width, h: world.bounds.height }, { w: 200, h: 200 });
-  assert.deepStrictEqual({ x: world.bounds.x, y: world.bounds.y }, world.home);
+  assert.ok(nearHome(world));
   life.dispose();
 });
 
@@ -581,7 +584,7 @@ for (const [name, getCursor] of [["throws", () => { throw new Error("no cursor")
     assert.ok(w.world.shown.length > 0, "still takes trips");
     w.world.level = "busy";
     await w.advance(30000);
-    assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home);
+    assert.ok(nearHome(w.world));
     life.dispose();
   });
 }

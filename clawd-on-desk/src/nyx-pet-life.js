@@ -36,6 +36,8 @@ const RUN_PX_PER_S = 260;
 const GAIT_PX_PER_S = Object.freeze({ walk: WALK_PX_PER_S, trot: 150, scamper: 210, run: RUN_PX_PER_S });
 // Windows fires a 16 ms timer after about 31 ms (30 frames a second); an 8 ms one comes every 16.4 ms, once per refresh.
 const FRAME_MS = 8;
+const FIDGET_REST_MS = 5000; // beside a working agent the working pose holds this long, then another pose has its turn
+const FIDGET_REST_SPREAD_MS = 3000;
 const RAMP_MS = 220; // a walk takes this long to reach its speed, and as long to stop
 const BRAIN_MS = 500;
 const PERCH_CHECK_MS = 1500;
@@ -314,6 +316,7 @@ function createPetLife(deps) {
   let trip = null; // { token }
   let homing = null; // { token }
   let nextTripAt = 0;
+  let nextFidgetAt = 0;
   let lastLevel = "present";
   let waveOwed = false;
   let moving = false;
@@ -631,6 +634,15 @@ function createPetLife(deps) {
     return wait(token, 500, calmGuard);
   }
 
+  // Speed over the ground. A pet whose only travel art is a run (one file for both, facing each way) is never slower
+  // than its legs look: at a walking pace they would spin.
+  function pace(gait) {
+    const px = GAIT_PX_PER_S[gait];
+    const right = call("resolveFile", "walk", { dx: 1 });
+    const runs = right && right === call("resolveFile", "run", { dx: 1 }) && right !== call("resolveFile", "walk", { dx: -1 });
+    return runs ? Math.max(px, GAIT_PX_PER_S.scamper) : px;
+  }
+
   function calmGuard() {
     return enabled && call("canAnimate") !== false && activity().level !== "busy";
   }
@@ -823,7 +835,7 @@ function createPetLife(deps) {
       const out = windowForFeet(f, leg.to);
       const back = windowForFeet(f, leg.back);
       show("walk", { dx: out.x - b.x });
-      if (!(await glide(token, out, Math.max(300, (Math.abs(out.x - b.x) / WALK_PX_PER_S) * 1000), { guard: tripGuard }))) return false;
+      if (!(await glide(token, out, Math.max(300, (Math.abs(out.x - b.x) / pace("walk")) * 1000), { guard: tripGuard }))) return false;
       if (leg.steps) {
         for (const step of leg.steps) {
           call("showMotion", step.file);
@@ -835,7 +847,7 @@ function createPetLife(deps) {
         if (!(await wait(token, leg.ms))) return false;
       }
       show("walk", { dx: back.x - out.x });
-      return glide(token, back, Math.max(300, (Math.abs(back.x - out.x) / WALK_PX_PER_S) * 1000), { guard: tripGuard });
+      return glide(token, back, Math.max(300, (Math.abs(back.x - out.x) / pace("walk")) * 1000), { guard: tripGuard });
     }
     // A scene's activity: the theme's own art for it, with particles and a body motion, where the pet stands.
     if (leg.type === "act") {
@@ -865,7 +877,7 @@ function createPetLife(deps) {
       if (leg.edge && mayMisstep() && random() < MISSTEP_CHANCE) return misstep(token, leg, f);
       const gait = leg.gait || (leg.type === "run" ? "run" : "walk");
       show(gait === "run" || gait === "scamper" ? "run" : "walk", { dx });
-      const arrived = stepDone(await glide(token, to, stepping((dist / GAIT_PX_PER_S[gait]) * 1000), { guard: legGuard(token, f) }));
+      const arrived = stepDone(await glide(token, to, stepping((dist / pace(gait)) * 1000), { guard: legGuard(token, f) }));
       if (arrived && leg.type === "run" && Math.abs(dx) > 1) fx({ kind: "lean", deg: Math.sign(dx) * STOP_LEAN_DEG, ms: STOP_LEAN_MS });
       return arrived;
     }
@@ -907,7 +919,8 @@ function createPetLife(deps) {
     missteps.record();
     log(`pet life: misstep at the ${leg.edge} edge`);
     show("walk", { dx: to.x - b.x });
-    if (!(await glide(token, to, Math.max(150, (Math.abs(to.x - b.x) / WALK_PX_PER_S) * 1000), { guard: legGuard(token, f) }))) return false;
+    if (!(await glide(token, to, Math.max(150, (Math.abs(to.x - b.x) / pace("walk")) * 1000), { guard: legGuard(token, f) }))) return false;
+    show("perch"); // it stands at the edge: no running legs
     fx({ kind: "lean", deg: dir * MISSTEP_LEAN_DEG, ms: MISSTEP_LEAN_MS });
     if (!(await wait(token, MISSTEP_LEAN_MS))) return false;
     // Read after the lean, so the fall goes where the terrain is now.
@@ -1193,7 +1206,7 @@ function createPetLife(deps) {
     }
     const kind = dist > 500 && !reduced ? "run" : "walk";
     show(kind, { dx: h.x - b.x });
-    return stepDone(await glide(token, h, stepping((dist / (kind === "run" ? RUN_PX_PER_S : WALK_PX_PER_S)) * 1000), { guard: gateGuard }));
+    return stepDone(await glide(token, h, stepping((dist / pace(kind)) * 1000), { guard: gateGuard }));
   }
 
   function cancel(handle) {
@@ -1315,6 +1328,25 @@ function createPetLife(deps) {
   function tripGap() {
     const gap = cfg().tripMinMs + random() * (cfg().tripMaxMs - cfg().tripMinMs);
     return call("agentWorking") === true ? gap * WORKING_GAP : gap;
+  }
+
+  // Beside a working agent the pet does not hold one looping pose until the next trip: every few seconds another card of
+  // the deck, where it stands, also while the owner types.
+  async function fidget() {
+    const steps = call("fidget", { art: call("artItems") || null, current: call("getCurrentSvg") });
+    const token = { cancelled: false, timer: null };
+    trip = { token, startedAt: now(), still: true };
+    for (const step of steps || []) {
+      call("showMotion", step.file);
+      if (!(await wait(token, step.ms, mayFidget))) break;
+    }
+    if (trip && trip.token === token) trip = null;
+    if (!(homing && homing.animate)) finishMotion();
+    nextFidgetAt = now() + FIDGET_REST_MS + random() * FIDGET_REST_SPREAD_MS;
+  }
+
+  function mayFidget() {
+    return enabled && call("agentWorking") === true && call("canAnimate") !== false;
   }
 
   // A pinned pet's turn: art from the deck where it stands.
@@ -1516,6 +1548,7 @@ function createPetLife(deps) {
 
   function brain() {
     if (!enabled) return;
+    if (call("agentWorking") !== true) nextFidgetAt = now() + FIDGET_REST_MS;
     const gate = call("isGateOpen") !== false;
     const { level, idleMs } = activity();
     if (lastLevel === "away" && level !== "away") { waveOwed = true; zoomiesOwed = true; }
@@ -1530,7 +1563,7 @@ function createPetLife(deps) {
       return;
     }
     if (trip) {
-      if (level === "busy" || call("canAnimate") === false) {
+      if (trip.still ? !mayFidget() : level === "busy" || call("canAnimate") === false) {
         cancel(trip);
         trip = null;
         finishMotion();
@@ -1570,6 +1603,7 @@ function createPetLife(deps) {
     if (pinned) {
       updateLook(level);
       if (level === "present" && idleMs >= cfg().quietMs && now() >= nextTripAt && call("canAnimate") !== false && !cursorNearPet()) playPinned();
+      else if (now() >= nextFidgetAt && mayFidget()) void fidget();
       return;
     }
     if (now() - homeCheckAt >= (homeOnWindow === true ? BRAIN_MS : HOME_CHECK_MS)) {
@@ -1583,6 +1617,10 @@ function createPetLife(deps) {
       if (zoomiesStart(level)) return;
       if (petStartsRound(level)) return;
       void startTrip();
+      return;
+    }
+    if (now() >= nextFidgetAt && mayFidget()) {
+      void fidget();
       return;
     }
     // For pet-life.log: a trip is due but held back. One line each time the reason changes, to answer "why is it still?".

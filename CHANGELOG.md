@@ -4,6 +4,15 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.8.1] - 2026-12-25
+
+### Changed
+- Beside a working agent the pet changes pose every few seconds instead of repeating one until its next trip, also while you type.
+
+### Fixed
+- The pet no longer runs on the spot, at a screen edge or anywhere else: running art shows only while it travels. Downloaded pets are updated when Nyx starts.
+- A pet that has running art but no walking art moves at a running pace, so its legs match the ground.
+
 ## [2.8.0] - 2026-12-24
 
 ### Added

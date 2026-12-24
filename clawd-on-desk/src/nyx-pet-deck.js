@@ -4,6 +4,8 @@
 // artItems() lists the distinct files behind a theme's cards in classic settings (states, tiers, reactions, idle extras,
 // mini mode); the scene director (nyx-pet-scenes.js) deals one into each scene. Pure: no timers, no Electron.
 
+const { travelFiles } = require("./nyx-pet-motion");
+
 const ALERT_STATES = ["error", "attention", "notification"]; // these report an agent: not dealt while one is working
 const KIND_OF_STATE = Object.freeze({
   thinking: "work", working: "work", juggling: "work", sweeping: "work", carrying: "work",
@@ -31,7 +33,7 @@ function artItems(theme) {
   const timings = theme.timings || {};
   const alerts = new Set(ALERT_STATES.map((s) => first(states[s])).filter(Boolean));
   const resting = first(states.idle);
-  const used = new Set(resting ? [resting] : []);
+  const used = new Set([...(resting ? [resting] : []), ...travelFiles(theme)]); // every walk and run shows the travel art
   const items = [];
   const add = (file, kind, ms, state, alert) => {
     if (typeof file !== "string" || !file) return;
@@ -63,7 +65,7 @@ function artItems(theme) {
   }
   const movement = theme.movement || {};
   for (const slot of ["wave", "jump", "fall", "perch"]) add(movement[slot] && movement[slot].file, "touch", movement[slot] && movement[slot].duration);
-  for (const slot of ["walk", "run"]) for (const key of ["file", "fileLeft", "fileRight"]) add(movement[slot] && movement[slot][key], "touch");
+  for (const slot of ["walk", "run"]) add(movement[slot] && movement[slot].file, "touch");
   if (theme.miniMode && theme.miniMode.supported) {
     for (const state of MINI_STATES) add(first((theme.miniMode.states || {})[state]), "peek", null, null, state === "mini-alert" || state === "mini-happy");
   }

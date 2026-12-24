@@ -49,6 +49,15 @@ function resolveMotionFile(theme, kind, options = {}) {
   return (INSTEAD[kind] || []).map((k) => motionFile(theme, k, options)).find((f) => f && !reports.includes(f)) || stateFile(theme, "idle");
 }
 
+// Art of the pet going left or right. It is for a pet that travels: standing still it looks like running on the spot.
+function travelFiles(theme) {
+  const movement = (theme && theme.movement) || {};
+  const drag = theme && theme.reactions && theme.reactions.drag;
+  const files = [movement.walk, movement.run, drag].flatMap((e) => (e ? [e.fileLeft, e.fileRight] : []));
+  const resting = stateFile(theme, "idle");
+  return new Set(files.filter((f) => f && f !== resting));
+}
+
 function motionFile(theme, kind, options) {
   if (!theme) return null;
   const movement = theme.movement || {};
@@ -68,8 +77,10 @@ function motionFile(theme, kind, options) {
     case "wave":
       return (movement.wave && movement.wave.file) || reactionFile(theme, "double") || stateFile(theme, "idle");
     // An activity: the theme's own art for one of its states (sleeping, sweeping, juggling...), else its idle art.
-    case "state":
-      return stateFile(theme, options.name) || stateFile(theme, "idle");
+    case "state": {
+      const file = stateFile(theme, options.name);
+      return file && !travelFiles(theme).has(file) ? file : stateFile(theme, "idle");
+    }
     case "failed":
       return reactionFile(theme, "annoyed") || stateFile(theme, "error");
     case "perch":
@@ -93,4 +104,4 @@ function motionDuration(theme, kind) {
   return r && Number.isFinite(r.duration) ? r.duration : null;
 }
 
-module.exports = { resolveMotionFile, motionDuration, lookDirection, LOOK_ORDER };
+module.exports = { resolveMotionFile, motionDuration, travelFiles, lookDirection, LOOK_ORDER };

@@ -81,7 +81,7 @@ test("(d) an external theme's mood file is sanitized in the cache", () => {
 });
 
 test("(e) Codex pets get the default atlas mood mapping", () => {
-  assert.strictEqual(adapter.ADAPTER_VERSION, 7);
+  assert.strictEqual(adapter.ADAPTER_VERSION, 8);
   const info = {
     id: "pet", displayName: "Pet", description: "", packageDir: "/x/pet",
     spritesheetPath: "spritesheet.webp", manifest: {},

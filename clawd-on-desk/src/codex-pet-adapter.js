@@ -6,7 +6,7 @@ const os = require("os");
 const path = require("path");
 const zlib = require("zlib");
 
-const ADAPTER_VERSION = 7;
+const ADAPTER_VERSION = 8;
 const MARKER_FILENAME = ".clawd-codex-pet.json";
 const THEME_ID_PREFIX = "codex-pet-";
 const PNG_ALPHA_VALIDATION_SCHEMA_VERSION = 1;
@@ -459,8 +459,9 @@ function buildThemeJson(packageInfo, themeId) {
       thinking: ["codex-pet-review-loop.svg"],
       working: ["codex-pet-running-loop.svg"],
       juggling: ["codex-pet-running-loop.svg"],
-      sweeping: ["codex-pet-running-left-loop.svg"],
-      carrying: ["codex-pet-running-right-loop.svg"],
+      // not the rows that run left and right: the pet stands still in these
+      sweeping: ["codex-pet-review-loop.svg"],
+      carrying: ["codex-pet-running-loop.svg"],
       notification: ["codex-pet-waiting-loop.svg"],
       attention: ["codex-pet-jumping-loop.svg"],
       error: ["codex-pet-failed-loop.svg"],

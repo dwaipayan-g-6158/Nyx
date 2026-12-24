@@ -207,16 +207,22 @@ function createSceneDirector(options = {}) {
       // In a corner or against a window the pet leans on it, unless the activity already moves the body.
       if (spot.lean && !a.sway && name !== "nap") act.lean = spot.lean;
       if (!art) return { legs: [...moves, act, { type: "home" }], label: key };
-      // An activity without art of its own borrows a looping card; then the next card of the deck follows.
+      // An activity without art of its own (or whose art is of a pet on the run) borrows a looping card; then the next card of the deck follows.
       if (own) deck.note(own);
-      const lent = a.art ? null : deck.deal(art, (c) => mayPlay(ctx, c) && (c.kind === "idle" || c.kind === "work"));
+      const lent = own ? null : deck.deal(art, (c) => mayPlay(ctx, c) && (c.kind === "idle" || c.kind === "work"));
       if (lent) act.file = lent.files[0];
       return { legs: [...moves, act, ...cardLegs(ctx, spot, (c) => !(name === "nap" && c.kind === "nap")), { type: "home" }], label: key };
     }
     return null;
   }
 
-  return { direct, get recent() { return [...recent]; } };
+  // The next pose of a pet standing beside a working agent: [{ file, ms }], or null. Never a nap: the agent is at work.
+  function fidget(ctx) {
+    const card = ctx.art && deck.deal(ctx.art, (c) => c.kind !== "peek" && c.kind !== "nap" && !c.alert && c.files[0] !== ctx.current);
+    return card ? card.steps : null;
+  }
+
+  return { direct, fidget, get recent() { return [...recent]; } };
 }
 
 module.exports = { createSceneDirector, ACTIVITIES, PLACES, MEMORY, timeOfDay };

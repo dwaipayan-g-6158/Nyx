@@ -4175,6 +4175,8 @@ nyxPetLife = createPetLife({
   liveliness: () => _settingsController.get("nyxPetLiveliness"),
   rideWindows: () => _settingsController.get("nyxPetRideWindows") === true,
   direct: (ctx) => nyxScenes.direct(ctx),
+  fidget: (ctx) => nyxScenes.fidget(ctx),
+  getCurrentSvg: () => _state.getCurrentSvg(),
   // A theme that walks with its resting art gets the step-by-step rock; real walk art already steps.
   waddles: () => resolveMotionFile(getActiveTheme(), "walk", {}) === resolveMotionFile(getActiveTheme(), "perch", {}),
   // A pet dropped in mid-air comes down to the surface below; sit-on-taskbar places it itself.

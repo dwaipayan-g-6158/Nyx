@@ -81,7 +81,7 @@ async function live(theme, minutes, { pinned = false, working = false, seed = 5 
   const life = createPetLife({
     ...w.deps, random, clock, playFx: () => {}, groundHome: () => true,
     pinned: () => pinned, agentWorking: () => working, artItems: () => items, direct: (ctx) => director.direct(ctx),
-    resolveFile: (kind, o) => resolveMotionFile(theme, kind, o), motionDuration: (kind) => motionDuration(theme, kind),
+    resolveFile: (kind, o) => resolveMotionFile(theme, kind, { ...o, working }), motionDuration: (kind) => motionDuration(theme, kind),
   });
   const start = { ...w.world.bounds };
   let moved = false;
@@ -116,8 +116,7 @@ for (const id of THEMES) {
     const theme = themeOf(id);
     const { shown } = await live(theme, 30, { working: true });
     const alerts = artItems(theme).filter((x) => x.alert).flatMap((x) => x.files);
-    const travel = new Set(["jump", "fall", "walk", "run", "wave", "perch"].map((k) => resolveMotionFile(theme, k, { dx: 1 })));
-    for (const f of alerts) assert.ok(travel.has(f) || !shown.includes(f), "alert art shown: " + f);
+    for (const f of alerts) assert.ok(!shown.includes(f), "alert art shown: " + f);
     const wanted = artItems(theme).filter((x) => !x.alert).flatMap((x) => x.files);
     assert.deepStrictEqual(wanted.filter((f) => !shown.includes(f)), []);
   });

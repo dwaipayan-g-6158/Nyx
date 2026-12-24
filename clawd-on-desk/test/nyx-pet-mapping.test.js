@@ -79,7 +79,8 @@ test("agent states, idle flourishes and the annoyed reaction get their own petde
   const json = adapter.buildThemeJson({ ...INFO, image: { height: adapter.ATLAS.height } }, "codex-pet-pet");
   const working = json.states.working[0];
   assert.notStrictEqual(json.states.sweeping[0], working);
-  assert.notStrictEqual(json.states.carrying[0], working);
+  // the rows that run left and right are for a pet that travels, and these are shown standing still
+  for (const state of ["sweeping", "carrying"]) assert.doesNotMatch(json.states[state][0], /running-(left|right)/);
   assert.notStrictEqual(json.states.sweeping[0], json.states.carrying[0]);
   assert.strictEqual(json.reactions.annoyed.file, "codex-pet-failed-loop.svg");
   const flourishes = json.idleAnimations.map((entry) => entry.file);
