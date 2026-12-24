@@ -5,12 +5,21 @@
 // them; the last MEMORY scenes are not repeated. Pure: nyx-pet-life.js runs the legs this returns.
 
 const { nearCursor, CURSOR_PLAN_MARGIN_PX } = require("./nyx-pet-rescue");
-const { isOuterEdge } = require("./nyx-pet-world");
+const { isOuterEdge, ledgeBelow } = require("./nyx-pet-world");
+const { createArtDeck } = require("./nyx-pet-deck");
 
 const MEMORY = 20;
 const CLASSIC_SHARE = 0.3; // of ordinary trips: left to planTrip (monitor visits, peeks, slips, several stops)
 const WALK_MAX_PX = 420; // further than this along a ledge, the pet runs
 const LEVEL_PX = 6;
+const PEEK_OUT = 0.2; // a peek stands this share of the pet's half width inside the screen edge
+// What goes with a card of the art deck, by the kind of art it is.
+const CARD_FX = Object.freeze({
+  work: { spark: "sparkle", at: "head" },
+  happy: { spark: "confetti", at: "head" },
+  touch: { spark: "hearts", at: "head" },
+  stumble: { spark: "dust", at: "feet" },
+});
 
 // art: a theme state (never error, notification, thinking or working: those report agents); null is the resting art.
 const ACTIVITIES = Object.freeze({
@@ -67,6 +76,7 @@ function createSceneDirector(options = {}) {
   const enabled = options.enabled || (() => true);
   const category = options.category || (() => "other");
   const recent = [];
+  const deck = createArtDeck({ random });
   const classicShare = options.classicShare != null ? options.classicShare : CLASSIC_SHARE;
 
   function spotFor(place, ctx, here) {
@@ -136,8 +146,43 @@ function createSceneDirector(options = {}) {
     return { acts, places };
   }
 
+  const cardActs = (card, ledge) => card.steps.map((s) => ({ type: "act", file: s.file, ms: s.ms, ...(CARD_FX[card.kind] || {}), ledge }));
+  const mayPlay = (ctx, card) => !(ctx.working && card.alert);
+
+  // The floor with an outer right screen edge that art drawn for mini mode hangs in from.
+  function peekSpot(ctx) {
+    const areas = ctx.workAreas || [];
+    const ledge = ctx.ledges.find((l) => l.kind === "floor" && areas[l.displayIndex] && isOuterEdge(areas[l.displayIndex], "right", areas)
+      && Math.abs(l.right - (areas[l.displayIndex].x + areas[l.displayIndex].width)) <= 2 && l.right - l.left > ctx.halfWidth * 2);
+    const spot = ledge && { ledge, x: ledge.right - ctx.halfWidth, y: ledge.y };
+    return spot && !nearCursor(spot, ctx.halfWidth, ctx.height, ctx.cursor, CURSOR_PLAN_MARGIN_PX) ? spot : null;
+  }
+
+  // The legs for the next card of the deck, from a pet standing at spot.
+  function cardLegs(ctx, spot, allow) {
+    const edge = peekSpot(ctx);
+    const toEdge = edge && travel({ ...ctx, feet: { x: spot.x, y: spot.y } }, edge, spot.ledge);
+    const card = deck.deal(ctx.art, (c) => mayPlay(ctx, c) && allow(c) && (c.kind !== "peek" || !!toEdge));
+    if (!card) return [];
+    if (card.kind === "peek") {
+      const more = deck.deal(ctx.art, (c) => c.kind === "peek" && mayPlay(ctx, c)); // two for the walk to the edge
+      const steps = [...card.steps, ...(more ? more.steps : [])];
+      return [...toEdge, { type: "peek", to: { x: edge.ledge.right - ctx.halfWidth * PEEK_OUT, y: edge.y }, back: { x: edge.x, y: edge.y }, steps }];
+    }
+    // The stumble comes after a drop, when there is something to drop from.
+    const below = card.kind === "stumble" && !ctx.reducedMotion && spot.ledge.kind === "window" ? ledgeBelow(ctx.ledges, spot.x, spot.y) : null;
+    if (below) return [{ type: "fall", to: { x: spot.x, y: below.y }, ledge: below }, ...cardActs(card, below)];
+    return cardActs(card, spot.ledge);
+  }
+
   function direct(ctx) {
     if (!enabled()) return null;
+    const art = ctx.art && ctx.art.length ? ctx.art : null;
+    if (ctx.pinned) {
+      // On the spot, wherever that is: no travel, no edge, no drop.
+      const card = art && deck.deal(art, (c) => c.kind !== "peek" && mayPlay(ctx, c));
+      return card ? { legs: [...cardActs(card, null), { type: "home" }], label: card.kind + "@pinned" } : null;
+    }
     if (!ctx.event && random() < classicShare) return null;
     const here = ctx.ledges.find((l) => ctx.feet.x >= l.left && ctx.feet.x <= l.right && Math.abs(l.y - ctx.feet.y) <= LEVEL_PX) || null;
     const { acts, places } = order(ctx);
@@ -148,17 +193,25 @@ function createSceneDirector(options = {}) {
       const place = pick(attempt < 30 ? places : PLACES);
       const key = name + "@" + place;
       if (recent.includes(key) || (recent.length && recent[recent.length - 1].startsWith(name + "@"))) continue;
+      const a = ACTIVITIES[name];
+      if (ctx.working && a.art === "attention") continue; // it would say the agent has finished
+      const own = art && a.art ? art.find((c) => c.states.includes(a.art)) : null;
+      if (own && own.files[0] === deck.last) continue;
       const spot = spotFor(place, ctx, here);
       if (!spot || nearCursor(spot, ctx.halfWidth, ctx.height, ctx.cursor, CURSOR_PLAN_MARGIN_PX)) continue;
       const moves = travel(ctx, spot, here);
       if (!moves) continue;
       recent.push(key);
       if (recent.length > MEMORY) recent.shift();
-      const a = ACTIVITIES[name];
       const act = { type: "act", art: a.art, ms: a.ms, spark: a.spark, at: a.at, sway: a.sway, ledge: spot.ledge };
       // In a corner or against a window the pet leans on it, unless the activity already moves the body.
       if (spot.lean && !a.sway && name !== "nap") act.lean = spot.lean;
-      return { legs: [...moves, act, { type: "home" }], label: key };
+      if (!art) return { legs: [...moves, act, { type: "home" }], label: key };
+      // An activity without art of its own borrows a looping card; then the next card of the deck follows.
+      if (own) deck.note(own);
+      const lent = a.art ? null : deck.deal(art, (c) => mayPlay(ctx, c) && (c.kind === "idle" || c.kind === "work"));
+      if (lent) act.file = lent.files[0];
+      return { legs: [...moves, act, ...cardLegs(ctx, spot, (c) => !(name === "nap" && c.kind === "nap")), { type: "home" }], label: key };
     }
     return null;
   }

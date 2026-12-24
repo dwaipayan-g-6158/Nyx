@@ -29,6 +29,7 @@ const LIVELINESS = Object.freeze({
   playful: { quietMs: 30000, tripMinMs: 60000, tripMaxMs: 120000, minLegs: 1, maxLegs: 3, visitChance: 0.2 },
   hyper: { quietMs: 8000, tripMinMs: 12000, tripMaxMs: 30000, minLegs: 2, maxLegs: 4, visitChance: 0.3 },
 });
+const WORKING_GAP = 2; // trips come this many times further apart while an agent works
 const WALK_PX_PER_S = 90;
 const RUN_PX_PER_S = 260;
 // Four gaits from the same two rows of art: walk and trot show the walk row, scamper and run the run row.
@@ -811,15 +812,23 @@ function createPetLife(deps) {
       const back = windowForFeet(f, leg.back);
       show("walk", { dx: out.x - b.x });
       if (!(await glide(token, out, Math.max(300, (Math.abs(out.x - b.x) / WALK_PX_PER_S) * 1000), { guard: tripGuard }))) return false;
-      if (!(await lookToward(token, leg.to, leg.back))) return false;
-      show("perch");
-      if (!(await wait(token, leg.ms))) return false;
+      if (leg.steps) {
+        for (const step of leg.steps) {
+          call("showMotion", step.file);
+          if (!(await wait(token, step.ms, tripGuard))) return false;
+        }
+      } else {
+        if (!(await lookToward(token, leg.to, leg.back))) return false;
+        show("perch");
+        if (!(await wait(token, leg.ms))) return false;
+      }
       show("walk", { dx: back.x - out.x });
       return glide(token, back, Math.max(300, (Math.abs(back.x - out.x) / WALK_PX_PER_S) * 1000), { guard: tripGuard });
     }
     // A scene's activity: the theme's own art for it, with particles and a body motion, where the pet stands.
     if (leg.type === "act") {
-      if (!(leg.art && show("state", { name: leg.art }))) show("perch");
+      if (leg.file) call("showMotion", leg.file);
+      else if (!(leg.art && show("state", { name: leg.art }))) show("perch");
       if (leg.spark) fx({ kind: "spark", name: leg.spark, ms: leg.ms, at: leg.at });
       if (leg.sway) fx({ kind: "sway", deg: leg.sway, ms: leg.ms });
       if (leg.lean) fx({ kind: "rest", deg: leg.lean, ms: leg.ms });
@@ -1188,6 +1197,9 @@ function createPetLife(deps) {
       cursor: call("getCursor"),
       reducedMotion: call("reducedMotion") === true,
       liveliness: call("liveliness"),
+      art: call("artItems") || null, // the theme's art deck (nyx-pet-deck.js)
+      working: call("agentWorking") === true,
+      pinned: call("pinned") === true,
       event,
     }) || null;
   }
@@ -1231,7 +1243,7 @@ function createPetLife(deps) {
     });
     const token = { cancelled: false, timer: null, onWindow: false, terrain: null };
     const under = ledgeAt(all, f.feet.x, f.feet.y);
-    token.onWindow = !!under && under.kind === "window";
+    token.onWindow = !!under && under.kind === "window" && call("pinned") !== true; // a pinned pet does not fall
     token.ride = rideSnapshot(under);
     trip = { token, startedAt: now() };
     log(`pet life: trip of ${legs.length} legs (${purpose})`);
@@ -1255,7 +1267,21 @@ function createPetLife(deps) {
     }
     if (trip && trip.token === token) trip = null;
     if (!(homing && homing.animate)) finishMotion(); // a cancelled trip must not end the art of the walk home that replaced it
-    nextTripAt = now() + cfg().tripMinMs + random() * (cfg().tripMaxMs - cfg().tripMinMs);
+    nextTripAt = now() + tripGap();
+  }
+
+  // The rest between trips, twice as long while an agent works.
+  function tripGap() {
+    const gap = cfg().tripMinMs + random() * (cfg().tripMaxMs - cfg().tripMinMs);
+    return call("agentWorking") === true ? gap * WORKING_GAP : gap;
+  }
+
+  // A pinned pet's turn: art from the deck where it stands.
+  function playPinned() {
+    const f = frame();
+    const scene = f ? directScene(f, ledges(f, true), null) : null;
+    if (scene) void startTrip(scene);
+    else nextTripAt = now() + tripGap();
   }
 
   // The feet x pulled inside the screen that holds it, clear of the edges shared with another monitor.
@@ -1498,6 +1524,7 @@ function createPetLife(deps) {
     // With riding on, a home on a window is checked every tick so a drag is noticed within half a second.
     if (pinned) {
       updateLook(level);
+      if (level === "present" && idleMs >= cfg().quietMs && now() >= nextTripAt && call("canAnimate") !== false && !cursorNearPet()) playPinned();
       return;
     }
     if (now() - homeCheckAt >= (homeOnWindow === true ? BRAIN_MS : HOME_CHECK_MS)) {
