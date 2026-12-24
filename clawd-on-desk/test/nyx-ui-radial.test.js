@@ -181,7 +181,7 @@ function menuSetup(options = {}) {
 test("with one display the list has no display entry, and never the auto-approve switch", () => {
   const { more } = menuSetup();
   const entries = more.list();
-  assert.deepEqual(entries.map((e) => e.id), ["mini", "dnd", "hide", "login", "dashboard", "quit"]);
+  assert.deepEqual(entries.map((e) => e.id), ["mini", "dnd", "hide", "pin", "login", "dashboard", "quit"]);
   assert.deepEqual(entries[0], { id: "mini", label: "Mini Mode", enabled: true });
   assert.deepEqual(entries.find((e) => e.id === "login"), { id: "login", label: "Start on login", enabled: true, checked: true });
   assert.ok(!JSON.stringify(entries).toLowerCase().includes("approve"));
@@ -190,7 +190,7 @@ test("with one display the list has no display entry, and never the auto-approve
 test("two displays add the display entry with one child per display, in the native order", () => {
   const { more, calls } = menuSetup({ displays: [primary, left] });
   const entries = more.list();
-  assert.deepEqual(entries.map((e) => e.id), ["mini", "dnd", "hide", "display", "login", "dashboard", "quit"]);
+  assert.deepEqual(entries.map((e) => e.id), ["mini", "dnd", "hide", "display", "pin", "login", "dashboard", "quit"]);
   const display = entries.find((e) => e.id === "display");
   assert.equal(display.label, "Send to display");
   assert.deepEqual(display.children, [
@@ -273,7 +273,7 @@ test("create reads nothing from deps and wires the radial domain", () => {
     getMenuCtx: () => menuSetup().ctx,
   });
   assert.equal(live.open({ x: 950, y: 550 }), "opened");
-  assert.deepEqual(live.handlers.getMore().map((e) => e.id), ["mini", "dnd", "hide", "login", "calls", "dashboard", "quit"]);
+  assert.deepEqual(live.handlers.getMore().map((e) => e.id), ["mini", "dnd", "hide", "pin", "login", "calls", "dashboard", "quit"]);
   assert.equal(live.handlers.getMore().find((e) => e.id === "calls").label, "Call briefs");
   assert.throws(() => live.handlers.run({}), /unknown/i);
   const opened = [];

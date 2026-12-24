@@ -4,10 +4,17 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.7.1] - 2026-12-24
+
+### Added
+- **Stay here**: drag the pet to any spot and pin it from the tray menu, More in the pet's ring, or Settings. It stays there until you unpin it.
+
+### Fixed
+- After the window the pet was living on closed, it could leap back up to the empty spot.
+
 ## [2.7.0] - 2026-12-24
 
 ### Added
-- **Stay here**: drag the pet to any spot and pin it from the tray menu, the pet's menu or Settings. It stays there until you unpin it.
 - The pet notices what you are doing: it reacts when a window opens, closes, moves or is maximised, and picks its antics by the kind of app in front. No window titles or screen contents are read. Switch it off with **Notice what I'm doing** in Settings.
 - Trips are now scenes: nap, sweep, juggle, carry a parcel, stargaze, fireflies, bubbles, confetti and more, on the floor, in a corner, beside or under a window or on top of it. The last 20 are not repeated.
 - Sparkles, dust, hearts, notes and other particles, and a waddle while walking. Off under Reduce motion.

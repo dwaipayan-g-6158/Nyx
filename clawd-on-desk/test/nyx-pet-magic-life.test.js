@@ -61,6 +61,32 @@ test("a pinned pet stays where it was put: no falling, no trips, no reactions", 
   life.dispose();
 });
 
+test("after the window under its home closes, the pet never goes back up to the empty spot", async () => {
+  // at several moments: resting on the window, and part way through a trip
+  for (let delay = 500; delay <= 20000; delay += 500) {
+    const w = fakeWorld();
+    w.world.windows = [{ id: 3, x: 400, y: 500, width: 700, height: 400 }];
+    w.world.bounds.x = 500;
+    w.world.bounds.y = 300; // feet on the window's top
+    w.world.home = { x: 500, y: 300 };
+    const life = createPetLife({ ...w.deps, groundHome: () => true, clampHome: (h) => h });
+    life.setEnabled(true);
+    life.onDragEnd(null);
+    await w.advance(delay);
+    w.world.windows = [];
+    let down = false;
+    let wentBackUp = false;
+    for (let i = 0; i < 900; i++) {
+      await w.advance(100);
+      if (w.world.bounds.y > 450) down = true;
+      else if (down && w.world.bounds.x === 500 && w.world.bounds.y === 300) wentBackUp = true;
+    }
+    assert.ok(w.world.home.y > 300, "home came down after " + delay + " ms: " + w.world.home.y);
+    assert.strictEqual(wentBackUp, false, "after " + delay + " ms");
+    life.dispose();
+  }
+});
+
 test("a screen event starts the director's scene, which plays its art and particles and comes home", async () => {
   const fx = [];
   const w = fakeWorld();

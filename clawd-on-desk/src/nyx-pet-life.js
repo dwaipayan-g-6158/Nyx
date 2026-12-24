@@ -1091,6 +1091,7 @@ function createPetLife(deps) {
         homeOnWindow = !!under && under.kind === "window";
         homeWindowId = homeOnWindow && under.windowId != null ? under.windowId : null;
         homeRide = homeOnWindow ? rideSnapshot(under) : null;
+        if (!under) settleOwed = true;
       }
       return false;
     }
@@ -1134,6 +1135,9 @@ function createPetLife(deps) {
   // Back home from wherever the pet is: walking art when it may animate,
   // a quiet glide (the current state's art stays) when it may not.
   async function goHome(token, { animate }) {
+    // A home whose window closed is an empty spot in mid-air: bring it down before heading there.
+    const windowStillThere = homeOnWindow === true && (homeWindowId == null || !!call("getWindowRect", homeWindowId));
+    if (!windowStillThere && call("pinned") !== true && call("groundHome") === true) settleHome();
     const h = home();
     const b = call("getBounds");
     if (!h || !b) return false;
@@ -1274,10 +1278,15 @@ function createPetLife(deps) {
     if (!f) return;
     const all = ledges(f, true);
     settleOwed = false;
-    if (ledgeAt(all, f.feet.x, f.feet.y)) return;
-    const below = ledgeBelow(all, f.feet.x, f.feet.y);
+    // Where the feet are when the pet is at home, which need not be where it is now.
+    const b = call("getBounds");
+    const h = home();
+    if (!b || !h) return;
+    const feet = { x: f.feet.x + h.x - b.x, y: f.feet.y + h.y - b.y };
+    if (ledgeAt(all, feet.x, feet.y)) return;
+    const below = ledgeBelow(all, feet.x, feet.y);
     if (!below) return;
-    const to = windowForFeet(f, { x: f.feet.x, y: below.y });
+    const to = windowForFeet(f, { x: feet.x, y: below.y });
     lastSeen = null;
     homeOnWindow = undefined;
     call("setHome", to);

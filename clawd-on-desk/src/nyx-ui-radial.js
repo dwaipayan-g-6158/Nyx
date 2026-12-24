@@ -138,6 +138,7 @@ function createMoreEntries({ getMenu, getMenuCtx, screen, openBriefs, beforeRun 
       entries.push(parent);
     }
 
+    entries.push(add("pin", t("pinPet"), () => { ctx.petPinned = !ctx.petPinned; }, { checked: !!ctx.petPinned }));
     entries.push(add("login", t("startOnLogin"), () => { ctx.openAtLogin = !ctx.openAtLogin; }, { checked: !!ctx.openAtLogin }));
     // Plan C2 Task 8: the ring is full, so the call-brief viewer lives here (English until translated).
     if (typeof openBriefs === "function") entries.push(add("calls", "Call briefs", () => openBriefs()));
