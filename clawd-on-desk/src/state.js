@@ -179,6 +179,7 @@ let pendingState = null;
 // #406 Stop completion debounce: sessionId -> timer holding a Stop as "working"
 // until a quiet window confirms the turn really ended.
 const pendingCompletionTimers = new Map();
+const heldForBackground = new Set(); // sessions whose Stop is held for background tasks alone
 let eyeResendTimer = null;
 let updateVisualState = null;
 let updateVisualKind = null;
@@ -1234,8 +1235,15 @@ function updateSession(sessionId, state, event, opts = {}) {
 
   // #406: forward progress cancels a pending debounced completion. Runs before
   // the PermissionRequest early-return so a permission prompt cancels too.
-  if (event !== "Stop" && COMPLETION_CANCEL_EVENTS.has(event)) {
-    cancelCompletionDebounce(sessionId, event);
+  // A SubagentStop after the turn's Stop is a side or background agent ending, not the turn going on, and often the
+  // last event there is: a pending completion keeps its timer, and a Stop held for background work alone gets one.
+  if (event === "SubagentStop") {
+    if (heldForBackground.delete(sessionId) && sessions.get(sessionId)?.state === "working") {
+      scheduleCompletionDebounce(sessionId, getBackgroundTasksCompletionDebounceMs(sessions.get(sessionId).headless));
+    }
+  } else if (event === "Stop" || COMPLETION_CANCEL_EVENTS.has(event)) {
+    heldForBackground.delete(sessionId);
+    if (event !== "Stop") cancelCompletionDebounce(sessionId, event);
   }
   if (event === "Stop" || COMPLETION_CANCEL_EVENTS.has(event)) {
     cancelClaudeTranscriptCompletionProbe(sessionId, event);
@@ -1399,8 +1407,9 @@ function updateSession(sessionId, state, event, opts = {}) {
         debugSession(
           `stop-gate sid=${sessionId} bg=${backgroundTasksCount} crons=${sessionCronsCount} active=${stopHookActive} action=hold-working`
         );
-        // Hard live work never auto-promotes; a later plain Stop (no hard
-        // blockers) will.
+        // Hard live work never auto-promotes on time alone; a later plain Stop (no
+        // hard blockers) will, as does a SubagentStop when background tasks are all that held it.
+        if (sessionCronsCount === 0 && stopHookActive !== true) heldForBackground.add(sessionId);
       } else {
         if (backgroundTasksCount > 0) {
           debugSession(

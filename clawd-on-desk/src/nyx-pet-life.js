@@ -309,6 +309,7 @@ function createPetLife(deps) {
   let homeWindowId = null; // the window a home on a window top sits on
   let lastRestSpot = null; // where and on what the last "resting" log line put the pet
   let pendingRestSpot = null;
+  let lastWaitLine = null;
   let homeCheckAt = 0;
   let lastSeen = null; // where life last saw or put the window; any other position was a move by someone else
   const tracker = createTerrainTracker();
@@ -1510,6 +1511,17 @@ function createPetLife(deps) {
       if (zoomiesStart(level)) return;
       if (petStartsRound(level)) return;
       void startTrip();
+      return;
+    }
+    // For pet-life.log: a trip is due but held back. One line each time the reason changes, to answer "why is it still?".
+    if (now() >= nextTripAt) {
+      const why = level !== "present" ? `activity is ${level}` : idleMs < cfg().quietMs ? null
+        : call("canAnimate") === false ? "no animation allowed" : "the cursor is near";
+      if (why) {
+        const line = `${why}, state ${call("getCurrentState")}`;
+        if (line !== lastWaitLine) log(`pet life: trip waits, ${line}`);
+        lastWaitLine = line;
+      }
     }
   }
 

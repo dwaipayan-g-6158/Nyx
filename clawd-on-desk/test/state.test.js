@@ -2480,6 +2480,34 @@ describe("Stop completion gate (#406)", () => {
     assert.ok(!soundsPlayed.includes("complete"));
   });
 
+  // Claude Code's own side agents end after the turn's Stop, with a SubagentStop and nothing else.
+  it("a SubagentStop during the window does not strand the session as working", () => {
+    update(api, { id: "s1", state: "attention", event: "Stop", backgroundTasksCount: 1, assistantLastOutput: "Done." });
+    mock.timers.tick(500);
+    assert.strictEqual(api.sessions.get("s1").state, "working", "still inside the window");
+    update(api, { id: "s1", state: "working", event: "SubagentStop" });
+    mock.timers.tick(5000);
+    assert.strictEqual(api.sessions.get("s1").state, "idle");
+  });
+
+  it("a SubagentStop releases a Stop held only for a background task", () => {
+    update(api, { id: "s1", state: "attention", event: "Stop", backgroundTasksCount: 1 });
+    mock.timers.tick(60000);
+    update(api, { id: "s1", state: "working", event: "SubagentStop" });
+    mock.timers.tick(5000);
+    assert.strictEqual(api.sessions.get("s1").state, "idle");
+  });
+
+  it("a SubagentStop does not release a Stop held for a cron or a vetoing hook, or a turn that went on", () => {
+    update(api, { id: "s1", state: "attention", event: "Stop", sessionCronsCount: 1 });
+    update(api, { id: "s2", state: "attention", event: "Stop", backgroundTasksCount: 1, stopHookActive: true });
+    update(api, { id: "s3", state: "attention", event: "Stop", backgroundTasksCount: 1 });
+    update(api, { id: "s3", state: "working", event: "PreToolUse" });
+    for (const id of ["s1", "s2", "s3"]) update(api, { id, state: "working", event: "SubagentStop" });
+    mock.timers.tick(5000);
+    for (const id of ["s1", "s2", "s3"]) assert.strictEqual(api.sessions.get(id).state, "working", id);
+  });
+
   it("debounce: a Stop followed by PreToolUse within the window never celebrates", () => {
     update(api, { id: "s1", state: "attention", event: "Stop" });
     assert.strictEqual(api.sessions.get("s1").state, "working", "held working during the window");

@@ -4,6 +4,14 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.7.4] - 2026-12-24
+
+### Added
+- `pet-life.log` now says why a due trip is being held back.
+
+### Fixed
+- After a Claude Code turn ended, a late background event could leave the session marked "working" for up to five minutes, so the pet took no trips.
+
 ## [2.7.3] - 2026-12-24
 
 ### Added

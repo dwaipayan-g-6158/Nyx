@@ -103,6 +103,19 @@ test("coming to rest logs what is under the pet and which app's window it is, on
   life.dispose();
 });
 
+test("a trip held back by a busy agent says so once in the log", async () => {
+  const lines = [];
+  const t = world({ log: (m) => { if (/trip waits/.test(m)) lines.push(m); } });
+  t.put(at(2700, 1237));
+  t.w.world.level = "busy";
+  t.w.world.state = "working";
+  const life = createPetLife(t.w.deps);
+  life.setEnabled(true);
+  await t.w.advance(120000);
+  assert.deepStrictEqual(lines, ["pet life: trip waits, activity is busy, state working"]);
+  life.dispose();
+});
+
 test("an approval bubble or the chat attached to the pet holds it until it goes", async () => {
   const { w, flags, life } = await onPerch();
   flags.anchored = true;
