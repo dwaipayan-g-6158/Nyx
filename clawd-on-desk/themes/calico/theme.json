@@ -211,7 +211,7 @@
       "file": "calico-react-drag.apng"
     },
     "clickLeft": {
-      "file": "calico-react-poke.apng",
+      "file": "calico-react-left.apng",
       "duration": 2500
     },
     "clickRight": {

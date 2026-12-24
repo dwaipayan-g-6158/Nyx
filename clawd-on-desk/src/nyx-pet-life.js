@@ -36,6 +36,7 @@ const RUN_PX_PER_S = 260;
 const GAIT_PX_PER_S = Object.freeze({ walk: WALK_PX_PER_S, trot: 150, scamper: 210, run: RUN_PX_PER_S });
 // Windows fires a 16 ms timer after about 31 ms (30 frames a second); an 8 ms one comes every 16.4 ms, once per refresh.
 const FRAME_MS = 8;
+const SEEN_MS = 650; // a pose on screen this long has been seen (the shortest card is 700 ms)
 const FIDGET_REST_MS = 5000; // beside a working agent the working pose holds this long, then another pose has its turn
 const FIDGET_REST_SPREAD_MS = 3000;
 const RAMP_MS = 220; // a walk takes this long to reach its speed, and as long to stop
@@ -619,9 +620,30 @@ function createPetLife(deps) {
     call("setInputIgnored", false);
   }
 
+  // Every pose goes through here. When the next one replaces it, or the motion ends, what was on screen is logged, and a
+  // pose that was there long enough to be seen is reported to the deck (nyx-pet-deck.js), which deals the others again.
+  let onScreen = null; // { file, since }
+
+  function draw(file) {
+    if (onScreen && onScreen.file === file) return void call("showMotion", file);
+    drawn();
+    onScreen = { file, since: now() };
+    call("showMotion", file);
+  }
+
+  function drawn() {
+    if (!onScreen) return;
+    const { file, since } = onScreen;
+    onScreen = null;
+    const ms = now() - since;
+    if (ms < SEEN_MS) return;
+    call("shown", file);
+    log(`pet life: showed ${file} for ${(ms / 1000).toFixed(1)} s`);
+  }
+
   function show(kind, options) {
     const file = call("resolveFile", kind, options || {});
-    if (file) call("showMotion", file);
+    if (file) draw(file);
     return !!file;
   }
 
@@ -630,7 +652,7 @@ function createPetLife(deps) {
     const angle = (Math.atan2(to.x - from.x, -(to.y - from.y)) * 180) / Math.PI;
     const file = call("resolveFile", "look", { angle });
     if (!file) return true;
-    call("showMotion", file);
+    draw(file);
     return wait(token, 500, calmGuard);
   }
 
@@ -823,7 +845,7 @@ function createPetLife(deps) {
       if (leg.look) {
         const file = call("resolveFile", "look", { angle: LOOK_ANGLES[leg.look] });
         if (file) {
-          call("showMotion", file);
+          draw(file);
           if (!(await wait(token, 700, calmGuard))) return false;
         }
       }
@@ -838,7 +860,7 @@ function createPetLife(deps) {
       if (!(await glide(token, out, Math.max(300, (Math.abs(out.x - b.x) / pace("walk")) * 1000), { guard: tripGuard }))) return false;
       if (leg.steps) {
         for (const step of leg.steps) {
-          call("showMotion", step.file);
+          draw(step.file);
           if (!(await wait(token, step.ms, tripGuard))) return false;
         }
       } else {
@@ -851,7 +873,7 @@ function createPetLife(deps) {
     }
     // A scene's activity: the theme's own art for it, with particles and a body motion, where the pet stands.
     if (leg.type === "act") {
-      if (leg.file) call("showMotion", leg.file);
+      if (leg.file) draw(leg.file);
       else if (!(leg.art && show("state", { name: leg.art }))) show("perch");
       if (leg.spark) fx({ kind: "spark", name: leg.spark, ms: leg.ms, at: leg.at });
       if (leg.sway) fx({ kind: "sway", deg: leg.sway, ms: leg.ms });
@@ -933,7 +955,7 @@ function createPetLife(deps) {
     const dist = Math.abs(down.y - to.y);
     if (!landed(token, { ledge: below }, f, await glide(token, down, clamp(Math.sqrt(dist) * 40, 250, 900), { gravity: true, guard: tripGuard }))) return false;
     const failed = call("resolveFile", "failed");
-    if (failed) call("showMotion", failed); else show("perch");
+    if (failed) draw(failed); else show("perch");
     const held = await wait(token, Math.min(call("motionDuration", "failed") || 1000, MISSTEP_MAX_MS));
     if (held) fxReset();
     return false; // the trip ends here: the walk home follows
@@ -1232,6 +1254,7 @@ function createPetLife(deps) {
   }
 
   function finishMotion() {
+    drawn();
     if (roundActive) return; // a round ends its own motion when its tail has run
     if (call("getCurrentState") === "roam") call("endMotion");
     fxSettle();
@@ -1337,7 +1360,7 @@ function createPetLife(deps) {
     const token = { cancelled: false, timer: null };
     trip = { token, startedAt: now(), still: true };
     for (const step of steps || []) {
-      call("showMotion", step.file);
+      draw(step.file);
       if (!(await wait(token, step.ms, mayFidget))) break;
     }
     if (trip && trip.token === token) trip = null;
@@ -1650,7 +1673,7 @@ function createPetLife(deps) {
     if (!file) return stopLook();
     if (file !== lookFile) {
       lookFile = file;
-      call("showMotion", file);
+      draw(file);
     }
   }
 
@@ -1729,6 +1752,7 @@ function createPetLife(deps) {
   // The owner grabbed the pet: stop everything; the drop sets the new home.
   function onDragStart() {
     held = true;
+    drawn();
     if (trip) trip.token.noPop = true;
     cancel(trip);
     cancel(homing);

@@ -4,6 +4,16 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.8.2] - 2026-12-25
+
+### Added
+- `pet-life.log` names each animation the pet showed and for how long.
+- Three finished drawings that pet life never used: Cloudling's quick way to sleep, Hamster's sleepy peek, and Calico's own answer to a left click.
+
+### Fixed
+- An animation counts as played only once it has been on screen, so a trip cut short by typing or an alert no longer skips the rest of its animations.
+- A nap shows the pet asleep again instead of another pose (broken in 2.8.1).
+
 ## [2.8.1] - 2026-12-25
 
 ### Changed

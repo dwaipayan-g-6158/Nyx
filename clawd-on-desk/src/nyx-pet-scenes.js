@@ -178,6 +178,7 @@ function createSceneDirector(options = {}) {
   function direct(ctx) {
     if (!enabled()) return null;
     const art = ctx.art && ctx.art.length ? ctx.art : null;
+    deck.takeBack();
     if (ctx.pinned) {
       // On the spot, wherever that is: no travel, no edge, no drop.
       const card = art && deck.deal(art, (c) => c.kind !== "peek" && mayPlay(ctx, c));
@@ -209,8 +210,8 @@ function createSceneDirector(options = {}) {
       if (!art) return { legs: [...moves, act, { type: "home" }], label: key };
       // An activity without art of its own (or whose art is of a pet on the run) borrows a looping card; then the next card of the deck follows.
       if (own) deck.note(own);
-      const lent = own ? null : deck.deal(art, (c) => mayPlay(ctx, c) && (c.kind === "idle" || c.kind === "work"));
-      if (lent) act.file = lent.files[0];
+      const lent = own || name === "nap" ? null : deck.deal(art, (c) => mayPlay(ctx, c) && (c.kind === "idle" || c.kind === "work"));
+      if (own || lent) act.file = (own || lent).files[0];
       return { legs: [...moves, act, ...cardLegs(ctx, spot, (c) => !(name === "nap" && c.kind === "nap")), { type: "home" }], label: key };
     }
     return null;
@@ -218,11 +219,12 @@ function createSceneDirector(options = {}) {
 
   // The next pose of a pet standing beside a working agent: [{ file, ms }], or null. Never a nap: the agent is at work.
   function fidget(ctx) {
+    deck.takeBack();
     const card = ctx.art && deck.deal(ctx.art, (c) => c.kind !== "peek" && c.kind !== "nap" && !c.alert && c.files[0] !== ctx.current);
     return card ? card.steps : null;
   }
 
-  return { direct, fidget, get recent() { return [...recent]; } };
+  return { direct, fidget, shown: (file) => deck.shown(file), get recent() { return [...recent]; } };
 }
 
 module.exports = { createSceneDirector, ACTIVITIES, PLACES, MEMORY, timeOfDay };

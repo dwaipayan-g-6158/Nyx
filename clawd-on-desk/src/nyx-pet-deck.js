@@ -14,7 +14,7 @@ const KIND_OF_STATE = Object.freeze({
 const MS_OF_KIND = Object.freeze({ idle: 4000, work: 4200, happy: 2800, touch: 2500, stumble: 2600, wait: 4000, nap: 4500, peek: 2600 });
 const MS_MIN = 700;
 const MS_MAX = 14000;
-const MINI_STATES = ["mini-peek", "mini-idle", "mini-happy", "mini-working", "mini-alert", "mini-enter", "mini-crabwalk", "mini-enter-sleep", "mini-sleep"];
+const MINI_STATES = ["mini-peek", "mini-idle", "mini-happy", "mini-working", "mini-alert", "mini-enter", "mini-crabwalk", "mini-enter-sleep", "mini-sleep", "mini-sleep-peek"];
 
 function first(list) {
   return Array.isArray(list) && typeof list[0] === "string" && list[0] ? list[0] : null;
@@ -59,6 +59,14 @@ function artItems(theme) {
     items.push({ files: [...new Set(chain.map((s) => s.file))], states: [], kind: "nap", alert: false, steps: chain });
   }
 
+  // The quick way to sleep, which else only Sleep (do not disturb) shows: down, asleep, awake again.
+  const quick = timings.dndSleepTransitionSvg;
+  if (typeof quick === "string" && quick && !used.has(quick)) {
+    used.add(quick);
+    const rest = chain.filter((s) => s.file === first(states.sleeping) || s.file === first(states.waking));
+    items.push({ files: [quick], states: [], kind: "nap", alert: false, steps: [{ file: quick, ms: clampMs(timings.dndSleepTransitionDuration, "nap") }, ...rest] });
+  }
+
   for (const reaction of Object.values(theme.reactions || {})) {
     if (!reaction || typeof reaction !== "object") continue;
     for (const file of [reaction.file, reaction.fileLeft, reaction.fileRight, ...(reaction.files || [])]) add(file, "touch", reaction.duration);
@@ -76,6 +84,8 @@ function createArtDeck({ random = Math.random } = {}) {
   let queue = []; // item keys still to come, in order
   let signature = null;
   let last = null; // the file played last
+  const out = new Map(); // key -> the files of a dealt card not seen on screen yet
+  const rest = new Map(); // key -> the same, for a card that came back half played
 
   const keyOf = (item) => item.files[0];
 
@@ -96,6 +106,8 @@ function createArtDeck({ random = Math.random } = {}) {
       signature = sign;
       queue = [];
       last = null;
+      out.clear();
+      rest.clear();
     }
     const byKey = new Map(list.map((item) => [keyOf(item), item]));
     const playable = (key) => key !== last && allow(byKey.get(key));
@@ -106,8 +118,11 @@ function createArtDeck({ random = Math.random } = {}) {
     }
     if (!key) return null;
     const item = byKey.get(key);
+    const unseen = rest.get(key);
     note(item);
-    return item;
+    if (!unseen) return item;
+    out.set(key, unseen);
+    return { ...item, steps: item.steps.slice(item.steps.findIndex((s) => unseen.has(s.file))) };
   }
 
   // An item played for another reason counts as dealt.
@@ -115,9 +130,26 @@ function createArtDeck({ random = Math.random } = {}) {
     if (!item) return;
     queue = queue.filter((k) => k !== keyOf(item));
     last = keyOf(item);
+    rest.delete(last);
+    out.set(last, new Set(item.files));
   }
 
-  return { deal, note, get last() { return last; } };
+  // This file has been on screen.
+  function shown(file) {
+    for (const [key, unseen] of out) if (unseen.delete(file) && !unseen.size) out.delete(key);
+  }
+
+  // Cards dealt for a trip that ended before they were seen go back in, behind what is still to come, a half played one
+  // with the part that is missing. Called before the next trip is planned.
+  function takeBack() {
+    for (const [key, unseen] of out) {
+      if (!queue.includes(key)) queue.push(key);
+      rest.set(key, unseen);
+    }
+    out.clear();
+  }
+
+  return { deal, note, shown, takeBack, get last() { return last; } };
 }
 
 module.exports = { artItems, createArtDeck };

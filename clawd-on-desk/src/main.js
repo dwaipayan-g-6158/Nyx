@@ -4176,6 +4176,7 @@ nyxPetLife = createPetLife({
   rideWindows: () => _settingsController.get("nyxPetRideWindows") === true,
   direct: (ctx) => nyxScenes.direct(ctx),
   fidget: (ctx) => nyxScenes.fidget(ctx),
+  shown: (file) => nyxScenes.shown(file),
   getCurrentSvg: () => _state.getCurrentSvg(),
   // A theme that walks with its resting art gets the step-by-step rock; real walk art already steps.
   waddles: () => resolveMotionFile(getActiveTheme(), "walk", {}) === resolveMotionFile(getActiveTheme(), "perch", {}),

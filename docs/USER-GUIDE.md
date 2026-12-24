@@ -121,7 +121,7 @@ While you are not typing, your pet takes little trips from where you put it: it 
 
 To keep the pet on one spot, drag it there and choose **Stay here** in the tray menu or under **More** in the pet's right-click ring (in Settings: **Stay where I put it**). It then neither falls nor wanders, but still plays its animations on that spot; drag it again to move the spot, or untick **Stay here** to let it travel.
 
-Over time it plays every animation listed under **Animation and Sound Overrides**. Many downloaded pets have the same drawing behind several entries, so you will see fewer different poses than there are entries.
+Over time it plays every animation listed under **Animation and Sound Overrides**. Many downloaded pets have the same drawing behind several entries, so you will see fewer different poses than there are entries. `%APPDATA%\nyx\pet-life.log` names each one it showed.
 
 While a coding agent works, the pet still takes trips, about half as often, and in between it stands and changes pose every few seconds. A permission request, an error or a finished task stops it at once: it stays where it is until you have dealt with it, then goes home. Turn this off with **Roam while agents work** in Settings.
 

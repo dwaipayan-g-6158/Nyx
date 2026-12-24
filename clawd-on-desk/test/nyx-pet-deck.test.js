@@ -149,3 +149,98 @@ test("art drawn for mini mode only shows at an outer right screen edge", async (
   assert.ok(at.length >= 3);
   for (const x of at) assert.ok(x > right, "peeked at " + x);
 });
+
+// --- A card counts once it has been on screen ---
+
+const card = (f, ...more) => ({ files: [f, ...more], kind: "work", alert: false, steps: [f, ...more].map((x) => ({ file: x, ms: 1000 })) });
+
+test("a card that never reached the screen comes back before the round ends; one that did does not", () => {
+  const items = ["a", "b", "c", "d"].map((f) => card(f));
+  const deck = createArtDeck({ random: mulberry32(4) });
+  const lost = deck.deal(items).files[0];
+  deck.takeBack();
+  const round = [];
+  for (let i = 0; i < 4; i++) { const f = deck.deal(items).files[0]; round.push(f); deck.shown(f); deck.takeBack(); }
+  assert.deepStrictEqual([...round].sort(), ["a", "b", "c", "d"], "all four, the lost one included");
+  assert.ok(round.includes(lost));
+});
+
+test("a sleep cut short goes on with the part not seen yet", () => {
+  const items = [card("yawn", "doze", "sleep", "wake"), card("x"), card("y")];
+  const deck = createArtDeck({ random: mulberry32(4) });
+  const nap = (c) => c.files[0] === "yawn";
+  assert.strictEqual(deck.deal(items, nap).steps.length, 4);
+  deck.shown("yawn");
+  deck.shown("doze");
+  deck.takeBack();
+  deck.shown(deck.deal(items, (c) => !nap(c)).files[0]);
+  assert.deepStrictEqual(deck.deal(items, nap).steps.map((s) => s.file), ["sleep", "wake"]);
+  deck.shown("sleep");
+  deck.shown("wake");
+  deck.takeBack();
+  deck.shown(deck.deal(items, (c) => !nap(c)).files[0]);
+  assert.strictEqual(deck.deal(items, nap).steps.length, 4, "the next time it is whole again");
+});
+
+test("the files that no card showed are in the deck", () => {
+  const files = (id) => artItems(themeOf(id)).flatMap((x) => x.files);
+  assert.ok(files("cloudling").includes("cloudling-idle-to-sleeping.svg"));
+  assert.ok(files("hamster").includes("hamster-mini-sleep-peek.svg"));
+  const calico = themeOf("calico");
+  assert.strictEqual(calico.reactions.clickLeft.file, "calico-react-left.apng");
+  assert.strictEqual(calico.reactions.clickRight.file, "calico-react-poke.apng");
+});
+
+test("a nap shows the sleeping art, not a borrowed card", () => {
+  const theme = themeOf("red-panda");
+  const director = createSceneDirector({ random: mulberry32(3), classicShare: 0, clock: () => new Date(2026, 1, 1, 23) });
+  const floor = { kind: "floor", left: 0, right: 1920, y: 1040, displayIndex: 0 };
+  const ctx = { feet: { x: 600, y: 1040 }, halfWidth: 50, height: 150, ledges: [floor], workAreas: [WA[0]], cursor: null, art: artItems(theme) };
+  let naps = 0;
+  for (let i = 0; i < 300; i++) {
+    const scene = director.direct(ctx);
+    if (!scene || !scene.label.startsWith("nap@")) continue;
+    naps++;
+    const act = scene.legs.find((l) => l.type === "act");
+    assert.strictEqual(act.art, "sleeping");
+    assert.strictEqual(act.file, undefined);
+  }
+  assert.ok(naps > 3);
+});
+
+for (const id of ["cloudling", "calico", "hamster", "red-panda"]) {
+  test(id + ": all of its art gets on screen although typing keeps cutting trips short, and the log names it", async () => {
+    const theme = themeOf(id);
+    const items = artItems(theme);
+    const w = fakeWorld();
+    const random = mulberry32(9);
+    const typing = mulberry32(77);
+    const clock = () => new Date(2026, 11, 24, 15);
+    const director = createSceneDirector({ random, clock });
+    const logs = [];
+    const held = {}; // file -> longest time on screen
+    let cur = null;
+    let since = 0;
+    const put = (f) => { if (cur) held[cur] = Math.max(held[cur] || 0, w.deps.now() - since); cur = f; since = w.deps.now(); };
+    const life = createPetLife({
+      ...w.deps, random, clock, playFx: () => {}, groundHome: () => true, artItems: () => items, log: (m) => logs.push(m),
+      direct: (c) => director.direct(c), shown: (f) => director.shown(f),
+      resolveFile: (k, o) => resolveMotionFile(theme, k, o), motionDuration: (k) => motionDuration(theme, k),
+      showMotion: (f) => { put(f); w.deps.showMotion(f); }, endMotion: () => { put(null); w.deps.endMotion(); },
+    });
+    life.setEnabled(true);
+    for (let t = 0; t < 4 * 3600000;) {
+      const quiet = 20000 + typing() * 100000;
+      w.world.level = "present"; w.world.idleMs = 60000;
+      await w.advance(quiet);
+      const busy = 3000 + typing() * 12000;
+      w.world.level = "busy"; w.world.idleMs = 0;
+      await w.advance(busy);
+      t += quiet + busy;
+    }
+    life.dispose();
+    const missing = items.flatMap((x) => x.files).filter((f) => !(held[f] >= 600));
+    assert.deepStrictEqual(missing, []);
+    for (const f of items.flatMap((x) => x.files)) assert.ok(logs.some((m) => m.startsWith("pet life: showed " + f)), "logged " + f);
+  });
+}
