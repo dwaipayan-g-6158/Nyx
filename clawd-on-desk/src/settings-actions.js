@@ -242,6 +242,7 @@ const updateRegistry = {
   nyxPetRideWindows: requireBoolean("nyxPetRideWindows"),
   nyxPetPlayHide: requireBoolean("nyxPetPlayHide"),
   nyxPetScreenAware: requireBoolean("nyxPetScreenAware"),
+  nyxPetPinned: requireBoolean("nyxPetPinned"),
   nyxMeetingVoice: requireBoolean("nyxMeetingVoice"),
   nyxPetHome: (value) => {
     if (value === null) return { status: "ok" };

@@ -1594,6 +1594,7 @@ describe("prefs Nyx 1.0 keys", () => {
     assert.strictEqual(d.nyxPetRideWindows, false);
     assert.strictEqual(d.nyxPetPlayHide, false);
     assert.strictEqual(d.nyxPetScreenAware, true);
+    assert.strictEqual(d.nyxPetPinned, false);
     assert.strictEqual(d.nyxHistoryDays, 30);
     assert.strictEqual(d.nyxUiChat, true);
     assert.strictEqual(d.nyxCallDetect, true);

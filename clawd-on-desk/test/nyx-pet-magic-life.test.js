@@ -42,6 +42,25 @@ test("a window that just opened is answered once it has settled, on its top", as
   life.dispose();
 });
 
+test("a pinned pet stays where it was put: no falling, no trips, no reactions", async () => {
+  const w = fakeWorld();
+  w.world.bounds.y = 200;
+  w.world.home = { x: w.world.bounds.x, y: 200 };
+  const life = createPetLife({ ...w.deps, groundHome: () => true, pinned: () => true });
+  life.setEnabled(true);
+  await w.advance(30 * 60000);
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home);
+  assert.strictEqual(w.world.home.y, 200);
+  assert.deepStrictEqual(w.world.shown, []);
+  assert.strictEqual(life.react({ type: "closed" }), false);
+  life.onDragStart();
+  w.world.bounds.y = 120;
+  life.onDragEnd(null);
+  await w.advance(60000);
+  assert.strictEqual(w.world.bounds.y, 120, "a drag moves the pin");
+  life.dispose();
+});
+
 test("a screen event starts the director's scene, which plays its art and particles and comes home", async () => {
   const fx = [];
   const w = fakeWorld();

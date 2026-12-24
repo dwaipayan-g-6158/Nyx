@@ -117,6 +117,8 @@ Nyx can remind you of the meetings in your Zoho Calendar and open their join lin
 
 While you are not typing, your pet takes little trips from where you put it: it naps, sweeps, juggles, stargazes, leans in a corner or climbs onto a window, then comes back. Drop it in mid-air and it lands on whatever is below.
 
+To keep the pet on one spot, drag it there and choose **Stay here** in the tray or pet menu (in Settings: **Stay where I put it**). It then neither falls nor wanders; drag it again to move the spot.
+
 With **Notice what I'm doing** on (the default), it also reacts when a window opens, closes, moves or is maximised, and chooses by the kind of app in front (editor, browser, chat, documents and so on). This happens on your PC: it reads where windows are and which program is in front, never window titles or screen contents, and keeps none of it.
 
 ## Shortcuts

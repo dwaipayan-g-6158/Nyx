@@ -1204,7 +1204,7 @@ function createPetLife(deps) {
 
   // Something happened on screen: the pet answers with a scene when it is free to. True when one started.
   function react(event) {
-    if (!enabled || trip || homing || moving || roundActive) return false;
+    if (!enabled || trip || homing || moving || roundActive || call("pinned") === true) return false;
     if (call("isGateOpen") === false || call("canAnimate") === false || activity().level !== "present" || cursorNearPet()) return false;
     const f = frame();
     if (!f || !atHome()) return false;
@@ -1416,7 +1416,8 @@ function createPetLife(deps) {
     }
     if (!gate) return;
     syncHome();
-    if (settleOwed && atHome() && call("groundHome") === true) settleHome();
+    const pinned = call("pinned") === true; // the owner stuck it here: no falling, riding or trips
+    if (settleOwed && atHome() && !pinned && call("groundHome") === true) settleHome();
     if (!atHome()) {
       void startHoming();
       return;
@@ -1433,6 +1434,10 @@ function createPetLife(deps) {
       return;
     }
     // With riding on, a home on a window is checked every tick so a drag is noticed within half a second.
+    if (pinned) {
+      updateLook(level);
+      return;
+    }
     if (now() - homeCheckAt >= (homeOnWindow === true && call("rideWindows") === true ? BRAIN_MS : HOME_CHECK_MS)) {
       homeCheckAt = now();
       if (followHomeWindow()) return;

@@ -3244,6 +3244,8 @@ const _menuCtx = {
   // The setting, not the engine's state: a menu is built when the app starts and again only on a few events, so anything
   // that changes by the second (typing, focus) would leave the item stale. The engine refuses when the moment is wrong.
   canFindMe: () => _settingsController.get("nyxPetLife") !== false,
+  get petPinned() { return _settingsController.get("nyxPetPinned") === true; },
+  set petPinned(v) { _settingsController.applyUpdate("nyxPetPinned", v); },
   // The call pill can hide to the tray; while a call is recorded the tray offers to show it again.
   isCallRecording: () => {
     const brief = nyxUi.modules.brief;
@@ -4007,6 +4009,9 @@ try {
     });
   }
   // Find me in the menus is greyed out while pet life is off.
+  _settingsController.subscribeKey("nyxPetPinned", () => {
+    try { rebuildAllMenus(); } catch (err) { console.warn("Nyx: menu rebuild failed:", err && err.message); }
+  });
   _settingsController.subscribeKey("nyxPetLife", () => {
     try { rebuildAllMenus(); } catch (err) { console.warn("Nyx: menu rebuild failed:", err && err.message); }
   });
@@ -4071,7 +4076,7 @@ function isNyxPetLifeGateOpen() {
 }
 // With sit-on-taskbar on, the pet's home after a drop is the taskbar under it.
 function nyxPetHomeAfterDrop() {
-  if (_settingsController.get("nyxSitOnTaskbar") !== true) return null;
+  if (_settingsController.get("nyxSitOnTaskbar") !== true || _settingsController.get("nyxPetPinned") === true) return null;
   const b = getPetWindowBounds();
   if (!b) return null;
   const wa = getNearestWorkArea(b.x + b.width / 2, b.y + b.height / 2);
@@ -4154,6 +4159,7 @@ nyxPetLife = createPetLife({
   waddles: () => resolveMotionFile(getActiveTheme(), "walk", {}) === resolveMotionFile(getActiveTheme(), "perch", {}),
   // A pet dropped in mid-air comes down to the surface below; sit-on-taskbar places it itself.
   groundHome: () => _settingsController.get("nyxSitOnTaskbar") !== true,
+  pinned: () => _settingsController.get("nyxPetPinned") === true,
   playHide: () => _settingsController.get("nyxPetPlayHide") === true,
   // Zoomies come once a calendar day, after the owner returns or in the evening (src/nyx-pet-life.js).
   clock: () => new Date(),

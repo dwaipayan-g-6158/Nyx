@@ -2302,7 +2302,7 @@ describe("updateRegistry Nyx 1.0 keys", () => {
     err("nyxPersonalityCustom", 5);
   });
   it("validates the booleans", () => {
-    for (const key of ["nyxHighContrast", "nyxReducedMotion", "nyxLowResource", "nyxIdleStretch", "nyxSitOnTaskbar", "nyxCursorFollow", "nyxPetRideWindows", "nyxPetPlayHide", "nyxPetScreenAware", "nyxUiChat", "nyxCallDetect", "nyxCallPolicyAck"]) {
+    for (const key of ["nyxHighContrast", "nyxReducedMotion", "nyxLowResource", "nyxIdleStretch", "nyxSitOnTaskbar", "nyxCursorFollow", "nyxPetRideWindows", "nyxPetPlayHide", "nyxPetScreenAware", "nyxPetPinned", "nyxUiChat", "nyxCallDetect", "nyxCallPolicyAck"]) {
       ok(key, true); ok(key, false); err(key, "true");
     }
   });

@@ -109,6 +109,16 @@ module.exports = function initMenu(ctx) {
     }];
   }
 
+  // Stay here: the pet keeps the spot it is dropped on (nyxPetPinned).
+  function buildPinMenuItem() {
+    return {
+      label: t("pinPet"),
+      type: "checkbox",
+      checked: ctx.petPinned === true,
+      click: (menuItem) => { ctx.petPinned = menuItem.checked; },
+    };
+  }
+
   function buildBringToPrimaryDisplayMenuItem() {
     return {
       label: t("bringPetToPrimaryDisplay"),
@@ -169,6 +179,7 @@ module.exports = function initMenu(ctx) {
         click: () => ctx.doNotDisturb ? ctx.disableDoNotDisturb() : ctx.enableDoNotDisturb(),
       },
       ...buildFindMeMenuItems(),
+      buildPinMenuItem(),
       buildMiniModeMenuItem(),
       { type: "separator" },
       // Quick-toggle noise controls. Other settings (language, theme, bubble
@@ -393,6 +404,7 @@ module.exports = function initMenu(ctx) {
         click: () => ctx.doNotDisturb ? ctx.disableDoNotDisturb() : ctx.enableDoNotDisturb(),
       },
       ...buildFindMeMenuItems(),
+      buildPinMenuItem(),
       { type: "separator" },
       buildAutoApproveMenuItem(),
       { type: "separator" },

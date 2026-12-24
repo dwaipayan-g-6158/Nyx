@@ -188,6 +188,16 @@ describe("Find me in the pet's menus (petlife tier C)", () => {
     assert.strictEqual(calls, 1);
   });
 
+  it("offers Stay here as a checkbox in the context menu and writes petPinned", () => {
+    const ctx = buildBaseCtx({ petPinned: false });
+    loadMenuWithElectron(fakeElectron())(ctx).buildContextMenu();
+    const item = ctx.contextMenu.template.find((i) => i.label === "Stay here");
+    assert.ok(item, "listed");
+    assert.strictEqual(item.checked, false);
+    item.click({ checked: true });
+    assert.strictEqual(ctx.petPinned, true);
+  });
+
   it("disables Find me while canFindMe says no, and leaves it out of a context that has no findMe", () => {
     const initMenu = loadMenuWithElectron(fakeElectron());
     const off = buildBaseCtx({ findMe: () => {}, canFindMe: () => false });

@@ -127,6 +127,11 @@
         disabled: !!(state.snapshot && state.snapshot.nyxPetLife === false),
       }),
       helpers.buildSwitchRow({
+        key: "nyxPetPinned",
+        labelKey: "rowNyxPetPinned",
+        descKey: "rowNyxPetPinnedDesc",
+      }),
+      helpers.buildSwitchRow({
         key: "freeRoam",
         labelKey: "rowFreeRoam",
         descKey: "rowFreeRoamDesc",
