@@ -330,7 +330,8 @@ function createPetLife(deps) {
   let requestTimer = null; // a Find me request waiting to be tried again
   let lookFile = null; // the look art the pet shows toward the cursor now (null: not looking)
   let zoomiesDay = null; // the calendar day the pet last had its zoomies (in memory: a restart forgets it)
-  let zoomiesOwed = false; // the owner came back from away and the pet has not had its zoomies for it yet
+  let zoomiesOwed = false;
+  let settleOwed = false; // the pet was just placed (or switched on): check it stands on something // the owner came back from away and the pet has not had its zoomies for it yet
   const hideState = { covers: [], sentKey: null, inputIgnored: false };
   let lastRung4At = -Infinity;
   let progress = null; // { best, at }: the closest the walk home has been to home, and when
@@ -524,7 +525,7 @@ function createPetLife(deps) {
 
   function fx(payload) {
     if (!fxOn()) return false;
-    if (payload.kind === "windup" || payload.kind === "topple") fxState.held = true;
+    if (["windup", "topple", "waddle", "sway", "rest"].includes(payload.kind)) fxState.held = true;
     else if (payload.kind === "land") fxState.held = false;
     else if (payload.kind === "fade") fxState.faded = payload.to < 1;
     call("playFx", payload);
@@ -538,7 +539,20 @@ function createPetLife(deps) {
 
   // A landing squash; when the effects cannot play now (reduced motion came on mid-flight) it still lets go of a held one.
   function fxLand() {
-    if (!fx({ kind: "land", ms: LAND_MS })) fxSettle();
+    if (!fx({ kind: "land", ms: LAND_MS })) return fxSettle();
+    fx({ kind: "spark", name: "dust", ms: 150, at: "feet" });
+  }
+
+  // A walk or run rocks step by step for as long as it lasts; stepDone lets go once it has arrived.
+  // Only for a theme that walks with its resting art: real walk art already steps.
+  function stepping(ms) {
+    if (call("waddles") === true) fx({ kind: "waddle", ms });
+    return ms;
+  }
+
+  function stepDone(arrived) {
+    if (arrived) fxState.held = false;
+    return arrived;
   }
 
   function fxReset() {
@@ -805,6 +819,16 @@ function createPetLife(deps) {
       show("walk", { dx: back.x - out.x });
       return glide(token, back, Math.max(300, (Math.abs(back.x - out.x) / WALK_PX_PER_S) * 1000), { guard: tripGuard });
     }
+    // A scene's activity: the theme's own art for it, with particles and a body motion, where the pet stands.
+    if (leg.type === "act") {
+      if (!(leg.art && show("state", { name: leg.art }))) show("perch");
+      if (leg.spark) fx({ kind: "spark", name: leg.spark, ms: leg.ms, at: leg.at });
+      if (leg.sway) fx({ kind: "sway", deg: leg.sway, ms: leg.ms });
+      if (leg.lean) fx({ kind: "rest", deg: leg.lean, ms: leg.ms });
+      const done = await wait(token, leg.ms, () => !cursorNearPet() && groundOk(token, f));
+      if (done) fxState.held = false; // each effect eased out by itself
+      return done;
+    }
     if (leg.type === "wave") {
       show("wave");
       return wait(token, call("motionDuration", "wave") || 700);
@@ -822,7 +846,7 @@ function createPetLife(deps) {
       if (leg.edge && mayMisstep() && random() < MISSTEP_CHANCE) return misstep(token, leg, f);
       const gait = leg.gait || (leg.type === "run" ? "run" : "walk");
       show(gait === "run" || gait === "scamper" ? "run" : "walk", { dx });
-      const arrived = await glide(token, to, (dist / GAIT_PX_PER_S[gait]) * 1000, { guard: legGuard(token, f) });
+      const arrived = stepDone(await glide(token, to, stepping((dist / GAIT_PX_PER_S[gait]) * 1000), { guard: legGuard(token, f) }));
       if (arrived && leg.type === "run" && Math.abs(dx) > 1) fx({ kind: "lean", deg: Math.sign(dx) * STOP_LEAN_DEG, ms: STOP_LEAN_MS });
       return arrived;
     }
@@ -843,7 +867,8 @@ function createPetLife(deps) {
       show("jump", { dx });
       const rise = Math.max(0, b.y - to.y);
       const arc = leg.long ? 160 + rise * 0.5 : 60 + rise * 0.6 + Math.abs(dx) * 0.1;
-      const ms = leg.long ? 1400 : clamp(450 + dist * 0.8, 450, 1100);
+      const ms = leg.trail ? clamp(900 + dist * 0.4, 900, 1800) : leg.long ? 1400 : clamp(450 + dist * 0.8, 450, 1100);
+      if (leg.trail) fx({ kind: "spark", name: "trail", ms, at: "body" });
       return landed(token, leg, f, await glide(token, to, ms, { arc, guard: tripGuard }));
     }
     if (leg.type === "fall") {
@@ -1120,13 +1145,15 @@ function createPetLife(deps) {
     const reduced = call("reducedMotion") === true;
     if (Math.abs(dy) > 24 && !reduced) {
       show(dy > 0 ? "fall" : "jump", { dx: h.x - b.x });
-      return glide(token, h, clamp(450 + dist * 0.6, 450, 1300), dy > 0 && Math.abs(h.x - b.x) < 40
+      const home = await glide(token, h, clamp(450 + dist * 0.6, 450, 1300), dy > 0 && Math.abs(h.x - b.x) < 40
         ? { gravity: true, guard: gateGuard }
         : { arc: 60 + Math.max(0, -dy) * 0.6, guard: gateGuard });
+      if (home) fxLand();
+      return home;
     }
     const kind = dist > 500 && !reduced ? "run" : "walk";
     show(kind, { dx: h.x - b.x });
-    return glide(token, h, (dist / (kind === "run" ? RUN_PX_PER_S : WALK_PX_PER_S)) * 1000, { guard: gateGuard });
+    return stepDone(await glide(token, h, stepping((dist / (kind === "run" ? RUN_PX_PER_S : WALK_PX_PER_S)) * 1000), { guard: gateGuard }));
   }
 
   function cancel(handle) {
@@ -1159,10 +1186,43 @@ function createPetLife(deps) {
 
   // preset: { legs, label } runs those legs instead of planning a trip (zoomies); it does not advance the purposes or
   // take the trip's closing wave, so the seeded plans of ordinary trips are as they were.
-  async function startTrip(preset) {
+  // The scene director (nyx-pet-scenes.js, the host's direct dep) picks what an ordinary trip does; event is what
+  // happened on screen, when something did. Null leaves the trip to planTrip.
+  function directScene(f, all, event) {
+    return call("direct", {
+      feet: f.feet,
+      halfWidth: f.halfWidth,
+      height: f.height,
+      ledges: all.filter((l) => l.stable !== false),
+      workAreas: call("getWorkAreas") || [],
+      cursor: call("getCursor"),
+      reducedMotion: call("reducedMotion") === true,
+      liveliness: call("liveliness"),
+      event,
+    }) || null;
+  }
+
+  // Something happened on screen: the pet answers with a scene when it is free to. True when one started.
+  function react(event) {
+    if (!enabled || trip || homing || moving || roundActive) return false;
+    if (call("isGateOpen") === false || call("canAnimate") === false || activity().level !== "present" || cursorNearPet()) return false;
+    const f = frame();
+    if (!f || !atHome()) return false;
+    const all = ledges(f, true);
+    // A window seen for the first time is not settled for 200 ms: refuse, the host offers the event again.
+    const id = event && event.window ? event.window.id : null;
+    if (id != null && all.some((l) => l.windowId === id && l.stable === false)) return false;
+    const scene = directScene(f, all, event);
+    if (!scene) return false;
+    void startTrip(scene);
+    return true;
+  }
+
+  async function startTrip(given) {
     const f = frame();
     if (!f) return;
     const all = ledges(f, true);
+    const preset = given || directScene(f, all, null);
     const rotation = PURPOSES[call("liveliness")] || PURPOSES.playful;
     const purpose = preset ? preset.label : rotation[tripCount++ % rotation.length];
     const legs = preset ? preset.legs : planTrip({
@@ -1205,6 +1265,22 @@ function createPetLife(deps) {
     if (trip && trip.token === token) trip = null;
     if (!(homing && homing.animate)) finishMotion(); // a cancelled trip must not end the art of the walk home that replaced it
     nextTripAt = now() + cfg().tripMinMs + random() * (cfg().tripMaxMs - cfg().tripMinMs);
+  }
+
+  // A pet left in mid-air (dropped there, or a home saved by an earlier version) comes down to the surface below,
+  // and that is its home from then on. The walk home that follows is the fall.
+  function settleHome() {
+    const f = frame();
+    if (!f) return;
+    const all = ledges(f, true);
+    settleOwed = false;
+    if (ledgeAt(all, f.feet.x, f.feet.y)) return;
+    const below = ledgeBelow(all, f.feet.x, f.feet.y);
+    if (!below) return;
+    const to = windowForFeet(f, { x: f.feet.x, y: below.y });
+    lastSeen = null;
+    homeOnWindow = undefined;
+    call("setHome", to);
   }
 
   async function startHoming({ animate = call("canAnimate") !== false, hop = false } = {}) {
@@ -1340,6 +1416,7 @@ function createPetLife(deps) {
     }
     if (!gate) return;
     syncHome();
+    if (settleOwed && atHome() && call("groundHome") === true) settleHome();
     if (!atHome()) {
       void startHoming();
       return;
@@ -1446,6 +1523,7 @@ function createPetLife(deps) {
       lastSeen = null;
       homeOnWindow = undefined;
       homeCheckAt = 0;
+      settleOwed = true;
       brainTimer = setIntervalFn(brain, BRAIN_MS);
     } else {
       lookFile = null;
@@ -1475,6 +1553,7 @@ function createPetLife(deps) {
     if (target) call("setHome", { x: target.x, y: target.y });
     lastSeen = null;
     homeOnWindow = undefined;
+    settleOwed = true;
     nextTripAt = now() + cfg().quietMs;
   }
 
@@ -1532,6 +1611,7 @@ function createPetLife(deps) {
     isBusyMoving: () => !!(trip || homing || moving),
     hideAndSeek,
     requestHideAndSeek,
+    react,
     isInRound: () => roundActive,
     stats: () => ({ rescues: stats.rescues, refusals: stats.refusals, rides: stats.rides, rounds: stats.rounds, zoomies: stats.zoomies, requestPending: requestTimer !== null, ladder: [...stats.ladder], polls: stats.polls, pollMs, pollMsP95: probeP95() }),
     dispose: () => setEnabled(false),

@@ -241,6 +241,7 @@ const updateRegistry = {
   nyxPetLiveliness: requireEnum("nyxPetLiveliness", ["calm", "playful", "hyper"]),
   nyxPetRideWindows: requireBoolean("nyxPetRideWindows"),
   nyxPetPlayHide: requireBoolean("nyxPetPlayHide"),
+  nyxPetScreenAware: requireBoolean("nyxPetScreenAware"),
   nyxMeetingVoice: requireBoolean("nyxMeetingVoice"),
   nyxPetHome: (value) => {
     if (value === null) return { status: "ok" };

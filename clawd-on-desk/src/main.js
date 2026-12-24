@@ -101,6 +101,9 @@ const nyxMood = require("./nyx-mood");
 const { createPetBehaviors, roamSvgFor } = require("./nyx-pet-behaviors");
 const { createPetLife } = require("./nyx-pet-life");
 const { createWindowRectProbe } = require("./nyx-pet-world");
+const { createScreenSense } = require("./nyx-pet-senses");
+const { createSceneDirector } = require("./nyx-pet-scenes");
+const { createForegroundWindowProbe } = require("./win-fullscreen-detect");
 const { createInputIdleProbe, createTypingProbe, classifyActivity } = require("./nyx-activity");
 const { resolveMotionFile, motionDuration } = require("./nyx-pet-motion");
 const { createPetHop, pickBeside } = require("./nyx-pet-hop");
@@ -4025,6 +4028,17 @@ const nyxTyping = createTypingProbe({
   getWindow: () => win,
   onError: (err) => console.warn("Nyx: keyboard activity unavailable, any input counts as busy:", err && err.message),
 });
+// What the pet notices and what it does about it (src/nyx-pet-senses.js, src/nyx-pet-scenes.js). With "Notice what
+// I'm doing" off, no app is looked at and nothing is reacted to; trips still pick from all the scenes.
+const nyxForegroundApp = createForegroundWindowProbe();
+const nyxScreenSense = createScreenSense({
+  listWindows: () => nyxWindowRects.list(),
+  foreground: () => nyxForegroundApp.foreground({ withTitle: false }),
+  workAreas: () => screen.getAllDisplays().map((d) => d.workArea),
+});
+const nyxScenes = createSceneDirector({
+  category: () => (_settingsController.get("nyxPetScreenAware") !== false ? nyxScreenSense.category : "other"),
+});
 function isNyxPetHopAway() {
   return !!((petHop && petHop.homeBounds()) || (petVisit && petVisit.homeBounds()));
 }
@@ -4135,6 +4149,11 @@ nyxPetLife = createPetLife({
   },
   liveliness: () => _settingsController.get("nyxPetLiveliness"),
   rideWindows: () => _settingsController.get("nyxPetRideWindows") === true,
+  direct: (ctx) => nyxScenes.direct(ctx),
+  // A theme that walks with its resting art gets the step-by-step rock; real walk art already steps.
+  waddles: () => resolveMotionFile(getActiveTheme(), "walk", {}) === resolveMotionFile(getActiveTheme(), "perch", {}),
+  // A pet dropped in mid-air comes down to the surface below; sit-on-taskbar places it itself.
+  groundHome: () => _settingsController.get("nyxSitOnTaskbar") !== true,
   playHide: () => _settingsController.get("nyxPetPlayHide") === true,
   // Zoomies come once a calendar day, after the owner returns or in the evening (src/nyx-pet-life.js).
   clock: () => new Date(),
@@ -4152,6 +4171,32 @@ nyxPetLife = createPetLife({
   reducedMotion: () => _settingsController.get("nyxReducedMotion") === true,
   log: (message) => console.log(`Nyx: ${message}`),
 });
+// Something on screen changed: the pet answers when it is next free, if that is soon, and not too often.
+const NYX_REACT_GAP_MS = { calm: 120000, playful: 45000, hyper: 20000 };
+const NYX_EVENT_FRESH_MS = 15000;
+let nyxScreenEvent = null; // { event, at }
+let nyxReactedAt = 0;
+setInterval(() => {
+  try {
+    // Nothing is looked at while the pet cannot answer: off, hidden, in mini mode, or behind a fullscreen app.
+    if (!nyxPetLife.enabled || _settingsController.get("nyxPetScreenAware") === false
+      || nyxLastForegroundFullscreen || !isNyxPetLifeGateOpen()) {
+      nyxScreenSense.reset();
+      nyxScreenEvent = null;
+      return;
+    }
+    const now = Date.now();
+    const event = nyxScreenSense.poll();
+    if (event) nyxScreenEvent = { event, at: now };
+    if (!nyxScreenEvent || now - nyxScreenEvent.at > NYX_EVENT_FRESH_MS) return;
+    const gap = NYX_REACT_GAP_MS[_settingsController.get("nyxPetLiveliness")] || NYX_REACT_GAP_MS.playful;
+    if (now - nyxReactedAt < gap || !nyxPetLife.react(nyxScreenEvent.event)) return;
+    nyxReactedAt = now;
+    nyxScreenEvent = null;
+  } catch (err) {
+    console.warn("Nyx: screen reaction failed:", err && err.message);
+  }
+}, 1000);
 // The screen module is usable only once the app is ready.
 app.whenReady().then(() => {
   for (const event of ["display-removed", "display-added", "display-metrics-changed"]) {

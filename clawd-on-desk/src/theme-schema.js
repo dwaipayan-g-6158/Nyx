@@ -651,6 +651,10 @@ function mergeDefaults(raw, themeId, isBuiltin) {
     }
   }
 
+  // standBox: where the standing art is (viewBox units), for a theme that does not opt into the normalised layout.
+  theme.standBox = raw.standBox && [raw.standBox.x, raw.standBox.y, raw.standBox.width, raw.standBox.height].every(Number.isFinite)
+    ? { ...raw.standBox } : null;
+
   // layout
   if (raw.layout && raw.layout.contentBox) {
     const cb = raw.layout.contentBox;

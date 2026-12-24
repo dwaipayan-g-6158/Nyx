@@ -9,6 +9,10 @@
 //   { kind: "land", ms }          squash on landing, then back to rest (releases a held windup)
 //   { kind: "lean", deg, ms }     rotate through --nyx-lean to deg and back
 //   { kind: "topple", deg, ms }   rotate through --nyx-lean to deg and stay
+//   { kind: "waddle", ms }        a step-by-step rock and bob for as long as the pet walks
+//   { kind: "sway", deg, ms }     a slow rock either way, for an activity
+//   { kind: "rest", deg, ms }       leans against a wall or a window side and straightens again
+//   { kind: "spark", name, ms, at }  particles (nyx-pet-particles.js)
 //   { kind: "fade", to, ms }      opacity to 0..1 (stays)
 //   { kind: "clip", rects }       draw the pet everywhere but inside rects ({x,y,w,h}, window px): hiding behind windows; [] removes it
 //   { kind: "reset" }             cancel everything now (the clip too)
@@ -30,6 +34,9 @@
     return Math.min(hi, Math.max(lo, n));
   }
 
+  const STEP_MS = 320; // one waddle: left foot, right foot
+  const SWAY_MS = 1400;
+  const LOOP_MS_MAX = 20000;
   const CLIP_MAX_RECTS = 64; // the engine sends disjoint rectangles: a cascade of ten windows is a few dozen at most
 
   function createFxController(d = {}) {
@@ -37,6 +44,7 @@
     // The layer a clip is drawn on: one that is not rotated by the tilt and lean, or the cut edge would tilt with them.
     const clipTarget = d.clipTarget || container;
     const reducedMotion = d.reducedMotion || (() => false);
+    const particles = d.particles || null;
     const running = new Set(); // animations still playing or held
     let held = []; // windup and topple stay until the next effect
     let fadeLevel = 1;
@@ -75,6 +83,7 @@
       lastFade = null;
       fadeLevel = 1;
       setClip([]);
+      if (particles) particles.clear();
     }
 
     // The pet is clipped out of rects, so it looks to be behind the windows they belong to. Not motion: it applies
@@ -95,11 +104,42 @@
       clipTarget.style.clipPath = `path(evenodd, 'M0 0H${W}V${H}H0Z ${holes.join(" ")}')`;
     }
 
+    // Repeats for payload.ms and then lets go by itself. "translate" and --nyx-lean compose with a held scale.
+    function loop(payload) {
+      const total = Number(payload.ms);
+      if (!Number.isFinite(total) || total <= 0) return;
+      const walking = payload.kind === "waddle";
+      const period = walking ? STEP_MS : SWAY_MS;
+      const deg = walking ? 5 : clamp(Number(payload.deg) || 4, -DEG_MAX, DEG_MAX);
+      const rest = walking ? { translate: "0px 0px" } : {};
+      const up = walking ? { translate: "0px -3px" } : {};
+      animate([
+        { "--nyx-lean": "0deg", ...rest },
+        { "--nyx-lean": deg + "deg", ...up, offset: 0.25 },
+        { "--nyx-lean": "0deg", ...rest, offset: 0.5 },
+        { "--nyx-lean": -deg + "deg", ...up, offset: 0.75 },
+        { "--nyx-lean": "0deg", ...rest },
+      ], { duration: period, iterations: Math.max(1, Math.round(Math.min(total, LOOP_MS_MAX) / period)), easing: "linear", fill: "none" });
+    }
+
+    // Leans to deg, stays, and straightens again, all within ms.
+    function lean(payload) {
+      const deg = Number(payload.deg);
+      const total = Number(payload.ms);
+      if (!Number.isFinite(deg) || !Number.isFinite(total) || total <= 0) return;
+      const at = clamp(deg, -DEG_MAX, DEG_MAX) + "deg";
+      animate([{ "--nyx-lean": "0deg" }, { "--nyx-lean": at, offset: 0.12 }, { "--nyx-lean": at, offset: 0.88 }, { "--nyx-lean": "0deg" }],
+        { duration: Math.min(total, LOOP_MS_MAX), easing: "ease-in-out", fill: "none" });
+    }
+
     function play(payload) {
       if (!payload || typeof payload !== "object") return;
       if (payload.kind === "reset") return reset();
       if (payload.kind === "clip") { if (Array.isArray(payload.rects)) setClip(payload.rects); return; }
       if (reducedMotion()) return;
+      if (payload.kind === "spark") { if (particles) particles.burst(payload); return; }
+      if (payload.kind === "waddle" || payload.kind === "sway") return loop(payload);
+      if (payload.kind === "rest") return lean(payload);
       const ms = Number(payload.ms);
       if (!Number.isFinite(ms)) return;
       const duration = clamp(ms, MS_MIN, MS_MAX);

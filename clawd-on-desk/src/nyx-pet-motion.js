@@ -55,6 +55,9 @@ function resolveMotionFile(theme, kind, options = {}) {
       return (movement.fall && movement.fall.file) || resolveMotionFile(theme, "jump", options);
     case "wave":
       return (movement.wave && movement.wave.file) || reactionFile(theme, "double") || stateFile(theme, "idle");
+    // An activity: the theme's own art for one of its states (sleeping, sweeping, juggling...), else its idle art.
+    case "state":
+      return stateFile(theme, options.name) || stateFile(theme, "idle");
     case "failed":
       return reactionFile(theme, "annoyed") || stateFile(theme, "error");
     case "perch":

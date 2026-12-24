@@ -3,7 +3,8 @@
 const hitGeometry = require("./hit-geometry");
 
 function getThemeMarginBox(theme) {
-  if (!theme || !theme.layout) return null;
+  if (!theme) return null;
+  if (!theme.layout) return theme.standBox || null;
   return theme.layout.marginBox || theme.layout.contentBox || null;
 }
 

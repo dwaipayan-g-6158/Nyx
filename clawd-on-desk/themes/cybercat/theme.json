@@ -50,15 +50,32 @@
     "annoyed":   { "file": "cybercat-annoying.gif", "duration": 3500 }
   },
 
+  "standBox": { "x": 158, "y": 133, "width": 206, "height": 219 },
+
   "hitBoxes": {
-    "default":  { "x": 40, "y": 20, "w": 240, "h": 280 },
-    "sleeping": { "x": 40, "y": 80, "w": 240, "h": 220 }
+    "default":  { "x": 158, "y": 133, "w": 206, "h": 219 },
+    "sleeping": { "x": 139, "y": 134, "w": 245, "h": 219 }
+  },
+  "fileHitBoxes": {
+    "cybercat-mini-idle.gif": { "x": 40, "y": 20, "w": 240, "h": 280 },
+    "cybercat-mini-alert.gif": { "x": 40, "y": 20, "w": 240, "h": 280 },
+    "cybercat-mini-happy.gif": { "x": 40, "y": 20, "w": 240, "h": 280 },
+    "cybercat-mini-sleeping.gif": { "x": 40, "y": 20, "w": 240, "h": 280 },
+    "cybercat-mini-working.gif": { "x": 40, "y": 20, "w": 240, "h": 280 }
   },
   "sleepingHitboxFiles": ["cybercat-sleeping.gif"],
 
   "timings": {
     "mouseIdleTimeout": 20000,
     "mouseSleepTimeout": 60000
+  },
+
+  "movement": {
+    "walk": { "file": "cybercat-idle.gif" },
+    "run":  { "file": "cybercat-idle.gif" },
+    "fall": { "file": "cybercat-idle.gif" },
+    "jump": { "file": "cybercat-happy.gif", "duration": 1200 },
+    "wave": { "file": "cybercat-happy.gif", "duration": 1200 }
   },
 
   "miniMode": {

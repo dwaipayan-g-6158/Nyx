@@ -267,3 +267,12 @@ html, body {
 #pet-hide-clip {
   position: relative;
 }
+
+/* Pet life particles: over the whole window, never catching the mouse, and not rotated with the pet. */
+#nyx-particles {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}

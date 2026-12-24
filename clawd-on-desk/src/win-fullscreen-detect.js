@@ -151,11 +151,12 @@ function createForegroundWindowProbe(options = {}) {
   }
 
   return {
-    foreground() {
+    // withTitle false: the title is not read at all.
+    foreground({ withTitle = true } = {}) {
       try {
         const hwnd = fn.GetForegroundWindow();
         if (!hwnd) return null;
-        return { handle: hwnd, id: String(koffi.address(hwnd)), title: titleOf(hwnd), exe: exeOf(hwnd) };
+        return { handle: hwnd, id: String(koffi.address(hwnd)), title: withTitle ? titleOf(hwnd) : "", exe: exeOf(hwnd) };
       } catch {
         return null;
       }

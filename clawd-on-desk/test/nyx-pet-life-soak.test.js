@@ -7,6 +7,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const { createPetLife } = require("../src/nyx-pet-life");
+const { createSceneDirector } = require("../src/nyx-pet-scenes");
 const { fakeWorld, WA, mulberry32 } = require("./helpers/nyx-pet-life-world");
 
 const HOURS = Number(process.env.NYX_PET_SOAK_HOURS) || 24;
@@ -15,7 +16,7 @@ const STEP_MS = 250;
 const PET = 200;
 const CLOCK_START = new Date(2026, 11, 23, 8, 0, 0).getTime();
 
-test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, display changes and sleep (seed ${SEED})`, { timeout: 600000 }, async (t) => {
+for (const scenes of [false, true]) test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, display changes and sleep (seed ${SEED}${scenes ? ", with scenes and grounded homes" : ""})`, { timeout: 600000 }, async (t) => {
   const rnd = mulberry32(SEED);
   const range = (lo, hi) => lo + rnd() * (hi - lo);
   const logs = [];
@@ -57,6 +58,11 @@ test(`pet life survives ${HOURS} simulated hours of window churn, busy spells, d
     playHide: () => SEED % 2 === 1, // and odd seeds let the pet start a round of hide and seek itself
     clampHome: (h) => ({ x: Math.min(Math.max(h.x, 0), right() - PET), y: Math.min(h.y, 840) }),
   });
+  if (scenes) {
+    const director = createSceneDirector({ random: mulberry32(SEED + 2), clock: () => new Date(CLOCK_START + w.deps.now()) });
+    w.deps.direct = (ctx) => director.direct(ctx);
+    w.deps.groundHome = () => true;
+  }
   w.world.cursor = { x: 100, y: 100 };
   const moves = [];
   const realMove = w.deps.moveWindow;

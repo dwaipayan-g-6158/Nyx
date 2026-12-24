@@ -113,6 +113,12 @@ Nyx can remind you of the meetings in your Zoho Calendar and open their join lin
 - **Command palette.** `Ctrl+Shift+Alt+Space` opens it. Type to filter actions or type a question and press Enter to ask Nyx. Esc closes it.
 - The original Nyx pet is not in this release; its art is not finished.
 
+### Life on your screen
+
+While you are not typing, your pet takes little trips from where you put it: it naps, sweeps, juggles, stargazes, leans in a corner or climbs onto a window, then comes back. Drop it in mid-air and it lands on whatever is below.
+
+With **Notice what I'm doing** on (the default), it also reacts when a window opens, closes, moves or is maximised, and chooses by the kind of app in front (editor, browser, chat, documents and so on). This happens on your PC: it reads where windows are and which program is in front, never window titles or screen contents, and keeps none of it.
+
 ## Shortcuts
 
 These are the defaults. Open **Settings > Shortcuts** to change one: choose **Change**, press the new keys (`Esc` cancels), or use **Reset** for one shortcut or **Reset all**. A combination needs a modifier key, and a few combinations that would break other apps (for example Ctrl+C, Ctrl+V, Ctrl+Z, Alt+F4 and F5) are reserved. Pressing a combination that already belongs to another Nyx shortcut runs that shortcut instead of recording, so remove the other one first.

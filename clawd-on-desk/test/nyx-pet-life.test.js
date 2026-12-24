@@ -1392,8 +1392,8 @@ test("a misstep on a window edge leans, topples, falls to the floor, lands, shak
   life.setEnabled(true);
   assert.ok(await advanceUntil(w.advance, () => w.fx.some((e) => e.kind === "reset"), 20000, 50), "a misstep happened: " + JSON.stringify(w.fx));
   const kinds = w.fx.map((e) => e.kind);
-  assert.deepStrictEqual(kinds, ["lean", "topple", "land", "reset"]);
-  const [lean, topple, land, reset] = w.fx;
+  assert.deepStrictEqual(kinds, ["lean", "topple", "land", "spark", "reset"]);
+  const [lean, topple, land, , reset] = w.fx;
   assert.strictEqual(Math.abs(lean.deg), 14);
   assert.strictEqual(Math.sign(lean.deg), 1, "toward the right edge");
   assert.strictEqual(Math.abs(topple.deg), 40);
@@ -1416,7 +1416,7 @@ test("a theme with no failed art still completes the misstep with its resting ar
   const life = createPetLife(w.deps);
   life.setEnabled(true);
   assert.ok(await advanceUntil(w.advance, () => w.fx.some((e) => e.kind === "reset"), 20000, 50));
-  assert.deepStrictEqual(w.fx.map((e) => e.kind), ["lean", "topple", "land", "reset"]);
+  assert.deepStrictEqual(w.fx.map((e) => e.kind), ["lean", "topple", "land", "spark", "reset"]);
   assert.ok(!w.world.shown.includes("failed.svg"));
   assert.ok(w.world.shown.includes("idle.svg"), "the resting art showed instead");
   life.dispose();

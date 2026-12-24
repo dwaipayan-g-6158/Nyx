@@ -121,6 +121,12 @@
         disabled: !!(state.snapshot && state.snapshot.nyxPetLife === false),
       }),
       helpers.buildSwitchRow({
+        key: "nyxPetScreenAware",
+        labelKey: "rowNyxPetScreenAware",
+        descKey: "rowNyxPetScreenAwareDesc",
+        disabled: !!(state.snapshot && state.snapshot.nyxPetLife === false),
+      }),
+      helpers.buildSwitchRow({
         key: "freeRoam",
         labelKey: "rowFreeRoam",
         descKey: "rowFreeRoamDesc",
