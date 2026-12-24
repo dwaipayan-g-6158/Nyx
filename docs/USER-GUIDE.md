@@ -123,7 +123,7 @@ To keep the pet on one spot, drag it there and choose **Stay here** in the tray 
 
 Over time it plays every animation listed under **Animation and Sound Overrides**. Many downloaded pets have the same drawing behind several entries, so you will see fewer different poses than there are entries.
 
-While a coding agent works, the pet still takes trips, about half as often, and shows its working pose in between. A permission request, an error or a finished task stops it at once. Turn this off with **Roam while agents work** in Settings.
+While a coding agent works, the pet still takes trips, about half as often, and shows its working pose in between. A permission request, an error or a finished task stops it at once: it stays where it is until you have dealt with it, then goes home. Turn this off with **Roam while agents work** in Settings.
 
 With **Notice what I'm doing** on (the default), it also reacts when a window opens, closes, moves or is maximised, and chooses by the kind of app in front (editor, browser, chat, documents and so on). This happens on your PC: it reads where windows are and which program is in front, never window titles or screen contents, and keeps none of it.
 

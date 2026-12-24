@@ -1232,8 +1232,9 @@ function syncRendererStateAfterLoad({ includeStartupRecovery = true } = {}) {
   // state hasn't been stale-downgraded yet — currentState already reflects
   // the user-visible state before reload and stays authoritative.
   if (!includeStartupRecovery) {
-    const prev = _state.getCurrentState();
-    applyState(prev, getSvgOverride(prev));
+    if (nyxPetLife) nyxPetLife.stand(); // a trip's next pose would be the old theme's file
+    const prev = _state.getAgentState();
+    applyState(prev, getSvgOverride(prev), { redraw: true });
     return;
   }
 
@@ -3902,7 +3903,7 @@ const _roamCtx = {
   getNearestWorkArea,
   clampToScreenVisual,
   getMiniMode: () => _mini.getMiniMode(),
-  getCurrentState: () => _state.getCurrentState(),
+  getCurrentState: () => _state.getAgentState(), // under pet life's art too: it must not walk over a working agent
   get miniTransitioning() { return _mini.getMiniTransitioning(); },
   applyState: (state, svgOverride, opts) => _state.applyState(state, svgOverride, opts),
   setState: (state, svgOverride, opts) => _state.setState(state, svgOverride, opts),
@@ -4151,7 +4152,7 @@ nyxPetLife = createPetLife({
   },
   isGateOpen: () => isNyxPetLifeGateOpen(),
   // Over a working agent the art is only drawn on top (state.js showPetArt): its state stays what it is.
-  showMotion: (file) => { if (!_state.showPetArt(file)) _state.applyState("roam", file); },
+  showMotion: (file) => _state.showMotionArt(file),
   endMotion: () => { if (!_state.endPetArt()) _state.setState("idle"); },
   agentWorking: () => AGENT_WORK_STATES.has(_state.getAgentState()),
   // Every animation behind the cards of classic settings, overrides included; listed again when the theme object changes.
@@ -4160,7 +4161,8 @@ nyxPetLife = createPetLife({
     if (theme !== nyxArt.theme) nyxArt = { theme, items: artItems(theme) };
     return nyxArt.items;
   },
-  resolveFile: (kind, options) => resolveMotionFile(getActiveTheme(), kind, options),
+  resolveFile: (kind, options) => resolveMotionFile(getActiveTheme(), kind, { ...options, working: AGENT_WORK_STATES.has(_state.getAgentState()) }),
+  alerting: () => pendingPermissions.length > 0 || ["error", "attention", "notification"].includes(_state.getAgentState()),
   motionDuration: (kind) => motionDuration(getActiveTheme(), kind),
   getHome: () => _settingsController.get("nyxPetHome"),
   setHome: (home) => { void _settingsController.applyUpdate("nyxPetHome", home); },

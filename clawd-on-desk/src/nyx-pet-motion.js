@@ -37,7 +37,19 @@ function lookDirection(angle) {
   return LOOK_ORDER[Math.round(a / 45) % 8];
 }
 
+// What to show instead of art that reports an agent, in order.
+const INSTEAD = { jump: ["walk"], fall: ["jump", "walk"], wave: ["perch"], failed: ["perch"], walk: ["perch"], run: ["walk", "perch"] };
+
+// options.working: an agent is at work, so its error, question and finished art would say something untrue.
 function resolveMotionFile(theme, kind, options = {}) {
+  const file = motionFile(theme, kind, options);
+  if (!file || !options.working) return file;
+  const reports = ["error", "attention", "notification"].map((state) => stateFile(theme, state));
+  if (!reports.includes(file)) return file;
+  return (INSTEAD[kind] || []).map((k) => motionFile(theme, k, options)).find((f) => f && !reports.includes(f)) || stateFile(theme, "idle");
+}
+
+function motionFile(theme, kind, options) {
   if (!theme) return null;
   const movement = theme.movement || {};
   const dx = Number(options.dx) || 0;
@@ -48,11 +60,11 @@ function resolveMotionFile(theme, kind, options = {}) {
         || stateFile(theme, "roam")
         || stateFile(theme, "idle");
     case "run":
-      return directional(movement.run, dx) || resolveMotionFile(theme, "walk", options);
+      return directional(movement.run, dx) || motionFile(theme, "walk", options);
     case "jump":
       return (movement.jump && movement.jump.file) || reactionFile(theme, "clickLeft") || stateFile(theme, "attention") || stateFile(theme, "idle");
     case "fall":
-      return (movement.fall && movement.fall.file) || resolveMotionFile(theme, "jump", options);
+      return (movement.fall && movement.fall.file) || motionFile(theme, "jump", options);
     case "wave":
       return (movement.wave && movement.wave.file) || reactionFile(theme, "double") || stateFile(theme, "idle");
     // An activity: the theme's own art for one of its states (sleeping, sweeping, juggling...), else its idle art.

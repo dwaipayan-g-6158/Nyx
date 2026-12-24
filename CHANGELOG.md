@@ -8,7 +8,7 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ### Added
 - The pet uses every animation in **Animation and Sound Overrides**, your own overrides included: it deals them out like a deck of cards, so one is not repeated until the others have had a turn. This works for the built-in pets and for downloaded ones.
-- **Roam while agents work** (Settings, on by default): the pet keeps taking trips while a coding agent works, about half as often. A permission request, an error or a finished task stops it at once.
+- **Roam while agents work** (Settings, on by default): the pet keeps taking trips while a coding agent works, about half as often. A permission request, an error or a finished task stops it at once: it stays where it is, shows that, and goes home afterwards.
 - A pet on **Stay here** now plays its animations on its spot instead of standing still.
 
 ### Changed

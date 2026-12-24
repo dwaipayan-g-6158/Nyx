@@ -110,6 +110,36 @@ describe("pet life art over a working agent", () => {
     assert.strictEqual(drawn().at(-1)[0], "working");
   });
 
+  it("a trip's next pose never draws over an alert, and does draw over work and rest", () => {
+    for (const state of ["error", "attention", "notification"]) {
+      api.applyState("working");
+      api.showMotionArt(WALK);
+      assert.strictEqual(api.getAgentState(), "working");
+      api.applyState(state);
+      const n = drawn().length;
+      api.showMotionArt(WALK);
+      assert.strictEqual(drawn().length, n, state);
+      assert.strictEqual(api.getAgentState(), state);
+    }
+    api.applyState("idle");
+    api.showMotionArt(WALK);
+    assert.strictEqual(api.getCurrentState(), "roam");
+  });
+
+  it("an alert does not wait out the minimum time of working art that is not on screen", () => {
+    api.applyState("sweeping");
+    api.showPetArt(WALK);
+    api.setState("error");
+    assert.strictEqual(api.getCurrentState(), "error");
+  });
+
+  it("a theme refresh takes the art down, on screen too", () => {
+    api.applyState("working");
+    api.showPetArt(WALK);
+    api.refreshTheme();
+    assert.strictEqual(drawn().at(-1)[0], "working");
+  });
+
   it("is dropped without drawing when mini mode takes the pet", () => {
     api.applyState("working");
     api.showPetArt(WALK);
@@ -153,4 +183,60 @@ describe("the pace while an agent works", () => {
     const [free, busy] = [await trips(false), await trips(true)];
     assert.ok(busy / free > 0.45 && busy / free < 0.6, busy + " of " + free);
   });
+});
+
+describe("an alert during a trip", () => {
+  const legs = {
+    act: { type: "act", art: null, ms: 20000 },
+    sit: { type: "sit", ms: 20000 },
+    walk: { type: "walk", gait: "walk", to: { x: 1500, y: 1040 }, noLook: true },
+    jump: { type: "jump", to: { x: 1100, y: 1040 }, long: true },
+  };
+  for (const [name, leg] of Object.entries(legs)) {
+    it("stops a " + name + " where it is, on the ground, and the pet goes home afterwards", async () => {
+      const w = fakeWorld();
+      let alert = false;
+      const shown = [];
+      const life = createPetLife({ ...w.deps, alerting: () => alert, canAnimate: () => !alert,
+        showMotion: (f) => { shown.push(f); w.deps.showMotion(f); },
+        direct: () => ({ label: "t", legs: [{ type: "walk", gait: "run", to: { x: 900, y: 1040 }, noLook: true }, leg, { type: "act", art: null, ms: 9000 }, { type: "home" }] }) });
+      life.setEnabled(true);
+      while (w.world.bounds.x < 795) await w.advance(20);
+      await w.advance(name === "jump" ? 1100 : 700);
+      if (name === "jump") assert.ok(w.world.bounds.y < 830, "in the air");
+      alert = true;
+      const n = shown.length;
+      const at = { ...w.world.bounds };
+      await w.advance(1200);
+      assert.ok(Math.abs(w.world.bounds.x - at.x) <= 4, "it does not slide away: " + at.x + " to " + w.world.bounds.x);
+      assert.strictEqual(w.world.bounds.y, 840, "it stands on the floor");
+      await w.advance(20000);
+      assert.ok(Math.abs(w.world.bounds.x - at.x) <= 4, "it waits while the alert lasts");
+      assert.strictEqual(shown.length, n, "nothing is drawn over the alert");
+      alert = false;
+      let home = false;
+      for (let t = 0; t < 20000 && !home; t += 50) { await w.advance(50); home = w.world.bounds.x === 500 && w.world.bounds.y === 840; }
+      assert.ok(home, "home again");
+      life.dispose();
+    });
+  }
+});
+
+describe("movement art while an agent works", () => {
+  const { resolveMotionFile } = require("../src/nyx-pet-motion");
+  const { artItems } = require("../src/nyx-pet-deck");
+  for (const id of require("node:fs").readdirSync(path.join(__dirname, "..", "themes")).filter((d) => d !== "template")) {
+    it(id + " never shows art that reports an agent", () => {
+      const th = themeLoader.loadTheme(id);
+      const alerts = ["error", "attention", "notification"].map((s) => (th.states[s] || [])[0]).filter(Boolean);
+      for (const kind of ["walk", "run", "jump", "fall", "wave", "failed", "perch"]) {
+        const file = resolveMotionFile(th, kind, { dx: 5, working: true });
+        assert.ok(file, kind);
+        assert.ok(!alerts.includes(file), kind + " " + file);
+      }
+      const mini = (th.miniMode && th.miniMode.states) || {};
+      const said = ["mini-alert", "mini-happy"].map((s) => (mini[s] || [])[0]).filter(Boolean);
+      for (const item of artItems(th)) if (said.includes(item.files[0])) assert.strictEqual(item.alert, true, item.files[0]);
+    });
+  }
 });

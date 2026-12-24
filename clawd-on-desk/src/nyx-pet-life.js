@@ -628,7 +628,7 @@ function createPetLife(deps) {
     const file = call("resolveFile", "look", { angle });
     if (!file) return true;
     call("showMotion", file);
-    return wait(token, 500);
+    return wait(token, 500, calmGuard);
   }
 
   function calmGuard() {
@@ -812,12 +812,12 @@ function createPetLife(deps) {
         const file = call("resolveFile", "look", { angle: LOOK_ANGLES[leg.look] });
         if (file) {
           call("showMotion", file);
-          if (!(await wait(token, 700))) return false;
+          if (!(await wait(token, 700, calmGuard))) return false;
         }
       }
       show("perch");
       // A pet on a window ledge is rescued when the window leaves or moves under it.
-      return wait(token, leg.ms, () => !cursorNearPet() && groundOk(token, f));
+      return wait(token, leg.ms, legGuard(token, f));
     }
     if (leg.type === "peek") {
       const out = windowForFeet(f, leg.to);
@@ -844,7 +844,7 @@ function createPetLife(deps) {
       if (leg.spark) fx({ kind: "spark", name: leg.spark, ms: leg.ms, at: leg.at });
       if (leg.sway) fx({ kind: "sway", deg: leg.sway, ms: leg.ms });
       if (leg.lean) fx({ kind: "rest", deg: leg.lean, ms: leg.ms });
-      const done = await wait(token, leg.ms, () => !cursorNearPet() && groundOk(token, f));
+      const done = await wait(token, leg.ms, legGuard(token, f));
       if (done) fxState.held = false; // each effect eased out by itself
       return done;
     }
@@ -1141,16 +1141,37 @@ function createPetLife(deps) {
     return groundOk(token, f, true);
   }
 
+  // An alert is up (the agent's error, question or finished art, or a permission bubble hanging on the pet): the pet
+  // stays where the owner sees it, straight down on the ground when it was in the air, and goes home afterwards.
+  function alerting() {
+    return call("alerting") === true;
+  }
+
+  async function stayPut(token) {
+    const f = frame();
+    if (!f || token.cancelled || ledgeUnder(f, true)) return false;
+    token.onWindow = true;
+    token.terrain = "lost";
+    token.rescuing = false;
+    return handleTerrainLoss(token, f);
+  }
+
+  async function goHome(token, { animate }) {
+    if (alerting()) return stayPut(token);
+    const ok = await walkHome(token, { animate });
+    return !ok && alerting() ? stayPut(token) : ok;
+  }
+
   // Back home from wherever the pet is: walking art when it may animate,
   // a quiet glide (the current state's art stays) when it may not.
-  async function goHome(token, { animate }) {
+  async function walkHome(token, { animate }) {
     settleHome(); // never head for an empty spot or across a screen edge
     const h = home();
     const b = call("getBounds");
     if (!h || !b) return false;
     const dist = Math.hypot(h.x - b.x, h.y - b.y);
     if (dist <= HOME_TOLERANCE_PX) return true;
-    const gateGuard = () => enabled && call("isGateOpen") !== false;
+    const gateGuard = () => enabled && call("isGateOpen") !== false && !alerting();
     if (!animate) return glide(token, h, clamp(dist * 0.8, 250, 700), { guard: gateGuard });
     const dy = h.y - b.y;
     const reduced = call("reducedMotion") === true;

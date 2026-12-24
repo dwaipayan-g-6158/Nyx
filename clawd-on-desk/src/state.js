@@ -174,6 +174,7 @@ let currentState = "idle";
 let previousState = "idle";
 let currentSvg = null;
 let petArt = null; // see showPetArt
+const ALERT_STATES = new Set(["error", "attention", "notification"]);
 let stateChangedAt = Date.now();
 let pendingTimer = null;
 let autoReturnTimer = null;
@@ -379,9 +380,11 @@ function refreshTheme() {
   WIDE_SVGS = hitboxRuntime.wideSvgs;
   SLEEPING_SVGS = hitboxRuntime.sleepingSvgs;
 
-  petArt = null; // the old theme's file
+  const hadPetArt = !!petArt; // the old theme's file
+  petArt = null;
   currentHitBox = resolveHitBoxForSvg(currentSvg);
   refreshUpdateVisualOverride();
+  if (hadPetArt && !ctx.miniTransitioning && !ctx.miniMode) drawVisual(currentState, currentSvg);
 }
 
 refreshTheme();
@@ -453,7 +456,7 @@ function setState(newState, svgOverride, options = {}) {
     clearPendingStateTimer();
   }
 
-  const minTime = MIN_DISPLAY_MS[currentState] || 0;
+  const minTime = petArt ? 0 : MIN_DISPLAY_MS[currentState] || 0; // under pet life's art the state is not on screen
   const elapsed = Date.now() - stateChangedAt;
   const remaining = minTime - elapsed;
 
@@ -559,6 +562,13 @@ function showPetArt(file) {
   petArt = file;
   drawVisual("roam", file);
   return true;
+}
+
+// Where pet life draws from: over the agent's art, or as a state of its own while nothing else is going on. Never over
+// an alert: a trip's next pose can fall due just before the trip has noticed it.
+function showMotionArt(file) {
+  if (ALERT_STATES.has(currentState) || showPetArt(file)) return;
+  applyState("roam", file);
 }
 
 // True when there was art to take down: the agent's is drawn again (mini mode draws its own).
@@ -2221,7 +2231,7 @@ return {
   clearSessionsByAgent,
   disposeAllKimiPermissionState,
   deriveSessionBadge,
-  getCurrentState, getCurrentSvg, getAgentState, showPetArt, endPetArt, getCurrentHitBox, getStartupRecoveryActive,
+  getCurrentState, getCurrentSvg, getAgentState, showMotionArt, showPetArt, endPetArt, getCurrentHitBox, getStartupRecoveryActive,
   sessions, STATE_PRIORITY, ONESHOT_STATES, SLEEP_SEQUENCE,
   get STATE_SVGS() { return STATE_SVGS; },
   get HIT_BOXES() { return HIT_BOXES; },

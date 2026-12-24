@@ -1057,6 +1057,7 @@ function onAgentStateChange(state, svg) {
 
   if ((alreadyDisplayed && displayedChannelMatches) || (alreadyPending && pendingChannelMatches)) {
     if (alreadyDisplayed) {
+      cancelPendingSwap(); // a file still loading for an earlier state must not replace this one
       if (needsEyeTracking(state) && !eyeTarget && !_trackingLayers) {
         if (clawdEl.tagName === "OBJECT") attachEyeTracking(clawdEl);
       } else if (!needsEyeTracking(state)) {

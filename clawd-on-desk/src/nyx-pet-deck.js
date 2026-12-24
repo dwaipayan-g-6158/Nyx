@@ -33,7 +33,7 @@ function artItems(theme) {
   const resting = first(states.idle);
   const used = new Set(resting ? [resting] : []);
   const items = [];
-  const add = (file, kind, ms, state) => {
+  const add = (file, kind, ms, state, alert) => {
     if (typeof file !== "string" || !file) return;
     if (used.has(file)) {
       const same = state && items.find((x) => x.files.includes(file));
@@ -41,7 +41,7 @@ function artItems(theme) {
       return;
     }
     used.add(file);
-    items.push({ files: [file], states: state ? [state] : [], kind, alert: alerts.has(file), steps: [{ file, ms: clampMs(ms, kind) }] });
+    items.push({ files: [file], states: state ? [state] : [], kind, alert: !!alert || alerts.has(file), steps: [{ file, ms: clampMs(ms, kind) }] });
   };
 
   for (const state of ALERT_STATES) add(first(states[state]), KIND_OF_STATE[state], null, state);
@@ -65,7 +65,7 @@ function artItems(theme) {
   for (const slot of ["wave", "jump", "fall", "perch"]) add(movement[slot] && movement[slot].file, "touch", movement[slot] && movement[slot].duration);
   for (const slot of ["walk", "run"]) for (const key of ["file", "fileLeft", "fileRight"]) add(movement[slot] && movement[slot][key], "touch");
   if (theme.miniMode && theme.miniMode.supported) {
-    for (const state of MINI_STATES) add(first((theme.miniMode.states || {})[state]), "peek");
+    for (const state of MINI_STATES) add(first((theme.miniMode.states || {})[state]), "peek", null, null, state === "mini-alert" || state === "mini-happy");
   }
   return items;
 }
