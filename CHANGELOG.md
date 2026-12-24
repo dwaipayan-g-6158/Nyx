@@ -4,6 +4,15 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.7.2] - 2026-12-24
+
+### Changed
+- When the window the pet sits on is closed, moved, minimised or covered, it falls straight down at once, also while you type or an agent works. It waits only while an approval bubble or the chat hangs on it.
+- It still visits other monitors but never stops across the edge between two.
+
+### Fixed
+- A fullscreen app, Sleep, the ring or a meeting visit no longer leaves it frozen mid-air or across two screens.
+
 ## [2.7.1] - 2026-12-24
 
 ### Added

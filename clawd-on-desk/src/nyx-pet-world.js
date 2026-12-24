@@ -17,6 +17,26 @@ const DWMWA_EXTENDED_FRAME_BOUNDS = 9;
 const DWMWA_CLOAKED = 14;
 const MIN_WINDOW_PX = 120;
 const STABLE_MS = 200; // a rect unchanged this long is settled: a window still opening, snapping or dragged is not
+// Surfaces stop at least this far from a screen edge shared with another monitor. The engine passes a wider gap, so the
+// whole pet window fits: a window that pokes onto a screen of another scale keeps that screen's size and is drawn
+// shifted across the edge.
+const SEAM_GAP_PX = 24;
+
+// True when no other work area touches this side of wa: what goes past it is hidden, not on a neighbouring monitor.
+function isOuterEdge(wa, side, workAreas) {
+  const x = side === "left" ? wa.x : wa.x + wa.width;
+  return !(workAreas || []).some((o) => o !== wa
+    && Math.abs((side === "left" ? o.x + o.width : o.x) - x) <= 2
+    && o.y < wa.y + wa.height && o.y + o.height > wa.y);
+}
+
+// The x range of a work area a resting pet may cover: the whole of it, less a gap at each shared edge.
+function insideScreen(wa, workAreas, gap = SEAM_GAP_PX) {
+  return {
+    left: wa.x + (isOuterEdge(wa, "left", workAreas) ? 0 : gap),
+    right: wa.x + wa.width - (isOuterEdge(wa, "right", workAreas) ? 0 : gap),
+  };
+}
 
 let koffiTypes = null; // koffi type names are process-global: declare them once
 
@@ -162,11 +182,11 @@ function workAreaContaining(workAreas, x, y) {
 // A window's top edge counts where no window above it in z-order covers the
 // band the pet stands in, it lies inside one work area, and the pet fits
 // between it and the work area's top.
-function computeLedges({ workAreas = [], windows: allWindows = [], petHeight = 100, minWidth = 80 }) {
+function computeLedges({ workAreas = [], windows: allWindows = [], petHeight = 100, minWidth = 80, seamGap = SEAM_GAP_PX }) {
   const windows = allWindows.filter(isUsableRect);
   const ledges = [];
   workAreas.forEach((wa, displayIndex) => {
-    ledges.push({ left: wa.x, right: wa.x + wa.width, y: wa.y + wa.height, kind: "floor", displayIndex });
+    ledges.push({ ...insideScreen(wa, workAreas, seamGap), y: wa.y + wa.height, kind: "floor", displayIndex });
   });
   windows.forEach((win, index) => {
     const y = win.y;
@@ -174,7 +194,8 @@ function computeLedges({ workAreas = [], windows: allWindows = [], petHeight = 1
     if (!wa) return;
     if (y - petHeight < wa.y) return; // no room above (maximised windows)
     if (y >= wa.y + wa.height - 8) return; // at the floor already
-    let spans = [[Math.max(win.x, wa.x), Math.min(win.x + win.width, wa.x + wa.width)]];
+    const inside = insideScreen(wa, workAreas, seamGap);
+    let spans = [[Math.max(win.x, inside.left), Math.min(win.x + win.width, inside.right)]];
     for (let i = 0; i < index && spans.length; i++) {
       const above = windows[i];
       // covers the band [y - petHeight, y + 2]
@@ -210,6 +231,9 @@ module.exports = {
   createWindowRectProbe,
   createTerrainTracker,
   computeLedges,
+  SEAM_GAP_PX,
+  isOuterEdge,
+  insideScreen,
   ledgeAt,
   ledgeBelow,
   subtractSpan,

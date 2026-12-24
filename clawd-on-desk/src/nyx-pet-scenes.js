@@ -5,7 +5,7 @@
 // them; the last MEMORY scenes are not repeated. Pure: nyx-pet-life.js runs the legs this returns.
 
 const { nearCursor, CURSOR_PLAN_MARGIN_PX } = require("./nyx-pet-rescue");
-const { isOuterEdge } = require("./nyx-pet-life");
+const { isOuterEdge } = require("./nyx-pet-world");
 
 const MEMORY = 20;
 const CLASSIC_SHARE = 0.3; // of ordinary trips: left to planTrip (monitor visits, peeks, slips, several stops)

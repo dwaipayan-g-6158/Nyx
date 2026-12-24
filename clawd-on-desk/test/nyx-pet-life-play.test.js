@@ -691,7 +691,7 @@ test("with look art but the pet away from home there is no look", async () => {
 
 // --- Review fixes: leaving the hiding place, the menu request, reduced motion ---
 
-test("a closed gate (Sleep, a fullscreen app) mid-round puts the pet up on the window top, not left tucked over the window", async () => {
+test("a closed gate (Sleep, a fullscreen app) mid-round puts the pet at home at once, not left tucked over a window", async () => {
   const { w, life } = await startRound();
   life.hideAndSeek();
   assert.ok(await advanceUntil(w.advance, () => hidden(w), 8000));
@@ -701,7 +701,7 @@ test("a closed gate (Sleep, a fullscreen app) mid-round puts the pet up on the w
   await w.advance(1200);
   assert.deepStrictEqual(clipOf(w.fx), []);
   assert.strictEqual(w.inputCalls[w.inputCalls.length - 1], false);
-  assert.ok(w.world.bounds.y <= 500 + 2, "on the window top, feet at 700: " + w.world.bounds.y);
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, { x: 500, y: 840 });
   w.world.gate = true;
   assert.ok(await advanceUntil(w.advance, () => w.world.bounds.x === 500 && w.world.bounds.y === 840 && w.world.state === "idle", 60000, 100), "and home when the gate opens");
   assert.deepStrictEqual(life.stats().ladder, [0, 0, 0, 0]);

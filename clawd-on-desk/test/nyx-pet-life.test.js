@@ -25,7 +25,7 @@ test("computeLedges gives each floor and the uncovered top of each window", () =
   const ledges = computeLedges({ workAreas: WA, windows, petHeight: 100, minWidth: 80 });
   const floors = ledges.filter((l) => l.kind === "floor");
   assert.strictEqual(floors.length, 2);
-  assert.deepStrictEqual(floors[0], { left: 0, right: 1920, y: 1040, kind: "floor", displayIndex: 0 });
+  assert.deepStrictEqual(floors[0], { left: 0, right: 1896, y: 1040, kind: "floor", displayIndex: 0 });
   const tops = ledges.filter((l) => l.kind === "window");
   assert.deepStrictEqual(tops.map((l) => [l.left, l.right, l.y]), [[100, 500, 300], [500, 1050, 400]]);
 });
@@ -172,13 +172,14 @@ test("a pet away from home glides back quietly when it may not animate", async (
   life.dispose();
 });
 
-test("the drop sets the new home; a closed gate stops the walk home", async () => {
+test("the drop sets the new home, and a closed gate starts no walk", async () => {
   const { world, deps, advance } = fakeWorld();
   const life = createPetLife(deps);
   life.setEnabled(true);
   world.bounds.x = 900;
   life.onDragEnd();
   assert.deepStrictEqual(world.home, { x: 900, y: 840 });
+  await advance(1000);
   world.bounds.x = 100;
   world.gate = false;
   await advance(5000);
@@ -307,6 +308,7 @@ test("a trip that peeks past the outer left edge and sits in the corner comes ba
 test("after mini mode the home follows the pet to where mini put it back", async () => {
   const { world, deps, advance } = fakeWorld();
   world.level = "busy";
+  deps.holdStill = () => !world.gate; // the host says mini mode has the pet
   const life = createPetLife(deps);
   life.setEnabled(true);
   await advance(1000);
@@ -609,7 +611,7 @@ test("a pet resting on a window drops to the ledge below when that window closes
   life.dispose();
 });
 
-test("while the owner is busy a pet on a closed window stays still, and rescues itself when busy ends", async () => {
+test("while the owner is busy a pet on a closed window falls at once", async () => {
   const w = windowHomeWorld();
   w.world.level = "busy";
   w.world.idleMs = 500;
@@ -618,11 +620,7 @@ test("while the owner is busy a pet on a closed window stays still, and rescues 
   await w.advance(2000);
   w.world.windows = [];
   await w.advance(5000);
-  assert.strictEqual(w.world.bounds.y, 500, "did not move while busy");
-  assert.strictEqual(life.stats().rescues, 0);
-  w.world.level = "present";
-  await w.advance(3000);
-  assert.strictEqual(w.world.bounds.y, 840);
+  assert.strictEqual(w.world.bounds.y, 840, "gravity does not wait for the owner to stop");
   assert.strictEqual(life.stats().rescues, 1);
   life.dispose();
 });
@@ -649,7 +647,7 @@ test("a home on the floor or in mid-air is never followed: the windows are not r
   }
 });
 
-test("the home window is checked about once a second, not every tick", async () => {
+test("the home window is checked twice a second", async () => {
   const w = windowHomeWorld();
   w.world.level = "busy";
   w.world.idleMs = 500;
@@ -659,7 +657,7 @@ test("the home window is checked about once a second, not every tick", async () 
   const life = createPetLife(w.deps);
   life.setEnabled(true);
   await w.advance(10000);
-  assert.ok(reads >= 5 && reads <= 12, `reads in 10 s: ${reads}`);
+  assert.ok(reads >= 10 && reads <= 22, `reads in 10 s: ${reads}`);
   life.dispose();
 });
 
@@ -827,7 +825,7 @@ test("sleep and wake end a trip and hold the next one back", async () => {
   w.life.dispose();
 });
 
-test("a rescue at home that busy interrupts is taken up again when busy ends", async () => {
+test("a fall from home carries on when the owner starts typing", async () => {
   const w = windowHomeWorld();
   const life = createPetLife(w.deps);
   life.setEnabled(true);
@@ -837,11 +835,7 @@ test("a rescue at home that busy interrupts is taken up again when busy ends", a
   w.world.level = "busy"; // the owner starts typing while the pet is in the air
   w.world.idleMs = 300;
   await w.advance(6000);
-  assert.ok(w.world.bounds.y < 840, "no rescue while busy");
-  w.world.level = "present";
-  w.world.idleMs = 3000;
-  await w.advance(4000);
-  assert.strictEqual(w.world.bounds.y, 840, "on the floor once busy ends, not floating where the window was");
+  assert.strictEqual(w.world.bounds.y, 840, "on the floor, not floating where the window was");
   assert.deepStrictEqual(w.world.home, { x: w.world.bounds.x, y: 840 });
   life.dispose();
 });
@@ -887,7 +881,7 @@ test("a window dragged out from under a sitting pet starts the rescue within 700
   }
   assert.ok(leftAt !== null && movedAt !== null, "the window left and the pet moved");
   assert.ok(movedAt - leftAt <= 700, `on air for ${movedAt - leftAt} ms`);
-  assert.ok(logs.some((m) => m.includes("rescue (lost)")), "a lost surface, not an unstable one: " + JSON.stringify(logs.slice(-3)));
+  assert.ok(logs.some((m) => m.includes("fall (lost)")), "a lost surface, not an unstable one: " + JSON.stringify(logs.slice(-3)));
   life.dispose();
 });
 
@@ -911,20 +905,15 @@ test("a jump whose landing the cursor has moved onto before take-off is refused,
   life.dispose();
 });
 
-test("a larger window raised over a window home leaves the pet and its home where they were", async () => {
+test("a larger window raised over a window home drops the pet: it never floats over another window", async () => {
   const w = windowHomeWorld();
   const life = createPetLife(w.deps);
   life.setEnabled(true);
   await w.advance(3000);
   w.world.windows = [{ id: 6, x: 0, y: 300, width: 1900, height: 700 }, ...w.world.windows]; // covers the perch, which has not moved
-  await w.advance(4000); // inside the quiet spell before a first trip
-  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, { x: 500, y: 500 }, "the pet stays");
-  assert.deepStrictEqual(w.world.home, { x: 500, y: 500 }, "home is not rewritten");
-  assert.strictEqual(life.stats().rescues, 0);
-  // and when the perch's window really goes while another covers it, the pet is still rescued
-  w.world.windows = [w.world.windows[0]]; // the covering window stays, the perch's own is gone
-  await w.advance(1800);
-  assert.notStrictEqual(w.world.bounds.y, 500, "rescued once its own window is gone");
+  await w.advance(2000);
+  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, { x: 500, y: 840 }, "straight down");
+  assert.deepStrictEqual(w.world.home, { x: 500, y: 840 });
   assert.strictEqual(life.stats().rescues, 1);
   life.dispose();
 });
@@ -1244,11 +1233,11 @@ test("a visit to a touching monitor is a walk to the seam, a 600 ms look over an
   for (const p of visits) {
     const j = p.findIndex((l) => l.type === "jump" && l.ledge === SEAM_FLOOR_B);
     assert.ok(!p[j].long, "a normal jump");
-    assert.deepStrictEqual(p[j].to, { x: 1970, y: 840 }, "lands one half pet past the seam, on the neighbour's floor");
+    assert.deepStrictEqual(p[j].to, { x: 1994, y: 840 }, "lands one half pet and the gap past the seam, on the neighbour's floor");
     assert.strictEqual(p[j - 1].type, "sit");
     assert.strictEqual(p[j - 1].ms, 600);
     assert.strictEqual(p[j - 1].look, "right");
-    if (p[j - 2] && p[j - 2].type === "walk") assert.deepStrictEqual(p[j - 2].to, { x: 1870, y: 1040 }, "stops one half pet short of the seam");
+    if (p[j - 2] && p[j - 2].type === "walk") assert.deepStrictEqual(p[j - 2].to, { x: 1846, y: 1040 }, "stops one half pet and the gap short of the seam");
     assert.ok(!p.some((l) => l.long), "no long jump anywhere in the plan");
   }
 });
@@ -1302,7 +1291,7 @@ test("the engine walks to the seam, looks over and hops onto the other monitor's
   life.setEnabled(true);
   const hopped = await advanceUntil(w.advance, () => w.world.bounds.x >= 1970 - 100 && w.world.bounds.y === 640, 40000, 100);
   assert.ok(hopped, "stood on the other monitor's floor: " + JSON.stringify(w.world.bounds));
-  const atSeam = xs.findIndex((p) => p.x + 100 >= 1870 - 1 && p.y === 840);
+  const atSeam = xs.findIndex((p) => p.x + 100 >= 1820 - 1 && p.y === 840);
   assert.ok(atSeam >= 0, "reached the seam on its own floor first");
   const after = w.world.shown.slice(xs[atSeam].shown);
   assert.ok(after.includes("look-r.svg") && after.indexOf("look-r.svg") < after.indexOf("jump.svg"), "looked over the seam before the hop: " + after.join(","));

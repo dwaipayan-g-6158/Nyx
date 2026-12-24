@@ -3646,6 +3646,7 @@ function createWindow() {
     startVoice: () => shortcutHandlers.pushToTalk(),
     openRadial: (anchor) => {
       const radial = nyxUi.modules.radial;
+      if (nyxPetLife) nyxPetLife.stand(); // the ring is centred on a pet at rest, and the pet goes back there
       if (radial) radial.open(anchor || undefined);
       else showPetContextMenu();
     },
@@ -4064,7 +4065,7 @@ function visitPetForMeeting() {
   if (!petVisit || petVisit.isHopped() || !isNyxPetGateOpen() || petWindowRuntime.isDragLocked() || _mini.getMiniTransitioning()) return 0;
   if (pendingPermissions.length || nyxUiHost.isOpen("chat") || (petHop && petHop.homeBounds())) return 0;
   if (nyxPetLife && nyxPetLife.isInRound()) return 0;
-  if (nyxPetLife) nyxPetLife.onDragStart(); // ends a trip or a walk home; home is unchanged
+  if (nyxPetLife) nyxPetLife.stand(); // ends a trip or a walk home with the pet at rest, to hop from and back to
   const cursor = screen.getCursorScreenPoint();
   return petVisit.hop({ x: cursor.x, y: cursor.y, width: 1, height: 1 }) ? PET_VISIT_MS : 0;
 }
@@ -4159,6 +4160,10 @@ nyxPetLife = createPetLife({
   waddles: () => resolveMotionFile(getActiveTheme(), "walk", {}) === resolveMotionFile(getActiveTheme(), "perch", {}),
   // A pet dropped in mid-air comes down to the surface below; sit-on-taskbar places it itself.
   groundHome: () => _settingsController.get("nyxSitOnTaskbar") !== true,
+  // While these hang on the pet it does not fall: they would ride down with it.
+  isAnchored: () => pendingPermissions.length > 0 || nyxUiHost.isOpen("chat"),
+  // Something else holds the pet where it is: a drag, mini mode, or a hop aside for the ring or a meeting.
+  holdStill: () => petWindowRuntime.isDragLocked() || _mini.getMiniMode() || _mini.getMiniTransitioning() || isNyxPetHopAway(),
   pinned: () => _settingsController.get("nyxPetPinned") === true,
   playHide: () => _settingsController.get("nyxPetPlayHide") === true,
   // Zoomies come once a calendar day, after the owner returns or in the evening (src/nyx-pet-life.js).

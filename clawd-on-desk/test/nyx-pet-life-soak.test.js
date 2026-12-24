@@ -7,6 +7,7 @@
 const test = require("node:test");
 const assert = require("node:assert");
 const { createPetLife } = require("../src/nyx-pet-life");
+const { computeLedges, ledgeAt } = require("../src/nyx-pet-world");
 const { createSceneDirector } = require("../src/nyx-pet-scenes");
 const { fakeWorld, WA, mulberry32 } = require("./helpers/nyx-pet-life-world");
 
@@ -67,6 +68,9 @@ for (const scenes of [false, true]) test(`pet life survives ${HOURS} simulated h
   const moves = [];
   const realMove = w.deps.moveWindow;
   w.deps.moveWindow = (x, y, size) => { moves.push([x, y]); if (moves.length > 400) moves.shift(); realMove(x, y, size); };
+  let lastFallAt = -Infinity;
+  const note = w.deps.log;
+  w.deps.log = (m) => { if (/: fall \(/.test(m)) lastFallAt = w.deps.now(); note(m); };
   const life = createPetLife(w.deps);
   life.setEnabled(true);
 
@@ -107,6 +111,9 @@ for (const scenes of [false, true]) test(`pet life survives ${HOURS} simulated h
   let leftOn = 0; // steps in a row an idle pet has had an effect left on it
   let clipLeft = 0; // steps in a row the pet has been clipped, or the input window ignored, with no round on
   let prevDist = 0;
+  let prevHome = "";
+  let still = 0; // steps the pet and the windows have not changed
+  let stillKey = "";
   const dist = () => Math.hypot(w.world.bounds.x - w.world.home.x, w.world.bounds.y - w.world.home.y);
   const started = Date.now();
   const context = () => ` | fx: ${JSON.stringify(fxLog)} recent: ${JSON.stringify(logs.slice(-6))} moves(every 20th of last 400): ${JSON.stringify(moves.filter((_, i) => i % 20 === 0))} last: ${JSON.stringify(moves.slice(-3))} art: ${JSON.stringify(w.world.shown.slice(-4))} level: ${w.world.level} home: ${JSON.stringify(w.world.home)}`;
@@ -192,7 +199,20 @@ for (const scenes of [false, true]) test(`pet life survives ${HOURS} simulated h
     assert.strictEqual(clipOverlaps, 0, `a clip payload had overlapping rectangles at ${now} ms${context()}`);
     busyFor = w.world.level === "busy" ? busyFor + STEP_MS : 0;
     const d = dist();
-    if (busyFor >= 2000 && now - lastEventAt > 6000) {
+    // A new home (the surface under it left) is a fall to it, not a walk away from home.
+    const homeKey = JSON.stringify(w.world.home);
+    if (homeKey !== prevHome) prevDist = d;
+    prevHome = homeKey;
+    // A pet that has rested for 3 s stands on something the owner can see, inside one screen.
+    const key = JSON.stringify([b.x, b.y, w.world.windows, areas.length]);
+    still = key === stillKey && w.world.state === "idle" && !dragging && !life.isInRound() ? still + 1 : 0;
+    stillKey = key;
+    if (still >= 12 && w.world.gate && w.world.canAnimate && now - lastEventAt > 6000 && !dragging) {
+      assert.ok(areas.length < 2 || b.x + 200 <= 1920 || b.x >= 1920, `across a screen edge at ${now} ms: ${b.x},${b.y}${context()}`);
+      const ledges = computeLedges({ workAreas: areas, windows: w.world.windows, petHeight: 150, minWidth: 100 });
+      if (scenes) assert.ok(ledgeAt(ledges, b.x + 100, b.y + 200), `floating at ${now} ms: ${b.x},${b.y}${context()}`);
+    }
+    if (busyFor >= 2000 && now - lastEventAt > 6000 && now - lastFallAt > 2000) { // a fall leaves the old home behind
       assert.ok(d <= prevDist + 1, `busy for ${busyFor} ms and the pet moved away from home (${prevDist.toFixed(0)} -> ${d.toFixed(0)} px) at ${now} ms${context()}`);
     }
     prevDist = d;
@@ -204,7 +224,8 @@ for (const scenes of [false, true]) test(`pet life survives ${HOURS} simulated h
   w.world.canAnimate = true;
   setActivity("busy");
   await w.advance(120000);
-  assert.deepStrictEqual({ x: w.world.bounds.x, y: w.world.bounds.y }, w.world.home, "home at the end");
+  // within the engine's own tolerance: a trip cancelled a few pixels short of home is at home
+  assert.ok(Math.abs(w.world.bounds.x - w.world.home.x) <= 6 && Math.abs(w.world.bounds.y - w.world.home.y) <= 6, `home at the end: ${JSON.stringify([w.world.bounds, w.world.home])}`);
   const stats = life.stats();
   assert.ok(!fxState.held && !fxState.faded, "no effect left on the resting pet at the end");
   assert.ok(!fxState.clipped && !inputIgnored, "no clip and a listening input window at the end");

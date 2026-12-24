@@ -41,3 +41,10 @@ someone who installs Nyx. Builds on 2026-12-23-petlife-design.md.
 ## Success
 Feet within 6 px of the surface on screen; no repeated scene within 20; a reaction within a few seconds of opening a
 window while quiet; tests and CI green.
+
+## Added 2026-12-24 (2.7.2): the resting rule
+
+A resting pet stands on a visible surface, entirely inside one screen, unless pinned (the screen part still holds),
+dragged, in mini mode or stepped aside. This replaces two earlier choices: falling no longer waits for the owner to stop
+typing or for agents to finish (it waits only while a bubble or the chat is attached), and a covered perch is left
+like a closed one. A lost surface means a straight fall, not a hop to another window.

@@ -12,8 +12,8 @@
 //
 // Pure planning helpers are exported for tests; createPetLife owns timers.
 
-const { computeLedges, ledgeAt, ledgeBelow, createTerrainTracker } = require("./nyx-pet-world");
-const { pickRescue, nearCursor, CURSOR_PLAN_MARGIN_PX, CURSOR_YIELD_MARGIN_PX } = require("./nyx-pet-rescue");
+const { isOuterEdge, insideScreen, workAreaContaining, SEAM_GAP_PX, computeLedges, ledgeAt, ledgeBelow, createTerrainTracker } = require("./nyx-pet-world");
+const { nearCursor, CURSOR_PLAN_MARGIN_PX, CURSOR_YIELD_MARGIN_PX } = require("./nyx-pet-rescue");
 const PET_ROUND_GAP_MS = 48 * 3600 * 1000; // a pet-started round at most this often
 const PET_ROUND_CHANCE = 0.2; // of the trips it would start while the setting is on and the gap has passed
 const REQUEST_RETRY_MS = 250; // a refused Find me request is tried again this often...
@@ -115,6 +115,8 @@ function footFrame(bounds, box) {
     offsetX: bounds.x - cx,
     offsetY: bounds.y - b.bottom,
     halfWidth: Math.max(10, (b.right - b.left) / 2),
+    // how far the window reaches past the visible pet: the room it needs from a shared screen edge
+    seamGap: Math.max(SEAM_GAP_PX, b.left - bounds.x, bounds.x + bounds.width - b.right),
     height: Math.max(10, b.bottom - b.top),
   };
 }
@@ -136,15 +138,6 @@ function randomXOn(ledge, halfWidth, random) {
 
 // One trip: a list of legs from the feet position, ending with "home".
 // Each leg is { type: "walk"|"run"|"jump"|"fall"|"sit"|"wave", to?, ms?, ledge? }.
-// True when no other work area touches this side of wa: peeking there hides
-// the pet behind the screen edge instead of on a neighbouring monitor.
-function isOuterEdge(wa, side, workAreas) {
-  const x = side === "left" ? wa.x : wa.x + wa.width;
-  return !(workAreas || []).some((o) => o !== wa
-    && Math.abs((side === "left" ? o.x + o.width : o.x) - x) <= 2
-    && o.y < wa.y + wa.height && o.y + o.height > wa.y);
-}
-
 // The vertical edge two work areas share, with the side of `from` it is on, or null when they do not meet
 // (a gap, stacked, or barely overlapping), so a walk to it could cross empty space.
 function seamBetween(from, to) {
@@ -180,7 +173,7 @@ function edgeMark(ledge, x) {
   return null;
 }
 
-function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random = Math.random, liveliness = "playful", reducedMotion = false, displayCount = 1, workAreas = [], purpose = "explore" }) {
+function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random = Math.random, liveliness = "playful", reducedMotion = false, displayCount = 1, workAreas = [], purpose = "explore", seamGap = SEAM_GAP_PX }) {
   const cfg = livelinessOf(liveliness);
   const legs = [];
   // A purposeful trip trots, an excitable pet scampers, otherwise the pet strolls.
@@ -271,8 +264,8 @@ function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random
       // From a floor next to a touching monitor the pet walks to the seam, looks over and hops; otherwise it leaps.
       const seam = ledge.kind === "floor" ? seamBetween(workAreas[ledge.displayIndex], workAreas[target.displayIndex]) : null;
       const dir = seam && seam.side === "right" ? 1 : -1;
-      const stand = seam ? { x: seam.x - dir * halfWidth, y: ledge.y } : null;
-      const land = seam ? { x: seam.x + dir * halfWidth, y: target.y } : null;
+      const stand = seam ? { x: seam.x - dir * (halfWidth + seamGap), y: ledge.y } : null;
+      const land = seam ? { x: seam.x + dir * (halfWidth + seamGap), y: target.y } : null;
       const fits = seam && stand.x >= ledge.left + halfWidth - SEAM_TOUCH_PX && stand.x <= ledge.right - halfWidth + SEAM_TOUCH_PX
         && land.x >= target.left + halfWidth - SEAM_TOUCH_PX && land.x <= target.right - halfWidth + SEAM_TOUCH_PX;
       if (fits) {
@@ -331,6 +324,7 @@ function createPetLife(deps) {
   let lookFile = null; // the look art the pet shows toward the cursor now (null: not looking)
   let zoomiesDay = null; // the calendar day the pet last had its zoomies (in memory: a restart forgets it)
   let zoomiesOwed = false;
+  let held = false; // the owner has hold of the pet
   let settleOwed = false; // the pet was just placed (or switched on): check it stands on something // the owner came back from away and the pet has not had its zoomies for it yet
   const hideState = { covers: [], sentKey: null, inputIgnored: false };
   let lastRung4At = -Infinity;
@@ -430,6 +424,7 @@ function createPetLife(deps) {
       windows: readWindows(force),
       petHeight: f ? f.height : 100,
       minWidth: f ? f.halfWidth * 2 : 80,
+      seamGap: f ? f.seamGap : undefined,
     });
   }
 
@@ -762,7 +757,7 @@ function createPetLife(deps) {
     if (rode === "gone") token.terrain = "lost";
     else if (rode === "resized") token.terrain = "unstable";
     if (token.terrain === "unstable") {
-      show("perch");
+      if (call("canAnimate") !== false) show("perch"); // never over a working agent's art
       for (let held = 0; held < GRACE_MS; held += GRACE_STEP_MS) {
         if (!(await wait(token, GRACE_STEP_MS))) return false;
         const under = ledgeUnder(f, true);
@@ -775,19 +770,19 @@ function createPetLife(deps) {
     }
     const b = call("getBounds");
     if (!b) return false;
-    const feet = { x: b.x - f.offsetX, y: b.y - f.offsetY };
-    const pick = pickRescue({ feet, ledges: ledges(f, true), halfWidth: f.halfWidth, height: f.height, cursor: call("getCursor") });
-    if (!pick) return false;
+    const all = ledges(f, true).filter((l) => l.stable !== false);
+    const feet = { x: pullOnScreen(f, { x: b.x - f.offsetX, y: b.y - f.offsetY }), y: b.y - f.offsetY };
+    // Straight down, never a hop to something else: a surface that left takes the pet's footing with it.
+    const ledge = ledgeAt(all, feet.x, feet.y) || ledgeBelow(all, feet.x, feet.y);
+    if (!ledge) return false;
     stats.rescues++;
-    log(`pet life: rescue (${token.terrain}) ${pick.kind} to ${Math.round(pick.to.x)},${Math.round(pick.to.y)}`);
-    const to = windowForFeet(f, pick.to);
-    const dx = to.x - b.x;
+    log(`pet life: fall (${token.terrain}) to ${Math.round(feet.x)},${Math.round(ledge.y)}`);
+    const to = windowForFeet(f, { x: feet.x, y: ledge.y });
     const dist = Math.hypot(to.x - b.x, to.y - b.y);
-    show(pick.kind === "fall" ? "fall" : "jump", { dx });
-    const ok = pick.kind === "fall"
-      ? await glide(token, to, clamp(Math.sqrt(dist) * 40, 250, 900), { gravity: true, guard: calmGuard })
-      : await glide(token, to, clamp(350 + dist * 0.8, 350, 900), { arc: 40 + Math.max(0, b.y - to.y) * 0.4, guard: calmGuard });
-    token.onWindow = pick.ledge.kind === "window";
+    if (call("canAnimate") !== false) show("fall", { dx: to.x - b.x });
+    // Gravity is not an antic: it falls while the owner types or an agent works too.
+    const ok = await glide(token, to, clamp(Math.sqrt(dist) * 40, 250, 900), { gravity: true, guard: () => enabled && call("isGateOpen") !== false });
+    token.onWindow = ledge.kind === "window";
     if (ok) fxLand();
     return ok;
   }
@@ -1068,22 +1063,13 @@ function createPetLife(deps) {
     return true;
   }
 
-  // The window the home sits on is still there, where it was, only under another window: raising a window over the
-  // perch does not move home (the window is gone, or its top has moved, only when this is false).
-  function homeWindowCovered(f) {
-    if (homeWindowId == null) return false;
-    const w = terrainWindows.find((x) => x.id === homeWindowId);
-    return !!w && f.feet.x >= w.x && f.feet.x <= w.x + w.width && Math.abs(w.y - f.feet.y) <= 6;
-  }
-
-  // A pet at home on a window top follows that window: when it closes, minimises or is dragged away the pet is
-  // rescued like on a trip and the spot it lands on becomes home. Homes on a floor or in mid-air are the owner's
-  // placement and are never checked. Returns true when a rescue started.
+  // A pet at home on a window top follows that window: when it closes, minimises, is dragged away or goes under another
+  // window, the pet falls and the spot it lands on becomes home. Returns true when a fall started.
   function followHomeWindow() {
     const f = frame();
     if (!f) return false;
     if (homeOnWindow === undefined) {
-      const floors = computeLedges({ workAreas: call("getWorkAreas") || [], windows: [], petHeight: f.height, minWidth: f.halfWidth * 2 });
+      const floors = computeLedges({ workAreas: call("getWorkAreas") || [], windows: [], petHeight: f.height, minWidth: f.halfWidth * 2, seamGap: f.seamGap });
       if (ledgeAt(floors, f.feet.x, f.feet.y)) {
         homeOnWindow = false;
       } else {
@@ -1102,8 +1088,7 @@ function createPetLife(deps) {
       homeRide = rideSnapshot(under) || homeRide;
       return false;
     }
-    if (!here && homeWindowCovered(f)) return false; // raised over, not gone: home stays on it
-    if (!calmGuard()) return false; // busy, or the owner works in a Nyx window: the pet waits
+    if (call("isAnchored") === true) return false; // an approval bubble or the chat hangs on the pet: it waits
     void rescueAtHome(f, here ? "unstable" : "lost");
     return true;
   }
@@ -1135,9 +1120,7 @@ function createPetLife(deps) {
   // Back home from wherever the pet is: walking art when it may animate,
   // a quiet glide (the current state's art stays) when it may not.
   async function goHome(token, { animate }) {
-    // A home whose window closed is an empty spot in mid-air: bring it down before heading there.
-    const windowStillThere = homeOnWindow === true && (homeWindowId == null || !!call("getWindowRect", homeWindowId));
-    if (!windowStillThere && call("pinned") !== true && call("groundHome") === true) settleHome();
+    settleHome(); // never head for an empty spot or across a screen edge
     const h = home();
     const b = call("getBounds");
     if (!h || !b) return false;
@@ -1231,6 +1214,7 @@ function createPetLife(deps) {
     const purpose = preset ? preset.label : rotation[tripCount++ % rotation.length];
     const legs = preset ? preset.legs : planTrip({
       feet: f.feet,
+      seamGap: f.seamGap,
       ledges: all.filter((l) => l.stable !== false),
       halfWidth: f.halfWidth,
       random,
@@ -1271,25 +1255,67 @@ function createPetLife(deps) {
     nextTripAt = now() + cfg().tripMinMs + random() * (cfg().tripMaxMs - cfg().tripMinMs);
   }
 
-  // A pet left in mid-air (dropped there, or a home saved by an earlier version) comes down to the surface below,
-  // and that is its home from then on. The walk home that follows is the fall.
+  // The feet x pulled inside the screen that holds it, clear of the edges shared with another monitor.
+  function pullOnScreen(f, feet) {
+    const areas = call("getWorkAreas") || [];
+    const wa = workAreaContaining(areas, feet.x, feet.y) || areas.find((a) => feet.x >= a.x && feet.x < a.x + a.width);
+    if (!wa) return feet.x;
+    const { left, right } = insideScreen(wa, areas, f.seamGap);
+    // An outer edge is left alone: the owner may tuck the pet half off the desktop.
+    const lo = isOuterEdge(wa, "left", areas) ? -Infinity : left + f.halfWidth;
+    const hi = isOuterEdge(wa, "right", areas) ? Infinity : right - f.halfWidth;
+    return clamp(feet.x, lo, hi);
+  }
+
+  // Where the pet rests: home inside one screen and, unless pinned or placed by sit-on-taskbar, on a surface the owner
+  // can see, the one below when there is none under it. Run on a drop, at start and before the pet goes home.
   function settleHome() {
     const f = frame();
     if (!f) return;
-    const all = ledges(f, true);
     settleOwed = false;
     // Where the feet are when the pet is at home, which need not be where it is now.
     const b = call("getBounds");
     const h = home();
     if (!b || !h) return;
-    const feet = { x: f.feet.x + h.x - b.x, y: f.feet.y + h.y - b.y };
-    if (ledgeAt(all, feet.x, feet.y)) return;
-    const below = ledgeBelow(all, feet.x, feet.y);
-    if (!below) return;
-    const to = windowForFeet(f, { x: feet.x, y: below.y });
+    const at = { x: f.feet.x + h.x - b.x, y: f.feet.y + h.y - b.y };
+    let x = pullOnScreen(f, at);
+    let y = at.y;
+    if (call("pinned") !== true && call("groundHome") === true) {
+      const all = ledges(f, true);
+      const ledge = ledgeAt(all, x, y) || ledgeBelow(all, x, y);
+      if (ledge) y = ledge.y;
+      else {
+        // Under every surface (a screen that shrank): up onto the floor of the screen it is over.
+        const floor = all.find((l) => l.kind === "floor" && x >= l.left && x <= l.right);
+        if (floor) y = floor.y;
+      }
+    }
+    if (Math.abs(x - at.x) < 1 && Math.abs(y - at.y) <= 6) return;
     lastSeen = null;
     homeOnWindow = undefined;
-    call("setHome", to);
+    call("setHome", windowForFeet(f, { x, y }));
+  }
+
+  // Ends whatever the pet is doing with it already at rest: before the ring or a meeting visit moves it, and when the
+  // gate closes under a moving pet. A drag, mini mode and a pet stepped aside are left alone (holdStill).
+  function stand() {
+    if (!enabled) return;
+    const wasMoving = !!(trip || homing);
+    if (wasMoving) {
+      cancel(trip);
+      cancel(homing);
+      trip = null;
+      homing = null;
+      finishMotion();
+    }
+    if (held || call("holdStill") === true) return; // whatever holds it decides where it is
+    if (!wasMoving) syncHome(); // something else moved the pet: that is its home now
+    settleHome();
+    const h = home();
+    if (h && !atHome()) {
+      moveWindow(h.x, h.y, petSize() || undefined);
+      lastSeen = { x: h.x, y: h.y };
+    }
   }
 
   async function startHoming({ animate = call("canAnimate") !== false, hop = false } = {}) {
@@ -1408,25 +1434,31 @@ function createPetLife(deps) {
     if (lookFile && (trip || homing || moving)) lookFile = null; // the art belongs to the trip now
     if (!gate) stopLook();
 
+    if (!gate && (trip || homing)) {
+      stand(); // a fullscreen app, Sleep and the like must not freeze it mid-air or across two screens
+      return;
+    }
     if (trip) {
-      if (!gate || level === "busy" || call("canAnimate") === false) {
+      if (level === "busy" || call("canAnimate") === false) {
         cancel(trip);
         trip = null;
         finishMotion();
       }
       return;
     }
-    if (homing) {
-      if (!gate) {
-        cancel(homing);
-        homing = null;
-      }
+    if (homing) return;
+    if (!gate) {
+      // It may stay in view on another monitor, and its window can still close. A home already known to be on a floor
+      // needs no look at the windows.
+      if (held || call("holdStill") === true) return;
+      syncHome();
+      if (settleOwed || !atHome() || homeOnWindow === true) stand();
+      else if (homeOnWindow === undefined) followHomeWindow();
       return;
     }
-    if (!gate) return;
     syncHome();
     const pinned = call("pinned") === true; // the owner stuck it here: no falling, riding or trips
-    if (settleOwed && atHome() && !pinned && call("groundHome") === true) settleHome();
+    if (settleOwed && atHome()) settleHome();
     if (!atHome()) {
       void startHoming();
       return;
@@ -1447,7 +1479,7 @@ function createPetLife(deps) {
       updateLook(level);
       return;
     }
-    if (now() - homeCheckAt >= (homeOnWindow === true && call("rideWindows") === true ? BRAIN_MS : HOME_CHECK_MS)) {
+    if (now() - homeCheckAt >= (homeOnWindow === true ? BRAIN_MS : HOME_CHECK_MS)) {
       homeCheckAt = now();
       if (followHomeWindow()) return;
     }
@@ -1554,6 +1586,7 @@ function createPetLife(deps) {
 
   // The owner grabbed the pet: stop everything; the drop sets the new home.
   function onDragStart() {
+    held = true;
     if (trip) trip.token.noPop = true;
     cancel(trip);
     cancel(homing);
@@ -1562,6 +1595,7 @@ function createPetLife(deps) {
   }
 
   function onDragEnd(homeOverride) {
+    held = false;
     const b = call("getBounds");
     const target = homeOverride || (b && { x: b.x, y: b.y });
     if (target) call("setHome", { x: target.x, y: target.y });
@@ -1612,6 +1646,7 @@ function createPetLife(deps) {
 
   return {
     setEnabled,
+    stand,
     onDragStart,
     onDragEnd,
     onDisplaysChanged,
