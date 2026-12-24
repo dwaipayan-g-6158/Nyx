@@ -4113,6 +4113,7 @@ nyxPetLife = createPetLife({
   getWorkAreas: () => screen.getAllDisplays().map((d) => d.workArea),
   listWindows: () => nyxWindowRects.list(),
   getWindowRect: (id) => nyxWindowRects.rectOf(id),
+  appOf: (id) => nyxWindowRects.appOf(id),
   getActivity: () => {
     const idleMs = nyxInputIdleMs();
     const typingIdleMs = nyxTyping.typingIdleMs();
@@ -4180,7 +4181,14 @@ nyxPetLife = createPetLife({
   // The input window ignores the mouse while the pet hides behind a window.
   setInputIgnored: (on) => petWindowRuntime.setHitInputIgnored(on),
   reducedMotion: () => _settingsController.get("nyxReducedMotion") === true,
-  log: (message) => console.log(`Nyx: ${message}`),
+  // What the pet did and what it rests on, for the owner to read after it looked wrong. Local, 256 KB at most.
+  log: (message) => {
+    console.log(`Nyx: ${message}`);
+    try {
+      const { rotatedAppend } = require("./log-rotate");
+      rotatedAppend(path.join(app.getPath("userData"), "pet-life.log"), `[${new Date().toISOString()}] ${message}\n`, 256 * 1024);
+    } catch { /* a log that cannot be written must not stop the pet */ }
+  },
 });
 // Something on screen changed: the pet answers when it is next free, if that is soon, and not too often.
 const NYX_REACT_GAP_MS = { calm: 120000, playful: 45000, hyper: 20000 };

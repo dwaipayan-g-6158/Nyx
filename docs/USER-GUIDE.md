@@ -115,7 +115,7 @@ Nyx can remind you of the meetings in your Zoho Calendar and open their join lin
 
 ### Life on your screen
 
-A resting pet always stands on something you can see, inside one screen: if its window is closed, moved or covered, it drops to whatever is below.
+A resting pet always stands on something you can see, inside one screen: if its window is closed, moved or covered, it drops to whatever is below. If it ever seems to float, `%APPDATA%\nyx\pet-life.log` says what it was standing on (a window's position, size and program name, never its title or contents).
 
 While you are not typing, your pet takes little trips from where you put it: it naps, sweeps, juggles, stargazes, leans in a corner or climbs onto a window, then comes back. Drop it in mid-air and it lands on whatever is below.
 

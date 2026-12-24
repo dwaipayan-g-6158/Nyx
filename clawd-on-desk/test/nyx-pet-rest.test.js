@@ -89,6 +89,20 @@ test("a perch that ends at a screen edge: its pet never rests across the edge", 
   life.dispose();
 });
 
+test("coming to rest logs what is under the pet and which app's window it is, once per spot", async () => {
+  const lines = [];
+  const appOf = (id) => (id === PERCH.id ? "notepad.exe" : "");
+  const { w, life } = await onPerch({ appOf, log: (m) => { if (/resting/.test(m)) lines.push(m); } });
+  await w.advance(1000);
+  w.world.windows = [];
+  await w.advance(5000);
+  assert.deepStrictEqual(lines.map((l) => l.replace(/^pet life: /, "")), [
+    "resting at 2700,600 on window 2400,600 900x400 (notepad.exe)",
+    "resting at 2700,1237 on the floor",
+  ]);
+  life.dispose();
+});
+
 test("an approval bubble or the chat attached to the pet holds it until it goes", async () => {
   const { w, flags, life } = await onPerch();
   flags.anchored = true;

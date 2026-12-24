@@ -4,6 +4,11 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.7.3] - 2026-12-24
+
+### Added
+- The pet keeps a short log on your PC (`pet-life.log` in Nyx's data folder): what it did, and each time it comes to rest, what is under it, with that window's position, size and program name. No window titles or contents.
+
 ## [2.7.2] - 2026-12-24
 
 ### Changed

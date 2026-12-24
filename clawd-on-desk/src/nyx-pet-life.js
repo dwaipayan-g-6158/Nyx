@@ -307,6 +307,8 @@ function createPetLife(deps) {
   let moving = false;
   let homeOnWindow; // undefined: not read yet; false: home is a floor or mid-air; true: home is a window top
   let homeWindowId = null; // the window a home on a window top sits on
+  let lastRestSpot = null; // where and on what the last "resting" log line put the pet
+  let pendingRestSpot = null;
   let homeCheckAt = 0;
   let lastSeen = null; // where life last saw or put the window; any other position was a move by someone else
   const tracker = createTerrainTracker();
@@ -1267,6 +1269,23 @@ function createPetLife(deps) {
     return clamp(feet.x, lo, hi);
   }
 
+  // A line for pet-life.log when the pet has come to rest somewhere new: what is under it. One look, half a second after
+  // it got there, with its own window list so the engine's window tracking is left alone.
+  function noteRest() {
+    const f = frame();
+    if (!f || roundActive) return;
+    const spot = `${Math.round(f.feet.x)},${Math.round(f.feet.y)}`;
+    if (spot === lastRestSpot) return;
+    if (spot !== pendingRestSpot) { pendingRestSpot = spot; return; }
+    lastRestSpot = spot;
+    const windows = call("listWindows") || [];
+    const all = computeLedges({ workAreas: call("getWorkAreas") || [], windows, petHeight: f.height, minWidth: f.halfWidth * 2, seamGap: f.seamGap });
+    const under = ledgeAt(all, f.feet.x, f.feet.y);
+    const win = under && under.kind === "window" ? windows.find((w) => w.id === under.windowId) : null;
+    const on = win ? `window ${win.x},${win.y} ${win.width}x${win.height}` : under ? "the floor" : "nothing";
+    log(`pet life: resting at ${spot} on ${on}${win ? ` (${call("appOf", win.id) || "unknown app"})` : ""}`);
+  }
+
   // Where the pet rests: home inside one screen and, unless pinned or placed by sit-on-taskbar, on a surface the owner
   // can see, the one below when there is none under it. Run on a drop, at start and before the pet goes home.
   function settleHome() {
@@ -1463,6 +1482,7 @@ function createPetLife(deps) {
       void startHoming();
       return;
     }
+    noteRest();
     if (waveOwed && call("canAnimate") !== false && level !== "away") {
       waveOwed = false;
       const token = { cancelled: false, timer: null };

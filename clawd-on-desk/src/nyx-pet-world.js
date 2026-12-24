@@ -7,8 +7,9 @@
 // Windows are read on Windows only, through koffi: EnumWindows walks the
 // top-level windows in z-order (topmost first), and each visible, not
 // minimised, not cloaked (another virtual desktop), not tool window gives its
-// DWM frame rect. Only rects are read: no titles, no process names. Our own
-// process's windows are skipped. Everything is best effort: without koffi or
+// DWM frame rect. The list holds rects only, never titles; appOf() names the
+// program of one window, for the local log line about what the pet rests on. Our
+// own process's windows are skipped. Everything is best effort: without koffi or
 // off Windows the probe lists nothing and the pet keeps to the floors.
 
 const WS_EX_TOOLWINDOW = 0x80;
@@ -42,7 +43,7 @@ let koffiTypes = null; // koffi type names are process-global: declare them once
 
 function createWindowRectProbe(options = {}) {
   const isWin = options.isWin != null ? !!options.isWin : process.platform === "win32";
-  const none = { list: () => [], rectOf: () => undefined };
+  const none = { list: () => [], rectOf: () => undefined, appOf: () => "" };
   if (!isWin) return none;
   let fn;
   let byId;
@@ -134,7 +135,38 @@ function createWindowRectProbe(options = {}) {
     }
   }
 
-  return { list, rectOf };
+  // The program file name of one window ("notepad.exe"), "" when it cannot be told.
+  let appFns = null;
+  function appOf(id) {
+    try {
+      if (!appFns) {
+        const user32 = koffi.load("user32.dll");
+        const kernel32 = koffi.load("kernel32.dll");
+        appFns = {
+          pidOf: user32.func("uint32 __stdcall GetWindowThreadProcessId(intptr hWnd, _Out_ uint32* pid)"),
+          open: kernel32.func("intptr __stdcall OpenProcess(uint32 access, int inherit, uint32 pid)"),
+          name: kernel32.func("int __stdcall QueryFullProcessImageNameW(intptr process, uint32 flags, void* name, _Inout_ uint32* size)"),
+          close: kernel32.func("int __stdcall CloseHandle(intptr handle)"),
+        };
+      }
+      const pid = [0];
+      appFns.pidOf(id, pid);
+      const proc = pid[0] ? appFns.open(0x1000, 0, pid[0]) : 0; // PROCESS_QUERY_LIMITED_INFORMATION
+      if (!proc) return "";
+      try {
+        const buf = Buffer.alloc(1024);
+        const size = [512];
+        if (!appFns.name(proc, 0, buf, size)) return "";
+        return buf.toString("utf16le", 0, Math.min(size[0], 512) * 2).split(/[\\/]/).pop().toLowerCase();
+      } finally {
+        appFns.close(proc);
+      }
+    } catch {
+      return "";
+    }
+  }
+
+  return { list, rectOf, appOf };
 }
 
 // Remembers when each window's rect last changed, by window id, so a window that is opening, snapping,
