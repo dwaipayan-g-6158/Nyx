@@ -25,8 +25,9 @@
   --card-foreground: var(--nyx-text);
   --popover: var(--nyx-surface-2);
   --popover-foreground: var(--nyx-text);
-  --primary: var(--nyx-primary);
-  --primary-foreground: var(--nyx-bg);
+  /* A shade under the logo red, so white labels reach 4.5:1 on it. */
+  --primary: color-mix(in srgb, var(--nyx-primary) 92%, #000);
+  --primary-foreground: var(--nyx-on-primary);
   --secondary: var(--nyx-surface-2);
   --secondary-foreground: var(--nyx-text);
   --muted: var(--nyx-surface-2);
@@ -36,7 +37,7 @@
   --destructive: var(--nyx-danger);
   --border: var(--nyx-border);
   --input: var(--nyx-border);
-  --ring: var(--nyx-primary);
+  --ring: var(--nyx-muted);
 }
 
 @theme inline {

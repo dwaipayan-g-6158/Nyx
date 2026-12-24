@@ -33,7 +33,7 @@ export function Waveform({ analyser, active, label = "Voice level", className = 
     const ctx = el.getContext("2d");
     if (!ctx) return;
     const css = getComputedStyle(el);
-    const color = css.getPropertyValue("--nyx-primary").trim() || "#8B5CF6";
+    const color = css.getPropertyValue("--nyx-primary").trim() || "#E8381B";
     const idle = css.getPropertyValue("--nyx-border").trim() || "#2A3247";
     const dpr = window.devicePixelRatio || 1;
     const w = el.clientWidth || 240;

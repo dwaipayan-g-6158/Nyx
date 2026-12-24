@@ -93,7 +93,7 @@ html, body {
 /* ── Nyx mood overlays (plan B Task 3) ──
    renderer.js puts one .nyx-ov-<kind> class on #pet-container. The pet
    window does not load nyx-tokens.css, so the palette hexes are literal
-   (Cyber Cyan #22D3EE, Electric Violet #8B5CF6, Lavender #C4B5FD). Only the
+   (Cyber Cyan #22D3EE, coral #FF9B85). Only the
    individual translate / rotate / scale properties are used: .mini-left owns
    transform on the container and roam-walk animates #clawd's transform. */
 @property --nyx-lean {
@@ -139,7 +139,7 @@ html, body {
 
 #pet-container.nyx-ov-glow-tilt #clawd {
   rotate: -4deg;
-  filter: drop-shadow(0 0 5px rgba(139, 92, 246, 0.75));
+  filter: drop-shadow(0 0 5px rgba(255, 155, 133, 0.75));
   animation: nyx-ov-think 2.4s ease-in-out infinite;
 }
 

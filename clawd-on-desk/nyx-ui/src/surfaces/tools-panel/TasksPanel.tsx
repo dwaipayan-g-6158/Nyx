@@ -117,7 +117,7 @@ export function TasksPanel({ tasks }: { tasks: TasksPanelPort }) {
             type="submit"
             aria-label="Add task"
             disabled={!text.trim()}
-            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-primary px-3 text-xs font-medium text-white hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
+            className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-50"
           >
             <Plus aria-hidden className="size-3.5" />
             Add

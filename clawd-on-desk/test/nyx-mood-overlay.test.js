@@ -238,7 +238,7 @@ describe("frame function", () => {
     ops.length = 0;
     paintFrame(ctx, frameFor("particles", 300, 0.3, { particles: true }), 96, 40);
     assert.ok(ops.some((o) => o[0] === "arc"));
-    assert.ok(ops.some((o) => o[0] === "set:fillStyle" && o[1] === "#C4B5FD"));
+    assert.ok(ops.some((o) => o[0] === "set:fillStyle" && o[1] === "#FF9B85"));
   });
 });
 

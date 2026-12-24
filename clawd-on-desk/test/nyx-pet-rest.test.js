@@ -103,6 +103,21 @@ test("coming to rest logs what is under the pet and which app's window it is, on
   life.dispose();
 });
 
+test("a pet the owner is holding is not logged as resting", async () => {
+  const lines = [];
+  const { w, life } = await onPerch({ log: (m) => { if (/resting/.test(m)) lines.push(m); } });
+  await w.advance(1000);
+  lines.length = 0;
+  life.onDragStart();
+  Object.assign(w.world.bounds, at(3000, 300));
+  await w.advance(3000);
+  assert.deepStrictEqual(lines, []);
+  life.onDragEnd(null);
+  await w.advance(5000);
+  assert.strictEqual(lines.at(-1), "pet life: resting at 3000,600 on window 2400,600 900x400 (unknown app)");
+  life.dispose();
+});
+
 test("a trip held back by a busy agent says so once in the log", async () => {
   const lines = [];
   const t = world({ log: (m) => { if (/trip waits/.test(m)) lines.push(m); } });

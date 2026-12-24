@@ -85,7 +85,7 @@ export function Dial({ more, confirming, onRun }: { more: MoreEntry[] | "unavail
                 asking
                   ? "bg-destructive/15 text-destructive"
                   : wedge.enabled
-                    ? cn("bg-foreground/5 text-muted-foreground hover:bg-primary/10 hover:text-foreground focus-visible:bg-primary/10 focus-visible:text-foreground", wedge.id === "quit" && "hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive")
+                    ? cn("bg-foreground/5 text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:bg-foreground/10 focus-visible:text-foreground", wedge.id === "quit" && "hover:bg-destructive/10 hover:text-destructive focus-visible:bg-destructive/10 focus-visible:text-destructive")
                     : "cursor-default bg-foreground/5 text-muted-foreground opacity-40",
                 focusRing,
               )}

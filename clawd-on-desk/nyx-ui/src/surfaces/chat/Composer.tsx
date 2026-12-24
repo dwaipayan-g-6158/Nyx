@@ -155,7 +155,7 @@ export function Composer({
       title={S.send}
       onClick={send}
       disabled={!canSend}
-      className="nyx-send inline-flex size-8 shrink-0 items-center justify-center rounded-full text-white shadow-sm transition-[background-color,opacity,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-95 disabled:cursor-not-allowed"
+      className="nyx-send inline-flex size-8 shrink-0 items-center justify-center rounded-full text-[var(--nyx-on-primary)] shadow-sm transition-[background-color,opacity,transform] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-95 disabled:cursor-not-allowed"
     >
       <ArrowUp aria-hidden className="size-[18px]" strokeWidth={2.25} />
     </button>

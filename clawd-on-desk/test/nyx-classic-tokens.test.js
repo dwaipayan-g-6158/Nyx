@@ -68,12 +68,12 @@ describe("settings.css", () => {
     assert.strictEqual(root["--text-primary"], "var(--nyx-text)");
     assert.strictEqual(root["--accent"], "var(--nyx-primary)");
     assert.strictEqual(root["--switch-on"], "var(--nyx-primary)");
-    assert.strictEqual(root["--status-attention"], "var(--nyx-primary)");
   });
 
-  it("keeps the accent tint as the violet RGB triple", () => {
-    assert.strictEqual(root["--accent-rgb"], "139, 92, 246");
-    assert.strictEqual(root["--status-attention-rgb"], "139, 92, 246");
+  it("keeps the accent tint as the logo red, and attention in amber so it does not read as an error", () => {
+    assert.strictEqual(root["--accent-rgb"], "232, 56, 27");
+    assert.strictEqual(root["--status-attention"], "#b45309");
+    assert.strictEqual(root["--status-attention-rgb"], "180, 83, 9");
   });
 
   it("no longer contains the old indigo", () => {
@@ -84,7 +84,7 @@ describe("settings.css", () => {
 
   it("does not redefine the mapped colours in its dark media block", () => {
     const dark = mediaRootBlock(css, "prefers-color-scheme: dark");
-    for (const name of ["--bg", "--panel-bg", "--text-primary", "--accent", "--status-attention"]) {
+    for (const name of ["--bg", "--panel-bg", "--text-primary", "--accent"]) {
       assert.ok(!(name in dark), name + " is redefined in the dark block");
     }
   });

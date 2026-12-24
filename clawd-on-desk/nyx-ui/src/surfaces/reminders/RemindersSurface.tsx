@@ -195,7 +195,7 @@ export default function RemindersSurface({ bridge }: { bridge: NyxBridge }) {
       {undo ? (
         <div role="status" className="flex items-center justify-between gap-3 border-t border-border bg-card px-5 py-2.5 text-sm">
           <span className="min-w-0 truncate">Deleted “{undo.text}”</span>
-          <button type="button" onClick={undelete} className="shrink-0 rounded px-2 py-1 text-sm font-medium text-primary hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
+          <button type="button" onClick={undelete} className="shrink-0 rounded px-2 py-1 text-sm font-medium text-[var(--nyx-primary-soft)] hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring">
             {S.undo}
           </button>
         </div>

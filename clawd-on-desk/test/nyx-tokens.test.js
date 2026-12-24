@@ -29,8 +29,8 @@ const VARS = [
 const DARK_PALETTE = {
   "--nyx-bg": "#0B0D14",
   "--nyx-surface": "#141824",
-  "--nyx-primary": "#8B5CF6",
-  "--nyx-primary-soft": "#C4B5FD",
+  "--nyx-primary": "#E8381B",
+  "--nyx-primary-soft": "#FF9B85",
   "--nyx-ai": "#22D3EE",
   "--nyx-ok": "#34D399",
   "--nyx-text": "#F8FAFC",
@@ -155,6 +155,26 @@ describe("nyx-tokens.css", () => {
       }
     });
   }
+
+  it("the dark primary is the logo red, and danger is a different colour from it in every theme", () => {
+    assert.strictEqual(THEMES.dark.decls["--nyx-primary"], require("../scripts/nyx-logo-art.cjs").RED);
+    const blueLead = (hex) => parseInt(hex.slice(5, 7), 16) - parseInt(hex.slice(3, 5), 16);
+    for (const [name, block] of Object.entries(THEMES)) {
+      assert.ok(blueLead(block.decls["--nyx-primary"]) < 0, name + " primary should lean orange");
+      assert.ok(blueLead(block.decls["--nyx-danger"]) > 0, name + " danger should lean rose");
+    }
+  });
+
+  it("white labels reach 4.5:1 on the button fill, a shade under --nyx-primary", () => {
+    const globals = fs.readFileSync(path.join(__dirname, "..", "nyx-ui", "src", "styles", "globals.css"), "utf8");
+    const keep = Number(globals.match(/--primary: color-mix\(in srgb, var\(--nyx-primary\) (\d+)%, #000\)/)[1]) / 100;
+    for (const [name, block] of Object.entries(THEMES)) {
+      const n = parseInt(block.decls["--nyx-primary"].slice(1), 16);
+      const fill = "#" + [n >> 16, (n >> 8) & 255, n & 255].map((v) => Math.round(v * keep).toString(16).padStart(2, "0")).join("");
+      const ratio = contrast(block.decls["--nyx-on-primary"], fill);
+      assert.ok(ratio >= 4.5, `${name} label on ${fill} is ${ratio.toFixed(2)}:1`);
+    }
+  });
 
   it("light primary reaches 4.5:1 against white", () => {
     const ratio = contrast(THEMES.light.decls["--nyx-primary"], "#FFFFFF");

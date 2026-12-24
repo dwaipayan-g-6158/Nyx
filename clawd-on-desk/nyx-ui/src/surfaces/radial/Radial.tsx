@@ -297,7 +297,7 @@ export default function Radial({ bridge, storage }: { bridge: NyxBridge; storage
               onClick={() => void activate(itemRows[index])}
               style={{ left: "calc(50% + " + x + "px)", top: "calc(50% + " + y + "px)", "--i": index, "--tx": x + "px", "--ty": y + "px" } as CSSProperties}
               className={cn(
-                "nyx-tile absolute flex h-[60px] w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-medium text-foreground transition-colors hover:bg-primary/10 focus-visible:bg-primary/10 motion-reduce:transition-none",
+                "nyx-tile absolute flex h-[60px] w-16 -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-2xl text-[11px] font-medium text-foreground transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 motion-reduce:transition-none",
                 focusRing,
               )}
             >
@@ -342,7 +342,7 @@ function ListRow({ row, tabIndex, setRef, onActivate, onFocus }: { row: Row; tab
       onFocus={onFocus}
       onClick={onActivate}
       className={cn(
-        "flex w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-primary/10 focus-visible:bg-primary/10 motion-reduce:transition-none",
+        "flex w-full items-center gap-3 rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10 motion-reduce:transition-none",
         row.enabled ? "" : "cursor-default opacity-50 hover:bg-transparent",
         focusRing,
       )}

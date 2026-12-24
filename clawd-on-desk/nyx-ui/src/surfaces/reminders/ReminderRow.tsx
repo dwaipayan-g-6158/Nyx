@@ -92,7 +92,7 @@ function EditForm({ task, onSave, onCancel }: { task: Task; onSave: Props["onSav
         <button type="button" onClick={onCancel} className="h-8 rounded-md px-3 text-xs font-medium text-muted-foreground hover:bg-background hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring">
           {S.cancel}
         </button>
-        <button type="submit" className="h-8 rounded-md bg-primary px-3 text-xs font-medium text-white hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+        <button type="submit" className="h-8 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
           {S.save}
         </button>
       </div>

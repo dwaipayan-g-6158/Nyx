@@ -1274,7 +1274,7 @@ function createPetLife(deps) {
   // it got there, with its own window list so the engine's window tracking is left alone.
   function noteRest() {
     const f = frame();
-    if (!f || roundActive) return;
+    if (!f || roundActive || held) return;
     const spot = `${Math.round(f.feet.x)},${Math.round(f.feet.y)}`;
     if (spot === lastRestSpot) return;
     if (spot !== pendingRestSpot) { pendingRestSpot = spot; return; }
