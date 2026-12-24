@@ -4,6 +4,8 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.6.2] - 2026-12-24
+
 ### Changed
 - The app's colours match the new logo: its red replaces violet on main buttons, switches, sliders and selection markers. Delete, errors and recording lean to rose and warnings are amber, so they stay distinct from it. Focus outlines, your own chat messages, the highlighted search result and the Claude chip are neutral, and Allow on an approval card is black or white. The status list beside the pet keeps its own colours. In high contrast, Add, Save and Send labels are now dark on the light fill.
 
