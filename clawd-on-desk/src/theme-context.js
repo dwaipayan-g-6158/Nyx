@@ -60,6 +60,14 @@ function createThemeContext(theme, options = {}) {
     return buildFileUrl(path.join(theme._themeDir, "assets"));
   }
 
+  // Pet life shows mini-mode art outside mini mode too (a peek from the screen edge); its frame goes with the file.
+  function miniArtViewBoxes() {
+    const mini = theme.miniMode;
+    if (!mini || !mini.supported || !mini.viewBox) return {};
+    const others = new Set(Object.entries(theme.states || {}).filter(([s]) => !s.startsWith("mini-")).flatMap(([, files]) => files || []));
+    return Object.fromEntries(Object.values(mini.states || {}).flatMap((files) => files || []).filter((f) => !others.has(f)).map((f) => [f, mini.viewBox]));
+  }
+
   function getRendererConfig() {
     if (!theme) return null;
     const trustedScriptedSvgFiles = theme._builtin && theme.trustedRuntime
@@ -68,7 +76,7 @@ function createThemeContext(theme, options = {}) {
     return {
       viewBox: theme.viewBox,
       miniModeViewBox: theme.miniMode ? theme.miniMode.viewBox : null,
-      fileViewBoxes: { ...(theme.fileViewBoxes || {}) },
+      fileViewBoxes: { ...miniArtViewBoxes(), ...(theme.fileViewBoxes || {}) },
       layout: theme.layout,
       assetsPath: getRendererAssetsPath(),
       sourceAssetsPath: getRendererSourceAssetsPath(),

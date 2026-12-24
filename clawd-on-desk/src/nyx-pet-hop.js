@@ -17,7 +17,7 @@ const HOP_OUT_MS = 260;
 const HOP_BACK_MS = 220;
 const HOP_PEAK_PX = 28;
 const BACK_PEAK_PX = 18;
-const FRAME_MS = 16;
+const FRAME_MS = 8; // see nyx-pet-life.js
 // The ring's popover circle (312 px across in nyx-ui/src/surfaces/radial/Radial.tsx).
 const RING_RADIUS = 156;
 // Room kept between the pet and the circle, and between the pet and the screen edge.

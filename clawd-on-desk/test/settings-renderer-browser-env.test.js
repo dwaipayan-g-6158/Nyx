@@ -7016,3 +7016,30 @@ describe("General tab: let the pet start hide and seek", () => {
     }
   });
 });
+
+describe("General tab: roam while agents work", () => {
+  it("writes nyxPetRoamWhileWorking through settingsAPI.update", async () => {
+    const updateCalls = [];
+    const harness = loadGeneralTabForTest({
+      snapshot: makeGeneralSnapshot({ nyxPetLife: true, nyxPetRoamWhileWorking: true }),
+      settingsAPI: { update: (key, value) => { updateCalls.push({ key, value }); return Promise.resolve({ status: "ok" }); } },
+    });
+    harness.renderContent();
+    const sw = harness.getSwitch("nyxPetRoamWhileWorking");
+    assert.strictEqual(sw.classList.contains("on"), true);
+    sw.dispatchEvent({ type: "click" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepStrictEqual(updateCalls, [{ key: "nyxPetRoamWhileWorking", value: false }]);
+  });
+
+  it("is greyed out while pet life is off, and has text in every language", () => {
+    const harness = loadGeneralTabForTest({ snapshot: makeGeneralSnapshot({ nyxPetLife: false, nyxPetRoamWhileWorking: true }) });
+    harness.renderContent();
+    assert.strictEqual(harness.getSwitch("nyxPetRoamWhileWorking").classList.contains("disabled"), true);
+    const strings = loadSettingsI18nBundleForTest().STRINGS;
+    for (const lang of ["en", "ko", "ja"]) {
+      assert.ok(strings[lang].rowNyxPetRoamWhileWorking, lang + " label");
+      assert.ok(strings[lang].rowNyxPetRoamWhileWorkingDesc, lang + " description");
+    }
+  });
+});

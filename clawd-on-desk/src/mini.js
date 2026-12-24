@@ -94,7 +94,7 @@ function animateWindowX(targetX, durationMs, onDone) {
     // Throttle bubble reposition to every 3rd frame (~20fps) — visually identical, less overhead
     if (ctx.bubbleFollowPet && ctx.pendingPermissions.length && (++frameCount % 3 === 0 || t >= 1)) ctx.repositionBubbles();
     if (t < 1) {
-      peekAnimTimer = setTimeout(step, 16);
+      peekAnimTimer = setTimeout(step, 8);
     } else {
       peekAnimTimer = null;
       isAnimating = false;
@@ -148,7 +148,7 @@ function animateWindowParabola(targetX, targetY, durationMs, onDone) {
     // Throttle bubble reposition to every 3rd frame (~20fps) — visually identical, less overhead
     if (ctx.bubbleFollowPet && ctx.pendingPermissions.length && (++frameCount % 3 === 0 || t >= 1)) ctx.repositionBubbles();
     if (t < 1) {
-      peekAnimTimer = setTimeout(step, 16);
+      peekAnimTimer = setTimeout(step, 8);
     } else {
       peekAnimTimer = null;
       isAnimating = false;

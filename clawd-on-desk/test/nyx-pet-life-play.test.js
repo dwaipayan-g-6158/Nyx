@@ -247,6 +247,7 @@ test("a theme with no perch, jump or wave art still completes a round", async ()
   const { w, life } = await startRound({ resolveFile: () => null, motionDuration: () => 0 });
   assert.strictEqual(life.hideAndSeek(), true);
   assert.ok(await advanceUntil(w.advance, () => hidden(w), 8000));
+  await w.advance(500); // fully tucked, so the cursor is put beside where the pet stays
   w.cur.x = w.world.bounds.x + 100;
   w.cur.y = w.world.bounds.y - 10;
   assert.ok(await advanceUntil(w.advance, () => clipOf(w.fx).length === 0, 2000, 25));

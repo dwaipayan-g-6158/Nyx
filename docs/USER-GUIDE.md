@@ -119,7 +119,11 @@ A resting pet always stands on something you can see, inside one screen: if its 
 
 While you are not typing, your pet takes little trips from where you put it: it naps, sweeps, juggles, stargazes, leans in a corner or climbs onto a window, then comes back. Drop it in mid-air and it lands on whatever is below.
 
-To keep the pet on one spot, drag it there and choose **Stay here** in the tray menu or under **More** in the pet's right-click ring (in Settings: **Stay where I put it**). It then neither falls nor wanders; drag it again to move the spot.
+To keep the pet on one spot, drag it there and choose **Stay here** in the tray menu or under **More** in the pet's right-click ring (in Settings: **Stay where I put it**). It then neither falls nor wanders, but still plays its animations on that spot; drag it again to move the spot, or untick **Stay here** to let it travel.
+
+Over time it plays every animation listed under **Animation and Sound Overrides**. Many downloaded pets have the same drawing behind several entries, so you will see fewer different poses than there are entries.
+
+While a coding agent works, the pet still takes trips, about half as often, and shows its working pose in between. A permission request, an error or a finished task stops it at once. Turn this off with **Roam while agents work** in Settings.
 
 With **Notice what I'm doing** on (the default), it also reacts when a window opens, closes, moves or is maximised, and chooses by the kind of app in front (editor, browser, chat, documents and so on). This happens on your PC: it reads where windows are and which program is in front, never window titles or screen contents, and keeps none of it.
 

@@ -111,7 +111,7 @@ function createPetBehaviors(options = {}) {
 
   function refresh() {
     const p = prefs();
-    send("mood:behavior", { kind: "prefs", idleStretch: p.nyxIdleStretch === true });
+    send("mood:behavior", { kind: "prefs", idleStretch: p.nyxIdleStretch === true, petLife: p.nyxPetLife !== false });
     if (p.nyxSitOnTaskbar === true && p.nyxPetPinned !== true) sit();
     syncCursorFollow(p);
   }

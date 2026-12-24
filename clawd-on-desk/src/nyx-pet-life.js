@@ -34,7 +34,9 @@ const WALK_PX_PER_S = 90;
 const RUN_PX_PER_S = 260;
 // Four gaits from the same two rows of art: walk and trot show the walk row, scamper and run the run row.
 const GAIT_PX_PER_S = Object.freeze({ walk: WALK_PX_PER_S, trot: 150, scamper: 210, run: RUN_PX_PER_S });
-const FRAME_MS = 16;
+// Windows fires a 16 ms timer after about 31 ms (30 frames a second); an 8 ms one comes every 16.4 ms, once per refresh.
+const FRAME_MS = 8;
+const RAMP_MS = 220; // a walk takes this long to reach its speed, and as long to stop
 const BRAIN_MS = 500;
 const PERCH_CHECK_MS = 1500;
 const TERRAIN_POLL_MS = 250; // how often the windows are read while a leg depends on them
@@ -124,6 +126,15 @@ function footFrame(bounds, box) {
 
 function windowForFeet(frame, feet) {
   return { x: Math.round(feet.x + frame.offsetX), y: Math.round(feet.y + frame.offsetY) };
+}
+
+// Share of the way done at share t of the time: speeds up, keeps one speed, slows down.
+function cruise(t, ms) {
+  const r = Math.min(0.5, RAMP_MS / ms);
+  const v = 1 / (1 - r);
+  if (t < r) return (v * t * t) / (2 * r);
+  if (t > 1 - r) return 1 - (v * (1 - t) * (1 - t)) / (2 * r);
+  return v * (t - r / 2);
 }
 
 function pickRandom(list, random) {
@@ -486,7 +497,7 @@ function createPetLife(deps) {
       const step = () => {
         if (token.cancelled || (guard && !guard())) return done(false);
         const t = clamp((now() - t0) / duration, 0, 1);
-        const e = gravity ? t * t : arc ? t : t * (2 - t);
+        const e = gravity ? t * t : arc ? t : cruise(t, duration);
         const x = start.x + (to.x - start.x) * e;
         const y = Math.max(ceiling, start.y + (to.y - start.y) * e - (arc ? 4 * arc * t * (1 - t) : 0));
         moveWindow(Math.round(x), Math.round(y), token.size);
@@ -544,7 +555,8 @@ function createPetLife(deps) {
 
   // A walk or run rocks step by step for as long as it lasts; stepDone lets go once it has arrived.
   // Only for a theme that walks with its resting art: real walk art already steps.
-  function stepping(ms) {
+  function stepping(travelMs) {
+    const ms = travelMs + RAMP_MS; // the ramps cost time, so the speed in between is the gait's
     if (call("waddles") === true) fx({ kind: "waddle", ms });
     return ms;
   }

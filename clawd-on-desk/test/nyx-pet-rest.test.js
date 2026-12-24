@@ -82,6 +82,7 @@ for (const [change, apply] of Object.entries(CHANGES)) {
 
 test("a perch that ends at a screen edge: its pet never rests across the edge", async () => {
   const { w, life } = await onPerch({}, { id: 4, x: 1300, y: 600, width: 620, height: 300 }, 1900);
+  await w.advance(500); // the step inside, with its gentle start and stop, takes a little over 1.5 s
   assert.strictEqual(wrong(w), null);
   w.world.windows = [];
   await w.advance(3000);

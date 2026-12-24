@@ -211,6 +211,8 @@ const SCHEMA = {
   nyxPetPlayHide: { type: "boolean", default: false },
   // The pet looks at which kind of app is in front and reacts to windows opening, closing and moving.
   nyxPetScreenAware: { type: "boolean", default: true },
+  // The pet goes on taking trips while a coding agent works (half as often); alerts still end them.
+  nyxPetRoamWhileWorking: { type: "boolean", default: true },
   nyxPetPinned: { type: "boolean", default: false },
   // Say "your next meeting is starting" aloud at the start (nyx-ui-calendar.js).
   nyxMeetingVoice: { type: "boolean", default: false },

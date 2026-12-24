@@ -148,10 +148,10 @@ describe("createPetBehaviors", () => {
     const s = setup();
     s.b.refresh();
     assert.strictEqual(s.intervals.length, 0);
-    assert.deepStrictEqual(s.sent, [["mood:behavior", { kind: "prefs", idleStretch: false }]]);
+    assert.deepStrictEqual(s.sent, [["mood:behavior", { kind: "prefs", idleStretch: false, petLife: true }]]);
     const on = setup({ nyxIdleStretch: true });
     on.b.refresh();
-    assert.deepStrictEqual(on.sent, [["mood:behavior", { kind: "prefs", idleStretch: true }]]);
+    assert.deepStrictEqual(on.sent, [["mood:behavior", { kind: "prefs", idleStretch: true, petLife: true }]]);
   });
 
   it("dispose clears the poll", () => {

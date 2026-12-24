@@ -709,6 +709,20 @@ currentIdleSvg = currentDisplayedSvg;
  * @param {string|null} state - current state name (for eye tracking decision)
  * @param {boolean} [useObjectChannel] - force object channel (true), img (false), or auto (undefined)
  */
+let displayedState = null; // the state the art on screen was shown for
+
+// The fades of one art change (nyx-pet-swap.js); without that script, the theme's own.
+function fadesFor(file, state) {
+  if (typeof NyxPetSwap !== "undefined") {
+    return NyxPetSwap.swapFades({ to: file, from: currentDisplayedSvg, state, fromState: displayedState, transitions: _transitions });
+  }
+  return {
+    inMs: (_transitions[file] && _transitions[file].in) || 0,
+    outMs: (currentDisplayedSvg && _transitions[currentDisplayedSvg] && _transitions[currentDisplayedSvg].out) || 0,
+    holdMs: 0,
+  };
+}
+
 // Fade out an element and remove it after the transition completes
 function fadeOutAndRemove(el, durationMs) {
   el.style.transition = `opacity ${durationMs}ms ease-out`;
@@ -836,8 +850,7 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
     const swap = () => {
       if (pendingNext !== next) return;
       if (swapToken === activeSwapToken) clearSwapVisibilityRescueTimer();
-      const fadeInMs = (_transitions[file] && _transitions[file].in) || 0;
-      const fadeOutMs = (currentDisplayedSvg && _transitions[currentDisplayedSvg] && _transitions[currentDisplayedSvg].out) || 0;
+      const { inMs: fadeInMs, outMs: fadeOutMs, holdMs } = fadesFor(file, state);
 
       if (fadeInMs > 0) {
         next.style.transition = `opacity ${fadeInMs}ms ease-in`;
@@ -849,7 +862,8 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
 
       for (const child of [...container.querySelectorAll("object, img.clawd-img")]) {
         if (child !== next) {
-          if (fadeOutMs > 0) fadeOutAndRemove(child, fadeOutMs);
+          if (holdMs > 0) setTimeout(() => fadeOutAndRemove(child, fadeOutMs), holdMs);
+          else if (fadeOutMs > 0) fadeOutAndRemove(child, fadeOutMs);
           else if (child.tagName === "OBJECT") releaseObject(child);
           else releaseImg(child);
         }
@@ -859,6 +873,7 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
       pendingAssetUrl = null;
       clawdEl = next;
       currentDisplayedSvg = file;
+      displayedState = state;
       currentDisplayedAssetUrl = url;
 
       if (state && needsEyeTracking(state)) {
@@ -913,8 +928,7 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
     const swap = () => {
       if (pendingNext !== next) return;
       if (swapToken === activeSwapToken) clearSwapVisibilityRescueTimer();
-      const fadeInMs = (_transitions[file] && _transitions[file].in) || 0;
-      const fadeOutMs = (currentDisplayedSvg && _transitions[currentDisplayedSvg] && _transitions[currentDisplayedSvg].out) || 0;
+      const { inMs: fadeInMs, outMs: fadeOutMs, holdMs } = fadesFor(file, state);
 
       if (fadeInMs > 0) {
         next.style.transition = `opacity ${fadeInMs}ms ease-in`;
@@ -926,7 +940,8 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
 
       for (const child of [...container.querySelectorAll("object, img.clawd-img")]) {
         if (child !== next) {
-          if (fadeOutMs > 0) fadeOutAndRemove(child, fadeOutMs);
+          if (holdMs > 0) setTimeout(() => fadeOutAndRemove(child, fadeOutMs), holdMs);
+          else if (fadeOutMs > 0) fadeOutAndRemove(child, fadeOutMs);
           else if (child.tagName === "OBJECT") releaseObject(child);
           else releaseImg(child);
         }
@@ -936,6 +951,7 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
       pendingAssetUrl = null;
       clawdEl = next;
       currentDisplayedSvg = file;
+      displayedState = state;
       currentDisplayedAssetUrl = url;
       scheduleLowPowerIdlePause();
     };
@@ -992,6 +1008,10 @@ function resolveMoodDisplay(state, svg) {
   return NyxMoodMap.pickDisplay({ agentState: state, agentSvg: svg, mood: currentMood, moodFile });
 }
 
+// Free roam shakes the art to look like steps. Pet life has walk art and its own body motion, and shows "roam" while
+// the pet sits or naps too, so there it would only be a jitter.
+let freeRoamBob = false;
+
 function onAgentStateChange(state, svg) {
   // Main process state change → cancel any active click reaction
   cancelReaction();
@@ -1014,7 +1034,7 @@ function onAgentStateChange(state, svg) {
   // walking even if the theme doesn't have a dedicated roam SVG. The animation
   // is a subtle horizontal bob that makes the idle SVG look like it's walking.
   if (container) {
-    container.classList.toggle("roam-walk", state === "roam");
+    container.classList.toggle("roam-walk", state === "roam" && freeRoamBob);
   }
 
   if (!shouldUseCloudlingPointerBridge(state, svg)) {
@@ -1110,7 +1130,10 @@ window.electronAPI.onMoodChange?.((change) => {
   }
 });
 window.electronAPI.onMoodLevel?.((level) => { if (moodOverlay) moodOverlay.setLevel(level); });
-window.electronAPI.onMoodBehavior?.((payload) => { if (moodOverlay) moodOverlay.onBehavior(payload); });
+window.electronAPI.onMoodBehavior?.((payload) => {
+  if (payload && payload.kind === "prefs") freeRoamBob = payload.petLife === false;
+  if (moodOverlay) moodOverlay.onBehavior(payload);
+});
 window.electronAPI.onMoodTilt?.((payload) => {
   const deg = payload && Number.isFinite(payload.deg) ? payload.deg : 0;
   if (container && container.style && typeof container.style.setProperty === "function") {

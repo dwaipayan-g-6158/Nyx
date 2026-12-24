@@ -235,3 +235,11 @@ test("renderer config exposes trusted scripted files only for built-in themes", 
     fixture.cleanup();
   }
 });
+
+test("mini-mode art shown outside mini mode keeps the frame it was drawn in", () => {
+  const box = { x: -12, y: -12, width: 48, height: 48 };
+  const own = { x: 1, y: 2, width: 3, height: 4 };
+  const mini = { supported: true, viewBox: box, glyphFlips: {}, flipAssets: false, states: { "mini-idle": ["m.svg"], "mini-crabwalk": ["walk.svg"], "mini-sleep": ["idle.svg"] } };
+  const config = createThemeContext(makeTheme({ miniMode: mini, fileViewBoxes: { "walk.svg": own } }), { root: "x", assetsSvgDir: "x", assetsSoundsDir: "x" }).getRendererConfig();
+  assert.deepStrictEqual(config.fileViewBoxes, { "m.svg": box, "walk.svg": own }, "a file of its own frame, and the resting art, are left alone");
+});

@@ -103,8 +103,9 @@ const { createPetLife } = require("./nyx-pet-life");
 const { createWindowRectProbe } = require("./nyx-pet-world");
 const { createScreenSense } = require("./nyx-pet-senses");
 const { createSceneDirector } = require("./nyx-pet-scenes");
+const { artItems } = require("./nyx-pet-deck");
 const { createForegroundWindowProbe } = require("./win-fullscreen-detect");
-const { createInputIdleProbe, createTypingProbe, classifyActivity } = require("./nyx-activity");
+const { createInputIdleProbe, createTypingProbe, classifyActivity, AGENT_WORK_STATES } = require("./nyx-activity");
 const { resolveMotionFile, motionDuration } = require("./nyx-pet-motion");
 const { createPetHop, pickBeside } = require("./nyx-pet-hop");
 const { classifyDrop } = require("./nyx-drop-router");
@@ -1238,7 +1239,7 @@ function syncRendererStateAfterLoad({ includeStartupRecovery = true } = {}) {
 
   if (sessions.size > 0) {
     const resolved = resolveDisplayState();
-    applyState(resolved, getSvgOverride(resolved));
+    applyState(resolved, getSvgOverride(resolved), { redraw: true }); // the pet window is empty: draw it even mid-walk
     return;
   }
 
@@ -1614,6 +1615,8 @@ let sendDashboardI18n = () => {};
 
 
 const _stateCtx = {
+  // An agent starting to work does not stop a pet that is on its way.
+  petRoamsWhileWorking: () => _settingsController.get("nyxPetRoamWhileWorking") !== false && !!nyxPetLife && nyxPetLife.enabled && nyxPetLife.isBusyMoving(),
   get theme() { return getActiveTheme(); },
   get win() { return win; },
   get hitWin() { return hitWin; },
@@ -4085,6 +4088,10 @@ function nyxPetHomeAfterDrop() {
   const margins = petWindowRuntime.getVisibleContentMargins(b);
   return { x: b.x, y: wa.y + wa.height - b.height + ((margins && margins.bottom) || 0) };
 }
+let nyxArt = { theme: null, items: [] };
+function nyxPetRoamsWhileWorking() {
+  return _settingsController.get("nyxPetRoamWhileWorking") !== false;
+}
 nyxPetLife = createPetLife({
   getBounds: () => getPetWindowBounds(),
   getVisibleBox: (b) => {
@@ -4124,7 +4131,8 @@ nyxPetLife = createPetLife({
       level: classifyActivity({
         inputIdleMs: anyIdle,
         typingIdleMs,
-        agentState: _state.getCurrentState(),
+        agentState: _state.getAgentState(),
+        roamWhileWorking: nyxPetRoamsWhileWorking(),
         inCall: nyxUiDeps.isQuiet() || !!(nyxUi.modules.brief && typeof nyxUi.modules.brief.isInMeeting === "function" && nyxUi.modules.brief.isInMeeting()),
         fullscreen: nyxLastForegroundFullscreen,
       }),
@@ -4134,16 +4142,24 @@ nyxPetLife = createPetLife({
   // No trips while the owner works in a Nyx window (chat, Settings) or a permission bubble waits:
   // those surfaces are anchored to the pet and would be dragged along.
   canAnimate: () => {
-    const s = _state.getCurrentState();
-    if (s !== "idle" && s !== "roam") return false;
+    const s = _state.getAgentState();
+    if (s !== "idle" && s !== "roam" && !(nyxPetRoamsWhileWorking() && AGENT_WORK_STATES.has(s))) return false;
     if (pendingPermissions.length) return false;
     const focused = BrowserWindow.getFocusedWindow();
     if (focused && focused !== win && focused !== hitWin) return false;
     return isNyxPetLifeGateOpen();
   },
   isGateOpen: () => isNyxPetLifeGateOpen(),
-  showMotion: (file) => _state.applyState("roam", file),
-  endMotion: () => _state.setState("idle"),
+  // Over a working agent the art is only drawn on top (state.js showPetArt): its state stays what it is.
+  showMotion: (file) => { if (!_state.showPetArt(file)) _state.applyState("roam", file); },
+  endMotion: () => { if (!_state.endPetArt()) _state.setState("idle"); },
+  agentWorking: () => AGENT_WORK_STATES.has(_state.getAgentState()),
+  // Every animation behind the cards of classic settings, overrides included; listed again when the theme object changes.
+  artItems: () => {
+    const theme = getActiveTheme();
+    if (theme !== nyxArt.theme) nyxArt = { theme, items: artItems(theme) };
+    return nyxArt.items;
+  },
   resolveFile: (kind, options) => resolveMotionFile(getActiveTheme(), kind, options),
   motionDuration: (kind) => motionDuration(getActiveTheme(), kind),
   getHome: () => _settingsController.get("nyxPetHome"),
@@ -4208,7 +4224,8 @@ setInterval(() => {
     const event = nyxScreenSense.poll();
     if (event) nyxScreenEvent = { event, at: now };
     if (!nyxScreenEvent || now - nyxScreenEvent.at > NYX_EVENT_FRESH_MS) return;
-    const gap = NYX_REACT_GAP_MS[_settingsController.get("nyxPetLiveliness")] || NYX_REACT_GAP_MS.playful;
+    const gap = (NYX_REACT_GAP_MS[_settingsController.get("nyxPetLiveliness")] || NYX_REACT_GAP_MS.playful)
+      * (AGENT_WORK_STATES.has(_state.getAgentState()) ? 2 : 1);
     if (now - nyxReactedAt < gap || !nyxPetLife.react(nyxScreenEvent.event)) return;
     nyxReactedAt = now;
     nyxScreenEvent = null;

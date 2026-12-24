@@ -36,6 +36,7 @@ const {
 } = require("./state-session-snapshot");
 const { getAgentIconUrl } = require("./state-agent-icons");
 const { normalizeTranscriptPath } = require("./transcript-path");
+const { AGENT_WORK_STATES } = require("./nyx-activity");
 const {
   readTranscriptTailEntries: readClaudeTranscriptTailEntries,
   extractLastAssistantTextFromEntries: extractLastClaudeAssistantTextFromEntries,
@@ -172,6 +173,7 @@ let currentHitBox = HIT_BOXES.default;
 let currentState = "idle";
 let previousState = "idle";
 let currentSvg = null;
+let petArt = null; // see showPetArt
 let stateChangedAt = Date.now();
 let pendingTimer = null;
 let autoReturnTimer = null;
@@ -377,6 +379,7 @@ function refreshTheme() {
   WIDE_SVGS = hitboxRuntime.wideSvgs;
   SLEEPING_SVGS = hitboxRuntime.sleepingSvgs;
 
+  petArt = null; // the old theme's file
   currentHitBox = resolveHitBoxForSvg(currentSvg);
   refreshUpdateVisualOverride();
 }
@@ -549,6 +552,31 @@ function normalizeApplyStateOptions(state, options = {}) {
   };
 }
 
+// Nyx pet life draws its own art over a working agent's (src/nyx-pet-life.js): the state underneath stays the agent's.
+// petArt is that file, or null. Any state that is not an agent getting on with its work takes the screen back.
+function showPetArt(file) {
+  if (!file || !AGENT_WORK_STATES.has(currentState)) return false;
+  petArt = file;
+  drawVisual("roam", file);
+  return true;
+}
+
+// True when there was art to take down: the agent's is drawn again (mini mode draws its own).
+function endPetArt() {
+  if (!petArt) return false;
+  petArt = null;
+  if (!ctx.miniTransitioning && !ctx.miniMode) drawVisual(currentState, currentSvg);
+  return true;
+}
+
+function drawVisual(state, svg) {
+  currentHitBox = resolveHitBoxForSvg(svg);
+  ctx.sendToRenderer("state-change", state, svg);
+  ctx.syncHitWin();
+  ctx.sendToHitWin("hit-state-sync", { currentSvg: svg, currentState: state });
+  ctx.sendToHitWin("hit-cancel-reaction");
+}
+
 function applyState(state, svgOverride, options = {}) {
   const applyOptions = normalizeApplyStateOptions(state, options);
   // Phase 3b: user-disabled oneshot state — skip visual + sound, fall back to
@@ -584,6 +612,16 @@ function applyState(state, svgOverride, options = {}) {
     return;
   }
 
+  if (state === "idle" && petArt) {
+    // The agent went quiet while the pet walks: the walk is now an ordinary one.
+    state = "roam";
+    svgOverride = petArt;
+  }
+  const keepArt = AGENT_WORK_STATES.has(state) && !options.redraw
+    ? petArt || (currentState === "roam" && ctx.petRoamsWhileWorking && ctx.petRoamsWhileWorking() ? currentSvg : null)
+    : null;
+  petArt = keepArt;
+
   previousState = currentState;
   currentState = state;
   stateChangedAt = Date.now();
@@ -610,12 +648,7 @@ function applyState(state, svgOverride, options = {}) {
     eyeResendTimer = setTimeout(() => { eyeResendTimer = null; ctx.forceEyeResend = true; }, delay);
   }
 
-  currentHitBox = resolveHitBoxForSvg(svg);
-
-  ctx.sendToRenderer("state-change", state, svg);
-  ctx.syncHitWin();
-  ctx.sendToHitWin("hit-state-sync", { currentSvg: svg, currentState: state });
-  ctx.sendToHitWin("hit-cancel-reaction");
+  if (!keepArt) drawVisual(state, svg);
 
   if (state !== "idle" && state !== "mini-idle") {
     ctx.sendToRenderer("eye-move", 0, 0);
@@ -2146,8 +2179,10 @@ function startStartupRecovery() {
   }, STARTUP_RECOVERY_MAX_MS);
 }
 
-function getCurrentState() { return currentState; }
-function getCurrentSvg() { return currentSvg; }
+// What is on screen. getAgentState is the state underneath when pet life draws over it.
+function getCurrentState() { return petArt ? "roam" : currentState; }
+function getCurrentSvg() { return petArt || currentSvg; }
+function getAgentState() { return currentState; }
 function getCurrentHitBox() { return currentHitBox; }
 function getStartupRecoveryActive() { return startupRecoveryActive; }
 
@@ -2186,7 +2221,7 @@ return {
   clearSessionsByAgent,
   disposeAllKimiPermissionState,
   deriveSessionBadge,
-  getCurrentState, getCurrentSvg, getCurrentHitBox, getStartupRecoveryActive,
+  getCurrentState, getCurrentSvg, getAgentState, showPetArt, endPetArt, getCurrentHitBox, getStartupRecoveryActive,
   sessions, STATE_PRIORITY, ONESHOT_STATES, SLEEP_SEQUENCE,
   get STATE_SVGS() { return STATE_SVGS; },
   get HIT_BOXES() { return HIT_BOXES; },

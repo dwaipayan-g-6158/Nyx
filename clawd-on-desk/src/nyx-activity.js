@@ -102,16 +102,19 @@ function createTypingProbe(options = {}) {
 
 const AGENT_BUSY_STATES = new Set(["thinking", "working", "juggling", "sweeping", "carrying", "notification", "attention", "error"]);
 
-// signals: { inputIdleMs, typingIdleMs, agentState, inCall, fullscreen }
+// An agent getting on with its work. The rest of the busy states want the owner's eye.
+const AGENT_WORK_STATES = new Set(["thinking", "working", "juggling", "sweeping", "carrying"]);
+
+// signals: { inputIdleMs, typingIdleMs, agentState, inCall, fullscreen, roamWhileWorking }
 // Busy is typing (any input when typingIdleMs is unknown); away is no input at all.
 function classifyActivity(signals = {}) {
   const idle = Number.isFinite(signals.inputIdleMs) ? signals.inputIdleMs : 0;
   const busyIdle = Number.isFinite(signals.typingIdleMs) ? signals.typingIdleMs : idle;
   if (signals.inCall || signals.fullscreen) return "busy";
-  if (AGENT_BUSY_STATES.has(signals.agentState)) return "busy";
+  if (AGENT_BUSY_STATES.has(signals.agentState) && !(signals.roamWhileWorking && AGENT_WORK_STATES.has(signals.agentState))) return "busy";
   if (busyIdle < BUSY_INPUT_MS) return "busy";
   if (idle >= AWAY_INPUT_MS) return "away";
   return "present";
 }
 
-module.exports = { createInputIdleProbe, createTypingProbe, classifyActivity, BUSY_INPUT_MS, AWAY_INPUT_MS, AGENT_BUSY_STATES };
+module.exports = { createInputIdleProbe, createTypingProbe, classifyActivity, BUSY_INPUT_MS, AWAY_INPUT_MS, AGENT_BUSY_STATES, AGENT_WORK_STATES };

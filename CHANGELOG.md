@@ -4,6 +4,16 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-24
+
+### Added
+- The pet uses every animation in **Animation and Sound Overrides**, your own overrides included: it deals them out like a deck of cards, so one is not repeated until the others have had a turn. This works for the built-in pets and for downloaded ones.
+- **Roam while agents work** (Settings, on by default): the pet keeps taking trips while a coding agent works, about half as often. A permission request, an error or a finished task stops it at once.
+- A pet on **Stay here** now plays its animations on its spot instead of standing still.
+
+### Changed
+- Smoother motion: walks move at the screen's 60 frames a second instead of about 30, speed up and slow down gently, and one pose fades into the next. The pet no longer jitters while it sits or naps away from home.
+
 ## [2.7.5] - 2026-12-24
 
 ### Changed

@@ -699,7 +699,7 @@ test("a walk home whose glide hangs climbs one rung every 5 s and the fourth put
   w.world.level = "busy";
   w.world.idleMs = 500;
   const realSet = w.deps.setTimeout;
-  w.deps.setTimeout = (fn, ms) => (ms === 16 ? { alive: false } : realSet(fn, ms)); // glide frames never run
+  w.deps.setTimeout = (fn, ms) => (ms === 8 ? { alive: false } : realSet(fn, ms)); // glide frames never run
   const life = createPetLife(w.deps);
   life.setEnabled(true);
   await w.advance(6100);
@@ -1132,7 +1132,7 @@ for (const [liveliness, kind, speed, ms] of [["hyper", "run", 210, 20000], ["cal
     const done = marks.find((m) => m.kind === "perch");
     assert.strictEqual(art.kind, kind);
     const dist = Math.abs(w.world.bounds.x - art.x);
-    const seconds = (done.at - art.at) / 1000;
+    const seconds = (done.at - art.at) / 1000 - 0.22; // speeding up and slowing down cost 220 ms
     assert.ok(dist > 300, "a real stroll: " + dist);
     assert.ok(Math.abs(dist / seconds - speed) <= speed * 0.06, `speed ${(dist / seconds).toFixed(1)} px/s`);
     life.dispose();
