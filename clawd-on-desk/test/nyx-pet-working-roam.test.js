@@ -110,8 +110,8 @@ describe("pet life art over a working agent", () => {
     assert.strictEqual(drawn().at(-1)[0], "working");
   });
 
-  it("a trip's next pose never draws over an alert, and does draw over work and rest", () => {
-    for (const state of ["error", "attention", "notification"]) {
+  it("a trip's next pose never draws over an alert or sleep, and does draw over work and rest", () => {
+    for (const state of ["error", "attention", "notification", "sleeping"]) {
       api.applyState("working");
       api.showMotionArt(WALK);
       assert.strictEqual(api.getAgentState(), "working");

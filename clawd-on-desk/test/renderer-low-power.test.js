@@ -399,3 +399,18 @@ describe("renderer glyph flip compensation", () => {
     assert.ok(source.includes("svgWindow.__clawdSetGlyphFlipCompensation(false);"));
   });
 });
+
+describe("renderer state art", () => {
+  it("a file still loading for an earlier state does not replace the art asked for again", () => {
+    const harness = createRendererHarness();
+    harness.container.classList = { toggle() {} };
+    const show = harness.electronHandlers.onStateChange;
+    const load = () => { const next = harness.api.pendingNext; if (next) next.listeners.get("load")(); };
+    show("working", "w.png");
+    load();
+    show("roam", "walk.png");
+    show("working", "w.png");
+    assert.strictEqual(harness.api.pendingNext, null, "the walk is no longer on its way");
+    assert.ok(harness.api.clawdEl.src.includes("w.png"));
+  });
+});

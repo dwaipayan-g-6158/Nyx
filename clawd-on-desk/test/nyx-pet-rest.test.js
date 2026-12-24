@@ -283,3 +283,30 @@ test("a monitor unplugged: the pet ends on a surface of the screens that are lef
   assert.strictEqual(wrong(t.w), null);
   life.dispose();
 });
+
+// An alert stops a trip where it is (nyx-pet-working-roam.test.js), but never in a place a pet may not rest.
+async function alertDuring(leg, when) {
+  let alert = false;
+  const { w, put } = world();
+  put(at(1500, 1032));
+  const life = createPetLife({ ...w.deps, alerting: () => alert, canAnimate: () => !alert,
+    direct: () => ({ label: "t", legs: [leg, { type: "act", art: null, ms: 9000 }, { type: "home" }] }) });
+  life.setEnabled(true);
+  for (let t = 0; t < 60000 && !when(w.world.bounds.x); t += 20) await w.advance(20);
+  assert.ok(when(w.world.bounds.x), "the moment came");
+  alert = true;
+  await w.advance(3000);
+  life.dispose();
+  return w;
+}
+
+test("an alert while the pet crosses to another monitor: it does not stop across the edge", async () => {
+  const w = await alertDuring({ type: "jump", to: { x: 2300, y: 1237 }, long: true }, (x) => x > 1780 && x < 1880);
+  assert.strictEqual(wrong(w), null);
+});
+
+test("an alert while the pet peeks in from the screen edge: all of it comes into view", async () => {
+  const w = await alertDuring({ type: "peek", to: { x: -10, y: 1032 }, back: { x: 200, y: 1032 }, ms: 5000, steps: [{ file: "p.svg", ms: 9000 }] }, (x) => x <= -108);
+  assert.strictEqual(wrong(w), null);
+  assert.ok(w.world.bounds.x + 50 >= 0, "visible part from " + (w.world.bounds.x + 50));
+});

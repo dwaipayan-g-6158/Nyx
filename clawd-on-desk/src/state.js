@@ -174,7 +174,6 @@ let currentState = "idle";
 let previousState = "idle";
 let currentSvg = null;
 let petArt = null; // see showPetArt
-const ALERT_STATES = new Set(["error", "attention", "notification"]);
 let stateChangedAt = Date.now();
 let pendingTimer = null;
 let autoReturnTimer = null;
@@ -565,10 +564,10 @@ function showPetArt(file) {
 }
 
 // Where pet life draws from: over the agent's art, or as a state of its own while nothing else is going on. Never over
-// an alert: a trip's next pose can fall due just before the trip has noticed it.
+// an alert or sleep: a trip's next pose can fall due just before the trip has noticed it.
 function showMotionArt(file) {
-  if (ALERT_STATES.has(currentState) || showPetArt(file)) return;
-  applyState("roam", file);
+  if (showPetArt(file)) return;
+  if (currentState === "idle" || currentState === "roam") applyState("roam", file);
 }
 
 // True when there was art to take down: the agent's is drawn again (mini mode draws its own).

@@ -1149,7 +1149,15 @@ function createPetLife(deps) {
 
   async function stayPut(token) {
     const f = frame();
-    if (!f || token.cancelled || ledgeUnder(f, true)) return false;
+    const b = call("getBounds");
+    if (!f || !b || token.cancelled || atHome()) return false;
+    // Not half off the desktop (a peek) or across two screens either: a short glide inside first.
+    const x = pullOnScreen(f, f.feet, true);
+    if (Math.abs(x - f.feet.x) >= 1) {
+      const to = windowForFeet(f, { x, y: f.feet.y });
+      if (!(await glide(token, to, clamp(Math.abs(to.x - b.x) * 2, 200, 500), { guard: () => enabled && call("isGateOpen") !== false }))) return false;
+    }
+    if (ledgeUnder(f, true)) return false;
     token.onWindow = true;
     token.terrain = "lost";
     token.rescuing = false;
@@ -1318,14 +1326,18 @@ function createPetLife(deps) {
   }
 
   // The feet x pulled inside the screen that holds it, clear of the edges shared with another monitor.
-  function pullOnScreen(f, feet) {
+  function pullOnScreen(f, feet, outerToo = false) {
     const areas = call("getWorkAreas") || [];
-    const wa = workAreaContaining(areas, feet.x, feet.y) || areas.find((a) => feet.x >= a.x && feet.x < a.x + a.width);
+    let wa = workAreaContaining(areas, feet.x, feet.y) || areas.find((a) => feet.x >= a.x && feet.x < a.x + a.width);
+    if (!wa && outerToo) { // the feet are past the desktop's edge: the nearest screen
+      const gap = (a) => Math.max(a.x - feet.x, feet.x - a.x - a.width, 0) + Math.max(a.y - feet.y, feet.y - a.y - a.height, 0);
+      wa = [...areas].sort((a, c) => gap(a) - gap(c))[0];
+    }
     if (!wa) return feet.x;
     const { left, right } = insideScreen(wa, areas, f.seamGap);
     // An outer edge is left alone: the owner may tuck the pet half off the desktop.
-    const lo = isOuterEdge(wa, "left", areas) ? -Infinity : left + f.halfWidth;
-    const hi = isOuterEdge(wa, "right", areas) ? Infinity : right - f.halfWidth;
+    const lo = isOuterEdge(wa, "left", areas) && !outerToo ? -Infinity : left + f.halfWidth;
+    const hi = isOuterEdge(wa, "right", areas) && !outerToo ? Infinity : right - f.halfWidth;
     return clamp(feet.x, lo, hi);
   }
 
