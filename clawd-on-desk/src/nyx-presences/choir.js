@@ -4,7 +4,7 @@
 
 (function initChoir(root) {
   const { NyxPresence } = root;
-  const { clamp, smooth, beat, hump, ease, wave } = NyxPresence.tools;
+  const { clamp, smooth, beat, hump, ease, wave, TAU } = NyxPresence.tools;
 
   // Every mote keeps its filament (sid) and its place along it (s). A form is a curve for each filament, so whatever the
   // Choir becomes is drawn in strands. Filaments join a form one after another (f4), never all at once.
@@ -76,10 +76,57 @@ if(x_split>.01){ // two swarms, or three past 1, and the motes they throw each o
  float tr=step(.6,f5)*(1.-clamp(x_orb,0.,1.)),la=floor(f2*3.),u1=fract(f1+s*.16+T*.22);float g4=u1*TAU;vec3 arc=mix(vec3(-cos(g4)*.68,(.45+.17*la)*sin(g4)-cos(g4)*x_bend*-.34,.3*sin(g4)*(la-1.)),vec3(cos(-g4),sin(-g4),.25*sin(g4*3.+la))*(.62+.12*la),th);
  q=mix(q,arc+(vec3(f3,f1,f4)-.5)*.13,tr);m=JOIN(x_split);p=mix(p,q+dust*.014,m);A=mix(A,mix(.36+.6*lead,.3+1.6*pow(s,5.),tr),m);held=max(held,m);
 }
-if(x_stream>.01){ // a murmuration: a blunt head and a long tail that lags behind the way it goes
- float sp=length(uVel);vec2 D=uVel/(sp+.12);float v=f1*.5+s*.5;uint sg=sid%70u;vec3 o=sph(h(sg,55u),h(sg,56u))*(.55+.45*h(sg,57u))+(vec3(f2,f3,f4)-.5)*.1;float env=(.04+.62*smoothstep(-.02,.3,v)*pow(1.-v,1.3))*(1.-.12*min(sp,2.));
- vec3 q=o*env+dust*.02;float al=.8-(1.65+.25*min(sp,2.))*v;q.xy=q.xy*mix(1.,.8,length(D))+D*al;vec2 P=vec2(-D.y,D.x);q.xy+=P*((.16+.3*x_bend)*(.25+v)*sin(v*5.5-uT*3.2+f4*.5)+(h(sg,58u)-.5)*.6*v*v);q+=.035*sin(q.yzx*6.+t_churn*.8+o*2.);
- m=JOIN(x_stream);p=mix(p,q,m);A=mix(A,(.4+.75*lead)*(1.15-.6*v),m);held=max(held,m);
+if(x_curtain>.01){ // walking: a standing veil of threads that glides; folds travel through it, it frays upward and its foot comes after
+ float hem=step(.84,f5),k=floor(f1*110.),u=mix((k+.5)/55.-1.,clamp((f1*2.-1.)*1.12+(s-.5)*.24,-1.,1.),hem),v=mix(clamp((f2+s*.6)/1.6,0.,1.),.012*f3,hem),ph=t_tread*TAU+uT*.35;
+ float H=(1.75+.5*cos(u*1.5))*(.74+.26*h(uint(k),88u)),lag=(1.-v)*(1.-v),wv=u*5.4+1.5*sin(u*2.1-ph*.5)+ph-lag*1.1,am=.6+.4*sin(u*2.6+ph*.5+1.);vec3 q=vec3(u*.8-.045*cos(wv)-.24*lag+.05*v*sin(v*5.+ph+u*3.),-1.08+H*v,.3*am*sin(wv)*(1.-.45*v));
+ q.x*=x_way;q.yz*=rot(.24);m=JOIN(x_curtain);p=mix(p,q+dust*(.012+.16*step(.9,e)*v*v),m);A=mix(A,mix((.3+.75*lead)*(1.15-.72*v*v),.75+.4*lead,hem)*(.5+1.2*pow(max(0.,sin(wv)),2.)),m);held=max(held,m);
+}
+if(x_veil>.01){ // roaming: skeins of ash on one wind; they come apart, cross and close again, and none of them leads
+ float v=(f1+s*.4)/1.4,j=floor(f2*5.)-2.,w=fract(f2*5.)*2.-1.,hj=h(uint(j+9.),95u),op=.6+.4*sin(uT*.6),ln=1.5+.7*hj,x=(hj-.5)*.9+.12*sin(uT*.5+j*2.)+ln*(.5-v);
+ float env=pow(max(0.,sin(3.1416*v)),.8)*(.075+.05*hj),tw=v*5.+j*1.9-uT*.6;vec3 q=vec3(x,.26*sin(x*2.3-uT*.9)+j*.25*op+.13*op*sin(x*3.1+j*2.4+uT*.5),0.);
+ q.y+=w*env*(.35+.8*abs(cos(tw)));q.z=w*env*2.*sin(tw)+j*.12;q+=.04*sin(q.yzx*7.+t_churn*.7+f3*1.6)+dust*(.035+.4*step(.88,e));q.x*=x_way;
+ m=JOIN(x_veil);p=mix(p,q,m);A=mix(A,(.36+.75*lead)*(.5+.8*sin(3.1416*v)),m);held=max(held,m);
+}
+if(x_spear>.01){ // running: a barbed head, every strand drawn back from its point, and a shaft that tears off behind
+ float k=floor(f1*9.)/8.,sd=f2<.5?-1.:1.,v=s;vec2 bk=mix(vec2(-.02,.05),vec2(-.52,.56),k);vec3 q=vec3(mix(vec2(1.42,0.),bk,v)*vec2(1.,sd),(1.-k)*.2*v*(f3<.5?-1.:1.));
+ float ed=step(.8,f5);q=mix(q,vec3(mix(vec2(-.02,.05),vec2(-.52,.56),v)*vec2(1.,sd),0.),ed); // its barbs
+ float sh=step(.62,f4),ln=.5+1.*f3,fl=fract(s-T*.5+f1);q=mix(q,vec3(-.05-ln*fl,(f2-.5)*(.12+.2*fl)+.02*sin(fl*14.+f1*20.),(f1-.5)*.12),sh);q.x*=x_way;
+ m=JOIN(x_spear);p=mix(p,q+dust*.012,m);A=mix(A,mix(.3+.5*lead+.5*step(.95,k)+.6*ed,(.35+.6*lead)*(1.-fl),sh),m);held=max(held,m);
+}
+if(x_spring>.01){ // jumping: a ring of ash pressed to the ground, then let go; it goes up in one plume, and the ring runs outward
+ float l=clamp(x_lift,0.,1.15),k=floor(f2*44.),hh=.62+.38*h(uint(k),91u),w=fract(s*.55+f1+T*.55),g=k/44.*TAU+f3*.07+w*1.5*l,up=l*w*2.35*hh,ri=step(.72,f4);
+ float r=mix(.62+.1*(f3-.5),.08+.34*pow(1.-w,3.5)+.34*w*w*w*(.3+f5),min(l,1.));vec3 q=vec3(cos(g)*r,-1.12+up+(1.-min(l,1.))*.14*w,sin(g)*r);q.x+=.06*l*w*sin(w*7.-T*1.5+f5);
+ float g2=f1*TAU+s*2.2,a2=f3*TAU+s*4.,rr=.62+.42*l,tb=mix(.13,.05,min(l,1.));vec3 q2=vec3(cos(g2)*(rr+cos(a2)*tb),-1.06+sin(a2)*tb,sin(g2)*(rr+cos(a2)*tb));
+ q=mix(q,q2,ri);q.yz*=rot(.2);m=JOIN(x_spring);p=mix(p,q+dust*(.014+.12*step(.93,e)*w*l),m);A=mix(A,mix((.35+.6*lead)*(1.25-.7*w*min(l,1.)),(.6+.4*lead)*(1.-.45*min(l,1.)),ri),m);held=max(held,m);
+}
+if(x_ribs>.01){ // sidling: standing ribs, and the step goes through them one after another
+ float k=floor(f1*7.),c=k*.95-T*2.6,st=max(0.,sin(c)),a1=(f2*2.-1.+(s-.5)*.5)*1.15;a1=clamp(a1,-1.15,1.15);float H=(.62+.045*k)*(1.+.16*st),th=.055*cos(a1*1.36)*(f3*2.-1.);
+ vec3 q=vec3((k-3.)*.2+.09*cos(c)+(cos(a1)-.75)*.42+th,sin(a1)*H+.1*st,.3*cos(a1)*sin(c));q.x*=x_way;m=JOIN(x_ribs);p=mix(p,q+dust*.016,m);A=mix(A,.3+.55*lead+.75*st*st,m);held=max(held,m);
+}
+if(x_fan>.01){ // greeting: a fan of ribs snaps open and sways; the light goes along it and comes back
+ float k=floor(f1*17.),kk=k/8.-1.,r=s,web=step(.6,f5),j=floor(f3*4.),u=clamp(f2*1.14-.07+(s-.5)*.135,0.,1.);r=mix(.06+.94*s,.52+.16*j,web);kk=mix(kk,u*2.-1.,web);
+ float pl=abs(fract((kk+1.)*8.)-.5)*2.,lk=(kk-x_bend*1.1)*3.,li=exp(-lk*lk),an=kk*.8*x_open+x_bend*.36*r;r*=1.+.05*(pl-1.)*web+.1*li;
+ vec3 q=vec3(sin(an)*r*1.88,-1.12+cos(an)*r*1.88,(pl-.5)*.14*r);m=JOIN(x_fan);p=mix(p,q+dust*.013,m);A=mix(A,(.26+.5*lead+.2*web)*(.8+1.5*li),m);held=max(held,m);
+}
+if(x_bell>.01){ // calling: a bell, swung, with its tongue, and the sound leaving it on both sides
+ float v=clamp((f2+s*.4)/1.4,0.,1.),k=floor(f1*24.),g=k/24.*TAU+v*1.1+T*.08,hoop=step(.62,f5);float lv=floor(f3*6.);v=mix(v,lv<1.?.12:lv<2.?.3:lv<3.?.72:lv<4.?.8:1.,hoop);g=mix(g,f1*TAU+s*2.5,hoop);
+ float R=.4*sqrt(smoothstep(0.,.3,v))+.1*v+.3*pow(v,5.);vec3 q=vec3(cos(g)*R,.72-1.36*v,sin(g)*R);float sw=x_bend*.42;
+ float to=step(.9,f4),c1=f1*2.-1.,g2=f2*TAU+s*5.;vec3 t3=vec3(0.,-.86,0.)+.17*vec3(sqrt(1.-c1*c1)*vec2(cos(g2),sin(g2)),c1);t3.x-=x_bend*.42;q=mix(q,t3,to);
+ float cr=step(.86,f4)*(1.-to);q=mix(q,vec3(cos(g2)*.13,.86+sin(g2)*.13,(f3-.5)*.05),cr);
+ q.y-=.9;q.xy*=rot(sw);q.y+=.9;q.yz*=rot(-.24);
+ float so=step(f4,.16),w1=fract(f3*.12+floor(f1*3.)/3.+T*.22),a1=(f2*2.-1.+(s-.5)*.3)*.5,sd=f5<.5?-1.:1.;q=mix(q,vec3(sd*(.62+.78*w1)*cos(a1),-.1+(.62+.78*w1)*sin(a1),0.),so);
+ m=JOIN(x_bell);p=mix(p,q+dust*.013,m);A=mix(A,mix(.34+.55*lead+.4*hoop+.5*max(to,cr),1.1*sin(w1*3.1416)*(.4+uE),so),m);held=max(held,m);
+}
+if(x_fang>.01){ // threatening: long lances laid across each other round an empty middle, each with its point out; thrust drives them on
+ uint k=uint(f1*21.);float L=h(k,93u),v=s,st=x_bite*(.6+.4*h(k,97u)),g=(float(k)+.8*h(k,95u))/21.*TAU+T*.09,d=.3+.2*h(k,96u),sd=f2*2.-1.;sd=mix(sd,sign(sd),step(.5,f3));
+ vec2 n2=vec2(cos(g),sin(g)),t2=vec2(-n2.y,n2.x);float al=mix(-.55,.72+.5*L,v)+.3*st*(.3+.7*v),wd=.036*sd*(1.-v)*smoothstep(0.,.1,v);
+ vec3 q=vec3(n2*(d+wd)+t2*al,(h(k,94u)-.5)*.5+.6*v*v);q=look(q,.6);
+ m=JOIN(x_fang);p=mix(p,q+dust*.006,m);A=mix(A,(.3+.45*lead+.4*step(.5,f3))*(.45+.8*v)+1.1*smoothstep(.72,1.,v),m);held=max(held,m);
+}
+if(x_bang>.01){ // alarm at the edge: a tapering bar stood over a ball
+ float v=clamp((f2+s*.4)/1.4,0.,1.),k=floor(f1*9.),sd=f3<.5?-1.:1.,g=k/9.*TAU+sd*v*4.2+T*.5,R=(.075+.25*v)*sqrt(clamp((1.-v)*9.,0.,1.)),ba=step(.74,f5);vec3 q=vec3(cos(g)*R,-.42+1.5*v,sin(g)*R);
+ float z=(h(gi,53u)-.5)*1.5+(f4-.5)*.06,g2=f3*TAU+s*5.6+T;q=mix(q,vec3(0.,-.86,0.)+.21*(sqrt(1.-z*z)*(cos(g2)*ux+sin(g2)*uy)+n*z),ba);
+ m=JOIN(x_bang);p=mix(p,q+dust*.012,m);A=mix(A,.42+.7*lead,m);held=max(held,m);
 }
 if(x_stalk>.01){ // a neck rising from the ground, with an open head that leans (bend)
  float v=fract(f2+s*.35),k=floor(f1*22.),rim=step(.88,f5);v=mix(v,1.-.05*step(.5,f3),rim);float hd=pow(smoothstep(.5,1.,v),1.7),R=.055+.42*pow(1.-v,4.)+.36*hd,g=mix(k/22.*TAU+v*4.,f2*TAU+s*3.,rim)+T*.35;vec2 c=vec2(x_bend*.85*v*v,-1.16+1.9*v-.35*x_bend*x_bend*v*v);float ln=-x_bend*1.1*v;
@@ -106,9 +153,9 @@ if(x_snap>.01){ // the filaments break into splinters that will not line up
  uint k=uint(floor(s*3.)),z=(sid%44u)*7u+k;vec3 o=sph(h(z,41u),h(z,42u)),l=sph(h(z,43u),h(z,44u));float cl=clamp(x_snap,0.,1.3),tk=h(z,uint(floor(uT*5.))+50u);
  p=mix(p,o*(.3+.65*h(z,46u))*max(1.,cl)+l*(fract(s*3.)-.5)*.62+(vec3(f1,f2,f3)-.5)*.02,min(cl,1.)*step(h(z,45u),cl*.85));p+=l*.1*cl*step(.85,tk);A*=1.+.9*step(.85,tk)*cl;
 }
-p*=1.+.16*uSpark;p.z+=uNr*.2*(1.-held);p.xy-=uVel*.1*f3*(1.-.8*clamp(x_stream,0.,1.));
+p*=1.+.16*uSpark;p.z+=uNr*.2*(1.-held);p.xy-=uVel*.1*f3*(1.-clamp(max(max(x_curtain,x_veil),max(x_spear,max(x_spring,x_ribs))),0.,1.));
 // it parts round the cursor (uP is that over 1.5; beyond the body the gap waits at its edge), and closes behind it
-float ul=length(uP);vec2 pv=p.xy-uP*min(1.5,.62/max(ul,.01));float g=exp(-dot(pv,pv)*6.)*max(smoothstep(.14,.36,ul),uNr*(1.-held))*mix(1.,.3,held)*(1.-clamp(x_mouth,0.,1.));p.xy+=normalize(pv+1e-4)*g*.42;p.z*=1.-.6*g;A*=1.+.5*g;
+float ul=length(uP);vec2 pv=p.xy-uP*min(1.5,.62/max(ul,.01));float g=exp(-dot(pv,pv)*6.)*max(smoothstep(.14,.36,ul),uNr*(1.-held))*mix(1.,.3,held)*(1.-clamp(max(x_mouth,x_fang),0.,1.));p.xy+=normalize(pv+1e-4)*g*.42;p.z*=1.-.6*g;A*=1.+.5*g;
 float run=pow(fract(s*.8+f3-T*.35),9.);A*=1.+run*(.5+2.2*uH)*(1.+lead); // thoughts run along the filaments
 vec3 col=mix(uCol,vec3(.5,.58,.74),d*.55*(1.-lead));col=mix(col,vec3(1.,.97,.9),.35*lead);
 col=mix(col,vec3(1.,.27,.17),clamp(uA,0.,1.)*(.62+.3*f3));p+=sph(d,e)*uA*.03*step(.8,h(sid,uint(uT*14.)));
@@ -116,6 +163,7 @@ A*=(.75+.6*step(.95,e))*(1.+uSpark*.6+.25*uV);
 float f=smoothstep(d*.6,d*.6+.4,uF);vec3 du=sph(e,a)*(.75+s*.75);du.xz*=rot(uT*.6+s*3.);p=mix(du,p,f*f*(3.-2.*f));A*=smoothstep(0.,.5,uF)*mix(.35,1.,f);
 A*=mix(.16,1.,uW);vC=vec4(col*A,1.);gl_Position=proj(p);gl_PointSize=max(1.,uS/250.*(1.2+p.z*.6)*(1.+.7*step(.97,e)));}`;
 
+  const way = (b) => (b.facing < 0 ? -1 : 1);
   const breathe = (t) => 0.03 * wave(t, 0.14);
   const swing = (t, hz) => { const w = wave(t, hz); return w * (1.35 - 0.35 * w * w); }; // hangs at the ends, hurries through the middle
 
@@ -130,7 +178,7 @@ A*=mix(.16,1.,uW);vC=vec4(col*A,1.);gl_Position=proj(p);gl_PointSize=max(1.,uS/2
     gain: 1,
     bloom: 0.7,
     exposure: 1.35,
-    pool: [0.95, 2.8, 2.2],
+    pool: [0.64, 3.2, 2.2],
     feel: { lean: 5, squash: 0.16 },
     channels: { // the forms; two that exclude each other share a channel, one on each side of 0
       orb: { rest: 0, hz: 2.2, damping: 0.8 }, // 1 a ball of thread, -1 a burst of rays
@@ -140,7 +188,20 @@ A*=mix(.16,1.,uW);vC=vec4(col*A,1.);gl_Position=proj(p);gl_PointSize=max(1.,uS/2
       weave: { rest: 0, hz: 1.4 }, // 1 a trefoil, -1 a double helix
       mouth: { rest: 0, hz: 2.4, damping: 0.8 }, // 1 a throat, -1 a net round something
       split: { rest: 0, hz: 2.2 }, // 1 two swarms, 2 three
-      stream: { rest: 0, hz: 2.4 }, // a flock with a tail
+      curtain: { rest: 0, hz: 2.4 }, // a standing veil
+      tread: { rest: 0, hz: 4, flow: true }, // folds a second that go through that
+      way: { rest: 1, hz: 2.6 }, // which way it goes, 1 right, -1 left
+      veil: { rest: 0, hz: 1.8 }, // a loose drift that parts and closes
+      spear: { rest: 0, hz: 3.2 }, // a barbed head and its shaft
+      spring: { rest: 0, hz: 6 }, // a ring of ash on the ground
+      lift: { rest: 0, hz: 4.2, damping: 0.6 }, // 0 it is pressed, 1 it has gone up in a plume
+      ribs: { rest: 0, hz: 2.4 }, // a row of standing ribs
+      fan: { rest: 0, hz: 3 }, // a fan
+      open: { rest: 0, hz: 2.6, damping: 0.65 }, // how far that is open
+      bell: { rest: 0, hz: 2.4 }, // a bell and its tongue; bend swings it
+      fang: { rest: 0, hz: 4, damping: 0.6 }, // lances round an empty middle
+      bite: { rest: 0, hz: 6, damping: 0.7 }, // 1 those are driven at you
+      bang: { rest: 0, hz: 2.6 }, // a bar over a ball
       stalk: { rest: 0, hz: 2 }, // 1 a neck, -1 a bell of threads, below that a broom
       bend: { rest: 0, hz: 3, damping: 0.7 }, // which way neck, broom and swarms lean; how far the trefoil has rolled over, and the rosette is wound
       rows: { rest: 0, hz: 1.8 }, // 1 lines of writing, -1 reeds along an edge
@@ -149,7 +210,7 @@ A*=mix(.16,1.,uW);vC=vec4(col*A,1.);gl_Position=proj(p);gl_PointSize=max(1.,uS/2
       pace: { rest: 1, hz: 1.8, flow: true }, // how fast a form turns and light runs in it
     },
     layers: [{ kind: "points", count: 100000, vertex: MOTES }],
-    still: { sweep: 0.75, "poke-left": 0.3, "poke-right": 0.3, annoyed: 1, wave: 1.02, double: 0.75, jump: 0.4, "mini-enter": 0.45, "mini-enter-sleep": 1.6, wake: 0.75, yawn: 1.6, collapse: 0.55, flourish: 3, survey: 3.4, settle: 5.2 },
+    still: { roam: 3.4, sweep: 0.75, "poke-left": 0.3, "poke-right": 0.3, annoyed: 0.68, wave: 1.02, double: 0.75, jump: 0.4, "mini-enter": 0.45, "mini-enter-sleep": 1.6, wake: 0.75, yawn: 1.6, collapse: 0.55, flourish: 3, survey: 3.4, settle: 5.2 },
 
     // It leans over to that side and opens there, as if something stood in it.
     look: (x, y, t) => ({ x: x * 0.16, y: y * 0.14, tilt: x * 9, churn: 0.5, size: 1.04 + 0.01 * wave(t, 0.2) }),
@@ -162,7 +223,8 @@ A*=mix(.16,1.,uW);vC=vec4(col*A,1.);gl_Position=proj(p);gl_PointSize=max(1.,uS/2
       survey: (t) => { const s = ease(t, 1.1) * (1 - smooth(5.4, 6.5, t)); return { stalk: s, bend: 0.8 * s * (smooth(1, 1.8, t) - 2 * smooth(3.3, 4.4, t) + smooth(5.3, 6.2, t)) * -1, pace: 0.8, track: 0, wander: 0 }; },
       // It lies down into a drawn figure, winds it the other way, and forgets it.
       settle: (t) => ({ bend: 1.2 * smooth(2.2, 5.6, t), level: 2 * ease(t, 2.4) * (1 - smooth(5.6, 7, t)), pace: 0.8 + 2 * hump(t, 1, 3, 6), y: -0.06 * ease(t, 2), light: 0.95, track: 0, wander: 0 }),
-      roam: (t, b) => ({ stream: 0.9, bend: 1, churn: 1.4, gazeX: b.facing * 0.1, y: 0.1 * wave(t, 0.32), tilt: 6 * wave(t, 0.32, 0.25), track: 0, wander: 0 }),
+      // It drifts on a wind of its own, comes apart, and finds itself again.
+      roam: (t, b) => ({ veil: 1, way: way(b), churn: 1.4, y: 0.08 * wave(t, 0.21), tilt: 5 * wave(t, 0.17, 0.25), track: 0, wander: 0 }),
 
       // Wound up tight on a thought: light runs through the thread.
       think: (t) => ({ orb: 1 + 0.35 * wave(t, 0.4), think: 1, pace: 2.2, churn: 2.4, size: 1.1 + 0.04 * wave(t, 0.4), y: 0.04, gazeX: 0.2, gazeY: 0.2, track: 0, wander: 0.2 }),
@@ -178,8 +240,8 @@ A*=mix(.16,1.,uW);vC=vec4(col*A,1.);gl_Position=proj(p);gl_PointSize=max(1.,uS/2
       error: (t) => ({ snap: 1.05 + 0.25 * beat(t, 1.1), alarm: 0.9, churn: 0.3, pace: 0.3, y: -0.08, tilt: 8 + 2 * beat(t, 1.1), light: 0.85 + 0.35 * beat(t, 1.1), track: 0, wander: 0 }),
       // Finished: it bursts open like a seed head, and its seeds leave.
       attention: (t) => { const k = hump(t % 2.2, 0, 0.2, 2.1); return { orb: -0.86 - 0.4 * k - 0.5 * (1 - ease(t, 0.35)), pace: 1.6 + 2 * k, y: 0.05 + 0.06 * k, light: 0.95 + 0.4 * k, track: 0, wander: 0 }; },
-      // It needs you: a throat, open toward you. It comes at you twice, like a knock, and waits.
-      notification: (t) => { const k = knock(t, 1.8); return { mouth: 1 + 0.55 * k, provoke: 1.1 * k, pace: 2.4, size: 0.88 + 0.22 * k, light: 0.85 + 0.5 * k, gazeX: 0.12 * wave(t, 0.2), track: 0.8, wander: 0 }; },
+      // It needs you: it is a bell, and it rings, hard at first and then only just, and hard again.
+      notification: (t) => { const k = knock(t, 1.8); return { bell: 1, bend: Math.sin(t * TAU / 0.9) * (0.35 + 0.65 * (1 - smooth(0.5, 1.7, t % 1.8))), provoke: 1.1 * k, pace: 2.4, size: 0.94 + 0.1 * k, light: 0.9 + 0.35 * k, track: 0.5, wander: 0 }; },
       sweep: (t) => ({ stalk: -1.3, bend: 0.72 * swing(t, 0.42), pace: 1.8, x: -0.2 * swing(t, 0.42), track: 0, wander: 0 }),
       // A net pulled shut, and what is in it glows.
       carry: (t) => ({ mouth: -1, pace: 0.8, y: 0.05 + 0.035 * wave(t, 0.8), tilt: 4 * wave(t, 0.4), tall: 1 + 0.03 * wave(t, 0.8, 0.5), track: 0, wander: 0 }),
@@ -196,18 +258,18 @@ A*=mix(.16,1.,uW);vC=vec4(col*A,1.);gl_Position=proj(p);gl_PointSize=max(1.,uS/2
       drag: (t, b) => ({ stalk: -1, bend: clamp(-b.vx * 0.26, -0.8, 0.8) + 0.06 * wave(t, 0.8), tall: 0.92 + 0.02 * clamp(b.speed, 0, 5), size: 0.94, y: 0.06, pace: 2, track: 0, wander: 0, ground: 0 }),
       "poke-left": (t) => ({ x: 0.42 * hump(t, 0, 0.14, 1.1), wide: 1 - 0.24 * hump(t, 0, 0.12, 0.8), tilt: 15 * hump(t, 0, 0.16, 1), snap: 0.4 * hump(t, 0, 0.08, 0.35), churn: 3, light: 1 + 0.12 * hump(t, 0, 0.1, 0.8), ground: 0.5, gazeX: -hump(t, -0.1, 0.05, 1.05), provoke: 1, track: 0, wander: 0 }),
       "poke-right": (t) => ({ x: -0.42 * hump(t, 0, 0.14, 1.1), wide: 1 - 0.24 * hump(t, 0, 0.12, 0.8), tilt: -15 * hump(t, 0, 0.16, 1), snap: 0.4 * hump(t, 0, 0.08, 0.35), churn: 3, light: 1 + 0.12 * hump(t, 0, 0.1, 0.8), ground: 0.5, gazeX: hump(t, -0.1, 0.05, 1.05), provoke: 1, track: 0, wander: 0 }),
-      // Enough. The throat comes at you, with spines, and it is red.
-      annoyed: (t) => { const k = 1 - smooth(1.7, 2.2, t); return { orb: 1.2 * hump(t, 0, 0.14, 0.34), mouth: 1.2 * ease(Math.max(0, t - 0.16), 0.2) * k, provoke: 1.15 * k, alarm: 0.95 * k, size: 1 - 0.06 * k, pace: 4, x: 0.018 * wave(t, 9) * k, light: 1.15, track: 0.7 * k, wander: 0 }; },
+      // Enough. It is lances round an empty middle, every point out, and they drive twice.
+      annoyed: (t) => { const k = 1 - smooth(1.75, 2.15, t), snap = hump(t, 0.78, 0.86, 1.12) + hump(t, 1.2, 1.28, 1.6); return { orb: 1.2 * hump(t, 0, 0.14, 0.34), fang: 1.05 * ease(Math.max(0, t - 0.12), 0.14) * k, bite: snap, provoke: 1.15 * k, alarm: 0.95 * k, size: 1 - 0.02 * k + 0.13 * snap, pace: 2, x: 0.018 * wave(t, 9) * k, light: 1.15 + 0.3 * snap, track: 0.7 * k, wander: 0 }; },
       // Struck twice, it is two for a moment; they circle and fall back into one.
       double: (t) => { const k = hump(t, 0, 0.22, 1.75); return { split: 1.1 * (t < 1.15 ? ease(t, 0.2) : 1 - ease(t - 1.15, 0.35)), orb: 1.05 * (ease(t, 0.12) - smooth(1.45, 1.9, t)), bend: t < 1.6 ? 1.25 * ease(Math.max(0, t - 0.1), 1.3) : 0, pace: 1 + 5 * k, light: 1 + 0.25 * k, track: 0, wander: 0 }; },
 
-      walk: (t, b) => ({ stream: 1, bend: 0.1, gazeX: b.facing * 0.1, churn: 1.5, y: 0.05 * wave(b.travelled, 0.4), track: 0, wander: 0 }),
-      run: (t, b) => ({ stream: 1, bend: -0.35, gazeX: b.facing * 0.1, churn: 3, pace: 3, tall: 0.7, wide: 1.04, x: b.facing * 0.12, light: 1.1, y: 0.03 * wave(b.travelled, 0.5), track: 0, wander: 0 }),
-      jump: (t) => ({ stream: 1, bend: -0.45, wide: 0.92, tall: 1.08, churn: 3, pace: 3, light: 1.1, track: 0, wander: 0, ground: 0 }),
+      walk: (t, b) => ({ curtain: 1, way: way(b), tilt: -5 * way(b), tread: clamp(b.speed * 0.5, 0, 1.6), track: 0, wander: 0 }),
+      run: (t, b) => ({ spear: 1, way: way(b), pace: 3.5, light: 1.1, y: 0.03 * wave(b.travelled, 0.3), track: 0, wander: 0 }),
+      jump: (t) => ({ spring: 1, lift: t < 0.16 ? 0 : 1, pace: 2, light: 1.1, track: 0, wander: 0, ground: 0 }),
       // It goes down head first; the threads stream up behind.
       fall: (t) => ({ stalk: -1, tilt: -180, bend: 0.22 * wave(t, 1.3), wide: 0.8, tall: 1.05, pace: 3, churn: 3, x: 0.03 * wave(t, 4), track: 0, wander: 0, ground: 0 }),
-      // The neck again, but quick, and to you: it bows from side to side.
-      wave: (t) => { const k = ease(t, 0.35) * (1 - smooth(1.7, 2.2, t)); return { stalk: k, bend: 0.75 * wave(t, 1.25) * k, pace: 2, light: 1.1, track: 0, wander: 0 }; },
+      // A fan snaps open, sways twice to you, and shuts.
+      wave: (t) => { const k = ease(t, 0.2) * (1 - smooth(1.8, 2.2, t)); return { fan: k, open: smooth(0.12, 0.4, t) * (1 - smooth(1.55, 1.95, t)), bend: 0.85 * wave(Math.max(0, t - 0.3), 1.3) * k, pace: 1.5, light: 1.1, track: 0, wander: 0 }; },
       // It roosts along the edge like birds on a wire, all heads one way.
       perch: (t) => ({ rows: -1, gazeX: 0.45 * wave(t, 0.09), track: 0.8, wander: 0.4 }),
 
@@ -215,11 +277,12 @@ A*=mix(.16,1.,uW);vC=vec4(col*A,1.);gl_Position=proj(p);gl_PointSize=max(1.,uS/2
       // It bores in through the edge, tip first, and rights itself.
       "mini-enter": (t) => ({ x: 0.75 - 1.25 * ease(t, 0.6), size: 0.85, vortex: 1 - ease(Math.max(0, t - 0.5), 0.6), tilt: 88 * (1 - ease(Math.max(0, t - 0.55), 0.6)), pace: 1 + 4 * (1 - ease(t, 0.9)), light: 1.1, track: 0, wander: 0, ground: 0 }),
       "mini-enter-sleep": (t) => ({ x: 0.6 - 1.05 * ease(t, 1.3), size: 0.85, stalk: -ease(Math.max(0, t - 0.5), 1.5), bend: 0.5 * hump(t, 0.4, 1.1, 2.6), light: 1 - 0.4 * ease(t, 1.8), pace: 0.4, churn: 0.4, track: 0, wander: 0, ground: 0 }),
-      "mini-crabwalk": (t) => ({ x: -0.62, size: 0.9, stream: 1, bend: 0.3, churn: 2, y: 0.05 * wave(t, 1.1), track: 0, wander: 0, ground: 0 }),
+      // Toward the edge, which is always on its right.
+      "mini-crabwalk": (t) => ({ x: -0.72, size: 0.9, ribs: 1, pace: 2, y: 0.02 * wave(t, 1.1), track: 0, wander: 0, ground: 0 }),
       // A neck leans in from the edge.
       "mini-peek": (t) => ({ x: -0.42 * ease(t, 0.4), stalk: ease(t, 0.3), bend: -0.35 - 0.12 * wave(t, 0.7), tilt: -52, size: 0.98, light: 1.1, track: 0, wander: 0, ground: 0 }),
       "mini-working": (t) => ({ x: -0.55, size: 0.8, vortex: 1, pace: 1.8, think: 0.4, tilt: -30 + 5 * wave(t, 0.3), track: 0, wander: 0, ground: 0 }),
-      "mini-alert": (t) => ({ x: -0.62 - 0.05 * beat(t, 0.8), size: 0.8 + 0.05 * beat(t, 0.8), mouth: 1.1 + 0.6 * beat(t, 0.8), provoke: 0.55, alarm: 0.45, gazeX: -0.45, pace: 2.6, track: 0, wander: 0, ground: 0 }),
+      "mini-alert": (t) => { const k = knock(t, 1.6); return { x: -0.55, y: 0.1 * k, size: 0.95 + 0.1 * k, bang: 1, provoke: 0.55, alarm: 0.5, tilt: 7 * wave(t, 5) * k, light: 1 + 0.4 * k, pace: 2.6, track: 0, wander: 0, ground: 0 }; },
       "mini-happy": (t) => ({ x: -0.6, size: 0.8, orb: -1 - 0.15 * beat(t, 1), y: 0.08 * Math.abs(wave(t, 0.5)), pace: 2.5, light: 1.05 + 0.25 * beat(t, 1), track: 0, wander: 0, ground: 0 }),
       // Asleep it hangs limp from the edge of the screen, threads down, hardly moving.
       "mini-sleep": (t) => ({ x: -0.45, size: 0.82 + 0.02 * wave(t, 0.09), stalk: -1, bend: 0.07 * wave(t, 0.06), wide: 0.84 + 0.05 * wave(t, 0.09), light: 0.52 + 0.12 * wave(t, 0.09), pace: 0.12, churn: 0.15, rate: 0.4, track: 0, wander: 0, ground: 0 }),
