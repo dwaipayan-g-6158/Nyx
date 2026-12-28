@@ -536,7 +536,10 @@ function normalizeRendering(value, isBuiltin = false) {
     svgChannel: value.svgChannel === "object" ? "object" : "auto",
   };
   // A jointed pet (src/nyx-pet-rig.js): file -> pose. Built-in only, its files must be that drawing.
-  if (isBuiltin && isPlainObject(value.rigPoses)) out.rigPoses = { ...value.rigPoses };
+  if (isBuiltin && isPlainObject(value.rigPoses)) {
+    out.rigPoses = { ...value.rigPoses };
+    if (typeof value.rigSkin === "string") out.rigSkin = value.rigSkin; // which character (src/nyx-pet-skins.js); Pip without
+  }
   return out;
 }
 

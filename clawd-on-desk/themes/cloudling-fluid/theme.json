@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "name": "Cloudling Fluid",
+  "author": "Nyx",
+  "version": "1.0.0",
+  "description": "Cloudling as one living drawing: it floats, hops along and squashes as it lands, without swapping pictures.",
+  "preview": "cloudling-fluid-idle.svg",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 200
+  },
+  "layout": {
+    "contentBox": {
+      "x": 54,
+      "y": 82,
+      "width": 92,
+      "height": 102
+    }
+  },
+  "eyeTracking": {
+    "enabled": false,
+    "states": []
+  },
+  "rendering": {
+    "svgChannel": "object",
+    "rigPoses": {
+      "cloudling-fluid-idle.svg": "idle",
+      "cloudling-fluid-walk.svg": "walk",
+      "cloudling-fluid-run.svg": "run",
+      "cloudling-fluid-jump.svg": "jump",
+      "cloudling-fluid-fall.svg": "fall",
+      "cloudling-fluid-sit.svg": "sit",
+      "cloudling-fluid-wave.svg": "wave",
+      "cloudling-fluid-cheer.svg": "cheer",
+      "cloudling-fluid-alert.svg": "alert",
+      "cloudling-fluid-sad.svg": "sad",
+      "cloudling-fluid-think.svg": "think",
+      "cloudling-fluid-work.svg": "work",
+      "cloudling-fluid-juggle.svg": "juggle",
+      "cloudling-fluid-carry.svg": "carry",
+      "cloudling-fluid-sweep.svg": "sweep",
+      "cloudling-fluid-sleep.svg": "sleep",
+      "cloudling-fluid-hang.svg": "hang",
+      "cloudling-fluid-look-up.svg": "look-up",
+      "cloudling-fluid-look-upRight.svg": "look-upRight",
+      "cloudling-fluid-look-right.svg": "look-right",
+      "cloudling-fluid-look-downRight.svg": "look-downRight",
+      "cloudling-fluid-look-down.svg": "look-down",
+      "cloudling-fluid-look-downLeft.svg": "look-downLeft",
+      "cloudling-fluid-look-left.svg": "look-left",
+      "cloudling-fluid-look-upLeft.svg": "look-upLeft"
+    },
+    "rigSkin": "cloudling-fluid"
+  },
+  "states": {
+    "idle": [
+      "cloudling-fluid-idle.svg"
+    ],
+    "thinking": [
+      "cloudling-fluid-think.svg"
+    ],
+    "working": [
+      "cloudling-fluid-work.svg"
+    ],
+    "juggling": [
+      "cloudling-fluid-juggle.svg"
+    ],
+    "sweeping": [
+      "cloudling-fluid-sweep.svg"
+    ],
+    "carrying": [
+      "cloudling-fluid-carry.svg"
+    ],
+    "notification": [
+      "cloudling-fluid-alert.svg"
+    ],
+    "attention": [
+      "cloudling-fluid-cheer.svg"
+    ],
+    "error": [
+      "cloudling-fluid-sad.svg"
+    ],
+    "sleeping": [
+      "cloudling-fluid-sleep.svg"
+    ],
+    "roam": [
+      "cloudling-fluid-walk.svg"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "direct"
+  },
+  "idleAnimations": [
+    {
+      "file": "cloudling-fluid-wave.svg",
+      "duration": 2600
+    },
+    {
+      "file": "cloudling-fluid-sit.svg",
+      "duration": 6000
+    }
+  ],
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "cloudling-fluid-carry.svg"
+    },
+    {
+      "minSessions": 2,
+      "file": "cloudling-fluid-juggle.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "cloudling-fluid-work.svg"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 1,
+      "file": "cloudling-fluid-juggle.svg"
+    }
+  ],
+  "hitBoxes": {
+    "default": {
+      "x": 54,
+      "y": 82,
+      "w": 92,
+      "h": 102
+    },
+    "sleeping": {
+      "x": 54,
+      "y": 102,
+      "w": 92,
+      "h": 82
+    },
+    "wide": {
+      "x": 44,
+      "y": 82,
+      "w": 112,
+      "h": 102
+    }
+  },
+  "wideHitboxFiles": [
+    "cloudling-fluid-cheer.svg",
+    "cloudling-fluid-wave.svg",
+    "cloudling-fluid-alert.svg",
+    "cloudling-fluid-juggle.svg"
+  ],
+  "sleepingHitboxFiles": [
+    "cloudling-fluid-sleep.svg"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "cloudling-fluid-hang.svg"
+    },
+    "clickLeft": {
+      "file": "cloudling-fluid-wave.svg",
+      "duration": 1500
+    },
+    "clickRight": {
+      "file": "cloudling-fluid-wave.svg",
+      "duration": 1500
+    },
+    "double": {
+      "files": [
+        "cloudling-fluid-cheer.svg"
+      ],
+      "duration": 1800
+    },
+    "annoyed": {
+      "file": "cloudling-fluid-sad.svg",
+      "duration": 1800
+    }
+  },
+  "miniMode": {
+    "supported": true,
+    "flipAssets": true,
+    "offsetRatio": 0.45,
+    "states": {
+      "mini-idle": [
+        "cloudling-fluid-idle.svg"
+      ],
+      "mini-enter": [
+        "cloudling-fluid-jump.svg"
+      ],
+      "mini-enter-sleep": [
+        "cloudling-fluid-sleep.svg"
+      ],
+      "mini-crabwalk": [
+        "cloudling-fluid-walk.svg"
+      ],
+      "mini-peek": [
+        "cloudling-fluid-wave.svg"
+      ],
+      "mini-alert": [
+        "cloudling-fluid-alert.svg"
+      ],
+      "mini-happy": [
+        "cloudling-fluid-cheer.svg"
+      ],
+      "mini-sleep": [
+        "cloudling-fluid-sleep.svg"
+      ],
+      "mini-working": [
+        "cloudling-fluid-work.svg"
+      ]
+    },
+    "timings": {
+      "minDisplay": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      },
+      "autoReturn": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      }
+    }
+  },
+  "moods": {
+    "idle": "cloudling-fluid-idle.svg",
+    "reminder": "cloudling-fluid-alert.svg",
+    "success": "cloudling-fluid-cheer.svg",
+    "error": "cloudling-fluid-sad.svg",
+    "confused": "cloudling-fluid-sad.svg",
+    "listening": "cloudling-fluid-look-up.svg",
+    "thinking": "cloudling-fluid-think.svg",
+    "reading": "cloudling-fluid-look-down.svg",
+    "sleeping": "cloudling-fluid-sleep.svg",
+    "remembering": "cloudling-fluid-think.svg",
+    "speaking": "cloudling-fluid-idle.svg"
+  },
+  "movement": {
+    "walk": {
+      "file": "cloudling-fluid-walk.svg"
+    },
+    "run": {
+      "file": "cloudling-fluid-run.svg"
+    },
+    "jump": {
+      "file": "cloudling-fluid-jump.svg",
+      "duration": 840
+    },
+    "fall": {
+      "file": "cloudling-fluid-fall.svg"
+    },
+    "wave": {
+      "file": "cloudling-fluid-wave.svg",
+      "duration": 1500
+    },
+    "perch": {
+      "file": "cloudling-fluid-idle.svg"
+    },
+    "look": {
+      "up": "cloudling-fluid-look-up.svg",
+      "upRight": "cloudling-fluid-look-upRight.svg",
+      "right": "cloudling-fluid-look-right.svg",
+      "downRight": "cloudling-fluid-look-downRight.svg",
+      "down": "cloudling-fluid-look-down.svg",
+      "downLeft": "cloudling-fluid-look-downLeft.svg",
+      "left": "cloudling-fluid-look-left.svg",
+      "upLeft": "cloudling-fluid-look-upLeft.svg"
+    }
+  },
+  "objectScale": {
+    "widthRatio": 0.7733,
+    "heightRatio": 0.7733,
+    "offsetX": 0.1133,
+    "offsetY": 0,
+    "objBottom": -0.0119,
+    "imgBottom": -0.0119
+  }
+}

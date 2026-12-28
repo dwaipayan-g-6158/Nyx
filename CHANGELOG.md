@@ -4,6 +4,9 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+### Added
+- **Five more jointed pets**: Calico Fluid, Cloudling Fluid, Cybercat Fluid, Dream Girl Fluid and Sporty Split Fluid. Like Pip, each is one drawing that moves from pose to pose. They are new drawings and stand in the list beside the pets they are drawn after, which are unchanged.
+
 ### Changed
 - Pets made of pictures, downloaded ones included, follow their own movement: they lean into their way, lean back as they brake, stretch in a leap or a drop, and land softly instead of snapping back. Walk art of downloaded pets steps faster the faster the pet travels; animated picture files (Calico, Cybercat) cannot change their speed.
 - Settings > Reduce motion also stops this and Pip's own movement.

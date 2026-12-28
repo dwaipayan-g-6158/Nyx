@@ -43,6 +43,7 @@ function initWithConfig(cfg) {
   _trustedScriptedSvgFiles = new Set(Array.isArray(tc.trustedScriptedSvgFiles) ? tc.trustedScriptedSvgFiles : []);
   _forceSvgObjectChannel = !!(tc.rendering && tc.rendering.svgChannel === "object");
   _rigPoses = (tc.rendering && tc.rendering.rigPoses) || null;
+  _rigSkin = (tc.rendering && tc.rendering.rigSkin) || null;
   _walkFiles = tc.walkFiles || [];
   _imgCacheBustSeq = 0;
   _miniViewBox = tc.miniModeViewBox || null;
@@ -365,6 +366,7 @@ let _eyeTrackingStates;
 let _trustedScriptedSvgFiles = new Set();
 let _forceSvgObjectChannel = false;
 let _rigPoses = null; // file -> pose, for a jointed pet
+let _rigSkin = null; // which character it is; Pip without
 let _walkFiles = []; // art of steps being taken
 let lessMotion = false; // the Reduce motion setting; the system's own is asked each time
 let petRig = null; // that pet's body while its drawing is on screen
@@ -729,6 +731,7 @@ function attachPetRig(el, file) {
   if (typeof NyxPetRig === "undefined" || !_rigPoses || !_rigPoses[file] || el.tagName !== "OBJECT" || !el.contentDocument) return;
   petRig = NyxPetRig.createRig({
     doc: el.contentDocument,
+    skin: _rigSkin && typeof NyxPetSkins !== "undefined" ? NyxPetSkins[_rigSkin] : undefined,
     pose: _rigPoses[file],
     where: () => ({
       x: miniLeftFlip ? -window.screenX : window.screenX,

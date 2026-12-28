@@ -16,8 +16,6 @@
   const VIEW = 200; // the drawing is 200 x 200 units
   const CX = 100;
   const GROUND = 184;
-  const HIP = 27; // hip height over the ground, standing
-  const SHIN = 17;
   const STEP_S = 0.17; // a small step into a standing pose
   const SUBSTEP_S = 1 / 240;
   const TELEPORT_PX = 300; // a jump this far in one frame is a placement, not a movement
@@ -280,27 +278,36 @@
   const LEAF = "#56b87c";
   const LEAF_DARK = "#35905e";
 
-  const limb = (id, skin) => `<g id="${id}"><path id="${id}-ink" fill="none" stroke="${INK}" stroke-width="13" stroke-linecap="round"/><path id="${id}-skin" fill="none" stroke="${skin}" stroke-width="7.6" stroke-linecap="round"/></g>`;
-  const boot = (id) => `<path id="${id}" fill="${RED_DARK}" stroke="${INK}" stroke-width="2.8" stroke-linejoin="round"/>`;
-  const line = (id, width) => `<path id="${id}" fill="none" stroke="${INK}" stroke-width="${width}" stroke-linecap="round"/>`;
+  const limb = (id, skin, ink = INK, width = 7.6) => `<g id="${id}"><path id="${id}-ink" fill="none" stroke="${ink}" stroke-width="${n2(width + 5.4)}" stroke-linecap="round"/><path id="${id}-skin" fill="none" stroke="${skin}" stroke-width="${width}" stroke-linecap="round"/></g>`;
+  const boot = (id, fill = RED_DARK, ink = INK) => `<path id="${id}" fill="${fill}" stroke="${ink}" stroke-width="2.8" stroke-linejoin="round"/>`;
+  const line = (id, width, ink = INK) => `<path id="${id}" fill="none" stroke="${ink}" stroke-width="${width}" stroke-linecap="round"/>`;
   const eye = (id) => `<g id="${id}"><ellipse rx="5" ry="7" fill="${INK}"/><circle cx="1.6" cy="-2.6" r="1.9" fill="#fff"/></g>`;
-  const PARTS = `<ellipse id="shadow" cx="100" cy="186" ry="4" fill="#1c1420"/>
+  // What a pet holds or has about it, the same for every character.
+  const PROPS = {
+    shadow: `<ellipse id="shadow" cx="100" cy="186" ry="4" fill="#1c1420"/>`,
+    broom: `<g id="broom"><path d="M0-34L0 24" stroke="${INK}" stroke-width="6.5" stroke-linecap="round"/><path d="M0-34L0 24" stroke="#c58b57" stroke-width="3.2" stroke-linecap="round"/><path d="M-6 22L6 22L11 38L-11 38Z" fill="#f2c14e" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/></g>`,
+    box: `<g id="box"><rect x="-17" y="-15" width="34" height="25" rx="2.5" fill="#d9a066" stroke="${INK}" stroke-width="2.8"/><path d="M-4-15H4V-6H-4Z" fill="#f4dcb8"/></g>`,
+    laptop: `<g id="laptop"><path d="M-19-13H19L22 7H-22Z" fill="#c9ccd6" stroke="${INK}" stroke-width="2.8" stroke-linejoin="round"/><circle cy="-3" r="3" fill="${RED}"/></g>`,
+    balls: `<g id="balls"><circle id="ball-0" r="6" fill="${RED}" stroke="${INK}" stroke-width="2.4"/><circle id="ball-1" r="6" fill="#f2c14e" stroke="${INK}" stroke-width="2.4"/><circle id="ball-2" r="6" fill="${LEAF}" stroke="${INK}" stroke-width="2.4"/></g>`,
+    zzz: `<g id="zzz" fill="none" stroke="#8b93b8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path id="z-0" d="M-4-4H4L-4 4H4"/><path id="z-1" d="M-4-4H4L-4 4H4"/></g>`,
+  };
+  const PARTS = `${PROPS.shadow}
 <path id="scarf-tail" fill="${RED_DARK}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/>
 ${limb("arm-l-back", SHADE)}${limb("arm-r-back", SHADE)}
 ${limb("leg-l", SHADE)}${limb("leg-r", SHADE)}${boot("boot-l")}${boot("boot-r")}
 <g id="torso"><path d="M-17-34C-24-22-27-6-20 3C-13 10 13 10 20 3C27-6 24-22 17-34Z" fill="${SKIN}" stroke="${INK}" stroke-width="3"/><path id="belly" d="M-12 4C-4 7 13 7 18 1C24-7 21-18 18-24C19-10 8 1-12 4Z" fill="${SHADE}"/></g>
-<g id="broom"><path d="M0-34L0 24" stroke="${INK}" stroke-width="6.5" stroke-linecap="round"/><path d="M0-34L0 24" stroke="#c58b57" stroke-width="3.2" stroke-linecap="round"/><path d="M-6 22L6 22L11 38L-11 38Z" fill="#f2c14e" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/></g>
+${PROPS.broom}
 <g id="head"><path id="stem" fill="none" stroke="${LEAF_DARK}" stroke-width="4" stroke-linecap="round"/><path id="leaf-a" fill="${LEAF}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/><path id="leaf-b" fill="${LEAF_DARK}" stroke="${INK}" stroke-width="2.6" stroke-linejoin="round"/>
 <path d="M-37-28C-38-50-21-62 0-62C21-62 38-50 37-28C36-8 20 1 0 1C-20 1-36-8-37-28Z" fill="${SKIN}" stroke="${INK}" stroke-width="3"/><path id="jaw" d="M-24-6C-8 0 26-1 33-26C35-8 20-1 0-1C-10-1-18-3-24-6Z" fill="${SHADE}"/>
 <g id="face"><ellipse id="cheek-l" cy="-15" rx="6" ry="3.6" fill="#ffab98"/><ellipse id="cheek-r" cy="-15" rx="6" ry="3.6" fill="#ffab98"/>
 ${eye("eye-l")}${eye("eye-r")}${line("brow-l", 2.4)}${line("brow-r", 2.4)}
 <path id="mouth" fill="#c8434a" stroke="${INK}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></g></g>
 <path id="scarf" fill="${RED}" stroke="${INK}" stroke-width="2.8" stroke-linejoin="round"/>
-<g id="box"><rect x="-17" y="-15" width="34" height="25" rx="2.5" fill="#d9a066" stroke="${INK}" stroke-width="2.8"/><path d="M-4-15H4V-6H-4Z" fill="#f4dcb8"/></g>
-<g id="laptop"><path d="M-19-13H19L22 7H-22Z" fill="#c9ccd6" stroke="${INK}" stroke-width="2.8" stroke-linejoin="round"/><circle cy="-3" r="3" fill="${RED}"/></g>
+${PROPS.box}
+${PROPS.laptop}
 ${limb("arm-l-front", SKIN)}${limb("arm-r-front", SKIN)}
-<g id="balls"><circle id="ball-0" r="6" fill="${RED}" stroke="${INK}" stroke-width="2.4"/><circle id="ball-1" r="6" fill="#f2c14e" stroke="${INK}" stroke-width="2.4"/><circle id="ball-2" r="6" fill="${LEAF}" stroke="${INK}" stroke-width="2.4"/></g>
-<g id="zzz" fill="none" stroke="#8b93b8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path id="z-0" d="M-4-4H4L-4 4H4"/><path id="z-1" d="M-4-4H4L-4 4H4"/></g>`;
+${PROPS.balls}
+${PROPS.zzz}`;
 
   const at = (x, y) => n2(x) + " " + n2(y);
 
@@ -322,105 +329,116 @@ ${limb("arm-l-front", SKIN)}${limb("arm-r-front", SKIN)}
     return `M${at(x, y)}Q${at(mid.x + side.x, mid.y + side.y)} ${at(tip.x, tip.y)}Q${at(mid.x - side.x, mid.y - side.y)} ${at(x, y)}Z`;
   }
 
-  function draw(s) {
-    const out = {};
-    const set = (id, attrs) => { out[id] = attrs; };
-    const turn = clamp(s.facing, -1.1, 1.1);
-    const side = Math.cos(rad(turn * 68)); // how much of the front is seen
-    const sx = 1 + s.squash * 0.75;
-    const sy = 1 - s.squash;
-    const hip = { x: CX, y: GROUND - HIP + s.drop + s.crouch + s.squash * 24 - s.bob + s.breath * 0.4 };
-    hip.y = Math.min(hip.y, GROUND - 7);
-    const a = rad(s.bend);
-    // Body units -> drawing units.
-    const body = (x, y) => ({
-      x: hip.x + x * sx * Math.cos(a) - y * sy * Math.sin(a),
-      y: hip.y + x * sx * Math.sin(a) + y * sy * Math.cos(a),
-    });
-    const onBody = `translate(${at(hip.x, hip.y)}) rotate(${n2(s.bend)}) scale(${n2(sx)} ${n2(sy)})`;
-    set("torso", { transform: onBody });
-    set("belly", { transform: turn < 0 ? "scale(-1 1)" : "scale(1 1)", opacity: n2(0.35 + Math.abs(turn) * 0.65) });
-
-    ["l", "r"].forEach((k, i) => {
-      const foot = s.feet[i];
-      const f = { x: CX + foot.x, y: GROUND - 5 - foot.h };
-      const h = body((i ? 9 : -9) * side, 0);
-      const dist = Math.hypot(f.x - h.x, f.y - h.y);
-      const bend = Math.sqrt(Math.max(0, SHIN * SHIN - (dist * dist) / 4));
-      const way = turn * 0.95 + (i ? 1 : -1) * (1 - Math.min(1, Math.abs(turn)));
-      const knee = { x: (h.x + f.x) / 2 + way * bend * 1.2, y: (h.y + f.y) / 2 - bend * 0.15 };
-      const d = `M${at(h.x, h.y)}Q${at(knee.x, knee.y)} ${at(f.x, f.y - 2)}`;
-      set("leg-" + k + "-ink", { d });
-      set("leg-" + k + "-skin", { d });
-      const toe = turn * 4;
-      const pitch = foot.down ? 0 : clamp(foot.h * 2.2, 0, 28) * turn * (foot.x * turn < 0 ? 1 : -0.5);
-      set("boot-" + k, {
-        d: `M${n2(-9 + Math.min(0, toe))} 5Q${n2(-10 + Math.min(0, toe * 1.3))}-7 0-7Q${n2(10 + Math.max(0, toe * 1.3))}-7 ${n2(9 + Math.max(0, toe))} 5Z`,
-        transform: `translate(${at(f.x, f.y)}) rotate(${n2(pitch)})`,
-      });
-    });
-
-    const swing = Math.sin(s.phase * TAU + 0.6) * s.going * lerp(13, 21, s.running);
-    ["l", "r"].forEach((k, i) => {
-      const sign = i ? 1 : -1;
-      const shoulder = body(sign * 19 * side, -27);
-      const restX = s[k + "hx"] * lerp(1, 0.7, Math.abs(turn));
-      const walkX = sign * 17 * side + sign * swing + turn * 5 * s.running;
-      const walkY = lerp(-7, -19, s.running) - Math.abs(swing) * 0.25;
-      const hand = body(lerp(restX, walkX, s.going), lerp(s[k + "hy"], walkY, s.going));
-      const reach = Math.hypot(hand.x - shoulder.x, hand.y - shoulder.y);
-      const elbow = Math.sqrt(Math.max(0, 15 * 15 - (reach * reach) / 4));
-      const out1 = lerp(sign, -turn, s.going);
-      const d = `M${at(shoulder.x, shoulder.y)}Q${at((shoulder.x + hand.x) / 2 + out1 * elbow, (shoulder.y + hand.y) / 2 + elbow * 0.5)} ${at(hand.x, hand.y)}`;
-      const front = i ? turn < 0.12 : turn > -0.12; // the arm on the far side goes behind the body
-      for (const layer of ["back", "front"]) {
-        set("arm-" + k + "-" + layer, { display: (layer === "front") === front ? "inline" : "none" });
-        set("arm-" + k + "-" + layer + "-ink", { d });
-        set("arm-" + k + "-" + layer + "-skin", { d });
-      }
-      if (i) set("broom", { transform: `translate(${at(hand.x, hand.y)}) rotate(${n2(-12 - s.bend * 2)})`, opacity: n2(clamp(s.broom, 0, 1)) });
-    });
-
-    const neck = body(0, -36);
-    const headTurn = s.bend * 0.45 + s.tilt - Math.sin(s.phase * TAU * 2) * s.going * 1.6;
-    set("head", { transform: `translate(${at(neck.x + s.bend * 0.12, neck.y + s.nod + s.breath * 0.5 + s.squash * 5)}) rotate(${n2(headTurn)}) scale(${n2(1 + s.squash * 0.3)} ${n2(1 - s.squash * 0.35)})` });
-    set("jaw", { transform: turn < 0 ? "scale(-1 1)" : "scale(1 1)", opacity: n2(0.35 + Math.abs(turn) * 0.65) });
-    const fx = turn * 13 + s.lookX * 2.5;
-    set("face", { transform: `translate(${at(fx, s.lookY * 3)})` });
-    ["l", "r"].forEach((k, i) => {
-      const sign = i ? 1 : -1;
-      const near = 1 - Math.max(0, sign * turn) * 0.28; // the far eye is narrower
-      const ex = sign * (14 - Math.abs(turn) * 2.5) * (sign * turn > 0 ? 0.86 : 1);
-      set("eye-" + k, { transform: `translate(${at(ex + s.lookX * 2, -27 + s.lookY * 2)}) scale(${n2(near)} ${n2(clamp(s.eye, 0.08, 1.25))})` });
-      set("cheek-" + k, { cx: n2(sign * 23 * (sign * turn > 0 ? 0.8 : 1)), opacity: n2(clamp(0.85 - Math.max(0, sign * turn) * 0.35, 0, 1)) });
-      set("brow-" + k, { d: `M${at(ex - sign * 5, -40 - s.brow * 2)}L${at(ex + sign * 5, -39 + s.brow * 1.5)}`, opacity: n2(clamp(s.brow, 0, 1)) });
-    });
-    const open = clamp(s.mouth, 0, 1);
-    const corner = -14 - s.smile * 0.8;
-    set("mouth", { d: `M-6 ${n2(corner)}Q0 ${n2(corner + s.smile * 5 + open * 9)} 6 ${n2(corner)}Q0 ${n2(corner + s.smile * 5 * (1 - open))}-6 ${n2(corner)}Z` });
-
-    const bud = { x: Math.sin(rad(s.leaf * 0.7)) * 11, y: -61 - Math.cos(rad(s.leaf * 0.7)) * 11 };
-    set("stem", { d: `M0 -61Q${at(0, -67)} ${at(bud.x, bud.y)}` });
-    set("leaf-a", { d: leafPath(bud.x, bud.y, 48 + s.leafTip, 23, 8) });
-    set("leaf-b", { d: leafPath(bud.x, bud.y, -46 + s.leafTip * 0.85, 18, 7) });
-
-    set("scarf", {
-      transform: onBody,
-      d: "M-21-37C-12-29 12-29 21-37C25-33 24-27 19-24C8-18-8-18-19-24C-24-27-25-33-21-37Z",
-    });
-    const tail = [{ x: turn * -9 - (1 - Math.abs(turn)) * 12, y: -30 }, ...s.scarf].map((q) => ({ x: hip.x + q.x + s.bend * 0.3, y: hip.y + q.y }));
-    const edge = (sign) => tail.map((q, i) => {
-      const before = tail[Math.max(0, i - 1)];
-      const after = tail[Math.min(tail.length - 1, i + 1)];
+  // A tapered band along points, `from` wide at its start and `to` at its end.
+  function ribbon(points, from, to) {
+    const edge = (sign) => points.map((q, i) => {
+      const before = points[Math.max(0, i - 1)];
+      const after = points[Math.min(points.length - 1, i + 1)];
       const len = Math.hypot(after.x - before.x, after.y - before.y) || 1;
-      const w = lerp(4, 7, i / (tail.length - 1)) * sign;
+      const w = lerp(from, to, i / (points.length - 1)) * sign;
       return { x: q.x - ((after.y - before.y) / len) * w, y: q.y + ((after.x - before.x) / len) * w };
     });
-    set("scarf-tail", { d: curve(edge(1)) + "L" + curve(edge(-1).reverse()).slice(1) + "Z" });
+    return curve(edge(1)) + "L" + curve(edge(-1).reverse()).slice(1) + "Z";
+  }
 
-    const lap = body(0, -4);
+  // How a character that stands on two legs is built, in drawing units. Pip's own measures are the ones to start from.
+  const BUILD = Object.freeze({
+    hip: 27, shin: 17, hipX: 9, shoulderX: 19, shoulderY: -27, arm: 15, neckY: -36, boot: 1, bow: 1,
+    face: Object.freeze({ shift: 13, eyeX: 14, eyeY: -27, cheekX: 23, browY: -40, mouthY: -14 }),
+  });
+
+  // Everything a two-legged character shares: torso, legs, arms, head, face and what it holds. own(s, tools) adds the rest.
+  function createBiped(build, own) {
+    const b = { ...BUILD, ...build, face: { ...BUILD.face, ...(build.face || {}) } };
+    const bends = b.hip / BUILD.hip; // a longer leg folds further
+    const long = b.shoulderY / BUILD.shoulderY;
+    return function draw(s) {
+      const out = {};
+      const set = (id, attrs) => { out[id] = attrs; };
+      const turn = clamp(s.facing, -1.1, 1.1);
+      const side = Math.cos(rad(turn * 68)); // how much of the front is seen
+      const sx = 1 + s.squash * 0.75;
+      const sy = 1 - s.squash;
+      const hip = { x: CX, y: GROUND - b.hip + (s.drop + s.crouch) * bends + s.squash * 24 - s.bob + s.breath * 0.4 };
+      hip.y = Math.min(hip.y, GROUND - 7);
+      const a = rad(s.bend);
+      // Body units -> drawing units.
+      const body = (x, y) => ({
+        x: hip.x + x * sx * Math.cos(a) - y * sy * Math.sin(a),
+        y: hip.y + x * sx * Math.sin(a) + y * sy * Math.cos(a),
+      });
+      const onBody = `translate(${at(hip.x, hip.y)}) rotate(${n2(s.bend)}) scale(${n2(sx)} ${n2(sy)})`;
+      set("torso", { transform: onBody });
+
+      const limbs = {}; // where each hand is, and the line of each leg
+      ["l", "r"].forEach((k, i) => {
+        const foot = s.feet[i];
+        const f = { x: CX + foot.x, y: GROUND - 5 - foot.h };
+        const h = body((i ? b.hipX : -b.hipX) * side, 0);
+        const dist = Math.hypot(f.x - h.x, f.y - h.y);
+        const bend = Math.sqrt(Math.max(0, b.shin * b.shin - (dist * dist) / 4));
+        const way = turn * 0.95 + (i ? 1 : -1) * (1 - Math.min(1, Math.abs(turn))) * b.bow;
+        const knee = { x: (h.x + f.x) / 2 + way * bend * 1.2, y: (h.y + f.y) / 2 - bend * 0.15 };
+        const d = `M${at(h.x, h.y)}Q${at(knee.x, knee.y)} ${at(f.x, f.y - 2)}`;
+        limbs["leg-" + k] = d;
+        set("leg-" + k + "-ink", { d });
+        set("leg-" + k + "-skin", { d });
+        const toe = turn * 4;
+        const pitch = foot.down ? 0 : clamp(foot.h * 2.2, 0, 28) * turn * (foot.x * turn < 0 ? 1 : -0.5);
+        set("boot-" + k, {
+          d: `M${n2(-9 + Math.min(0, toe))} 5Q${n2(-10 + Math.min(0, toe * 1.3))}-7 0-7Q${n2(10 + Math.max(0, toe * 1.3))}-7 ${n2(9 + Math.max(0, toe))} 5Z`,
+          transform: `translate(${at(f.x, f.y)}) rotate(${n2(pitch)})` + (b.boot === 1 ? "" : ` translate(0 ${n2(5 - 5 * b.boot)}) scale(${b.boot})`),
+        });
+      });
+
+      const swing = Math.sin(s.phase * TAU + 0.6) * s.going * lerp(13, 21, s.running);
+      ["l", "r"].forEach((k, i) => {
+        const sign = i ? 1 : -1;
+        const shoulder = body(sign * b.shoulderX * side, b.shoulderY);
+        const restX = s[k + "hx"] * lerp(1, 0.7, Math.abs(turn));
+        const walkX = sign * (b.shoulderX - 2) * side + sign * swing + turn * 5 * s.running;
+        const walkY = lerp(-7, -19, s.running) - Math.abs(swing) * 0.25;
+        const hand = body(lerp(restX, walkX, s.going), lerp(s[k + "hy"], walkY, s.going) * long);
+        limbs["hand-" + k] = hand;
+        const reach = Math.hypot(hand.x - shoulder.x, hand.y - shoulder.y);
+        const elbow = Math.sqrt(Math.max(0, b.arm * b.arm - (reach * reach) / 4));
+        const out1 = lerp(sign, -turn, s.going);
+        const d = `M${at(shoulder.x, shoulder.y)}Q${at((shoulder.x + hand.x) / 2 + out1 * elbow, (shoulder.y + hand.y) / 2 + elbow * 0.5)} ${at(hand.x, hand.y)}`;
+        const front = i ? turn < 0.12 : turn > -0.12; // the arm on the far side goes behind the body
+        for (const layer of ["back", "front"]) {
+          set("arm-" + k + "-" + layer, { display: (layer === "front") === front ? "inline" : "none" });
+          set("arm-" + k + "-" + layer + "-ink", { d });
+          set("arm-" + k + "-" + layer + "-skin", { d });
+        }
+        if (i) set("broom", { transform: `translate(${at(hand.x, hand.y)}) rotate(${n2(-12 - s.bend * 2)})`, opacity: n2(clamp(s.broom, 0, 1)) });
+      });
+
+      const neck = body(0, b.neckY);
+      const headTurn = s.bend * 0.45 + s.tilt - Math.sin(s.phase * TAU * 2) * s.going * 1.6;
+      const headAt = { x: neck.x + s.bend * 0.12, y: neck.y + s.nod + s.breath * 0.5 + s.squash * 5 };
+      set("head", { transform: `translate(${at(headAt.x, headAt.y)}) rotate(${n2(headTurn)}) scale(${n2(1 + s.squash * 0.3)} ${n2(1 - s.squash * 0.35)})` });
+      const face = b.face;
+      set("face", { transform: `translate(${at(turn * face.shift + s.lookX * 2.5, s.lookY * 3)})` });
+      ["l", "r"].forEach((k, i) => {
+        const sign = i ? 1 : -1;
+        const near = 1 - Math.max(0, sign * turn) * 0.28; // the far eye is narrower
+        const ex = sign * (face.eyeX - Math.abs(turn) * 2.5) * (sign * turn > 0 ? 0.86 : 1);
+        set("eye-" + k, { transform: `translate(${at(ex + s.lookX * 2, face.eyeY + s.lookY * 2)}) scale(${n2(near)} ${n2(clamp(s.eye, 0.08, 1.25))})` });
+        set("cheek-" + k, { cx: n2(sign * face.cheekX * (sign * turn > 0 ? 0.8 : 1)), opacity: n2(clamp(0.85 - Math.max(0, sign * turn) * 0.35, 0, 1)) });
+        set("brow-" + k, { d: `M${at(ex - sign * 5, face.browY - s.brow * 2)}L${at(ex + sign * 5, face.browY + 1 + s.brow * 1.5)}`, opacity: n2(clamp(s.brow, 0, 1)) });
+      });
+      const open = clamp(s.mouth, 0, 1);
+      const corner = face.mouthY - s.smile * 0.8;
+      set("mouth", { d: `M-6 ${n2(corner)}Q0 ${n2(corner + s.smile * 5 + open * 9)} 6 ${n2(corner)}Q0 ${n2(corner + s.smile * 5 * (1 - open))}-6 ${n2(corner)}Z` });
+
+      drawProps(s, set, body(0, -4), body(0, -15));
+      own(s, { set, turn, side, hip, body, onBody, headAt, limbs, open, corner });
+      return out;
+    };
+  }
+
+  function drawProps(s, set, lap, held) {
     set("laptop", { transform: `translate(${at(lap.x, lap.y + (1 - s.laptop) * 14)})`, opacity: n2(clamp(s.laptop, 0, 1)) });
-    const held = body(0, -15);
     set("box", { transform: `translate(${at(held.x, held.y)}) rotate(${n2(s.bend)})`, opacity: n2(clamp(s.box, 0, 1)) });
     set("balls", { opacity: n2(clamp(s.balls, 0, 1)) });
     for (let i = 0; i < 3; i++) {
@@ -434,20 +452,38 @@ ${limb("arm-l-front", SKIN)}${limb("arm-r-front", SKIN)}
     }
     const up = (s.feet[0].h + s.feet[1].h) / 2;
     set("shadow", { rx: n2(clamp(29 - up * 0.5 + s.squash * 20, 12, 40)), opacity: s.pose === "jump" || s.pose === "fall" || s.pose === "hang" ? 0 : 0.16 });
-    return out;
   }
 
+  // Pip: the sprout on its head and the scarf.
+  const draw = createBiped({}, (s, { set, turn, hip, onBody }) => {
+    const shaded = { transform: turn < 0 ? "scale(-1 1)" : "scale(1 1)", opacity: n2(0.35 + Math.abs(turn) * 0.65) };
+    set("belly", shaded);
+    set("jaw", shaded);
+    const bud = { x: Math.sin(rad(s.leaf * 0.7)) * 11, y: -61 - Math.cos(rad(s.leaf * 0.7)) * 11 };
+    set("stem", { d: `M0 -61Q${at(0, -67)} ${at(bud.x, bud.y)}` });
+    set("leaf-a", { d: leafPath(bud.x, bud.y, 48 + s.leafTip, 23, 8) });
+    set("leaf-b", { d: leafPath(bud.x, bud.y, -46 + s.leafTip * 0.85, 18, 7) });
+    set("scarf", {
+      transform: onBody,
+      d: "M-21-37C-12-29 12-29 21-37C25-33 24-27 19-24C8-18-8-18-19-24C-24-27-25-33-21-37Z",
+    });
+    const tail = [{ x: turn * -9 - (1 - Math.abs(turn)) * 12, y: -30 }, ...s.scarf].map((q) => ({ x: hip.x + q.x + s.bend * 0.3, y: hip.y + q.y }));
+    set("scarf-tail", { d: ribbon(tail, 4, 7) });
+  });
+  const PIP = Object.freeze({ parts: PARTS, draw });
+
   // One pose as a file: the live drawing starts from it, and the Settings cards show it as it is.
-  function poseSvg(pose) {
+  function poseSvg(pose, skin = PIP) {
     const body = createBody({ pose, random: () => 0.5 });
-    const parts = draw(body.settle());
-    const drawn = PARTS.replace(/ id="([^"]+)"/g, (whole, id) => whole + Object.entries(parts[id] || {}).map(([k, v]) => ` ${k}="${v}"`).join(""));
+    const parts = skin.draw(body.settle());
+    const drawn = skin.parts.replace(/ id="([^"]+)"/g, (whole, id) => whole + Object.entries(parts[id] || {}).map(([k, v]) => ` ${k}="${v}"`).join(""));
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${VIEW} ${VIEW}">\n${drawn}\n</svg>\n`;
   }
 
   // Runs the body on a loaded drawing. where(): the window's place on screen and the size of the drawing in px.
   function createRig(d) {
     const { doc, where, requestFrame, cancelFrame, now } = d;
+    const skin = d.skin || PIP;
     const reducedMotion = d.reducedMotion || (() => false);
     const body = createBody({ pose: d.pose, random: d.random });
     const nodes = {};
@@ -459,7 +495,7 @@ ${limb("arm-l-front", SKIN)}${limb("arm-r-front", SKIN)}
     let place = null;
 
     function paint(s) {
-      const parts = draw(s);
+      const parts = skin.draw(s);
       for (const id of Object.keys(parts)) {
         const node = nodes[id] || (nodes[id] = doc.getElementById(id));
         if (!node) continue;
@@ -507,7 +543,10 @@ ${limb("arm-l-front", SKIN)}${limb("arm-r-front", SKIN)}
     };
   }
 
-  const api = { createBody, createRig, draw, poseSvg, POSE_NAMES: Object.freeze(Object.keys(POSES)), VIEW };
+  const api = {
+    createBody, createRig, draw, poseSvg, POSE_NAMES: Object.freeze(Object.keys(POSES)), VIEW,
+    kit: { createBiped, drawProps, ribbon, limb, boot, line, at, n2, clamp, lerp, rad, PROPS, CX, GROUND }, // for the other characters (nyx-pet-skins.js)
+  };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   if (root) root.NyxPetRig = api;
 })(typeof globalThis !== "undefined" ? globalThis : null);

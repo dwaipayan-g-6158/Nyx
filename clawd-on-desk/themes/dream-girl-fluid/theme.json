@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "name": "Dream Girl Fluid",
+  "author": "Nyx",
+  "version": "1.0.0",
+  "description": "A small cartoon woman with long blond hair and a beige trouser suit, one jointed figure whose hair swings as she moves.",
+  "preview": "dream-girl-fluid-idle.svg",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 200
+  },
+  "layout": {
+    "contentBox": {
+      "x": 64,
+      "y": 40,
+      "width": 74,
+      "height": 144
+    }
+  },
+  "eyeTracking": {
+    "enabled": false,
+    "states": []
+  },
+  "rendering": {
+    "svgChannel": "object",
+    "rigPoses": {
+      "dream-girl-fluid-idle.svg": "idle",
+      "dream-girl-fluid-walk.svg": "walk",
+      "dream-girl-fluid-run.svg": "run",
+      "dream-girl-fluid-jump.svg": "jump",
+      "dream-girl-fluid-fall.svg": "fall",
+      "dream-girl-fluid-sit.svg": "sit",
+      "dream-girl-fluid-wave.svg": "wave",
+      "dream-girl-fluid-cheer.svg": "cheer",
+      "dream-girl-fluid-alert.svg": "alert",
+      "dream-girl-fluid-sad.svg": "sad",
+      "dream-girl-fluid-think.svg": "think",
+      "dream-girl-fluid-work.svg": "work",
+      "dream-girl-fluid-juggle.svg": "juggle",
+      "dream-girl-fluid-carry.svg": "carry",
+      "dream-girl-fluid-sweep.svg": "sweep",
+      "dream-girl-fluid-sleep.svg": "sleep",
+      "dream-girl-fluid-hang.svg": "hang",
+      "dream-girl-fluid-look-up.svg": "look-up",
+      "dream-girl-fluid-look-upRight.svg": "look-upRight",
+      "dream-girl-fluid-look-right.svg": "look-right",
+      "dream-girl-fluid-look-downRight.svg": "look-downRight",
+      "dream-girl-fluid-look-down.svg": "look-down",
+      "dream-girl-fluid-look-downLeft.svg": "look-downLeft",
+      "dream-girl-fluid-look-left.svg": "look-left",
+      "dream-girl-fluid-look-upLeft.svg": "look-upLeft"
+    },
+    "rigSkin": "dream-girl-fluid"
+  },
+  "states": {
+    "idle": [
+      "dream-girl-fluid-idle.svg"
+    ],
+    "thinking": [
+      "dream-girl-fluid-think.svg"
+    ],
+    "working": [
+      "dream-girl-fluid-work.svg"
+    ],
+    "juggling": [
+      "dream-girl-fluid-juggle.svg"
+    ],
+    "sweeping": [
+      "dream-girl-fluid-sweep.svg"
+    ],
+    "carrying": [
+      "dream-girl-fluid-carry.svg"
+    ],
+    "notification": [
+      "dream-girl-fluid-alert.svg"
+    ],
+    "attention": [
+      "dream-girl-fluid-cheer.svg"
+    ],
+    "error": [
+      "dream-girl-fluid-sad.svg"
+    ],
+    "sleeping": [
+      "dream-girl-fluid-sleep.svg"
+    ],
+    "roam": [
+      "dream-girl-fluid-walk.svg"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "direct"
+  },
+  "idleAnimations": [
+    {
+      "file": "dream-girl-fluid-wave.svg",
+      "duration": 2600
+    },
+    {
+      "file": "dream-girl-fluid-sit.svg",
+      "duration": 6000
+    }
+  ],
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "dream-girl-fluid-carry.svg"
+    },
+    {
+      "minSessions": 2,
+      "file": "dream-girl-fluid-juggle.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "dream-girl-fluid-work.svg"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 1,
+      "file": "dream-girl-fluid-juggle.svg"
+    }
+  ],
+  "hitBoxes": {
+    "default": {
+      "x": 64,
+      "y": 40,
+      "w": 74,
+      "h": 144
+    },
+    "sleeping": {
+      "x": 64,
+      "y": 60,
+      "w": 74,
+      "h": 124
+    },
+    "wide": {
+      "x": 54,
+      "y": 40,
+      "w": 94,
+      "h": 144
+    }
+  },
+  "wideHitboxFiles": [
+    "dream-girl-fluid-cheer.svg",
+    "dream-girl-fluid-wave.svg",
+    "dream-girl-fluid-alert.svg",
+    "dream-girl-fluid-juggle.svg"
+  ],
+  "sleepingHitboxFiles": [
+    "dream-girl-fluid-sleep.svg"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "dream-girl-fluid-hang.svg"
+    },
+    "clickLeft": {
+      "file": "dream-girl-fluid-wave.svg",
+      "duration": 1500
+    },
+    "clickRight": {
+      "file": "dream-girl-fluid-wave.svg",
+      "duration": 1500
+    },
+    "double": {
+      "files": [
+        "dream-girl-fluid-cheer.svg"
+      ],
+      "duration": 1800
+    },
+    "annoyed": {
+      "file": "dream-girl-fluid-sad.svg",
+      "duration": 1800
+    }
+  },
+  "miniMode": {
+    "supported": true,
+    "flipAssets": true,
+    "offsetRatio": 0.45,
+    "states": {
+      "mini-idle": [
+        "dream-girl-fluid-idle.svg"
+      ],
+      "mini-enter": [
+        "dream-girl-fluid-jump.svg"
+      ],
+      "mini-enter-sleep": [
+        "dream-girl-fluid-sleep.svg"
+      ],
+      "mini-crabwalk": [
+        "dream-girl-fluid-walk.svg"
+      ],
+      "mini-peek": [
+        "dream-girl-fluid-wave.svg"
+      ],
+      "mini-alert": [
+        "dream-girl-fluid-alert.svg"
+      ],
+      "mini-happy": [
+        "dream-girl-fluid-cheer.svg"
+      ],
+      "mini-sleep": [
+        "dream-girl-fluid-sleep.svg"
+      ],
+      "mini-working": [
+        "dream-girl-fluid-work.svg"
+      ]
+    },
+    "timings": {
+      "minDisplay": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      },
+      "autoReturn": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      }
+    }
+  },
+  "moods": {
+    "idle": "dream-girl-fluid-idle.svg",
+    "reminder": "dream-girl-fluid-alert.svg",
+    "success": "dream-girl-fluid-cheer.svg",
+    "error": "dream-girl-fluid-sad.svg",
+    "confused": "dream-girl-fluid-sad.svg",
+    "listening": "dream-girl-fluid-look-up.svg",
+    "thinking": "dream-girl-fluid-think.svg",
+    "reading": "dream-girl-fluid-look-down.svg",
+    "sleeping": "dream-girl-fluid-sleep.svg",
+    "remembering": "dream-girl-fluid-think.svg",
+    "speaking": "dream-girl-fluid-idle.svg"
+  },
+  "movement": {
+    "walk": {
+      "file": "dream-girl-fluid-walk.svg"
+    },
+    "run": {
+      "file": "dream-girl-fluid-run.svg"
+    },
+    "jump": {
+      "file": "dream-girl-fluid-jump.svg",
+      "duration": 840
+    },
+    "fall": {
+      "file": "dream-girl-fluid-fall.svg"
+    },
+    "wave": {
+      "file": "dream-girl-fluid-wave.svg",
+      "duration": 1500
+    },
+    "perch": {
+      "file": "dream-girl-fluid-idle.svg"
+    },
+    "look": {
+      "up": "dream-girl-fluid-look-up.svg",
+      "upRight": "dream-girl-fluid-look-upRight.svg",
+      "right": "dream-girl-fluid-look-right.svg",
+      "downRight": "dream-girl-fluid-look-downRight.svg",
+      "down": "dream-girl-fluid-look-down.svg",
+      "downLeft": "dream-girl-fluid-look-downLeft.svg",
+      "left": "dream-girl-fluid-look-left.svg",
+      "upLeft": "dream-girl-fluid-look-upLeft.svg"
+    }
+  },
+  "objectScale": {
+    "widthRatio": 0.7733,
+    "heightRatio": 0.7733,
+    "offsetX": 0.1133,
+    "offsetY": 0,
+    "objBottom": -0.0119,
+    "imgBottom": -0.0119
+  }
+}

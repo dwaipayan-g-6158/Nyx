@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "name": "Cybercat Fluid",
+  "author": "Nyx",
+  "version": "1.0.0",
+  "description": "Cybercat drawn again as one jointed figure with smooth lines: visor, chest light and all, moving without swapping pictures.",
+  "preview": "cybercat-fluid-idle.svg",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 200
+  },
+  "layout": {
+    "contentBox": {
+      "x": 50,
+      "y": 38,
+      "width": 102,
+      "height": 146
+    }
+  },
+  "eyeTracking": {
+    "enabled": false,
+    "states": []
+  },
+  "rendering": {
+    "svgChannel": "object",
+    "rigPoses": {
+      "cybercat-fluid-idle.svg": "idle",
+      "cybercat-fluid-walk.svg": "walk",
+      "cybercat-fluid-run.svg": "run",
+      "cybercat-fluid-jump.svg": "jump",
+      "cybercat-fluid-fall.svg": "fall",
+      "cybercat-fluid-sit.svg": "sit",
+      "cybercat-fluid-wave.svg": "wave",
+      "cybercat-fluid-cheer.svg": "cheer",
+      "cybercat-fluid-alert.svg": "alert",
+      "cybercat-fluid-sad.svg": "sad",
+      "cybercat-fluid-think.svg": "think",
+      "cybercat-fluid-work.svg": "work",
+      "cybercat-fluid-juggle.svg": "juggle",
+      "cybercat-fluid-carry.svg": "carry",
+      "cybercat-fluid-sweep.svg": "sweep",
+      "cybercat-fluid-sleep.svg": "sleep",
+      "cybercat-fluid-hang.svg": "hang",
+      "cybercat-fluid-look-up.svg": "look-up",
+      "cybercat-fluid-look-upRight.svg": "look-upRight",
+      "cybercat-fluid-look-right.svg": "look-right",
+      "cybercat-fluid-look-downRight.svg": "look-downRight",
+      "cybercat-fluid-look-down.svg": "look-down",
+      "cybercat-fluid-look-downLeft.svg": "look-downLeft",
+      "cybercat-fluid-look-left.svg": "look-left",
+      "cybercat-fluid-look-upLeft.svg": "look-upLeft"
+    },
+    "rigSkin": "cybercat-fluid"
+  },
+  "states": {
+    "idle": [
+      "cybercat-fluid-idle.svg"
+    ],
+    "thinking": [
+      "cybercat-fluid-think.svg"
+    ],
+    "working": [
+      "cybercat-fluid-work.svg"
+    ],
+    "juggling": [
+      "cybercat-fluid-juggle.svg"
+    ],
+    "sweeping": [
+      "cybercat-fluid-sweep.svg"
+    ],
+    "carrying": [
+      "cybercat-fluid-carry.svg"
+    ],
+    "notification": [
+      "cybercat-fluid-alert.svg"
+    ],
+    "attention": [
+      "cybercat-fluid-cheer.svg"
+    ],
+    "error": [
+      "cybercat-fluid-sad.svg"
+    ],
+    "sleeping": [
+      "cybercat-fluid-sleep.svg"
+    ],
+    "roam": [
+      "cybercat-fluid-walk.svg"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "direct"
+  },
+  "idleAnimations": [
+    {
+      "file": "cybercat-fluid-wave.svg",
+      "duration": 2600
+    },
+    {
+      "file": "cybercat-fluid-sit.svg",
+      "duration": 6000
+    }
+  ],
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "cybercat-fluid-carry.svg"
+    },
+    {
+      "minSessions": 2,
+      "file": "cybercat-fluid-juggle.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "cybercat-fluid-work.svg"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 1,
+      "file": "cybercat-fluid-juggle.svg"
+    }
+  ],
+  "hitBoxes": {
+    "default": {
+      "x": 50,
+      "y": 38,
+      "w": 102,
+      "h": 146
+    },
+    "sleeping": {
+      "x": 50,
+      "y": 58,
+      "w": 102,
+      "h": 126
+    },
+    "wide": {
+      "x": 40,
+      "y": 38,
+      "w": 122,
+      "h": 146
+    }
+  },
+  "wideHitboxFiles": [
+    "cybercat-fluid-cheer.svg",
+    "cybercat-fluid-wave.svg",
+    "cybercat-fluid-alert.svg",
+    "cybercat-fluid-juggle.svg"
+  ],
+  "sleepingHitboxFiles": [
+    "cybercat-fluid-sleep.svg"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "cybercat-fluid-hang.svg"
+    },
+    "clickLeft": {
+      "file": "cybercat-fluid-wave.svg",
+      "duration": 1500
+    },
+    "clickRight": {
+      "file": "cybercat-fluid-wave.svg",
+      "duration": 1500
+    },
+    "double": {
+      "files": [
+        "cybercat-fluid-cheer.svg"
+      ],
+      "duration": 1800
+    },
+    "annoyed": {
+      "file": "cybercat-fluid-sad.svg",
+      "duration": 1800
+    }
+  },
+  "miniMode": {
+    "supported": true,
+    "flipAssets": true,
+    "offsetRatio": 0.45,
+    "states": {
+      "mini-idle": [
+        "cybercat-fluid-idle.svg"
+      ],
+      "mini-enter": [
+        "cybercat-fluid-jump.svg"
+      ],
+      "mini-enter-sleep": [
+        "cybercat-fluid-sleep.svg"
+      ],
+      "mini-crabwalk": [
+        "cybercat-fluid-walk.svg"
+      ],
+      "mini-peek": [
+        "cybercat-fluid-wave.svg"
+      ],
+      "mini-alert": [
+        "cybercat-fluid-alert.svg"
+      ],
+      "mini-happy": [
+        "cybercat-fluid-cheer.svg"
+      ],
+      "mini-sleep": [
+        "cybercat-fluid-sleep.svg"
+      ],
+      "mini-working": [
+        "cybercat-fluid-work.svg"
+      ]
+    },
+    "timings": {
+      "minDisplay": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      },
+      "autoReturn": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      }
+    }
+  },
+  "moods": {
+    "idle": "cybercat-fluid-idle.svg",
+    "reminder": "cybercat-fluid-alert.svg",
+    "success": "cybercat-fluid-cheer.svg",
+    "error": "cybercat-fluid-sad.svg",
+    "confused": "cybercat-fluid-sad.svg",
+    "listening": "cybercat-fluid-look-up.svg",
+    "thinking": "cybercat-fluid-think.svg",
+    "reading": "cybercat-fluid-look-down.svg",
+    "sleeping": "cybercat-fluid-sleep.svg",
+    "remembering": "cybercat-fluid-think.svg",
+    "speaking": "cybercat-fluid-idle.svg"
+  },
+  "movement": {
+    "walk": {
+      "file": "cybercat-fluid-walk.svg"
+    },
+    "run": {
+      "file": "cybercat-fluid-run.svg"
+    },
+    "jump": {
+      "file": "cybercat-fluid-jump.svg",
+      "duration": 840
+    },
+    "fall": {
+      "file": "cybercat-fluid-fall.svg"
+    },
+    "wave": {
+      "file": "cybercat-fluid-wave.svg",
+      "duration": 1500
+    },
+    "perch": {
+      "file": "cybercat-fluid-idle.svg"
+    },
+    "look": {
+      "up": "cybercat-fluid-look-up.svg",
+      "upRight": "cybercat-fluid-look-upRight.svg",
+      "right": "cybercat-fluid-look-right.svg",
+      "downRight": "cybercat-fluid-look-downRight.svg",
+      "down": "cybercat-fluid-look-down.svg",
+      "downLeft": "cybercat-fluid-look-downLeft.svg",
+      "left": "cybercat-fluid-look-left.svg",
+      "upLeft": "cybercat-fluid-look-upLeft.svg"
+    }
+  },
+  "objectScale": {
+    "widthRatio": 0.7733,
+    "heightRatio": 0.7733,
+    "offsetX": 0.1133,
+    "offsetY": 0,
+    "objBottom": -0.0119,
+    "imgBottom": -0.0119
+  }
+}

@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "name": "Calico Fluid",
+  "author": "Nyx",
+  "version": "1.0.0",
+  "description": "Calico drawn again as one jointed figure: it walks on its own feet and moves from pose to pose without swapping pictures.",
+  "preview": "calico-fluid-idle.svg",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 200
+  },
+  "layout": {
+    "contentBox": {
+      "x": 50,
+      "y": 38,
+      "width": 102,
+      "height": 146
+    }
+  },
+  "eyeTracking": {
+    "enabled": false,
+    "states": []
+  },
+  "rendering": {
+    "svgChannel": "object",
+    "rigPoses": {
+      "calico-fluid-idle.svg": "idle",
+      "calico-fluid-walk.svg": "walk",
+      "calico-fluid-run.svg": "run",
+      "calico-fluid-jump.svg": "jump",
+      "calico-fluid-fall.svg": "fall",
+      "calico-fluid-sit.svg": "sit",
+      "calico-fluid-wave.svg": "wave",
+      "calico-fluid-cheer.svg": "cheer",
+      "calico-fluid-alert.svg": "alert",
+      "calico-fluid-sad.svg": "sad",
+      "calico-fluid-think.svg": "think",
+      "calico-fluid-work.svg": "work",
+      "calico-fluid-juggle.svg": "juggle",
+      "calico-fluid-carry.svg": "carry",
+      "calico-fluid-sweep.svg": "sweep",
+      "calico-fluid-sleep.svg": "sleep",
+      "calico-fluid-hang.svg": "hang",
+      "calico-fluid-look-up.svg": "look-up",
+      "calico-fluid-look-upRight.svg": "look-upRight",
+      "calico-fluid-look-right.svg": "look-right",
+      "calico-fluid-look-downRight.svg": "look-downRight",
+      "calico-fluid-look-down.svg": "look-down",
+      "calico-fluid-look-downLeft.svg": "look-downLeft",
+      "calico-fluid-look-left.svg": "look-left",
+      "calico-fluid-look-upLeft.svg": "look-upLeft"
+    },
+    "rigSkin": "calico-fluid"
+  },
+  "states": {
+    "idle": [
+      "calico-fluid-idle.svg"
+    ],
+    "thinking": [
+      "calico-fluid-think.svg"
+    ],
+    "working": [
+      "calico-fluid-work.svg"
+    ],
+    "juggling": [
+      "calico-fluid-juggle.svg"
+    ],
+    "sweeping": [
+      "calico-fluid-sweep.svg"
+    ],
+    "carrying": [
+      "calico-fluid-carry.svg"
+    ],
+    "notification": [
+      "calico-fluid-alert.svg"
+    ],
+    "attention": [
+      "calico-fluid-cheer.svg"
+    ],
+    "error": [
+      "calico-fluid-sad.svg"
+    ],
+    "sleeping": [
+      "calico-fluid-sleep.svg"
+    ],
+    "roam": [
+      "calico-fluid-walk.svg"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "direct"
+  },
+  "idleAnimations": [
+    {
+      "file": "calico-fluid-wave.svg",
+      "duration": 2600
+    },
+    {
+      "file": "calico-fluid-sit.svg",
+      "duration": 6000
+    }
+  ],
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "calico-fluid-carry.svg"
+    },
+    {
+      "minSessions": 2,
+      "file": "calico-fluid-juggle.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "calico-fluid-work.svg"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 1,
+      "file": "calico-fluid-juggle.svg"
+    }
+  ],
+  "hitBoxes": {
+    "default": {
+      "x": 50,
+      "y": 38,
+      "w": 102,
+      "h": 146
+    },
+    "sleeping": {
+      "x": 50,
+      "y": 58,
+      "w": 102,
+      "h": 126
+    },
+    "wide": {
+      "x": 40,
+      "y": 38,
+      "w": 122,
+      "h": 146
+    }
+  },
+  "wideHitboxFiles": [
+    "calico-fluid-cheer.svg",
+    "calico-fluid-wave.svg",
+    "calico-fluid-alert.svg",
+    "calico-fluid-juggle.svg"
+  ],
+  "sleepingHitboxFiles": [
+    "calico-fluid-sleep.svg"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "calico-fluid-hang.svg"
+    },
+    "clickLeft": {
+      "file": "calico-fluid-wave.svg",
+      "duration": 1500
+    },
+    "clickRight": {
+      "file": "calico-fluid-wave.svg",
+      "duration": 1500
+    },
+    "double": {
+      "files": [
+        "calico-fluid-cheer.svg"
+      ],
+      "duration": 1800
+    },
+    "annoyed": {
+      "file": "calico-fluid-sad.svg",
+      "duration": 1800
+    }
+  },
+  "miniMode": {
+    "supported": true,
+    "flipAssets": true,
+    "offsetRatio": 0.45,
+    "states": {
+      "mini-idle": [
+        "calico-fluid-idle.svg"
+      ],
+      "mini-enter": [
+        "calico-fluid-jump.svg"
+      ],
+      "mini-enter-sleep": [
+        "calico-fluid-sleep.svg"
+      ],
+      "mini-crabwalk": [
+        "calico-fluid-walk.svg"
+      ],
+      "mini-peek": [
+        "calico-fluid-wave.svg"
+      ],
+      "mini-alert": [
+        "calico-fluid-alert.svg"
+      ],
+      "mini-happy": [
+        "calico-fluid-cheer.svg"
+      ],
+      "mini-sleep": [
+        "calico-fluid-sleep.svg"
+      ],
+      "mini-working": [
+        "calico-fluid-work.svg"
+      ]
+    },
+    "timings": {
+      "minDisplay": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      },
+      "autoReturn": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      }
+    }
+  },
+  "moods": {
+    "idle": "calico-fluid-idle.svg",
+    "reminder": "calico-fluid-alert.svg",
+    "success": "calico-fluid-cheer.svg",
+    "error": "calico-fluid-sad.svg",
+    "confused": "calico-fluid-sad.svg",
+    "listening": "calico-fluid-look-up.svg",
+    "thinking": "calico-fluid-think.svg",
+    "reading": "calico-fluid-look-down.svg",
+    "sleeping": "calico-fluid-sleep.svg",
+    "remembering": "calico-fluid-think.svg",
+    "speaking": "calico-fluid-idle.svg"
+  },
+  "movement": {
+    "walk": {
+      "file": "calico-fluid-walk.svg"
+    },
+    "run": {
+      "file": "calico-fluid-run.svg"
+    },
+    "jump": {
+      "file": "calico-fluid-jump.svg",
+      "duration": 840
+    },
+    "fall": {
+      "file": "calico-fluid-fall.svg"
+    },
+    "wave": {
+      "file": "calico-fluid-wave.svg",
+      "duration": 1500
+    },
+    "perch": {
+      "file": "calico-fluid-idle.svg"
+    },
+    "look": {
+      "up": "calico-fluid-look-up.svg",
+      "upRight": "calico-fluid-look-upRight.svg",
+      "right": "calico-fluid-look-right.svg",
+      "downRight": "calico-fluid-look-downRight.svg",
+      "down": "calico-fluid-look-down.svg",
+      "downLeft": "calico-fluid-look-downLeft.svg",
+      "left": "calico-fluid-look-left.svg",
+      "upLeft": "calico-fluid-look-upLeft.svg"
+    }
+  },
+  "objectScale": {
+    "widthRatio": 0.7733,
+    "heightRatio": 0.7733,
+    "offsetX": 0.1133,
+    "offsetY": 0,
+    "objBottom": -0.0119,
+    "imgBottom": -0.0119
+  }
+}

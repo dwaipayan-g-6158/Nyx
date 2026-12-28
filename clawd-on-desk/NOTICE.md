@@ -177,7 +177,7 @@ licence text for the Cyber Cat and Hamster artwork, so check with their authors
 before redistributing them outside Nyx.
 `clawd-on-desk/themes/template/` is the empty theme skeleton for authors.
 
-Pip (`pip`) was drawn in code for Nyx (`clawd-on-desk/src/nyx-pet-rig.js`) and uses no outside artwork.
+Pip (`pip`) was drawn in code for Nyx (`clawd-on-desk/src/nyx-pet-rig.js`) and uses no outside artwork. The jointed pets in `clawd-on-desk/src/nyx-pet-skins.js` were drawn in code for Nyx too: `calico-fluid`, `cloudling-fluid` and `cybercat-fluid` after the themes of those names (Cloudling Fluid keeps that theme's cloud outline), `dream-girl-fluid` and `sporty-split-fluid` as cartoon characters that show no real person.
 
 Four starter pets were added for Nyx 2.0: `red-panda` (Red Panda, by pp33pant),
 `codex-frog` (Codex Frog, by Maneesh K.), `prompt-penguin` (Prompt Penguin, by

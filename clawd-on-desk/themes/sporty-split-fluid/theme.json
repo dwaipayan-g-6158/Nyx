@@ -1,0 +1,276 @@
+{
+  "schemaVersion": 1,
+  "name": "Sporty Split Fluid",
+  "author": "Nyx",
+  "version": "1.0.0",
+  "description": "A small cartoon athlete with a dark ponytail, black sportswear and odd socks, one jointed figure that really runs.",
+  "preview": "sporty-split-fluid-idle.svg",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 200
+  },
+  "layout": {
+    "contentBox": {
+      "x": 64,
+      "y": 40,
+      "width": 74,
+      "height": 144
+    }
+  },
+  "eyeTracking": {
+    "enabled": false,
+    "states": []
+  },
+  "rendering": {
+    "svgChannel": "object",
+    "rigPoses": {
+      "sporty-split-fluid-idle.svg": "idle",
+      "sporty-split-fluid-walk.svg": "walk",
+      "sporty-split-fluid-run.svg": "run",
+      "sporty-split-fluid-jump.svg": "jump",
+      "sporty-split-fluid-fall.svg": "fall",
+      "sporty-split-fluid-sit.svg": "sit",
+      "sporty-split-fluid-wave.svg": "wave",
+      "sporty-split-fluid-cheer.svg": "cheer",
+      "sporty-split-fluid-alert.svg": "alert",
+      "sporty-split-fluid-sad.svg": "sad",
+      "sporty-split-fluid-think.svg": "think",
+      "sporty-split-fluid-work.svg": "work",
+      "sporty-split-fluid-juggle.svg": "juggle",
+      "sporty-split-fluid-carry.svg": "carry",
+      "sporty-split-fluid-sweep.svg": "sweep",
+      "sporty-split-fluid-sleep.svg": "sleep",
+      "sporty-split-fluid-hang.svg": "hang",
+      "sporty-split-fluid-look-up.svg": "look-up",
+      "sporty-split-fluid-look-upRight.svg": "look-upRight",
+      "sporty-split-fluid-look-right.svg": "look-right",
+      "sporty-split-fluid-look-downRight.svg": "look-downRight",
+      "sporty-split-fluid-look-down.svg": "look-down",
+      "sporty-split-fluid-look-downLeft.svg": "look-downLeft",
+      "sporty-split-fluid-look-left.svg": "look-left",
+      "sporty-split-fluid-look-upLeft.svg": "look-upLeft"
+    },
+    "rigSkin": "sporty-split-fluid"
+  },
+  "states": {
+    "idle": [
+      "sporty-split-fluid-idle.svg"
+    ],
+    "thinking": [
+      "sporty-split-fluid-think.svg"
+    ],
+    "working": [
+      "sporty-split-fluid-work.svg"
+    ],
+    "juggling": [
+      "sporty-split-fluid-juggle.svg"
+    ],
+    "sweeping": [
+      "sporty-split-fluid-sweep.svg"
+    ],
+    "carrying": [
+      "sporty-split-fluid-carry.svg"
+    ],
+    "notification": [
+      "sporty-split-fluid-alert.svg"
+    ],
+    "attention": [
+      "sporty-split-fluid-cheer.svg"
+    ],
+    "error": [
+      "sporty-split-fluid-sad.svg"
+    ],
+    "sleeping": [
+      "sporty-split-fluid-sleep.svg"
+    ],
+    "roam": [
+      "sporty-split-fluid-walk.svg"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "direct"
+  },
+  "idleAnimations": [
+    {
+      "file": "sporty-split-fluid-wave.svg",
+      "duration": 2600
+    },
+    {
+      "file": "sporty-split-fluid-sit.svg",
+      "duration": 6000
+    }
+  ],
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "sporty-split-fluid-carry.svg"
+    },
+    {
+      "minSessions": 2,
+      "file": "sporty-split-fluid-juggle.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "sporty-split-fluid-work.svg"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 1,
+      "file": "sporty-split-fluid-juggle.svg"
+    }
+  ],
+  "hitBoxes": {
+    "default": {
+      "x": 64,
+      "y": 40,
+      "w": 74,
+      "h": 144
+    },
+    "sleeping": {
+      "x": 64,
+      "y": 60,
+      "w": 74,
+      "h": 124
+    },
+    "wide": {
+      "x": 54,
+      "y": 40,
+      "w": 94,
+      "h": 144
+    }
+  },
+  "wideHitboxFiles": [
+    "sporty-split-fluid-cheer.svg",
+    "sporty-split-fluid-wave.svg",
+    "sporty-split-fluid-alert.svg",
+    "sporty-split-fluid-juggle.svg"
+  ],
+  "sleepingHitboxFiles": [
+    "sporty-split-fluid-sleep.svg"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "sporty-split-fluid-hang.svg"
+    },
+    "clickLeft": {
+      "file": "sporty-split-fluid-wave.svg",
+      "duration": 1500
+    },
+    "clickRight": {
+      "file": "sporty-split-fluid-wave.svg",
+      "duration": 1500
+    },
+    "double": {
+      "files": [
+        "sporty-split-fluid-cheer.svg"
+      ],
+      "duration": 1800
+    },
+    "annoyed": {
+      "file": "sporty-split-fluid-sad.svg",
+      "duration": 1800
+    }
+  },
+  "miniMode": {
+    "supported": true,
+    "flipAssets": true,
+    "offsetRatio": 0.45,
+    "states": {
+      "mini-idle": [
+        "sporty-split-fluid-idle.svg"
+      ],
+      "mini-enter": [
+        "sporty-split-fluid-jump.svg"
+      ],
+      "mini-enter-sleep": [
+        "sporty-split-fluid-sleep.svg"
+      ],
+      "mini-crabwalk": [
+        "sporty-split-fluid-walk.svg"
+      ],
+      "mini-peek": [
+        "sporty-split-fluid-wave.svg"
+      ],
+      "mini-alert": [
+        "sporty-split-fluid-alert.svg"
+      ],
+      "mini-happy": [
+        "sporty-split-fluid-cheer.svg"
+      ],
+      "mini-sleep": [
+        "sporty-split-fluid-sleep.svg"
+      ],
+      "mini-working": [
+        "sporty-split-fluid-work.svg"
+      ]
+    },
+    "timings": {
+      "minDisplay": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      },
+      "autoReturn": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      }
+    }
+  },
+  "moods": {
+    "idle": "sporty-split-fluid-idle.svg",
+    "reminder": "sporty-split-fluid-alert.svg",
+    "success": "sporty-split-fluid-cheer.svg",
+    "error": "sporty-split-fluid-sad.svg",
+    "confused": "sporty-split-fluid-sad.svg",
+    "listening": "sporty-split-fluid-look-up.svg",
+    "thinking": "sporty-split-fluid-think.svg",
+    "reading": "sporty-split-fluid-look-down.svg",
+    "sleeping": "sporty-split-fluid-sleep.svg",
+    "remembering": "sporty-split-fluid-think.svg",
+    "speaking": "sporty-split-fluid-idle.svg"
+  },
+  "movement": {
+    "walk": {
+      "file": "sporty-split-fluid-walk.svg"
+    },
+    "run": {
+      "file": "sporty-split-fluid-run.svg"
+    },
+    "jump": {
+      "file": "sporty-split-fluid-jump.svg",
+      "duration": 840
+    },
+    "fall": {
+      "file": "sporty-split-fluid-fall.svg"
+    },
+    "wave": {
+      "file": "sporty-split-fluid-wave.svg",
+      "duration": 1500
+    },
+    "perch": {
+      "file": "sporty-split-fluid-idle.svg"
+    },
+    "look": {
+      "up": "sporty-split-fluid-look-up.svg",
+      "upRight": "sporty-split-fluid-look-upRight.svg",
+      "right": "sporty-split-fluid-look-right.svg",
+      "downRight": "sporty-split-fluid-look-downRight.svg",
+      "down": "sporty-split-fluid-look-down.svg",
+      "downLeft": "sporty-split-fluid-look-downLeft.svg",
+      "left": "sporty-split-fluid-look-left.svg",
+      "upLeft": "sporty-split-fluid-look-upLeft.svg"
+    }
+  },
+  "objectScale": {
+    "widthRatio": 0.7733,
+    "heightRatio": 0.7733,
+    "offsetX": 0.1133,
+    "offsetY": 0,
+    "objBottom": -0.0119,
+    "imgBottom": -0.0119
+  }
+}
