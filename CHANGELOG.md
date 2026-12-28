@@ -4,6 +4,12 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.11.1] - 2026-12-29
+
+### Changed
+- The eight presences are easier to read at a glance. Animations that looked alike now have shapes of their own: working with one, two or more agents, walking, running, roaming and jumping, speaking and reading, being clicked, and being annoyed.
+- Shroud's dust stays visible on white windows, and Ichor's pools are a cleaner black.
+
 ## [2.11.0] - 2026-12-29
 
 ### Added
