@@ -119,6 +119,7 @@ scripts/*
 !scripts/nyx-logo-art.cjs
 !scripts/render-nyx-icons.mjs
 !scripts/build-rig-pets.cjs
+!scripts/build-presence-pets.cjs
 
 # oh-my-cursor state
 .omc/

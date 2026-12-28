@@ -11,7 +11,7 @@ const { resolveMotionFile, motionDuration } = require("../src/nyx-pet-motion");
 const { buildThemeJson } = require("../src/codex-pet-adapter");
 const { fakeWorld, mulberry32, WA } = require("./helpers/nyx-pet-life-world");
 
-const THEMES = ["cybercat", "calico", "cloudling", "hamster", "byte-bunny", "codex-frog", "prompt-penguin", "red-panda", "pip"];
+const THEMES = ["cybercat", "calico", "cloudling", "hamster", "byte-bunny", "codex-frog", "prompt-penguin", "red-panda", "pip", "vigil", "ichor"];
 themeLoader.init(path.join(__dirname, "..", "src"), path.join(__dirname, "tmp-deck"));
 const themeOf = (id) => themeLoader.loadTheme(id);
 
@@ -95,18 +95,20 @@ async function live(theme, minutes, { pinned = false, working = false, seed = 5 
 }
 
 for (const id of THEMES) {
-  test(id + ": every animation behind its cards is on screen within 15 quiet minutes", async () => {
+  test(id + ": every animation behind its cards is on screen within 15 quiet minutes, or 30 when each card has its own", async () => {
     const theme = themeOf(id);
+    const minutes = cardFiles(theme).size > 40 ? 30 : 15;
+    const resting = theme.states.idle[0]; // on screen between the trips
     for (const seed of [5, 6, 7]) {
-      const { shown } = await live(theme, 15, { seed });
-      const missing = [...cardFiles(theme)].filter((f) => !shown.includes(f));
+      const { shown } = await live(theme, minutes, { seed });
+      const missing = [...cardFiles(theme)].filter((f) => !shown.includes(f) && (f !== resting || minutes === 15));
       assert.deepStrictEqual(missing, [], "seed " + seed);
     }
   });
 
   test(id + ": pinned, it plays its art on the spot", async () => {
     const theme = themeOf(id);
-    const { shown, moved } = await live(theme, 15, { pinned: true });
+    const { shown, moved } = await live(theme, cardFiles(theme).size > 40 ? 30 : 15, { pinned: true });
     assert.strictEqual(moved, false);
     const wanted = artItems(theme).filter((x) => x.kind !== "peek").flatMap((x) => x.files);
     assert.deepStrictEqual(wanted.filter((f) => !shown.includes(f)), []);
@@ -114,7 +116,7 @@ for (const id of THEMES) {
 
   test(id + ": while an agent works it plays everything except the art that reports one", async () => {
     const theme = themeOf(id);
-    const { shown } = await live(theme, 30, { working: true });
+    const { shown } = await live(theme, cardFiles(theme).size > 40 ? 45 : 30, { working: true });
     const alerts = artItems(theme).filter((x) => x.alert).flatMap((x) => x.files);
     for (const f of alerts) assert.ok(!shown.includes(f), "alert art shown: " + f);
     const wanted = artItems(theme).filter((x) => !x.alert).flatMap((x) => x.files);

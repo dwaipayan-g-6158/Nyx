@@ -1,0 +1,331 @@
+{
+  "schemaVersion": 1,
+  "name": "Maw",
+  "author": "Nyx",
+  "version": "1.0.0",
+  "description": "A small black hole with a burning disc. Light from behind it is dragged over the top, and nothing you give it comes back.",
+  "preview": "maw-idle.svg",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 200
+  },
+  "layout": {
+    "contentBox": {
+      "x": 38,
+      "y": 50,
+      "width": 124,
+      "height": 134
+    }
+  },
+  "eyeTracking": {
+    "enabled": false,
+    "states": []
+  },
+  "rendering": {
+    "svgChannel": "object",
+    "presence": "maw",
+    "presenceStages": {
+      "maw-idle.svg": "idle",
+      "maw-flourish.svg": "flourish",
+      "maw-survey.svg": "survey",
+      "maw-settle.svg": "settle",
+      "maw-roam.svg": "roam",
+      "maw-think.svg": "think",
+      "maw-work-1.svg": "work-1",
+      "maw-work-2.svg": "work-2",
+      "maw-work-3.svg": "work-3",
+      "maw-juggle.svg": "juggle",
+      "maw-juggle-2.svg": "juggle-2",
+      "maw-error.svg": "error",
+      "maw-attention.svg": "attention",
+      "maw-notification.svg": "notification",
+      "maw-sweep.svg": "sweep",
+      "maw-carry.svg": "carry",
+      "maw-yawn.svg": "yawn",
+      "maw-doze.svg": "doze",
+      "maw-collapse.svg": "collapse",
+      "maw-sleep.svg": "sleep",
+      "maw-wake.svg": "wake",
+      "maw-drag.svg": "drag",
+      "maw-poke-left.svg": "poke-left",
+      "maw-poke-right.svg": "poke-right",
+      "maw-annoyed.svg": "annoyed",
+      "maw-double.svg": "double",
+      "maw-walk.svg": "walk",
+      "maw-run.svg": "run",
+      "maw-jump.svg": "jump",
+      "maw-fall.svg": "fall",
+      "maw-wave.svg": "wave",
+      "maw-perch.svg": "perch",
+      "maw-look-up.svg": "look-up",
+      "maw-look-upRight.svg": "look-upRight",
+      "maw-look-right.svg": "look-right",
+      "maw-look-downRight.svg": "look-downRight",
+      "maw-look-down.svg": "look-down",
+      "maw-look-downLeft.svg": "look-downLeft",
+      "maw-look-left.svg": "look-left",
+      "maw-look-upLeft.svg": "look-upLeft",
+      "maw-mini-idle.svg": "mini-idle",
+      "maw-mini-enter.svg": "mini-enter",
+      "maw-mini-enter-sleep.svg": "mini-enter-sleep",
+      "maw-mini-crabwalk.svg": "mini-crabwalk",
+      "maw-mini-peek.svg": "mini-peek",
+      "maw-mini-working.svg": "mini-working",
+      "maw-mini-alert.svg": "mini-alert",
+      "maw-mini-happy.svg": "mini-happy",
+      "maw-mini-sleep.svg": "mini-sleep",
+      "maw-listen.svg": "listen",
+      "maw-speak.svg": "speak",
+      "maw-read.svg": "read",
+      "maw-remember.svg": "remember",
+      "maw-confused.svg": "confused"
+    }
+  },
+  "states": {
+    "idle": [
+      "maw-idle.svg"
+    ],
+    "thinking": [
+      "maw-think.svg"
+    ],
+    "working": [
+      "maw-work-1.svg"
+    ],
+    "juggling": [
+      "maw-juggle.svg"
+    ],
+    "sweeping": [
+      "maw-sweep.svg"
+    ],
+    "carrying": [
+      "maw-carry.svg"
+    ],
+    "notification": [
+      "maw-notification.svg"
+    ],
+    "attention": [
+      "maw-attention.svg"
+    ],
+    "error": [
+      "maw-error.svg"
+    ],
+    "yawning": [
+      "maw-yawn.svg"
+    ],
+    "dozing": [
+      "maw-doze.svg"
+    ],
+    "collapsing": [
+      "maw-collapse.svg"
+    ],
+    "sleeping": [
+      "maw-sleep.svg"
+    ],
+    "waking": [
+      "maw-wake.svg"
+    ],
+    "roam": [
+      "maw-roam.svg"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "full"
+  },
+  "timings": {
+    "yawnDuration": 3000,
+    "collapseDuration": 1500,
+    "wakeDuration": 1700
+  },
+  "idleAnimations": [
+    {
+      "file": "maw-flourish.svg",
+      "duration": 6000
+    },
+    {
+      "file": "maw-survey.svg",
+      "duration": 6500
+    },
+    {
+      "file": "maw-settle.svg",
+      "duration": 7000
+    }
+  ],
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "maw-work-3.svg"
+    },
+    {
+      "minSessions": 2,
+      "file": "maw-work-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "maw-work-1.svg"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 2,
+      "file": "maw-juggle-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "maw-juggle.svg"
+    }
+  ],
+  "hitBoxes": {
+    "default": {
+      "x": 38,
+      "y": 50,
+      "w": 124,
+      "h": 134
+    },
+    "sleeping": {
+      "x": 38,
+      "y": 84,
+      "w": 124,
+      "h": 100
+    },
+    "wide": {
+      "x": 26,
+      "y": 50,
+      "w": 148,
+      "h": 134
+    }
+  },
+  "wideHitboxFiles": [
+    "maw-attention.svg",
+    "maw-notification.svg",
+    "maw-annoyed.svg",
+    "maw-double.svg"
+  ],
+  "sleepingHitboxFiles": [
+    "maw-sleep.svg",
+    "maw-collapse.svg"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "maw-drag.svg"
+    },
+    "clickLeft": {
+      "file": "maw-poke-left.svg",
+      "duration": 1500
+    },
+    "clickRight": {
+      "file": "maw-poke-right.svg",
+      "duration": 1500
+    },
+    "annoyed": {
+      "file": "maw-annoyed.svg",
+      "duration": 2200
+    },
+    "double": {
+      "files": [
+        "maw-double.svg"
+      ],
+      "duration": 1900
+    }
+  },
+  "miniMode": {
+    "supported": true,
+    "flipAssets": true,
+    "offsetRatio": 0.45,
+    "states": {
+      "mini-idle": [
+        "maw-mini-idle.svg"
+      ],
+      "mini-enter": [
+        "maw-mini-enter.svg"
+      ],
+      "mini-enter-sleep": [
+        "maw-mini-enter-sleep.svg"
+      ],
+      "mini-crabwalk": [
+        "maw-mini-crabwalk.svg"
+      ],
+      "mini-peek": [
+        "maw-mini-peek.svg"
+      ],
+      "mini-working": [
+        "maw-mini-working.svg"
+      ],
+      "mini-alert": [
+        "maw-mini-alert.svg"
+      ],
+      "mini-happy": [
+        "maw-mini-happy.svg"
+      ],
+      "mini-sleep": [
+        "maw-mini-sleep.svg"
+      ]
+    },
+    "timings": {
+      "minDisplay": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      },
+      "autoReturn": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      }
+    }
+  },
+  "moods": {
+    "idle": "maw-idle.svg",
+    "reminder": "maw-notification.svg",
+    "success": "maw-attention.svg",
+    "error": "maw-error.svg",
+    "confused": "maw-confused.svg",
+    "listening": "maw-listen.svg",
+    "thinking": "maw-think.svg",
+    "reading": "maw-read.svg",
+    "sleeping": "maw-sleep.svg",
+    "remembering": "maw-remember.svg",
+    "speaking": "maw-speak.svg"
+  },
+  "movement": {
+    "walk": {
+      "file": "maw-walk.svg"
+    },
+    "run": {
+      "file": "maw-run.svg"
+    },
+    "jump": {
+      "file": "maw-jump.svg",
+      "duration": 840
+    },
+    "fall": {
+      "file": "maw-fall.svg"
+    },
+    "wave": {
+      "file": "maw-wave.svg",
+      "duration": 2200
+    },
+    "perch": {
+      "file": "maw-perch.svg"
+    },
+    "look": {
+      "up": "maw-look-up.svg",
+      "upRight": "maw-look-upRight.svg",
+      "right": "maw-look-right.svg",
+      "downRight": "maw-look-downRight.svg",
+      "down": "maw-look-down.svg",
+      "downLeft": "maw-look-downLeft.svg",
+      "left": "maw-look-left.svg",
+      "upLeft": "maw-look-upLeft.svg"
+    }
+  },
+  "objectScale": {
+    "widthRatio": 0.7733,
+    "heightRatio": 0.7733,
+    "offsetX": 0.1133,
+    "offsetY": 0,
+    "objBottom": -0.0119,
+    "imgBottom": -0.0119
+  }
+}

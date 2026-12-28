@@ -1,0 +1,331 @@
+{
+  "schemaVersion": 1,
+  "name": "Quorum",
+  "author": "Nyx",
+  "version": "1.0.0",
+  "description": "Thirteen thousand tiles of light in one cube that keeps solving itself. They vote on everything, and something inside presses against the wall nearest your hand.",
+  "preview": "quorum-idle.svg",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 200
+  },
+  "layout": {
+    "contentBox": {
+      "x": 38,
+      "y": 50,
+      "width": 124,
+      "height": 134
+    }
+  },
+  "eyeTracking": {
+    "enabled": false,
+    "states": []
+  },
+  "rendering": {
+    "svgChannel": "object",
+    "presence": "quorum",
+    "presenceStages": {
+      "quorum-idle.svg": "idle",
+      "quorum-flourish.svg": "flourish",
+      "quorum-survey.svg": "survey",
+      "quorum-settle.svg": "settle",
+      "quorum-roam.svg": "roam",
+      "quorum-think.svg": "think",
+      "quorum-work-1.svg": "work-1",
+      "quorum-work-2.svg": "work-2",
+      "quorum-work-3.svg": "work-3",
+      "quorum-juggle.svg": "juggle",
+      "quorum-juggle-2.svg": "juggle-2",
+      "quorum-error.svg": "error",
+      "quorum-attention.svg": "attention",
+      "quorum-notification.svg": "notification",
+      "quorum-sweep.svg": "sweep",
+      "quorum-carry.svg": "carry",
+      "quorum-yawn.svg": "yawn",
+      "quorum-doze.svg": "doze",
+      "quorum-collapse.svg": "collapse",
+      "quorum-sleep.svg": "sleep",
+      "quorum-wake.svg": "wake",
+      "quorum-drag.svg": "drag",
+      "quorum-poke-left.svg": "poke-left",
+      "quorum-poke-right.svg": "poke-right",
+      "quorum-annoyed.svg": "annoyed",
+      "quorum-double.svg": "double",
+      "quorum-walk.svg": "walk",
+      "quorum-run.svg": "run",
+      "quorum-jump.svg": "jump",
+      "quorum-fall.svg": "fall",
+      "quorum-wave.svg": "wave",
+      "quorum-perch.svg": "perch",
+      "quorum-look-up.svg": "look-up",
+      "quorum-look-upRight.svg": "look-upRight",
+      "quorum-look-right.svg": "look-right",
+      "quorum-look-downRight.svg": "look-downRight",
+      "quorum-look-down.svg": "look-down",
+      "quorum-look-downLeft.svg": "look-downLeft",
+      "quorum-look-left.svg": "look-left",
+      "quorum-look-upLeft.svg": "look-upLeft",
+      "quorum-mini-idle.svg": "mini-idle",
+      "quorum-mini-enter.svg": "mini-enter",
+      "quorum-mini-enter-sleep.svg": "mini-enter-sleep",
+      "quorum-mini-crabwalk.svg": "mini-crabwalk",
+      "quorum-mini-peek.svg": "mini-peek",
+      "quorum-mini-working.svg": "mini-working",
+      "quorum-mini-alert.svg": "mini-alert",
+      "quorum-mini-happy.svg": "mini-happy",
+      "quorum-mini-sleep.svg": "mini-sleep",
+      "quorum-listen.svg": "listen",
+      "quorum-speak.svg": "speak",
+      "quorum-read.svg": "read",
+      "quorum-remember.svg": "remember",
+      "quorum-confused.svg": "confused"
+    }
+  },
+  "states": {
+    "idle": [
+      "quorum-idle.svg"
+    ],
+    "thinking": [
+      "quorum-think.svg"
+    ],
+    "working": [
+      "quorum-work-1.svg"
+    ],
+    "juggling": [
+      "quorum-juggle.svg"
+    ],
+    "sweeping": [
+      "quorum-sweep.svg"
+    ],
+    "carrying": [
+      "quorum-carry.svg"
+    ],
+    "notification": [
+      "quorum-notification.svg"
+    ],
+    "attention": [
+      "quorum-attention.svg"
+    ],
+    "error": [
+      "quorum-error.svg"
+    ],
+    "yawning": [
+      "quorum-yawn.svg"
+    ],
+    "dozing": [
+      "quorum-doze.svg"
+    ],
+    "collapsing": [
+      "quorum-collapse.svg"
+    ],
+    "sleeping": [
+      "quorum-sleep.svg"
+    ],
+    "waking": [
+      "quorum-wake.svg"
+    ],
+    "roam": [
+      "quorum-roam.svg"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "full"
+  },
+  "timings": {
+    "yawnDuration": 3000,
+    "collapseDuration": 1500,
+    "wakeDuration": 1700
+  },
+  "idleAnimations": [
+    {
+      "file": "quorum-flourish.svg",
+      "duration": 6000
+    },
+    {
+      "file": "quorum-survey.svg",
+      "duration": 6500
+    },
+    {
+      "file": "quorum-settle.svg",
+      "duration": 7000
+    }
+  ],
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "quorum-work-3.svg"
+    },
+    {
+      "minSessions": 2,
+      "file": "quorum-work-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "quorum-work-1.svg"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 2,
+      "file": "quorum-juggle-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "quorum-juggle.svg"
+    }
+  ],
+  "hitBoxes": {
+    "default": {
+      "x": 38,
+      "y": 50,
+      "w": 124,
+      "h": 134
+    },
+    "sleeping": {
+      "x": 38,
+      "y": 84,
+      "w": 124,
+      "h": 100
+    },
+    "wide": {
+      "x": 26,
+      "y": 50,
+      "w": 148,
+      "h": 134
+    }
+  },
+  "wideHitboxFiles": [
+    "quorum-attention.svg",
+    "quorum-notification.svg",
+    "quorum-annoyed.svg",
+    "quorum-double.svg"
+  ],
+  "sleepingHitboxFiles": [
+    "quorum-sleep.svg",
+    "quorum-collapse.svg"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "quorum-drag.svg"
+    },
+    "clickLeft": {
+      "file": "quorum-poke-left.svg",
+      "duration": 1500
+    },
+    "clickRight": {
+      "file": "quorum-poke-right.svg",
+      "duration": 1500
+    },
+    "annoyed": {
+      "file": "quorum-annoyed.svg",
+      "duration": 2200
+    },
+    "double": {
+      "files": [
+        "quorum-double.svg"
+      ],
+      "duration": 1900
+    }
+  },
+  "miniMode": {
+    "supported": true,
+    "flipAssets": true,
+    "offsetRatio": 0.45,
+    "states": {
+      "mini-idle": [
+        "quorum-mini-idle.svg"
+      ],
+      "mini-enter": [
+        "quorum-mini-enter.svg"
+      ],
+      "mini-enter-sleep": [
+        "quorum-mini-enter-sleep.svg"
+      ],
+      "mini-crabwalk": [
+        "quorum-mini-crabwalk.svg"
+      ],
+      "mini-peek": [
+        "quorum-mini-peek.svg"
+      ],
+      "mini-working": [
+        "quorum-mini-working.svg"
+      ],
+      "mini-alert": [
+        "quorum-mini-alert.svg"
+      ],
+      "mini-happy": [
+        "quorum-mini-happy.svg"
+      ],
+      "mini-sleep": [
+        "quorum-mini-sleep.svg"
+      ]
+    },
+    "timings": {
+      "minDisplay": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      },
+      "autoReturn": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      }
+    }
+  },
+  "moods": {
+    "idle": "quorum-idle.svg",
+    "reminder": "quorum-notification.svg",
+    "success": "quorum-attention.svg",
+    "error": "quorum-error.svg",
+    "confused": "quorum-confused.svg",
+    "listening": "quorum-listen.svg",
+    "thinking": "quorum-think.svg",
+    "reading": "quorum-read.svg",
+    "sleeping": "quorum-sleep.svg",
+    "remembering": "quorum-remember.svg",
+    "speaking": "quorum-speak.svg"
+  },
+  "movement": {
+    "walk": {
+      "file": "quorum-walk.svg"
+    },
+    "run": {
+      "file": "quorum-run.svg"
+    },
+    "jump": {
+      "file": "quorum-jump.svg",
+      "duration": 840
+    },
+    "fall": {
+      "file": "quorum-fall.svg"
+    },
+    "wave": {
+      "file": "quorum-wave.svg",
+      "duration": 2200
+    },
+    "perch": {
+      "file": "quorum-perch.svg"
+    },
+    "look": {
+      "up": "quorum-look-up.svg",
+      "upRight": "quorum-look-upRight.svg",
+      "right": "quorum-look-right.svg",
+      "downRight": "quorum-look-downRight.svg",
+      "down": "quorum-look-down.svg",
+      "downLeft": "quorum-look-downLeft.svg",
+      "left": "quorum-look-left.svg",
+      "upLeft": "quorum-look-upLeft.svg"
+    }
+  },
+  "objectScale": {
+    "widthRatio": 0.7733,
+    "heightRatio": 0.7733,
+    "offsetX": 0.1133,
+    "offsetY": 0,
+    "objBottom": -0.0119,
+    "imgBottom": -0.0119
+  }
+}

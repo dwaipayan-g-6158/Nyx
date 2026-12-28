@@ -74,6 +74,7 @@ function artItems(theme) {
   const movement = theme.movement || {};
   for (const slot of ["wave", "jump", "fall", "perch"]) add(movement[slot] && movement[slot].file, "touch", movement[slot] && movement[slot].duration);
   for (const slot of ["walk", "run"]) add(movement[slot] && movement[slot].file, "touch");
+  if (theme.rendering && theme.rendering.presence) add(first(states.roam), "touch"); // its own art; elsewhere it is a walk, which looks wrong on the spot
   if (theme.miniMode && theme.miniMode.supported) {
     for (const state of MINI_STATES) add(first((theme.miniMode.states || {})[state]), "peek", null, null, state === "mini-alert" || state === "mini-happy");
   }

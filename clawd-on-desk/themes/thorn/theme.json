@@ -1,0 +1,331 @@
+{
+  "schemaVersion": 1,
+  "name": "Thorn",
+  "author": "Nyx",
+  "version": "1.0.0",
+  "description": "A shell of broken violet glass, always growing from the inside. The splinters fold into a flower, a blade, a cage or a jaw, and end as a heap on the ground.",
+  "preview": "thorn-idle.svg",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 200
+  },
+  "layout": {
+    "contentBox": {
+      "x": 38,
+      "y": 50,
+      "width": 124,
+      "height": 134
+    }
+  },
+  "eyeTracking": {
+    "enabled": false,
+    "states": []
+  },
+  "rendering": {
+    "svgChannel": "object",
+    "presence": "thorn",
+    "presenceStages": {
+      "thorn-idle.svg": "idle",
+      "thorn-flourish.svg": "flourish",
+      "thorn-survey.svg": "survey",
+      "thorn-settle.svg": "settle",
+      "thorn-roam.svg": "roam",
+      "thorn-think.svg": "think",
+      "thorn-work-1.svg": "work-1",
+      "thorn-work-2.svg": "work-2",
+      "thorn-work-3.svg": "work-3",
+      "thorn-juggle.svg": "juggle",
+      "thorn-juggle-2.svg": "juggle-2",
+      "thorn-error.svg": "error",
+      "thorn-attention.svg": "attention",
+      "thorn-notification.svg": "notification",
+      "thorn-sweep.svg": "sweep",
+      "thorn-carry.svg": "carry",
+      "thorn-yawn.svg": "yawn",
+      "thorn-doze.svg": "doze",
+      "thorn-collapse.svg": "collapse",
+      "thorn-sleep.svg": "sleep",
+      "thorn-wake.svg": "wake",
+      "thorn-drag.svg": "drag",
+      "thorn-poke-left.svg": "poke-left",
+      "thorn-poke-right.svg": "poke-right",
+      "thorn-annoyed.svg": "annoyed",
+      "thorn-double.svg": "double",
+      "thorn-walk.svg": "walk",
+      "thorn-run.svg": "run",
+      "thorn-jump.svg": "jump",
+      "thorn-fall.svg": "fall",
+      "thorn-wave.svg": "wave",
+      "thorn-perch.svg": "perch",
+      "thorn-look-up.svg": "look-up",
+      "thorn-look-upRight.svg": "look-upRight",
+      "thorn-look-right.svg": "look-right",
+      "thorn-look-downRight.svg": "look-downRight",
+      "thorn-look-down.svg": "look-down",
+      "thorn-look-downLeft.svg": "look-downLeft",
+      "thorn-look-left.svg": "look-left",
+      "thorn-look-upLeft.svg": "look-upLeft",
+      "thorn-mini-idle.svg": "mini-idle",
+      "thorn-mini-enter.svg": "mini-enter",
+      "thorn-mini-enter-sleep.svg": "mini-enter-sleep",
+      "thorn-mini-crabwalk.svg": "mini-crabwalk",
+      "thorn-mini-peek.svg": "mini-peek",
+      "thorn-mini-working.svg": "mini-working",
+      "thorn-mini-alert.svg": "mini-alert",
+      "thorn-mini-happy.svg": "mini-happy",
+      "thorn-mini-sleep.svg": "mini-sleep",
+      "thorn-listen.svg": "listen",
+      "thorn-speak.svg": "speak",
+      "thorn-read.svg": "read",
+      "thorn-remember.svg": "remember",
+      "thorn-confused.svg": "confused"
+    }
+  },
+  "states": {
+    "idle": [
+      "thorn-idle.svg"
+    ],
+    "thinking": [
+      "thorn-think.svg"
+    ],
+    "working": [
+      "thorn-work-1.svg"
+    ],
+    "juggling": [
+      "thorn-juggle.svg"
+    ],
+    "sweeping": [
+      "thorn-sweep.svg"
+    ],
+    "carrying": [
+      "thorn-carry.svg"
+    ],
+    "notification": [
+      "thorn-notification.svg"
+    ],
+    "attention": [
+      "thorn-attention.svg"
+    ],
+    "error": [
+      "thorn-error.svg"
+    ],
+    "yawning": [
+      "thorn-yawn.svg"
+    ],
+    "dozing": [
+      "thorn-doze.svg"
+    ],
+    "collapsing": [
+      "thorn-collapse.svg"
+    ],
+    "sleeping": [
+      "thorn-sleep.svg"
+    ],
+    "waking": [
+      "thorn-wake.svg"
+    ],
+    "roam": [
+      "thorn-roam.svg"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "full"
+  },
+  "timings": {
+    "yawnDuration": 3000,
+    "collapseDuration": 1500,
+    "wakeDuration": 1700
+  },
+  "idleAnimations": [
+    {
+      "file": "thorn-flourish.svg",
+      "duration": 6000
+    },
+    {
+      "file": "thorn-survey.svg",
+      "duration": 6500
+    },
+    {
+      "file": "thorn-settle.svg",
+      "duration": 7000
+    }
+  ],
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "thorn-work-3.svg"
+    },
+    {
+      "minSessions": 2,
+      "file": "thorn-work-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "thorn-work-1.svg"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 2,
+      "file": "thorn-juggle-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "thorn-juggle.svg"
+    }
+  ],
+  "hitBoxes": {
+    "default": {
+      "x": 38,
+      "y": 50,
+      "w": 124,
+      "h": 134
+    },
+    "sleeping": {
+      "x": 38,
+      "y": 84,
+      "w": 124,
+      "h": 100
+    },
+    "wide": {
+      "x": 26,
+      "y": 50,
+      "w": 148,
+      "h": 134
+    }
+  },
+  "wideHitboxFiles": [
+    "thorn-attention.svg",
+    "thorn-notification.svg",
+    "thorn-annoyed.svg",
+    "thorn-double.svg"
+  ],
+  "sleepingHitboxFiles": [
+    "thorn-sleep.svg",
+    "thorn-collapse.svg"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "thorn-drag.svg"
+    },
+    "clickLeft": {
+      "file": "thorn-poke-left.svg",
+      "duration": 1500
+    },
+    "clickRight": {
+      "file": "thorn-poke-right.svg",
+      "duration": 1500
+    },
+    "annoyed": {
+      "file": "thorn-annoyed.svg",
+      "duration": 2200
+    },
+    "double": {
+      "files": [
+        "thorn-double.svg"
+      ],
+      "duration": 1900
+    }
+  },
+  "miniMode": {
+    "supported": true,
+    "flipAssets": true,
+    "offsetRatio": 0.45,
+    "states": {
+      "mini-idle": [
+        "thorn-mini-idle.svg"
+      ],
+      "mini-enter": [
+        "thorn-mini-enter.svg"
+      ],
+      "mini-enter-sleep": [
+        "thorn-mini-enter-sleep.svg"
+      ],
+      "mini-crabwalk": [
+        "thorn-mini-crabwalk.svg"
+      ],
+      "mini-peek": [
+        "thorn-mini-peek.svg"
+      ],
+      "mini-working": [
+        "thorn-mini-working.svg"
+      ],
+      "mini-alert": [
+        "thorn-mini-alert.svg"
+      ],
+      "mini-happy": [
+        "thorn-mini-happy.svg"
+      ],
+      "mini-sleep": [
+        "thorn-mini-sleep.svg"
+      ]
+    },
+    "timings": {
+      "minDisplay": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      },
+      "autoReturn": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      }
+    }
+  },
+  "moods": {
+    "idle": "thorn-idle.svg",
+    "reminder": "thorn-notification.svg",
+    "success": "thorn-attention.svg",
+    "error": "thorn-error.svg",
+    "confused": "thorn-confused.svg",
+    "listening": "thorn-listen.svg",
+    "thinking": "thorn-think.svg",
+    "reading": "thorn-read.svg",
+    "sleeping": "thorn-sleep.svg",
+    "remembering": "thorn-remember.svg",
+    "speaking": "thorn-speak.svg"
+  },
+  "movement": {
+    "walk": {
+      "file": "thorn-walk.svg"
+    },
+    "run": {
+      "file": "thorn-run.svg"
+    },
+    "jump": {
+      "file": "thorn-jump.svg",
+      "duration": 840
+    },
+    "fall": {
+      "file": "thorn-fall.svg"
+    },
+    "wave": {
+      "file": "thorn-wave.svg",
+      "duration": 2200
+    },
+    "perch": {
+      "file": "thorn-perch.svg"
+    },
+    "look": {
+      "up": "thorn-look-up.svg",
+      "upRight": "thorn-look-upRight.svg",
+      "right": "thorn-look-right.svg",
+      "downRight": "thorn-look-downRight.svg",
+      "down": "thorn-look-down.svg",
+      "downLeft": "thorn-look-downLeft.svg",
+      "left": "thorn-look-left.svg",
+      "upLeft": "thorn-look-upLeft.svg"
+    }
+  },
+  "objectScale": {
+    "widthRatio": 0.7733,
+    "heightRatio": 0.7733,
+    "offsetX": 0.1133,
+    "offsetY": 0,
+    "objBottom": -0.0119,
+    "imgBottom": -0.0119
+  }
+}

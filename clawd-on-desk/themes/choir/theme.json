@@ -1,0 +1,331 @@
+{
+  "schemaVersion": 1,
+  "name": "Choir",
+  "author": "Nyx",
+  "version": "1.0.0",
+  "description": "A hundred thousand motes of ash with one mind. They knot into filaments, become whatever the moment asks for, and part around your cursor.",
+  "preview": "choir-idle.svg",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 200
+  },
+  "layout": {
+    "contentBox": {
+      "x": 38,
+      "y": 50,
+      "width": 124,
+      "height": 134
+    }
+  },
+  "eyeTracking": {
+    "enabled": false,
+    "states": []
+  },
+  "rendering": {
+    "svgChannel": "object",
+    "presence": "choir",
+    "presenceStages": {
+      "choir-idle.svg": "idle",
+      "choir-flourish.svg": "flourish",
+      "choir-survey.svg": "survey",
+      "choir-settle.svg": "settle",
+      "choir-roam.svg": "roam",
+      "choir-think.svg": "think",
+      "choir-work-1.svg": "work-1",
+      "choir-work-2.svg": "work-2",
+      "choir-work-3.svg": "work-3",
+      "choir-juggle.svg": "juggle",
+      "choir-juggle-2.svg": "juggle-2",
+      "choir-error.svg": "error",
+      "choir-attention.svg": "attention",
+      "choir-notification.svg": "notification",
+      "choir-sweep.svg": "sweep",
+      "choir-carry.svg": "carry",
+      "choir-yawn.svg": "yawn",
+      "choir-doze.svg": "doze",
+      "choir-collapse.svg": "collapse",
+      "choir-sleep.svg": "sleep",
+      "choir-wake.svg": "wake",
+      "choir-drag.svg": "drag",
+      "choir-poke-left.svg": "poke-left",
+      "choir-poke-right.svg": "poke-right",
+      "choir-annoyed.svg": "annoyed",
+      "choir-double.svg": "double",
+      "choir-walk.svg": "walk",
+      "choir-run.svg": "run",
+      "choir-jump.svg": "jump",
+      "choir-fall.svg": "fall",
+      "choir-wave.svg": "wave",
+      "choir-perch.svg": "perch",
+      "choir-look-up.svg": "look-up",
+      "choir-look-upRight.svg": "look-upRight",
+      "choir-look-right.svg": "look-right",
+      "choir-look-downRight.svg": "look-downRight",
+      "choir-look-down.svg": "look-down",
+      "choir-look-downLeft.svg": "look-downLeft",
+      "choir-look-left.svg": "look-left",
+      "choir-look-upLeft.svg": "look-upLeft",
+      "choir-mini-idle.svg": "mini-idle",
+      "choir-mini-enter.svg": "mini-enter",
+      "choir-mini-enter-sleep.svg": "mini-enter-sleep",
+      "choir-mini-crabwalk.svg": "mini-crabwalk",
+      "choir-mini-peek.svg": "mini-peek",
+      "choir-mini-working.svg": "mini-working",
+      "choir-mini-alert.svg": "mini-alert",
+      "choir-mini-happy.svg": "mini-happy",
+      "choir-mini-sleep.svg": "mini-sleep",
+      "choir-listen.svg": "listen",
+      "choir-speak.svg": "speak",
+      "choir-read.svg": "read",
+      "choir-remember.svg": "remember",
+      "choir-confused.svg": "confused"
+    }
+  },
+  "states": {
+    "idle": [
+      "choir-idle.svg"
+    ],
+    "thinking": [
+      "choir-think.svg"
+    ],
+    "working": [
+      "choir-work-1.svg"
+    ],
+    "juggling": [
+      "choir-juggle.svg"
+    ],
+    "sweeping": [
+      "choir-sweep.svg"
+    ],
+    "carrying": [
+      "choir-carry.svg"
+    ],
+    "notification": [
+      "choir-notification.svg"
+    ],
+    "attention": [
+      "choir-attention.svg"
+    ],
+    "error": [
+      "choir-error.svg"
+    ],
+    "yawning": [
+      "choir-yawn.svg"
+    ],
+    "dozing": [
+      "choir-doze.svg"
+    ],
+    "collapsing": [
+      "choir-collapse.svg"
+    ],
+    "sleeping": [
+      "choir-sleep.svg"
+    ],
+    "waking": [
+      "choir-wake.svg"
+    ],
+    "roam": [
+      "choir-roam.svg"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "full"
+  },
+  "timings": {
+    "yawnDuration": 3000,
+    "collapseDuration": 1500,
+    "wakeDuration": 1700
+  },
+  "idleAnimations": [
+    {
+      "file": "choir-flourish.svg",
+      "duration": 6000
+    },
+    {
+      "file": "choir-survey.svg",
+      "duration": 6500
+    },
+    {
+      "file": "choir-settle.svg",
+      "duration": 7000
+    }
+  ],
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "choir-work-3.svg"
+    },
+    {
+      "minSessions": 2,
+      "file": "choir-work-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "choir-work-1.svg"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 2,
+      "file": "choir-juggle-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "choir-juggle.svg"
+    }
+  ],
+  "hitBoxes": {
+    "default": {
+      "x": 38,
+      "y": 50,
+      "w": 124,
+      "h": 134
+    },
+    "sleeping": {
+      "x": 38,
+      "y": 84,
+      "w": 124,
+      "h": 100
+    },
+    "wide": {
+      "x": 26,
+      "y": 50,
+      "w": 148,
+      "h": 134
+    }
+  },
+  "wideHitboxFiles": [
+    "choir-attention.svg",
+    "choir-notification.svg",
+    "choir-annoyed.svg",
+    "choir-double.svg"
+  ],
+  "sleepingHitboxFiles": [
+    "choir-sleep.svg",
+    "choir-collapse.svg"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "choir-drag.svg"
+    },
+    "clickLeft": {
+      "file": "choir-poke-left.svg",
+      "duration": 1500
+    },
+    "clickRight": {
+      "file": "choir-poke-right.svg",
+      "duration": 1500
+    },
+    "annoyed": {
+      "file": "choir-annoyed.svg",
+      "duration": 2200
+    },
+    "double": {
+      "files": [
+        "choir-double.svg"
+      ],
+      "duration": 1900
+    }
+  },
+  "miniMode": {
+    "supported": true,
+    "flipAssets": true,
+    "offsetRatio": 0.45,
+    "states": {
+      "mini-idle": [
+        "choir-mini-idle.svg"
+      ],
+      "mini-enter": [
+        "choir-mini-enter.svg"
+      ],
+      "mini-enter-sleep": [
+        "choir-mini-enter-sleep.svg"
+      ],
+      "mini-crabwalk": [
+        "choir-mini-crabwalk.svg"
+      ],
+      "mini-peek": [
+        "choir-mini-peek.svg"
+      ],
+      "mini-working": [
+        "choir-mini-working.svg"
+      ],
+      "mini-alert": [
+        "choir-mini-alert.svg"
+      ],
+      "mini-happy": [
+        "choir-mini-happy.svg"
+      ],
+      "mini-sleep": [
+        "choir-mini-sleep.svg"
+      ]
+    },
+    "timings": {
+      "minDisplay": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      },
+      "autoReturn": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      }
+    }
+  },
+  "moods": {
+    "idle": "choir-idle.svg",
+    "reminder": "choir-notification.svg",
+    "success": "choir-attention.svg",
+    "error": "choir-error.svg",
+    "confused": "choir-confused.svg",
+    "listening": "choir-listen.svg",
+    "thinking": "choir-think.svg",
+    "reading": "choir-read.svg",
+    "sleeping": "choir-sleep.svg",
+    "remembering": "choir-remember.svg",
+    "speaking": "choir-speak.svg"
+  },
+  "movement": {
+    "walk": {
+      "file": "choir-walk.svg"
+    },
+    "run": {
+      "file": "choir-run.svg"
+    },
+    "jump": {
+      "file": "choir-jump.svg",
+      "duration": 840
+    },
+    "fall": {
+      "file": "choir-fall.svg"
+    },
+    "wave": {
+      "file": "choir-wave.svg",
+      "duration": 2200
+    },
+    "perch": {
+      "file": "choir-perch.svg"
+    },
+    "look": {
+      "up": "choir-look-up.svg",
+      "upRight": "choir-look-upRight.svg",
+      "right": "choir-look-right.svg",
+      "downRight": "choir-look-downRight.svg",
+      "down": "choir-look-down.svg",
+      "downLeft": "choir-look-downLeft.svg",
+      "left": "choir-look-left.svg",
+      "upLeft": "choir-look-upLeft.svg"
+    }
+  },
+  "objectScale": {
+    "widthRatio": 0.7733,
+    "heightRatio": 0.7733,
+    "offsetX": 0.1133,
+    "offsetY": 0,
+    "objBottom": -0.0119,
+    "imgBottom": -0.0119
+  }
+}

@@ -540,6 +540,11 @@ function normalizeRendering(value, isBuiltin = false) {
     out.rigPoses = { ...value.rigPoses };
     if (typeof value.rigSkin === "string") out.rigSkin = value.rigSkin; // which character (src/nyx-pet-skins.js); Pip without
   }
+  // A presence (src/nyx-presence.js): which one, and file -> stage. Built-in only as well.
+  if (isBuiltin && typeof value.presence === "string" && isPlainObject(value.presenceStages)) {
+    out.presence = value.presence;
+    out.presenceStages = { ...value.presenceStages };
+  }
   return out;
 }
 

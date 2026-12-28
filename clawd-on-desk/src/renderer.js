@@ -42,7 +42,8 @@ function initWithConfig(cfg) {
   _eyeTrackingStates = (tc.eyeTrackingStates) || ["idle", "dozing", "mini-idle"];
   _trustedScriptedSvgFiles = new Set(Array.isArray(tc.trustedScriptedSvgFiles) ? tc.trustedScriptedSvgFiles : []);
   _forceSvgObjectChannel = !!(tc.rendering && tc.rendering.svgChannel === "object");
-  _rigPoses = (tc.rendering && tc.rendering.rigPoses) || null;
+  _presence = (tc.rendering && tc.rendering.presence) || null;
+  _rigPoses = (tc.rendering && (tc.rendering.rigPoses || tc.rendering.presenceStages)) || null;
   _rigSkin = (tc.rendering && tc.rendering.rigSkin) || null;
   _walkFiles = tc.walkFiles || [];
   _imgCacheBustSeq = 0;
@@ -367,6 +368,7 @@ let _trustedScriptedSvgFiles = new Set();
 let _forceSvgObjectChannel = false;
 let _rigPoses = null; // file -> pose, for a jointed pet
 let _rigSkin = null; // which character it is; Pip without
+let _presence = null; // which presence it is (nyx-presence.js): light drawn live over the file, file -> stage in _rigPoses
 let _walkFiles = []; // art of steps being taken
 let lessMotion = false; // the Reduce motion setting; the system's own is asked each time
 let petRig = null; // that pet's body while its drawing is on screen
@@ -601,6 +603,7 @@ function getDisplayedCloudlingPointerPayload(payload) {
 
 function callCloudlingPointerBridge(objectEl, payload) {
   if (!objectEl || objectEl.tagName !== "OBJECT" || !payload) return false;
+  if (petRig && petRig.presence && objectEl === clawdEl) { petRig.setPointer(payload); return true; }
   try {
     const svgWindow = objectEl.contentWindow;
     if (svgWindow && typeof svgWindow.__cloudlingSetPointer === "function") {
@@ -729,10 +732,8 @@ function attachPetRig(el, file) {
   if (petRig) petRig.stop();
   petRig = null;
   if (typeof NyxPetRig === "undefined" || !_rigPoses || !_rigPoses[file] || el.tagName !== "OBJECT" || !el.contentDocument) return;
-  petRig = NyxPetRig.createRig({
+  const shared = {
     doc: el.contentDocument,
-    skin: _rigSkin && typeof NyxPetSkins !== "undefined" ? NyxPetSkins[_rigSkin] : undefined,
-    pose: _rigPoses[file],
     where: () => ({
       x: miniLeftFlip ? -window.screenX : window.screenX,
       y: window.screenY - _viewportOffsetY,
@@ -742,6 +743,23 @@ function attachPetRig(el, file) {
     cancelFrame: (id) => cancelAnimationFrame(id),
     now: () => performance.now(),
     reducedMotion: wantsLessMotion,
+  };
+  if (_presence) {
+    const def = typeof NyxPresences !== "undefined" && NyxPresences[_presence];
+    if (!def) return;
+    // Without WebGL, or once it is lost, the files are shown as pictures.
+    const presence = NyxPresence.createPresence({
+      ...shared, def, stage: _rigPoses[file], pixelRatio: () => window.devicePixelRatio,
+      onLost: () => { if (petRig === presence) petRig = null; },
+    });
+    petRig = presence;
+    if (presence && lowPowerSvgPaused) presence.setPaused(true);
+    return;
+  }
+  petRig = NyxPetRig.createRig({
+    ...shared,
+    skin: _rigSkin && typeof NyxPetSkins !== "undefined" ? NyxPetSkins[_rigSkin] : undefined,
+    pose: _rigPoses[file],
   });
 }
 
@@ -1089,7 +1107,7 @@ function onAgentStateChange(state, svg) {
   // walking even if the theme doesn't have a dedicated roam SVG. The animation
   // is a subtle horizontal bob that makes the idle SVG look like it's walking.
   if (container) {
-    container.classList.toggle("roam-walk", state === "roam" && freeRoamBob);
+    container.classList.toggle("roam-walk", state === "roam" && freeRoamBob && !_presence);
   }
 
   if (!shouldUseCloudlingPointerBridge(state, svg)) {
@@ -1175,7 +1193,7 @@ window.electronAPI.onMoodChange?.((change) => {
   if (!change || typeof change !== "object") return;
   const nextMood = typeof change.mood === "string" ? change.mood : "idle";
   const nextBase = change.base !== false;
-  if (moodOverlay) moodOverlay.apply(change);
+  if (moodOverlay) moodOverlay.apply(_presence ? { ...change, overlay: "none" } : change); // a presence shows moods with its own body
   if (nextMood === currentMood && nextBase === moodBaseAllowed) return;
   currentMood = nextMood;
   moodBaseAllowed = nextBase;
@@ -1185,7 +1203,10 @@ window.electronAPI.onMoodChange?.((change) => {
     onAgentStateChange(lastAgentState, lastAgentSvg);
   }
 });
-window.electronAPI.onMoodLevel?.((level) => { if (moodOverlay) moodOverlay.setLevel(level); });
+window.electronAPI.onMoodLevel?.((level) => {
+  if (moodOverlay) moodOverlay.setLevel(level);
+  if (petRig && petRig.setLevel) petRig.setLevel(level);
+});
 window.electronAPI.onMoodBehavior?.((payload) => {
   if (payload && payload.kind === "prefs") {
     freeRoamBob = payload.petLife === false;
@@ -1197,18 +1218,20 @@ window.electronAPI.onMoodBehavior?.((payload) => {
   if (moodOverlay) moodOverlay.onBehavior(payload);
 });
 window.electronAPI.onMoodTilt?.((payload) => {
-  const deg = payload && Number.isFinite(payload.deg) ? payload.deg : 0;
+  const deg = payload && Number.isFinite(payload.deg) && !_presence ? payload.deg : 0; // a presence turns by itself
   if (container && container.style && typeof container.style.setProperty === "function") {
     container.style.setProperty("--nyx-tilt", `${deg}deg`);
   }
 });
 // Pet life effects (squash, lean, fade) play on the pet container through the channel nyx-pet-fx.js reads.
 if (typeof NyxPetFx !== "undefined" && container) {
+  const drawn = typeof NyxPetParticles !== "undefined"
+    ? NyxPetParticles.createParticles({ canvas: document.getElementById("nyx-particles") })
+    : null;
   const petFx = NyxPetFx.createFxController({
     container,
-    particles: typeof NyxPetParticles !== "undefined"
-      ? NyxPetParticles.createParticles({ canvas: document.getElementById("nyx-particles") })
-      : null,
+    // Hearts and stars are not a presence's: it flares up instead.
+    particles: drawn && { burst: (payload) => (petRig && petRig.presence ? petRig.spark() : drawn.burst(payload)), clear: () => drawn.clear() },
     clipTarget: document.getElementById("pet-hide-clip"),
     ownBody: (payload) => {
       if (!petRig) return false;

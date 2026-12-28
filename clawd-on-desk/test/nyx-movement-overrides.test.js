@@ -52,7 +52,7 @@ themeLoader.init(require("node:path").join(__dirname, "..", "src"));
 const load = (id, overrides) => themeLoader.loadTheme(id, { overrides });
 const going = (theme, kind, dx, more) => resolveMotionFile(theme, kind, { dx, ...more });
 
-for (const id of ["cloudling", "calico", "hamster", "cybercat", "byte-bunny", "codex-frog", "prompt-penguin", "red-panda", "pip"]) {
+for (const id of ["cloudling", "calico", "hamster", "cybercat", "byte-bunny", "codex-frog", "prompt-penguin", "red-panda", "pip", "vigil"]) {
   test(id + ": the art chosen for the free roam walk is what the pet walks and runs with, both ways", () => {
     const plain = load(id);
     const pick = plain.states.thinking[0];
