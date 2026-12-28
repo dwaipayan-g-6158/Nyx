@@ -41,9 +41,10 @@ test("no lean jumps from one frame to the next, however wild the way", () => {
 });
 
 test("walk art plays faster the faster the pet travels, within what the eye accepts", () => {
-  const h = 160;
+  const h = 114;
   assert.strictEqual(walkRate(0, h), 1);
-  assert.ok(walkRate(90, h) < walkRate(150, h) && walkRate(150, h) < walkRate(260, h));
+  const rates = [90, 150, 210, 260].map((pxPerS) => walkRate(pxPerS * 1.06, h)); // the engine's gaits, a downloaded pet's loop
+  assert.ok(rates.every((r, i) => r < 2.2 && (!i || r > rates[i - 1])), "each gait steps faster, none at the limit: " + rates);
   assert.strictEqual(walkRate(5000, h), 2.2);
   assert.strictEqual(walkRate(1, h), 0.6);
 });
@@ -75,7 +76,7 @@ test("frames run only while the pet moves, and nothing is left on it", () => {
   assert.ok(h.flow.running);
   h.frames(60, 4);
   assert.ok(parseFloat(h.vars["--nyx-flow-lean"]) > 2);
-  assert.ok(h.anim.playbackRate > 1.5, "steps quickly at 240 px/s");
+  assert.ok(h.anim.playbackRate > 1.4, "steps quickly at 240 px/s");
   h.frames(200, 0);
   assert.strictEqual(h.flow.running, false);
   assert.deepStrictEqual(h.vars, {});

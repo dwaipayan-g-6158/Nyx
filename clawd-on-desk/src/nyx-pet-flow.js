@@ -15,7 +15,7 @@
   const TELEPORT_PX = 300; // a jump this far in one frame is a placement, not a movement
   const LEAN_MAX = 9;
   const STRETCH_MAX = 0.08;
-  const STRIDE = 0.6; // one round of walk art covers this share of the picture's height
+  const STRIDE = 0.6; // one round of walk art at its own speed covers this share of the picture's height
   const RATE_MIN = 0.6;
   const RATE_MAX = 2.2;
 
@@ -76,10 +76,11 @@
     return { update, reset };
   }
 
-  // How fast walk art drawn this many px tall plays when the pet covers pxPerLoop in one round of it, in tenths.
+  // How fast walk art drawn this many px tall plays when the pet covers pxPerLoop in one round of it, in tenths. The
+  // square root: a faster pet takes quicker steps and longer ones, and legs at three times their speed only blur.
   function walkRate(pxPerLoop, height) {
     if (!(pxPerLoop > 0) || !(height > 0)) return 1;
-    return clamp(Math.round((pxPerLoop / (height * STRIDE)) * 10) / 10, RATE_MIN, RATE_MAX);
+    return clamp(Math.round(Math.sqrt(pxPerLoop / (height * STRIDE)) * 10) / 10, RATE_MIN, RATE_MAX);
   }
 
   // where(): { x, y, held }. walkArt(): the walk art on screen as { height, animations, loopMs }, or null.
