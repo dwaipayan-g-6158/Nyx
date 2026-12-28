@@ -5,7 +5,7 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 ## [Unreleased]
 
 ### Fixed
-- The pet lands on the top edge of Nyx's own windows (Settings, the pet gallery, Call briefs), as it does on other programs' windows. It used to fall through them to the floor.
+- The pet lands on the top edge of Nyx's own windows (Settings, the pet gallery, Call briefs, the dashboard), as it does on other programs' windows. It used to fall through them to the floor.
 - A pet let go with its feet a little below a window's top edge steps up onto it instead of dropping past it.
 
 ## [2.9.0] - 2026-12-28

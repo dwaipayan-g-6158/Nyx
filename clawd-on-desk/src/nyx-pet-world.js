@@ -83,10 +83,10 @@ function createWindowRectProbe(options = {}) {
   const toDip = typeof options.toDip === "function" ? options.toDip : (r) => r;
 
   // Window rects in DIP, topmost first, as { x, y, width, height }.
-  function list() {
+  function list({ own: withOwn = true } = {}) {
     const out = [];
     let own = null;
-    try { own = ownIds(); } catch { /* only other programs' windows then */ }
+    try { own = withOwn ? ownIds() : null; } catch { /* only other programs' windows then */ }
     let cb = null;
     try {
       cb = koffi.register((hwnd) => {
@@ -172,12 +172,12 @@ function createWindowRectProbe(options = {}) {
   return { list, rectOf, appOf };
 }
 
-// The ids of our own windows the pet may stand on: Settings, the pet gallery and other ordinary windows. The pet's two
-// windows are passed in `except`; everything else that floats around the pet (chat, bubbles, the ring) is always on top.
-function ownWindowIds(windows, except = []) {
+// The ids of those of our own windows the pet may stand on right now. The host picks the ordinary ones (Settings, the pet
+// gallery): a window that follows the pet must never carry it.
+function ownWindowIds(windows) {
   const ids = new Set();
   for (const w of windows || []) {
-    if (!w || except.includes(w) || w.isDestroyed() || !w.isVisible() || w.isAlwaysOnTop()) continue;
+    if (!w || w.isDestroyed() || !w.isVisible() || w.isAlwaysOnTop()) continue;
     const handle = w.getNativeWindowHandle();
     ids.add(Number(handle.length >= 8 ? handle.readBigUInt64LE(0) : handle.readUInt32LE(0)));
   }

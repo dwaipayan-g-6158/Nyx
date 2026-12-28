@@ -41,10 +41,9 @@ test("the nearest edge above the feet is the one it grabs, and a pinned pet stay
   assert.strictEqual(await dropAt(425, [WINDOW], { pinned: () => true }), 425);
 });
 
-test("Nyx's own ordinary windows are surfaces; the pet, overlays and hidden or closed windows are not", () => {
+test("of Nyx's own windows, one that is always on top, hidden or closed is no surface", () => {
   const handle = (n) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
   const win = (id, o = {}) => ({ isDestroyed: () => !!o.destroyed, isVisible: () => !o.hidden, isAlwaysOnTop: () => !!o.top, getNativeWindowHandle: () => handle(id) });
-  const pet = win(1);
-  const ids = ownWindowIds([pet, win(2), win(3, { top: true }), win(4, { hidden: true }), win(5, { destroyed: true })], [pet, null]);
+  const ids = ownWindowIds([null, win(2), win(3, { top: true }), win(4, { hidden: true }), win(5, { destroyed: true })]);
   assert.deepStrictEqual([...ids], [2]);
 });

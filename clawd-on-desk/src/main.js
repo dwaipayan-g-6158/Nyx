@@ -4034,7 +4034,11 @@ try {
 
 // ── Nyx pet life: trips around the screen and back home (src/nyx-pet-life.js) ──
 const nyxWindowRects = createWindowRectProbe({
-  ownIds: () => ownWindowIds(BrowserWindow.getAllWindows(), [win, hitWin]),
+  // Only windows that stay where the owner puts them: the chat, cards and bubbles follow the pet.
+  ownIds: () => ownWindowIds([
+    ...nyxUiHost.liveWindows().filter((entry) => entry.def.skipTaskbar !== true).map((entry) => entry.win),
+    settingsWindowRuntime.getWindow(), _dashboard ? _dashboard.getWindow() : null,
+  ]),
   toDip: (rect) => (typeof screen.screenToDipRect === "function" ? screen.screenToDipRect(null, rect) : rect),
   onError: (err) => console.warn("Nyx: window rects unavailable, the pet keeps to the floors:", err && err.message),
 });
@@ -4051,7 +4055,7 @@ const nyxTyping = createTypingProbe({
 // I'm doing" off, no app is looked at and nothing is reacted to; trips still pick from all the scenes.
 const nyxForegroundApp = createForegroundWindowProbe();
 const nyxScreenSense = createScreenSense({
-  listWindows: () => nyxWindowRects.list(),
+  listWindows: () => nyxWindowRects.list({ own: false }), // opening Settings is not news to the pet
   foreground: () => nyxForegroundApp.foreground({ withTitle: false }),
   workAreas: () => screen.getAllDisplays().map((d) => d.workArea),
 });
