@@ -43,6 +43,7 @@ function initWithConfig(cfg) {
   _trustedScriptedSvgFiles = new Set(Array.isArray(tc.trustedScriptedSvgFiles) ? tc.trustedScriptedSvgFiles : []);
   _forceSvgObjectChannel = !!(tc.rendering && tc.rendering.svgChannel === "object");
   _rigPoses = (tc.rendering && tc.rendering.rigPoses) || null;
+  _walkFiles = tc.walkFiles || [];
   _imgCacheBustSeq = 0;
   _miniViewBox = tc.miniModeViewBox || null;
   _fileViewBoxes = tc.fileViewBoxes || {};
@@ -364,6 +365,8 @@ let _eyeTrackingStates;
 let _trustedScriptedSvgFiles = new Set();
 let _forceSvgObjectChannel = false;
 let _rigPoses = null; // file -> pose, for a jointed pet
+let _walkFiles = []; // art of steps being taken
+let lessMotion = false; // the Reduce motion setting; the system's own is asked each time
 let petRig = null; // that pet's body while its drawing is on screen
 let _imgCacheBustSeq = 0;
 let _miniViewBox = null;
@@ -716,6 +719,10 @@ currentIdleSvg = currentDisplayedSvg;
 let displayedState = null; // the state the art on screen was shown for
 
 // A jointed pet (nyx-pet-rig.js) keeps its drawing on screen: another file of the same pet is only another pose.
+function wantsLessMotion() {
+  return lessMotion || (typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+}
+
 function attachPetRig(el, file) {
   if (petRig) petRig.stop();
   petRig = null;
@@ -731,7 +738,7 @@ function attachPetRig(el, file) {
     requestFrame: (cb) => requestAnimationFrame(cb),
     cancelFrame: (id) => cancelAnimationFrame(id),
     now: () => performance.now(),
-    reducedMotion: () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+    reducedMotion: wantsLessMotion,
   });
 }
 
@@ -1177,7 +1184,13 @@ window.electronAPI.onMoodChange?.((change) => {
 });
 window.electronAPI.onMoodLevel?.((level) => { if (moodOverlay) moodOverlay.setLevel(level); });
 window.electronAPI.onMoodBehavior?.((payload) => {
-  if (payload && payload.kind === "prefs") freeRoamBob = payload.petLife === false;
+  if (payload && payload.kind === "prefs") {
+    freeRoamBob = payload.petLife === false;
+    if (lessMotion !== !!payload.lessMotion) {
+      lessMotion = !!payload.lessMotion;
+      if (petRig && !lowPowerSvgPaused) { petRig.setPaused(true); petRig.setPaused(false); } // starts again, or comes to rest
+    }
+  }
   if (moodOverlay) moodOverlay.onBehavior(payload);
 });
 window.electronAPI.onMoodTilt?.((payload) => {
@@ -1203,6 +1216,34 @@ if (typeof NyxPetFx !== "undefined" && container) {
       && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   });
   window.electronAPI.onPetFx?.((payload) => petFx.play(payload));
+}
+
+// The body follows its own movement: leaning, stretching, and walk art in step (nyx-pet-flow.js).
+let walkArtOf = null; // the drawing its animations were read from
+let walkArt = null;
+function walkArtOnScreen() {
+  if (!clawdEl || clawdEl.tagName !== "OBJECT" || !_walkFiles.includes(currentDisplayedSvg)) return null;
+  if (walkArtOf !== clawdEl) {
+    const doc = clawdEl.contentDocument;
+    const animations = doc && typeof doc.getAnimations === "function" ? doc.getAnimations() : [];
+    const loopMs = Math.max(0, ...animations.map((a) => Number(a.effect && a.effect.getComputedTiming().duration) || 0));
+    walkArtOf = clawdEl;
+    walkArt = loopMs > 0 ? { animations, loopMs, height: Math.min(clawdEl.clientWidth, clawdEl.clientHeight) } : null;
+  }
+  return walkArt;
+}
+if (typeof NyxPetFlow !== "undefined" && container && container.style) {
+  const petFlow = NyxPetFlow.createFlow({
+    target: container,
+    where: () => ({ x: window.screenX, y: window.screenY - _viewportOffsetY, held: isDragReacting }),
+    now: () => performance.now(),
+    requestFrame: (cb) => requestAnimationFrame(cb),
+    cancelFrame: (id) => cancelAnimationFrame(id),
+    active: () => !petRig && !_inMiniMode && !_miniPreEntryMode,
+    reducedMotion: wantsLessMotion,
+    walkArt: walkArtOnScreen,
+  });
+  setInterval(petFlow.poll, NyxPetFlow.POLL_MS);
 }
 
 // The meeting countdown ring (nyx-pet-countdown.js).

@@ -4,6 +4,10 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+### Changed
+- Pets made of pictures, downloaded ones included, follow their own movement: they lean into their way, lean back as they brake, stretch in a leap or a drop, and land softly instead of snapping back. Walk art of downloaded pets steps faster the faster the pet travels; animated picture files (Calico, Cybercat) cannot change their speed.
+- Settings > Reduce motion also stops this and Pip's own movement.
+
 ### Fixed
 - The pet lands on the top edge of Nyx's own windows (Settings, the pet gallery, Call briefs, the dashboard), as it does on other programs' windows. It used to fall through them to the floor.
 - A pet let go with its feet a little below a window's top edge steps up onto it instead of dropping past it.

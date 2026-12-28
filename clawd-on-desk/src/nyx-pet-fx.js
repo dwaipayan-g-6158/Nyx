@@ -9,7 +9,7 @@
 //   { kind: "land", ms }          squash on landing, then back to rest (releases a held windup)
 //   { kind: "lean", deg, ms }     rotate through --nyx-lean to deg and back
 //   { kind: "topple", deg, ms }   rotate through --nyx-lean to deg and stay
-//   { kind: "waddle", ms }        a step-by-step rock and bob for as long as the pet walks
+//   { kind: "waddle", ms, stepMs }  a step-by-step rock and bob for as long as the pet walks
 //   { kind: "sway", deg, ms }     a slow rock either way, for an activity
 //   { kind: "rest", deg, ms }       leans against a wall or a window side and straightens again
 //   { kind: "spark", name, ms, at }  particles (nyx-pet-particles.js)
@@ -28,7 +28,14 @@
   const MS_MAX = 1500;
   const DEG_MAX = 45;
   const WINDUP_SCALE = "1.08 0.82"; // wider and lower, anchored at the feet (transform-origin 50% 100%)
-  const LAND_SCALE = "1.14 0.8";
+  // A landing gives way, springs back a little too far and settles.
+  const LANDING = [
+    { scale: "1 1", easing: "ease-out" },
+    { scale: "1.12 0.84", offset: 0.2, easing: "ease-in-out" },
+    { scale: "0.96 1.05", offset: 0.52, easing: "ease-in-out" },
+    { scale: "1.015 0.985", offset: 0.78, easing: "ease-in-out" },
+    { scale: "1 1" },
+  ];
 
   function clamp(n, lo, hi) {
     return Math.min(hi, Math.max(lo, n));
@@ -112,7 +119,7 @@
       const total = Number(payload.ms);
       if (!Number.isFinite(total) || total <= 0) return;
       const walking = payload.kind === "waddle";
-      const period = walking ? STEP_MS : SWAY_MS;
+      const period = walking ? clamp(Number(payload.stepMs) || STEP_MS, 180, 600) : SWAY_MS;
       const deg = walking ? 5 : clamp(Number(payload.deg) || 4, -DEG_MAX, DEG_MAX);
       const rest = walking ? { translate: "0px 0px" } : {};
       const up = walking ? { translate: "0px -3px" } : {};
@@ -156,7 +163,7 @@
         }
         case "land": {
           release();
-          animate([{ scale: LAND_SCALE }, { scale: "1 1" }], { duration, easing: "ease-out", fill: "none" });
+          animate(LANDING, { duration, easing: "linear", fill: "none" });
           return;
         }
         case "lean": {

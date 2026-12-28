@@ -91,7 +91,8 @@ const PURPOSES = Object.freeze({
 // when the watchdog places the pet. They need no art, so they work on every pet.
 const WINDUP_MS_MIN = 120;
 const WINDUP_MS_MAX = 250;
-const LAND_MS = 160;
+const LAND_MS = 420;
+const WADDLE_PX = 40; // what a left and a right step of a rocking pet cover together
 const STOP_LEAN_MS = 260;
 const STOP_LEAN_DEG = 8;
 const FADE_MS = 125;
@@ -561,9 +562,9 @@ function createPetLife(deps) {
 
   // A walk or run rocks step by step for as long as it lasts; stepDone lets go once it has arrived.
   // Only for a theme that walks with its resting art: real walk art already steps.
-  function stepping(travelMs) {
+  function stepping(travelMs, pxPerS) {
     const ms = travelMs + RAMP_MS; // the ramps cost time, so the speed in between is the gait's
-    if (call("waddles") === true) fx({ kind: "waddle", ms });
+    if (call("waddles") === true) fx({ kind: "waddle", ms, stepMs: Math.round((WADDLE_PX / pxPerS) * 1000) });
     return ms;
   }
 
@@ -901,7 +902,7 @@ function createPetLife(deps) {
       if (leg.edge && mayMisstep() && random() < MISSTEP_CHANCE) return misstep(token, leg, f);
       const gait = leg.gait || (leg.type === "run" ? "run" : "walk");
       show(gait === "run" || gait === "scamper" ? "run" : "walk", { dx });
-      const arrived = stepDone(await glide(token, to, stepping((dist / pace(gait)) * 1000), { guard: legGuard(token, f) }));
+      const arrived = stepDone(await glide(token, to, stepping((dist / pace(gait)) * 1000, pace(gait)), { guard: legGuard(token, f) }));
       if (arrived && leg.type === "run" && Math.abs(dx) > 1) fx({ kind: "lean", deg: Math.sign(dx) * STOP_LEAN_DEG, ms: STOP_LEAN_MS });
       return arrived;
     }
@@ -1230,7 +1231,7 @@ function createPetLife(deps) {
     }
     const kind = dist > 500 && !reduced ? "run" : "walk";
     show(kind, { dx: h.x - b.x });
-    return stepDone(await glide(token, h, stepping((dist / pace(kind)) * 1000), { guard: gateGuard }));
+    return stepDone(await glide(token, h, stepping((dist / pace(kind)) * 1000, pace(kind)), { guard: gateGuard }));
   }
 
   function cancel(handle) {

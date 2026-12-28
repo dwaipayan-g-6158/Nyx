@@ -4016,7 +4016,7 @@ try {
   _settingsController.subscribeKey("nyxLowResource", () => {
     try { nyxMoodEngine.refreshGate(); } catch {}
   });
-  for (const key of ["nyxIdleStretch", "nyxSitOnTaskbar", "nyxCursorFollow", "nyxPetLife"]) {
+  for (const key of ["nyxIdleStretch", "nyxSitOnTaskbar", "nyxCursorFollow", "nyxPetLife", "nyxReducedMotion"]) {
     _settingsController.subscribeKey(key, () => {
       try { nyxPetBehaviors.refresh(); } catch (err) { console.warn("Nyx: pet behaviours refresh failed:", err && err.message); }
     });

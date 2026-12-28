@@ -104,7 +104,7 @@ test("the stylesheet smooths the cursor tilt itself, so a lean or topple is neve
   const css = fs.readFileSync(path.join(__dirname, "..", "src", "styles.css"), "utf8");
   const rule = [...css.matchAll(/(?:^|\n)#pet-container\s*\{[^}]*\}/g)].map((m) => m[0]).filter((r) => /\brotate:/.test(r));
   assert.strictEqual(rule.length, 1, "one #pet-container rule sets rotate");
-  assert.match(rule[0], /rotate:\s*calc\(\s*var\(--nyx-tilt[^)]*\)\s*\+\s*var\(--nyx-lean[^)]*\)\s*\)/, "rotate composes tilt and lean");
+  assert.match(rule[0], /rotate:\s*calc\(\s*var\(--nyx-tilt[^)]*\)\s*\+\s*var\(--nyx-lean[^)]*\)\s*\+\s*var\(--nyx-flow-lean[^)]*\)\s*\)/, "rotate composes tilt, lean and the pet's own movement");
   assert.doesNotMatch(rule[0], /transition:[^;]*\brotate\b/, "rotate itself is not transitioned");
   assert.match(rule[0], /transition:[^;]*--nyx-tilt/, "the tilt is what eases");
   assert.match(css, /@property\s+--nyx-tilt\s*\{[^}]*syntax:\s*'<angle>'/, "--nyx-tilt is a registered angle, so it can be transitioned");

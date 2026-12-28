@@ -93,9 +93,16 @@ function createThemeContext(theme, options = {}) {
       trustedScriptedSvgFiles: [...trustedScriptedSvgFiles],
       rendering: theme.rendering || { svgChannel: "auto" },
       objectScale: theme.objectScale,
+      walkFiles: walkFiles(),
       transitions: theme.transitions || {},
       moods: resolveMoods(),
     };
+  }
+
+  // Art of steps being taken: the renderer plays it as fast as the pet travels (nyx-pet-flow.js).
+  function walkFiles() {
+    const { walk, run } = theme.movement || {};
+    return [...new Set([walk, run].flatMap((m) => (m ? [m.file, m.fileLeft, m.fileRight] : [])).filter(Boolean))];
   }
 
   function resolveMoods() {

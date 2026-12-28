@@ -58,6 +58,10 @@ html, body {
   background: transparent;
 }
 
+#pet-container {
+  transform: scale(var(--nyx-flow-x, 1), var(--nyx-flow-y, 1)); /* nyx-pet-flow.js, never in mini mode */
+}
+
 #pet-container.mini-left {
   transform: scaleX(-1);
 }
@@ -111,7 +115,7 @@ html, body {
 }
 
 #pet-container {
-  rotate: calc(var(--nyx-tilt, 0deg) + var(--nyx-lean, 0deg));
+  rotate: calc(var(--nyx-tilt, 0deg) + var(--nyx-lean, 0deg) + var(--nyx-flow-lean, 0deg));
   transform-origin: 50% 100%;
   transition: --nyx-tilt 0.3s ease-out;
 }
