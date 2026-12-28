@@ -4,6 +4,8 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-28
+
 ### Added
 - **Five more jointed pets**: Calico Fluid, Cloudling Fluid, Cybercat Fluid, Dream Girl Fluid and Sporty Split Fluid. Like Pip, each is one drawing that moves from pose to pose. The first three are new drawings of the built-in pets of those names, which stay in the list unchanged; the other two are new cartoon characters.
 
