@@ -42,6 +42,7 @@ function initWithConfig(cfg) {
   _eyeTrackingStates = (tc.eyeTrackingStates) || ["idle", "dozing", "mini-idle"];
   _trustedScriptedSvgFiles = new Set(Array.isArray(tc.trustedScriptedSvgFiles) ? tc.trustedScriptedSvgFiles : []);
   _forceSvgObjectChannel = !!(tc.rendering && tc.rendering.svgChannel === "object");
+  _rigPoses = (tc.rendering && tc.rendering.rigPoses) || null;
   _imgCacheBustSeq = 0;
   _miniViewBox = tc.miniModeViewBox || null;
   _fileViewBoxes = tc.fileViewBoxes || {};
@@ -115,6 +116,7 @@ function getCurrentSvgRoot() {
 }
 
 function setCurrentScriptedSvgLowPowerPaused(paused) {
+  if (petRig) petRig.setPaused(paused);
   const target = clawdEl;
   if (!target || target.tagName !== "OBJECT") return;
   try {
@@ -361,6 +363,8 @@ let _shadowShift;
 let _eyeTrackingStates;
 let _trustedScriptedSvgFiles = new Set();
 let _forceSvgObjectChannel = false;
+let _rigPoses = null; // file -> pose, for a jointed pet
+let petRig = null; // that pet's body while its drawing is on screen
 let _imgCacheBustSeq = 0;
 let _miniViewBox = null;
 let _fileViewBoxes = {};
@@ -711,6 +715,40 @@ currentIdleSvg = currentDisplayedSvg;
  */
 let displayedState = null; // the state the art on screen was shown for
 
+// A jointed pet (nyx-pet-rig.js) keeps its drawing on screen: another file of the same pet is only another pose.
+function attachPetRig(el, file) {
+  if (petRig) petRig.stop();
+  petRig = null;
+  if (typeof NyxPetRig === "undefined" || !_rigPoses || !_rigPoses[file] || el.tagName !== "OBJECT" || !el.contentDocument) return;
+  petRig = NyxPetRig.createRig({
+    doc: el.contentDocument,
+    pose: _rigPoses[file],
+    where: () => ({
+      x: miniLeftFlip ? -window.screenX : window.screenX,
+      y: window.screenY - _viewportOffsetY,
+      scale: Math.min(el.clientWidth, el.clientHeight) / NyxPetRig.VIEW || 1,
+    }),
+    requestFrame: (cb) => requestAnimationFrame(cb),
+    cancelFrame: (id) => cancelAnimationFrame(id),
+    now: () => performance.now(),
+    reducedMotion: () => window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+  });
+}
+
+function showRigPose(file, state) {
+  if (!petRig || !clawdEl || !clawdEl.isConnected || !_rigPoses || !_rigPoses[file]) return false;
+  const url = getAssetUrl(file);
+  if (!currentDisplayedAssetUrl || url.slice(0, url.lastIndexOf("/")) !== currentDisplayedAssetUrl.slice(0, currentDisplayedAssetUrl.lastIndexOf("/"))) return false; // another pet's files
+  clearSwapVisibilityRescueTimer();
+  petRig.setPose(_rigPoses[file]);
+  applyObjectScaleStyle(clawdEl, file, state);
+  currentDisplayedSvg = file;
+  currentDisplayedAssetUrl = url;
+  displayedState = state;
+  scheduleLowPowerIdlePause();
+  return true;
+}
+
 // The fades of one art change (nyx-pet-swap.js); without that script, the theme's own.
 function fadesFor(file, state) {
   if (typeof NyxPetSwap !== "undefined") {
@@ -819,6 +857,11 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
   const swapToken = ++activeSwapToken;
   const allowImageFallback = options.allowImageFallback !== false;
   cancelPendingSwap();
+  // A caller that names the channel wants the drawing loaded anew (the reload after a system wake).
+  if (useObjectChannel === undefined && showRigPose(file, state)) {
+    if (typeof options.onReady === "function") options.onReady(clawdEl);
+    return;
+  }
 
   pendingSvgFile = file; // track what's loading for dedup
   const useObj = useObjectChannel !== undefined ? useObjectChannel : needsObjectChannel(state, file);
@@ -875,6 +918,7 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
       currentDisplayedSvg = file;
       displayedState = state;
       currentDisplayedAssetUrl = url;
+      attachPetRig(next, file);
 
       if (state && needsEyeTracking(state)) {
         attachEyeTracking(next);
@@ -953,6 +997,7 @@ function swapToFile(file, state, useObjectChannel, options = {}) {
       currentDisplayedSvg = file;
       displayedState = state;
       currentDisplayedAssetUrl = url;
+      attachPetRig(next, file);
       scheduleLowPowerIdlePause();
     };
 
@@ -1149,6 +1194,11 @@ if (typeof NyxPetFx !== "undefined" && container) {
       ? NyxPetParticles.createParticles({ canvas: document.getElementById("nyx-particles") })
       : null,
     clipTarget: document.getElementById("pet-hide-clip"),
+    ownBody: (payload) => {
+      if (!petRig) return false;
+      if (payload.kind === "windup") petRig.windup();
+      return true;
+    },
     reducedMotion: () => typeof window.matchMedia === "function"
       && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
   });

@@ -1,0 +1,275 @@
+{
+  "schemaVersion": 1,
+  "name": "Pip",
+  "author": "Nyx",
+  "version": "1.0.0",
+  "description": "A small sprout spirit with a red scarf, drawn as one jointed figure that moves without swapping pictures.",
+  "preview": "pip-idle.svg",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 200
+  },
+  "layout": {
+    "contentBox": {
+      "x": 58,
+      "y": 34,
+      "width": 84,
+      "height": 150
+    }
+  },
+  "eyeTracking": {
+    "enabled": false,
+    "states": []
+  },
+  "rendering": {
+    "svgChannel": "object",
+    "rigPoses": {
+      "pip-idle.svg": "idle",
+      "pip-walk.svg": "walk",
+      "pip-run.svg": "run",
+      "pip-jump.svg": "jump",
+      "pip-fall.svg": "fall",
+      "pip-sit.svg": "sit",
+      "pip-wave.svg": "wave",
+      "pip-cheer.svg": "cheer",
+      "pip-alert.svg": "alert",
+      "pip-sad.svg": "sad",
+      "pip-think.svg": "think",
+      "pip-work.svg": "work",
+      "pip-juggle.svg": "juggle",
+      "pip-carry.svg": "carry",
+      "pip-sweep.svg": "sweep",
+      "pip-sleep.svg": "sleep",
+      "pip-hang.svg": "hang",
+      "pip-look-up.svg": "look-up",
+      "pip-look-upRight.svg": "look-upRight",
+      "pip-look-right.svg": "look-right",
+      "pip-look-downRight.svg": "look-downRight",
+      "pip-look-down.svg": "look-down",
+      "pip-look-downLeft.svg": "look-downLeft",
+      "pip-look-left.svg": "look-left",
+      "pip-look-upLeft.svg": "look-upLeft"
+    }
+  },
+  "states": {
+    "idle": [
+      "pip-idle.svg"
+    ],
+    "thinking": [
+      "pip-think.svg"
+    ],
+    "working": [
+      "pip-work.svg"
+    ],
+    "juggling": [
+      "pip-juggle.svg"
+    ],
+    "sweeping": [
+      "pip-sweep.svg"
+    ],
+    "carrying": [
+      "pip-carry.svg"
+    ],
+    "notification": [
+      "pip-alert.svg"
+    ],
+    "attention": [
+      "pip-cheer.svg"
+    ],
+    "error": [
+      "pip-sad.svg"
+    ],
+    "sleeping": [
+      "pip-sleep.svg"
+    ],
+    "roam": [
+      "pip-walk.svg"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "direct"
+  },
+  "idleAnimations": [
+    {
+      "file": "pip-wave.svg",
+      "duration": 2600
+    },
+    {
+      "file": "pip-sit.svg",
+      "duration": 6000
+    }
+  ],
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "pip-carry.svg"
+    },
+    {
+      "minSessions": 2,
+      "file": "pip-juggle.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "pip-work.svg"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 1,
+      "file": "pip-juggle.svg"
+    }
+  ],
+  "hitBoxes": {
+    "default": {
+      "x": 58,
+      "y": 34,
+      "w": 84,
+      "h": 150
+    },
+    "sleeping": {
+      "x": 58,
+      "y": 62,
+      "w": 84,
+      "h": 122
+    },
+    "wide": {
+      "x": 44,
+      "y": 34,
+      "w": 112,
+      "h": 150
+    }
+  },
+  "wideHitboxFiles": [
+    "pip-cheer.svg",
+    "pip-wave.svg",
+    "pip-alert.svg",
+    "pip-juggle.svg"
+  ],
+  "sleepingHitboxFiles": [
+    "pip-sleep.svg"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "pip-hang.svg"
+    },
+    "clickLeft": {
+      "file": "pip-wave.svg",
+      "duration": 1500
+    },
+    "clickRight": {
+      "file": "pip-wave.svg",
+      "duration": 1500
+    },
+    "double": {
+      "files": [
+        "pip-cheer.svg"
+      ],
+      "duration": 1800
+    },
+    "annoyed": {
+      "file": "pip-sad.svg",
+      "duration": 1800
+    }
+  },
+  "miniMode": {
+    "supported": true,
+    "flipAssets": true,
+    "offsetRatio": 0.45,
+    "states": {
+      "mini-idle": [
+        "pip-idle.svg"
+      ],
+      "mini-enter": [
+        "pip-jump.svg"
+      ],
+      "mini-enter-sleep": [
+        "pip-sleep.svg"
+      ],
+      "mini-crabwalk": [
+        "pip-walk.svg"
+      ],
+      "mini-peek": [
+        "pip-wave.svg"
+      ],
+      "mini-alert": [
+        "pip-alert.svg"
+      ],
+      "mini-happy": [
+        "pip-cheer.svg"
+      ],
+      "mini-sleep": [
+        "pip-sleep.svg"
+      ],
+      "mini-working": [
+        "pip-work.svg"
+      ]
+    },
+    "timings": {
+      "minDisplay": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      },
+      "autoReturn": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      }
+    }
+  },
+  "moods": {
+    "idle": "pip-idle.svg",
+    "reminder": "pip-alert.svg",
+    "success": "pip-cheer.svg",
+    "error": "pip-sad.svg",
+    "confused": "pip-sad.svg",
+    "listening": "pip-look-up.svg",
+    "thinking": "pip-think.svg",
+    "reading": "pip-look-down.svg",
+    "sleeping": "pip-sleep.svg",
+    "remembering": "pip-think.svg",
+    "speaking": "pip-idle.svg"
+  },
+  "movement": {
+    "walk": {
+      "file": "pip-walk.svg"
+    },
+    "run": {
+      "file": "pip-run.svg"
+    },
+    "jump": {
+      "file": "pip-jump.svg",
+      "duration": 840
+    },
+    "fall": {
+      "file": "pip-fall.svg"
+    },
+    "wave": {
+      "file": "pip-wave.svg",
+      "duration": 1500
+    },
+    "perch": {
+      "file": "pip-idle.svg"
+    },
+    "look": {
+      "up": "pip-look-up.svg",
+      "upRight": "pip-look-upRight.svg",
+      "right": "pip-look-right.svg",
+      "downRight": "pip-look-downRight.svg",
+      "down": "pip-look-down.svg",
+      "downLeft": "pip-look-downLeft.svg",
+      "left": "pip-look-left.svg",
+      "upLeft": "pip-look-upLeft.svg"
+    }
+  },
+  "objectScale": {
+    "widthRatio": 0.7733,
+    "heightRatio": 0.7733,
+    "offsetX": 0.1133,
+    "offsetY": 0,
+    "objBottom": -0.0119,
+    "imgBottom": -0.0119
+  }
+}

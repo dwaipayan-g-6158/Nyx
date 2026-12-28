@@ -108,6 +108,7 @@ const { createForegroundWindowProbe } = require("./win-fullscreen-detect");
 const { createInputIdleProbe, createTypingProbe, classifyActivity, AGENT_WORK_STATES } = require("./nyx-activity");
 const { resolveMotionFile, roamChoice, motionDuration } = require("./nyx-pet-motion");
 const { createPetHop, pickBeside } = require("./nyx-pet-hop");
+const { createPetClock } = require("./nyx-pet-clock");
 const { classifyDrop } = require("./nyx-drop-router");
 const { createPetActionRouter, voiceStateMood, createGateWatcher } = require("./nyx-pet-actions");
 const { applyEnvAtBoot: applyNyxRuntimeEnvAtBoot } = require("./nyx-runtime-apply");
@@ -3931,8 +3932,13 @@ function applyNyxPetMove(x, y, size) {
     : applyPetWindowPosition(x, y);
 }
 
+// Pet life and the hops move the pet once per screen refresh (src/nyx-pet-clock.js).
+const nyxPetClock = createPetClock({ isOn: () => _settingsController.get("nyxPetSmoothMove") !== false });
+
 // ── Nyx pet hop: the pet steps aside while the radial ring is open ──
 petHop = createPetHop({
+  schedule: nyxPetClock.setTimeout,
+  cancel: nyxPetClock.clearTimeout,
   getBounds: () => getPetWindowBounds(),
   getPetSize: () => nyxPetSizeAt(getPetWindowBounds()),
   applyPosition: (x, y, size) => applyNyxPetMove(x, y, size),
@@ -3944,6 +3950,8 @@ petHop = createPetHop({
   reducedMotion: () => _settingsController.get("nyxReducedMotion") === true,
 });
 petVisit = createPetHop({
+  schedule: nyxPetClock.setTimeout,
+  cancel: nyxPetClock.clearTimeout,
   getBounds: () => getPetWindowBounds(),
   getPetSize: () => nyxPetSizeAt(getPetWindowBounds()),
   applyPosition: (x, y, size) => applyNyxPetMove(x, y, size),
@@ -4094,6 +4102,8 @@ function nyxPetRoamsWhileWorking() {
   return _settingsController.get("nyxPetRoamWhileWorking") !== false;
 }
 nyxPetLife = createPetLife({
+  setTimeout: nyxPetClock.setTimeout,
+  clearTimeout: nyxPetClock.clearTimeout,
   getBounds: () => getPetWindowBounds(),
   getVisibleBox: (b) => {
     const margins = petWindowRuntime.getVisibleContentMargins(b) || {};

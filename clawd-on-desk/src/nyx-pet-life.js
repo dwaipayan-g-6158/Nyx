@@ -34,8 +34,9 @@ const WALK_PX_PER_S = 90;
 const RUN_PX_PER_S = 260;
 // Four gaits from the same two rows of art: walk and trot show the walk row, scamper and run the run row.
 const GAIT_PX_PER_S = Object.freeze({ walk: WALK_PX_PER_S, trot: 150, scamper: 210, run: RUN_PX_PER_S });
-// Windows fires a 16 ms timer after about 31 ms (30 frames a second); an 8 ms one comes every 16.4 ms, once per refresh.
-const FRAME_MS = 8;
+// Windows fires a 16 ms timer after about 31 ms (30 frames a second); an 8 ms one comes about every 16.4 ms. The host's
+// clock (nyx-pet-clock.js) takes a wait of exactly this length for "the next screen refresh".
+const { FRAME_MS } = require("./nyx-pet-clock");
 const SEEN_MS = 650; // a pose on screen this long has been seen (the shortest card is 700 ms)
 const FIDGET_REST_MS = 5000; // beside a working agent the working pose holds this long, then another pose has its turn
 const FIDGET_REST_SPREAD_MS = 3000;

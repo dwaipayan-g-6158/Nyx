@@ -239,6 +239,7 @@ const updateRegistry = {
   nyxCursorFollow: requireBoolean("nyxCursorFollow"),
   nyxPetLife: requireBoolean("nyxPetLife"),
   nyxPetLiveliness: requireEnum("nyxPetLiveliness", ["calm", "playful", "hyper"]),
+  nyxPetSmoothMove: requireBoolean("nyxPetSmoothMove"),
   nyxPetRideWindows: requireBoolean("nyxPetRideWindows"),
   nyxPetPlayHide: requireBoolean("nyxPetPlayHide"),
   nyxPetScreenAware: requireBoolean("nyxPetScreenAware"),

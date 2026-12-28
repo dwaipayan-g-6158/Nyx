@@ -39,12 +39,15 @@
   const LOOP_MS_MAX = 20000;
   const CLIP_MAX_RECTS = 64; // the engine sends disjoint rectangles: a cascade of ten windows is a few dozen at most
 
+  const BODY_KINDS = new Set(["windup", "land", "lean", "waddle", "sway"]);
+
   function createFxController(d = {}) {
     const container = d.container || null;
     // The layer a clip is drawn on: one that is not rotated by the tilt and lean, or the cut edge would tilt with them.
     const clipTarget = d.clipTarget || container;
     const reducedMotion = d.reducedMotion || (() => false);
     const particles = d.particles || null;
+    const ownBody = d.ownBody || (() => false); // a jointed pet (nyx-pet-rig.js) bends its own body instead
     const running = new Set(); // animations still playing or held
     let held = []; // windup and topple stay until the next effect
     let fadeLevel = 1;
@@ -138,6 +141,7 @@
       if (payload.kind === "clip") { if (Array.isArray(payload.rects)) setClip(payload.rects); return; }
       if (reducedMotion()) return;
       if (payload.kind === "spark") { if (particles) particles.burst(payload); return; }
+      if (BODY_KINDS.has(payload.kind) && ownBody(payload)) return release();
       if (payload.kind === "waddle" || payload.kind === "sway") return loop(payload);
       if (payload.kind === "rest") return lean(payload);
       const ms = Number(payload.ms);

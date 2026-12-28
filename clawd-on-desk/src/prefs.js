@@ -204,6 +204,8 @@ const SCHEMA = {
   // Nyx pet life (src/nyx-pet-life.js): trips around the screen and back home.
   nyxPetLife: { type: "boolean", default: true },
   nyxPetLiveliness: { type: "string", default: "playful", enum: ["calm", "playful", "hyper"] },
+  // Move the pet once per screen refresh (src/nyx-pet-clock.js, Windows); off: on a plain timer.
+  nyxPetSmoothMove: { type: "boolean", default: true },
   // Ride a dragged window: the pet is carried along when the window it stands on is dragged (off: it steps off).
   nyxPetRideWindows: { type: "boolean", default: false },
   // Let the pet start a round of hide and seek itself (at most one per 48 hours, never for calm). Rounds the owner

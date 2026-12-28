@@ -530,11 +530,14 @@ function normalizeTrustedRuntime(value, isBuiltin, themeId) {
   return out;
 }
 
-function normalizeRendering(value) {
+function normalizeRendering(value, isBuiltin = false) {
   if (!isPlainObject(value)) return { svgChannel: "auto" };
-  return {
+  const out = {
     svgChannel: value.svgChannel === "object" ? "object" : "auto",
   };
+  // A jointed pet (src/nyx-pet-rig.js): file -> pose. Built-in only, its files must be that drawing.
+  if (isBuiltin && isPlainObject(value.rigPoses)) out.rigPoses = { ...value.rigPoses };
+  return out;
 }
 
 function warnFileViewBoxDropped(rawKey, reason) {
@@ -628,7 +631,7 @@ function mergeDefaults(raw, themeId, isBuiltin) {
 
   // trustedRuntime grants script execution capability, so it requires loader-derived built-in trust.
   theme.trustedRuntime = normalizeTrustedRuntime(raw.trustedRuntime, isBuiltin, themeId);
-  theme.rendering = normalizeRendering(raw.rendering);
+  theme.rendering = normalizeRendering(raw.rendering, isBuiltin);
 
   // objectScale
   theme.objectScale = { ...DEFAULT_OBJECT_SCALE, ...(raw.objectScale || {}) };

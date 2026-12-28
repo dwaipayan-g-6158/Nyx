@@ -6983,6 +6983,27 @@ describe("General tab: ride a dragged window", () => {
   });
 });
 
+describe("General tab: smooth movement", () => {
+  it("shows a switch that writes nyxPetSmoothMove and has text in every language", async () => {
+    const updateCalls = [];
+    const harness = loadGeneralTabForTest({
+      snapshot: makeGeneralSnapshot({ nyxPetSmoothMove: true }),
+      settingsAPI: { update: (key, value) => { updateCalls.push({ key, value }); return Promise.resolve({ status: "ok" }); } },
+    });
+    harness.renderContent();
+    const sw = harness.getSwitch("nyxPetSmoothMove");
+    assert.strictEqual(sw.classList.contains("on"), true);
+    sw.dispatchEvent({ type: "click" });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.deepStrictEqual(updateCalls, [{ key: "nyxPetSmoothMove", value: false }]);
+    const strings = loadSettingsI18nBundleForTest().STRINGS;
+    for (const lang of ["en", "ko", "ja"]) {
+      assert.ok(strings[lang].rowNyxPetSmoothMove, lang + " label");
+      assert.ok(strings[lang].rowNyxPetSmoothMoveDesc, lang + " description");
+    }
+  });
+});
+
 describe("General tab: let the pet start hide and seek", () => {
   it("shows a switch below the ride switch that writes nyxPetPlayHide through settingsAPI.update, off by default", async () => {
     const updateCalls = [];

@@ -177,6 +177,8 @@ licence text for the Cyber Cat and Hamster artwork, so check with their authors
 before redistributing them outside Nyx.
 `clawd-on-desk/themes/template/` is the empty theme skeleton for authors.
 
+Pip (`pip`) was drawn in code for Nyx (`clawd-on-desk/src/nyx-pet-rig.js`) and uses no outside artwork.
+
 Four starter pets were added for Nyx 2.0: `red-panda` (Red Panda, by pp33pant),
 `codex-frog` (Codex Frog, by Maneesh K.), `prompt-penguin` (Prompt Penguin, by
 railly) and `byte-bunny` (Byte Bunny, by railly). They are Codex pet packages

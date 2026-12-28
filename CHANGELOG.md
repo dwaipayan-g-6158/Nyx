@@ -4,6 +4,15 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-28
+
+### Added
+- **Pip, a new built-in pet.** Pip is one jointed drawing that moves from pose to pose instead of swapping pictures, and its feet stay put on the ground while it walks and runs. Choose it in Settings > Theme.
+- **Settings > General > Smooth movement**, on by default (Windows only).
+
+### Fixed
+- Every pet moves evenly across the screen. Pet life, the hop aside for the ring and the meeting visit now move the pet once per screen refresh. Before, it now and then stood still for a frame and then jumped. Mini mode and Free roam are unchanged.
+
 ## [2.8.3] - 2026-12-28
 
 ### Fixed

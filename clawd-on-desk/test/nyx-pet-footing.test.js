@@ -16,7 +16,7 @@ const { fakeWorld, mulberry32 } = require("./helpers/nyx-pet-life-world");
 
 themeLoader.init(path.join(__dirname, "..", "src"));
 const gallery = () => buildThemeJson({ id: "p", displayName: "P", description: "", packageDir: "C:/p", spritesheetPath: "s.webp", manifest: {}, image: { height: 1872 } }, "codex-pet-p");
-const PETS = Object.fromEntries(["cybercat", "calico", "cloudling", "hamster", "byte-bunny", "codex-frog", "prompt-penguin", "red-panda"]
+const PETS = Object.fromEntries(["cybercat", "calico", "cloudling", "hamster", "byte-bunny", "codex-frog", "prompt-penguin", "red-panda", "pip"]
   .map((id) => [id, () => themeLoader.loadTheme(id)]).concat([["a gallery pet", gallery]]));
 
 function setup(theme, { seed = 5, working = false, pinned = false, ...over } = {}) {

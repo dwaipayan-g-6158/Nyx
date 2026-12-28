@@ -109,6 +109,11 @@
       }),
       buildPetLivelinessRow(),
       helpers.buildSwitchRow({
+        key: "nyxPetSmoothMove",
+        labelKey: "rowNyxPetSmoothMove",
+        descKey: "rowNyxPetSmoothMoveDesc",
+      }),
+      helpers.buildSwitchRow({
         key: "nyxPetRideWindows",
         labelKey: "rowNyxPetRideWindows",
         descKey: "rowNyxPetRideWindowsDesc",

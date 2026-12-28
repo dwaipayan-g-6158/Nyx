@@ -118,6 +118,7 @@ scripts/*
 !scripts/nyx-foreground-probe.cjs
 !scripts/nyx-logo-art.cjs
 !scripts/render-nyx-icons.mjs
+!scripts/build-pip.cjs
 
 # oh-my-cursor state
 .omc/
