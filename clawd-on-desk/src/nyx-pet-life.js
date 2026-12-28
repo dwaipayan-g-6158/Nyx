@@ -58,6 +58,7 @@ const RUNG4_GAP_MS = 10000; // placing the pet at home is the last resort: not a
 // The watchdog: caps on a trip and on a walk home, and how long a walk home may make no progress.
 const WATCHDOG = Object.freeze({ tripCapMs: 180000, homingCapMs: 60000, stallMs: 5000 });
 const HOME_TOLERANCE_PX = 6;
+const GRAB_FRACTION = 0.5; // a dropped pet steps up onto an edge at most this share of its height above its feet
 // Riding a dragged window (setting nyxPetRideWindows): windows are read every 33 ms while the pet is carried, and the
 // ride ends once the window has stood still for 400 ms (or after two minutes: no ride goes on for ever).
 const RIDE_POLL_MS = 33;
@@ -1414,6 +1415,12 @@ function createPetLife(deps) {
     log(`pet life: resting at ${spot} on ${on}${win ? ` (${call("appOf", win.id) || "unknown app"})` : ""}`);
   }
 
+  // Let go with the feet a little below a window's top edge, the pet steps up onto it instead of falling past it.
+  function ledgeToGrab(all, x, y, reach) {
+    return all.filter((l) => l.kind === "window" && x >= l.left && x <= l.right && l.y < y && y - l.y <= reach)
+      .sort((a, b) => b.y - a.y)[0] || null;
+  }
+
   // Where the pet rests: home inside one screen and, unless pinned or placed by sit-on-taskbar, on a surface the owner
   // can see, the one below when there is none under it. Run on a drop, at start and before the pet goes home.
   function settleHome() {
@@ -1429,7 +1436,7 @@ function createPetLife(deps) {
     let y = at.y;
     if (call("pinned") !== true && call("groundHome") === true) {
       const all = ledges(f, true);
-      const ledge = ledgeAt(all, x, y) || ledgeBelow(all, x, y);
+      const ledge = ledgeAt(all, x, y) || ledgeToGrab(all, x, y, f.height * GRAB_FRACTION) || ledgeBelow(all, x, y);
       if (ledge) y = ledge.y;
       else {
         // Under every surface (a screen that shrank): up onto the floor of the screen it is over.

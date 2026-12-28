@@ -8,8 +8,8 @@
 // top-level windows in z-order (topmost first), and each visible, not
 // minimised, not cloaked (another virtual desktop), not tool window gives its
 // DWM frame rect. The list holds rects only, never titles; appOf() names the
-// program of one window, for the local log line about what the pet rests on. Our
-// own process's windows are skipped. Everything is best effort: without koffi or
+// program of one window, for the local log line about what the pet rests on. Of our
+// own process's windows only those ownIds() names are listed. Everything is best effort: without koffi or
 // off Windows the probe lists nothing and the pet keeps to the floors.
 
 const WS_EX_TOOLWINDOW = 0x80;
@@ -79,11 +79,14 @@ function createWindowRectProbe(options = {}) {
     return none;
   }
   const ownPid = options.pid || process.pid;
+  const ownIds = typeof options.ownIds === "function" ? options.ownIds : () => null;
   const toDip = typeof options.toDip === "function" ? options.toDip : (r) => r;
 
   // Window rects in DIP, topmost first, as { x, y, width, height }.
   function list() {
     const out = [];
+    let own = null;
+    try { own = ownIds(); } catch { /* only other programs' windows then */ }
     let cb = null;
     try {
       cb = koffi.register((hwnd) => {
@@ -92,7 +95,7 @@ function createWindowRectProbe(options = {}) {
           if (fn.GetWindowLongW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) return true;
           const pid = [0];
           fn.GetWindowThreadProcessId(hwnd, pid);
-          if (pid[0] === ownPid) return true;
+          if (pid[0] === ownPid && !(own && own.has(Number(koffi.address(hwnd))))) return true;
           const cloaked = [0];
           fn.DwmInt(hwnd, DWMWA_CLOAKED, cloaked, 4);
           if (cloaked[0]) return true;
@@ -167,6 +170,18 @@ function createWindowRectProbe(options = {}) {
   }
 
   return { list, rectOf, appOf };
+}
+
+// The ids of our own windows the pet may stand on: Settings, the pet gallery and other ordinary windows. The pet's two
+// windows are passed in `except`; everything else that floats around the pet (chat, bubbles, the ring) is always on top.
+function ownWindowIds(windows, except = []) {
+  const ids = new Set();
+  for (const w of windows || []) {
+    if (!w || except.includes(w) || w.isDestroyed() || !w.isVisible() || w.isAlwaysOnTop()) continue;
+    const handle = w.getNativeWindowHandle();
+    ids.add(Number(handle.length >= 8 ? handle.readBigUInt64LE(0) : handle.readUInt32LE(0)));
+  }
+  return ids;
 }
 
 // Remembers when each window's rect last changed, by window id, so a window that is opening, snapping,
@@ -261,6 +276,7 @@ function ledgeBelow(ledges, x, y) {
 
 module.exports = {
   createWindowRectProbe,
+  ownWindowIds,
   createTerrainTracker,
   computeLedges,
   SEAM_GAP_PX,

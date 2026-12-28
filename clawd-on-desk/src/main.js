@@ -100,7 +100,7 @@ const { createHudChatGuard, isChatModuleOpen } = require("./nyx-hud-chat-guard")
 const nyxMood = require("./nyx-mood");
 const { createPetBehaviors, roamSvgFor } = require("./nyx-pet-behaviors");
 const { createPetLife } = require("./nyx-pet-life");
-const { createWindowRectProbe } = require("./nyx-pet-world");
+const { createWindowRectProbe, ownWindowIds } = require("./nyx-pet-world");
 const { createScreenSense } = require("./nyx-pet-senses");
 const { createSceneDirector } = require("./nyx-pet-scenes");
 const { artItems } = require("./nyx-pet-deck");
@@ -4034,6 +4034,7 @@ try {
 
 // ── Nyx pet life: trips around the screen and back home (src/nyx-pet-life.js) ──
 const nyxWindowRects = createWindowRectProbe({
+  ownIds: () => ownWindowIds(BrowserWindow.getAllWindows(), [win, hitWin]),
   toDip: (rect) => (typeof screen.screenToDipRect === "function" ? screen.screenToDipRect(null, rect) : rect),
   onError: (err) => console.warn("Nyx: window rects unavailable, the pet keeps to the floors:", err && err.message),
 });
