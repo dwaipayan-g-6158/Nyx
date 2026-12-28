@@ -1502,6 +1502,7 @@ function createPetLife(deps) {
     } else if (lastSeen && (Math.abs(lastSeen.x - cur.x) > HOME_TOLERANCE_PX || Math.abs(lastSeen.y - cur.y) > HOME_TOLERANCE_PX)) {
       call("setHome", cur);
       homeOnWindow = undefined;
+      settleOwed = true; // it may have been put in mid-air
     }
     lastSeen = cur;
   }

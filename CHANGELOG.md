@@ -4,6 +4,9 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+### Fixed
+- A pet that ends up in mid-air comes down at once. It could hang there for a few seconds first.
+
 ## [2.10.0] - 2026-12-28
 
 ### Added

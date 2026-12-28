@@ -41,6 +41,24 @@ test("the nearest edge above the feet is the one it grabs, and a pinned pet stay
   assert.strictEqual(await dropAt(425, [WINDOW], { pinned: () => true }), 425);
 });
 
+// Seen in pet-life.log: the pet hung in mid-air ("on nothing") for some seconds before it fell.
+test("a pet moved into mid-air without a drop being reported comes down at once, a pinned one stays", async () => {
+  for (const pinned of [false, true]) {
+    const { world, deps, advance } = fakeWorld({ groundHome: () => true, liveliness: () => "calm", pinned: () => pinned });
+    world.windows = [WINDOW];
+    const life = createPetLife(deps);
+    life.setEnabled(true);
+    await advance(3000);
+    world.bounds.x = 600;
+    world.bounds.y = 100;
+    await advance(700);
+    assert.strictEqual(world.bounds.y > 100, !pinned, "on its way within a tick");
+    await advance(3000);
+    assert.strictEqual(world.bounds.y + FEET, pinned ? 300 : 400);
+    life.dispose();
+  }
+});
+
 test("of Nyx's own windows, one that is always on top, hidden or closed is no surface", () => {
   const handle = (n) => { const b = Buffer.alloc(8); b.writeBigUInt64LE(BigInt(n)); return b; };
   const win = (id, o = {}) => ({ isDestroyed: () => !!o.destroyed, isVisible: () => !o.hidden, isAlwaysOnTop: () => !!o.top, getNativeWindowHandle: () => handle(id) });
