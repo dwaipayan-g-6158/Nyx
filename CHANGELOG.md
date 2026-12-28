@@ -4,6 +4,11 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-29
+
+### Added
+- **Eight presences**, a new kind of pet with no face and no limbs, drawn live from light and matter: Vigil, Quorum, Choir, Null, Shroud, Ichor, Thorn and Maw. Each has its own animation for every card in the classic settings (49), and more for listening, speaking, reading, remembering and being unsure. They turn toward the cursor while they rest, lean in when it is held still near them, and trail and tilt with their own movement. Choose one in Settings > Appearance. On a computer without WebGL 2 they are shown as still pictures.
+
 ## [2.10.1] - 2026-12-29
 
 ### Fixed
