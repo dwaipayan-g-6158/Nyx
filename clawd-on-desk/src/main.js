@@ -106,7 +106,7 @@ const { createSceneDirector } = require("./nyx-pet-scenes");
 const { artItems } = require("./nyx-pet-deck");
 const { createForegroundWindowProbe } = require("./win-fullscreen-detect");
 const { createInputIdleProbe, createTypingProbe, classifyActivity, AGENT_WORK_STATES } = require("./nyx-activity");
-const { resolveMotionFile, motionDuration } = require("./nyx-pet-motion");
+const { resolveMotionFile, roamChoice, motionDuration } = require("./nyx-pet-motion");
 const { createPetHop, pickBeside } = require("./nyx-pet-hop");
 const { classifyDrop } = require("./nyx-drop-router");
 const { createPetActionRouter, voiceStateMood, createGateWatcher } = require("./nyx-pet-actions");
@@ -3910,7 +3910,7 @@ const _roamCtx = {
   // Directional walk file for Codex-format pets (plan B Task 7).
   getRoamSvg: (dx) => {
     const theme = getActiveTheme();
-    return theme ? roamSvgFor(dx, theme.reactions) : undefined;
+    return theme ? roamChoice(theme, dx) || roamSvgFor(dx, theme.reactions) : undefined;
   },
 };
 const _roam = require("./roam")(_roamCtx);

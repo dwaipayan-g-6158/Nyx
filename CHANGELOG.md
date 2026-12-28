@@ -4,6 +4,11 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.8.3] - 2026-12-28
+
+### Fixed
+- The animation chosen on the **Free roam walk** card is now the one the pet walks and runs with. Before, only Hamster used it. A Movement card you changed still wins for its own move.
+
 ## [2.8.2] - 2026-12-25
 
 ### Added

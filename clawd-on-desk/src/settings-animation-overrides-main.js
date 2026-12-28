@@ -970,8 +970,8 @@ function createSettingsAnimationOverridesMain(options = {}) {
       }
       const entry = movement[spec.kind];
       if (spec.dx && entry && entry.fileLeft && entry.fileRight) {
-        push(`${spec.kind}-left`, `movement-${spec.kind}-left`, entry.fileLeft, `movement.${spec.kind}.fileLeft`, true, null, `${spec.kind}.fileLeft`);
-        push(`${spec.kind}-right`, `movement-${spec.kind}-right`, entry.fileRight, `movement.${spec.kind}.fileRight`, true, null, `${spec.kind}.fileRight`);
+        push(`${spec.kind}-left`, `movement-${spec.kind}-left`, resolveMotionFile(activeTheme, spec.kind, { dx: -1 }), `movement.${spec.kind}.fileLeft`, true, null, `${spec.kind}.fileLeft`);
+        push(`${spec.kind}-right`, `movement-${spec.kind}-right`, resolveMotionFile(activeTheme, spec.kind, { dx: 1 }), `movement.${spec.kind}.fileRight`, true, null, `${spec.kind}.fileRight`);
         continue;
       }
       const file = resolveMotionFile(activeTheme, spec.kind, { dx: spec.dx || 0 });

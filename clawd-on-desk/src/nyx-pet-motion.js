@@ -46,7 +46,8 @@ function resolveMotionFile(theme, kind, options = {}) {
   if (!file || !options.working) return file;
   const reports = ["error", "attention", "notification"].map((state) => stateFile(theme, state));
   if (!reports.includes(file)) return file;
-  return (INSTEAD[kind] || []).map((k) => motionFile(theme, k, options)).find((f) => f && !reports.includes(f)) || stateFile(theme, "idle");
+  const own = { ...options, own: true };
+  return [kind, ...(INSTEAD[kind] || [])].map((k) => motionFile(theme, k, own)).find((f) => f && !reports.includes(f)) || stateFile(theme, "idle");
 }
 
 // Art of the pet going left or right. It is for a pet that travels: standing still it looks like running on the spot.
@@ -58,10 +59,28 @@ function travelFiles(theme) {
   return new Set(files.filter((f) => f && f !== resting));
 }
 
+// The art the owner picked on the "Free roam walk" card, or null. One of a left and right pair stands for both.
+function roamChoice(theme, dx) {
+  const overrides = (theme && theme._userOverrides) || {};
+  if (!(overrides.states && overrides.states.roam && overrides.states.roam.file)) return null;
+  const file = stateFile(theme, "roam");
+  const movement = theme.movement || {};
+  const pair = [movement.walk, movement.run, theme.reactions && theme.reactions.drag]
+    .find((e) => e && e.fileLeft && e.fileRight && [e.fileLeft, e.fileRight].includes(file));
+  return directional(pair, dx) || file;
+}
+
+// options.own: the pet's own art, whatever was picked for the free roam walk.
 function motionFile(theme, kind, options) {
   if (!theme) return null;
   const movement = theme.movement || {};
   const dx = Number(options.dx) || 0;
+  if ((kind === "walk" || kind === "run") && !options.own) {
+    // A Movement card changed for this very move is the more exact wish.
+    const cards = Object.keys((theme._userOverrides && theme._userOverrides.movement) || {});
+    const choice = cards.some((slot) => slot.startsWith(kind + ".")) ? null : roamChoice(theme, dx);
+    if (choice) return choice;
+  }
   switch (kind) {
     case "walk":
       return directional(movement.walk, dx)
@@ -104,4 +123,4 @@ function motionDuration(theme, kind) {
   return r && Number.isFinite(r.duration) ? r.duration : null;
 }
 
-module.exports = { resolveMotionFile, motionDuration, travelFiles, lookDirection, LOOK_ORDER };
+module.exports = { resolveMotionFile, roamChoice, motionDuration, travelFiles, lookDirection, LOOK_ORDER };

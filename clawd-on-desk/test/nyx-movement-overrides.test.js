@@ -43,3 +43,42 @@ test("applying overrides patches a movement file, creating the entry for a theme
   const calico = applyUserOverridesPatch({ states: {} }, { movement: { "jump.file": { file: "j.apng" } } });
   assert.deepStrictEqual(calico.movement, { jump: { file: "j.apng" } });
 });
+
+// --- The "Free roam walk" card ---
+
+const themeLoader = require("../src/theme-loader");
+const { resolveMotionFile, roamChoice } = require("../src/nyx-pet-motion");
+themeLoader.init(require("node:path").join(__dirname, "..", "src"));
+const load = (id, overrides) => themeLoader.loadTheme(id, { overrides });
+const going = (theme, kind, dx, more) => resolveMotionFile(theme, kind, { dx, ...more });
+
+for (const id of ["cloudling", "calico", "hamster", "cybercat", "byte-bunny", "codex-frog", "prompt-penguin", "red-panda"]) {
+  test(id + ": the art chosen for the free roam walk is what the pet walks and runs with, both ways", () => {
+    const plain = load(id);
+    const pick = plain.states.thinking[0];
+    const theme = load(id, { states: { roam: { file: pick } } });
+    for (const kind of ["walk", "run"]) for (const dx of [-9, 9]) {
+      assert.notStrictEqual(going(plain, kind, dx), pick, "the test needs a file the pet does not walk with");
+      assert.strictEqual(going(theme, kind, dx), pick, kind + " " + dx);
+    }
+    assert.strictEqual(roamChoice(plain, 9), null, "nothing chosen, nothing changed");
+  });
+}
+
+test("choosing one of a left and right pair keeps the pet facing the way it goes", () => {
+  const theme = load("red-panda", { states: { roam: { file: "codex-pet-running-left-loop.svg" } } });
+  assert.strictEqual(going(theme, "walk", -9), "codex-pet-running-left-loop.svg");
+  assert.strictEqual(going(theme, "walk", 9), "codex-pet-running-right-loop.svg");
+});
+
+test("a Movement card the owner changed wins over the free roam walk, for its own move only", () => {
+  const theme = load("red-panda", { states: { roam: { file: "codex-pet-review-loop.svg" } }, movement: { "walk.fileLeft": { file: "codex-pet-waving-loop.svg" } } });
+  assert.strictEqual(going(theme, "walk", -9), "codex-pet-waving-loop.svg");
+  assert.strictEqual(going(theme, "run", -9), "codex-pet-review-loop.svg");
+});
+
+test("chosen art that reports an agent gives way to the pet's own walk while one works", () => {
+  const theme = load("red-panda", { states: { roam: { file: "codex-pet-jumping-loop.svg" } } });
+  assert.strictEqual(going(theme, "walk", -9), "codex-pet-jumping-loop.svg");
+  assert.strictEqual(going(theme, "walk", -9, { working: true }), "codex-pet-running-left-loop.svg");
+});
