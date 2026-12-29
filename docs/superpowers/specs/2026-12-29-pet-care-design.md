@@ -1,7 +1,7 @@
 # A pet that looks after you (design)
 
 Date: 2026-12-29. Branch: `feat/pet-care`, from `feat/presence-pets` (2.11.1, installed but not on `main` yet).
-Status: waiting for the owner's approval.
+Status: approved by the owner on 2026-12-29.
 
 ## Intent
 
