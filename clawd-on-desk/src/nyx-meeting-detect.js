@@ -85,6 +85,8 @@ function create(deps) {
     current: () => (current ? { app: current.app, id: current.id } : null),
     // Whether the owner still seems to be in it (reminders are held while so).
     inMeeting: () => !!current && (!BROWSERS.has(String(current.exe).toLowerCase()) || now() - current.matchedAt <= LEFT_MS),
+    // Stricter: the title still says so, for Teams too, whose window can outlive its meeting.
+    named: () => !!current && now() - current.matchedAt <= LEFT_MS,
     forget(id) {
       forgotten.add(String(id));
     },

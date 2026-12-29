@@ -113,3 +113,20 @@ test("a browser meeting tab that was left stops counting as a meeting; a Teams w
     assert.equal(det.inMeeting(), true, "back on the meeting");
   }
 });
+
+test("named() drops a Teams meeting 2 minutes after its title stops saying so, while inMeeting() stays", () => {
+  const h = harness();
+  assert.equal(h.det.named(), false, "no meeting yet");
+  h.show("2", "ms-teams.exe", "Q3 pricing review | Microsoft Teams");
+  h.det.tick();
+  assert.equal(h.det.named(), true);
+  h.win.alive.set("2", "Chat | Microsoft Teams");
+  h.advance(120000); h.det.tick();
+  assert.equal(h.det.named(), true);
+  h.advance(1); h.det.tick();
+  assert.equal(h.det.named(), false);
+  assert.equal(h.det.inMeeting(), true);
+  h.win.alive.set("2", "Q3 pricing review | Microsoft Teams");
+  h.det.tick();
+  assert.equal(h.det.named(), true, "back on the meeting");
+});

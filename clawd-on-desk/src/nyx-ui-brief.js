@@ -597,6 +597,8 @@ function create(deps) {
     isQuiet: () => quiet,
     // Nyx pet life: a Teams or Zoho Meeting window is up (detection only, nothing recorded).
     isInMeeting: () => !!(detector && detector.inMeeting()),
+    // Stricter, for Nyx pet care: its title still says so.
+    isMeetingNamed: () => !!(detector && detector.named()),
     openBriefs,
     _meeting: onMeeting,
     _ended: onEnded,
