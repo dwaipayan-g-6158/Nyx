@@ -398,7 +398,7 @@ test("focus: no cards while it runs, a break card at the next calm moment after 
   const fresh = day();
   fresh.rules.startFocus(25, fresh.sig.now);
   fresh.go(25 * MIN, CALM);
-  assert.deepEqual(fresh.out.card, { kind: "break", minutes: 25, water: false }, "before the 50 minutes are up");
+  assert.deepEqual(fresh.out.card, { kind: "break", minutes: 25, water: false, focus: true }, "before the 50 minutes are up");
   fresh.reply("break", "break");
   assert.deepEqual(fresh.go(49 * MIN), []);
 
@@ -534,4 +534,17 @@ test("the module keeps its published numbers", () => {
     WELCOME_MAX_AWAY_MS: 3 * HOUR, WELCOMES_A_DAY: 3, MEETING_LONG_MS: 25 * MIN, MEETING_FRESH_MS: 10 * MIN,
     BEFORE_MEETING_MS: 6 * MIN, LATE_MIN_WORK_MS: 30 * MIN, NIGHT_ENDS: 4,
   });
+});
+
+test("the break card right after a focus timer says so; one put off, or an ordinary one, does not", () => {
+  const d = day();
+  d.rules.startFocus(25, d.sig.now);
+  assert.deepEqual(d.go(26 * MIN, CALM), ["break"]);
+  assert.equal(d.out.card.focus, true);
+  d.reply("break", "later");
+  assert.deepEqual(d.go(10 * MIN), ["break"]);
+  assert.equal("focus" in d.out.card, false);
+  const plain = day();
+  plain.go(50 * MIN, CALM);
+  assert.equal("focus" in plain.out.card, false);
 });

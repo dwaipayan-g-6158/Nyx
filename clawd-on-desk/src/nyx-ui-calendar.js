@@ -130,6 +130,7 @@ function create(deps) {
 
   function showWindow() {
     if (!card.size || deps.host.isOpen(SURFACE)) return;
+    pet("yieldCare"); // after visitPet, so that the pet stays for this card
     try {
       deps.host.open(SURFACE);
       // The reminder card sits in the same place; it comes back when this one closes.
@@ -329,6 +330,11 @@ function create(deps) {
   return {
     handlers,
     openCard,
+    // When the next meeting starts that would be reminded of, or null.
+    nextStart: () => {
+      const next = meetings.find((m) => m.start > now() && !done.has(m.key));
+      return next ? next.start : null;
+    },
     // Returns the first check (tests await it); it never rejects.
     start() {
       if (deps.host && typeof deps.host.onSurfaceClosed === "function") {

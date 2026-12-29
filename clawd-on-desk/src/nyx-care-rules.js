@@ -170,7 +170,10 @@ function createCareRules() {
     const planned = due === "break" ? Math.max(focusMinutes, later ? later.focusMinutes : 0) : 0;
     const namesWater = due === "water"
       || ((due === "break" || due === "meeting") && settings.on && settings.water && water >= CARE.WATER_MS);
-    return { kind: due, minutes: Math.max(Math.floor(work / MIN), planned), water: namesWater };
+    const card = { kind: due, minutes: Math.max(Math.floor(work / MIN), planned), water: namesWater };
+    // Its words say that the timer has ended; asked again after "In 10 min", that is old news.
+    if (due === "break" && focusMinutes) card.focus = true;
+    return card;
   }
 
   function tick(s) {

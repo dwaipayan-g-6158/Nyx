@@ -747,12 +747,32 @@ const nyxUiDeps = {
   // The ring around the pet: the calendar's, and ("focus" | "care", info) for the others.
   countdown: (info) => nyxPetRings.set("calendar", info),
   ring: (owner, info) => nyxPetRings.set(owner, info),
-  // The meeting card and the reminder card share the visit; only whoever called the pet last sends it home.
+  // The meeting, reminder and care cards share the visit; only whoever called the pet last sends it home. Care never
+  // takes over a visit of the others.
   visitPet: (who) => {
-    petVisitOwner = who;
-    return petVisit && petVisit.isHopped() ? 0 : visitPetForMeeting();
+    const visiting = !!petVisit && petVisit.isHopped();
+    if (!visiting || who !== "care") petVisitOwner = who;
+    return visiting ? 0 : visitPetForMeeting();
   },
   returnPet: (who) => { if (petVisit && who === petVisitOwner) petVisit.back(); },
+  // Breaks, water and the focus timer (nyx-ui-care.js).
+  inputIdleMs: () => {
+    const idleMs = nyxInputIdleMs();
+    return Number.isFinite(idleMs) ? idleMs : powerMonitor.getSystemIdleTime() * 1000;
+  },
+  keyIdleMs: () => nyxTyping.typingIdleMs(),
+  isPermissionWaiting: () => pendingPermissions.length > 0,
+  isMeetingNamed: () => {
+    const brief = nyxUi.modules.brief;
+    return !!(brief && typeof brief.isMeetingNamed === "function" && brief.isMeetingNamed());
+  },
+  nextMeetingAt: () => (nyxUi.modules.calendar ? nyxUi.modules.calendar.nextStart() : null),
+  themeId: () => { const theme = getActiveTheme(); return theme && theme._id; },
+  setPetTired: (on) => { if (nyxPetLife) nyxPetLife.setTired(on, screen.getCursorScreenPoint()); },
+  setPetStill: (on) => { if (nyxPetLife) nyxPetLife.setStill(on); },
+  wavePet: () => nyxMood.setMood("reminder"),
+  // Before a meeting or reminder card opens in the same place.
+  yieldCare: () => { if (nyxUi.modules.care) nyxUi.modules.care.yieldCard(); },
 };
 const nyxUi = registerNyxUiDomains(nyxUiIpc, nyxUiDeps);
 

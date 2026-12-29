@@ -320,6 +320,16 @@ test("a due reminder brings the pet with a card, and no Windows notification", t
   assert.deepEqual(r.held, ["due"], "the card waits for the owner: it never closes for being idle");
 });
 
+test("a care card gives way before the reminder card opens, after the pet was called", t => {
+  const { mod, r, deps } = cardSetup(t);
+  const order = [];
+  deps.yieldCare = () => { order.push([r.open.has("due"), [...r.visits]]); };
+  mod.scheduler.tick();
+  mod.scheduler.tick();
+  assert.deepEqual(order, [[false, ["tasks"]]]);
+  assert.equal(r.open.has("due"), true);
+});
+
 test("a reminder is held while the pet cannot show it and fires when it can", t => {
   for (const name of ["dnd", "hidden", "fullscreen", "meeting", "quiet"]) {
     const flags = { [name]: true };
