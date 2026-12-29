@@ -1,0 +1,11 @@
+{
+  "care.getState": {
+    "card": {
+      "kind": "break",
+      "text": "You've been at it for 55 minutes. A look out of the window? And some water, maybe?",
+      "author": null,
+      "intro": "You can change this in Settings > Reminders."
+    },
+    "focus": null
+  }
+}
