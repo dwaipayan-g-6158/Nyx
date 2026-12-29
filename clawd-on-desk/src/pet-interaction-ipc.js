@@ -60,6 +60,7 @@ function registerPetInteractionIpc(options = {}) {
   const dropLog = options.dropLog || (() => {});
   // Nyx sit-on-taskbar (plan B R2): after the final drag-end position settles.
   const onDragEnd = options.onDragEnd || (() => {});
+  const onClickReaction = options.onClickReaction || (() => {});
   const isMacPlatform = options.isMacPlatform != null
     ? !!options.isMacPlatform
     : process.platform === "darwin";
@@ -102,6 +103,7 @@ function registerPetInteractionIpc(options = {}) {
   on("end-drag-reaction", () => sendToRenderer("end-drag-reaction"));
   on("play-click-reaction", (_event, svg, duration) => {
     sendToRenderer("play-click-reaction", svg, duration);
+    onClickReaction(duration);
   });
 
   on("drag-end", () => {

@@ -334,6 +334,7 @@ function create(deps) {
     const open = () => {
       opening = false;
       if (!cardTasks().length || !canShow()) return;
+      pet("yieldCare"); // after visitPet, so that the pet stays for this card
       try {
         host().open(CARD);
         // An unseen card must not close itself and take the reminder with it.

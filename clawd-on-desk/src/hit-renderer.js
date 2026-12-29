@@ -24,6 +24,7 @@ let currentSvg = null;
 let currentState = null;
 let miniMode = false;
 let dndEnabled = false;
+let tiredPose = false; // Nyx: the "roam" art is a tired pet's pose, which a poke may interrupt
 
 window.hitAPI.onStateSync((data) => {
   if (data.currentSvg !== undefined) currentSvg = data.currentSvg;
@@ -33,6 +34,7 @@ window.hitAPI.onStateSync((data) => {
     area.style.cursor = miniMode ? "default" : "";
   }
   if (data.dndEnabled !== undefined) dndEnabled = data.dndEnabled;
+  if (data.tiredPose !== undefined) tiredPose = data.tiredPose;
 });
 
 // --- Drag state ---
@@ -174,7 +176,7 @@ function _getReaction(name) {
 // Fresh-read at reaction timer fire time, NOT closured at click time —
 // state / DND may change inside the click window.
 function canPlayReactionNow() {
-  return currentState === "idle" && !dndEnabled && !isReacting;
+  return (currentState === "idle" || (tiredPose && currentState === "roam")) && !dndEnabled && !isReacting;
 }
 
 // Long press: give up the drag that pointerdown started, without a dragEnd,

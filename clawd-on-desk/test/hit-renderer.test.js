@@ -436,6 +436,21 @@ describe("hit-renderer Nyx pet input (plan B Task 4)", () => {
     assert.deepStrictEqual(plays(f), [["codex-pet-waving-once.svg", 700]]);
   });
 
+  it("a poke plays over a tired pet's pose, and not over a trip or once the pose is down", () => {
+    const poke = (state) => {
+      const h = createHarness({ sendState: { currentState: "roam", miniMode: false, dndEnabled: false } });
+      if (state) h.apiHandlers.stateSync(state);
+      for (let i = 0; i < 4; i++) { h.click(); h.advance(100); }
+      h.advance(1000);
+      return plays(h);
+    };
+    assert.deepStrictEqual(poke({ tiredPose: true }), [["flail.svg", 3500]]);
+    assert.deepStrictEqual(poke(null), [], "a trip");
+    assert.deepStrictEqual(poke({ tiredPose: false }), []);
+    assert.deepStrictEqual(poke({ tiredPose: true, currentState: "error" }), [], "an alert");
+    assert.deepStrictEqual(poke({ tiredPose: true, dndEnabled: true }), []);
+  });
+
   it("(d) four clicks on the default theme flail", () => {
     const h = createHarness();
     for (let i = 0; i < 4; i++) { h.click(); h.advance(100); }

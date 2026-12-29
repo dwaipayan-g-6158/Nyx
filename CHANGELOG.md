@@ -4,6 +4,13 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-29
+
+### Added
+- **The pet looks after you.** After 50 minutes of work it comes over and suggests a break, and now and then some water. It also speaks up after a long meeting, late at night and when you come back, sometimes with a joke or a quote. It waits for a pause in your typing and keeps quiet in meetings, around the start of a meeting in your calendar, while an app uses the microphone, on Do Not Disturb, with the chat open and with an app full screen. A meeting window counts as a meeting for an hour after the microphone was last used in it. Stepping away for 5 minutes counts as a break. After the second **Not now** no more cards come: the pet looks tired and settles near you until you rest. Nothing about your day is stored or sent.
+- **Settings > Reminders > Wellbeing**: turn it off, or choose how often it suggests a break, whether it mentions water, from what hour it is late, and whether it tells jokes and quotes.
+- **Focus timer**: 25 or 50 minutes from the command palette, or 25 from **More** in the pet's ring. A ring fills around the pet and it stays put; at the end it suggests a break, also when the pet is tired or after **Good night**.
+
 ## [2.11.1] - 2026-12-29
 
 ### Changed

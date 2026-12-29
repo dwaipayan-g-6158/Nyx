@@ -200,16 +200,18 @@ export function ChoiceSelect<T extends string>({
   options,
   onChange,
   labelledBy,
+  disabled,
   className,
 }: {
   value: T;
   options: Choice<T>[];
   onChange(next: T): void;
   labelledBy: string;
+  disabled?: boolean;
   className?: string;
 }) {
   return (
-    <Select value={value} onValueChange={(next) => onChange(next as T)}>
+    <Select value={value} disabled={disabled} onValueChange={(next) => onChange(next as T)}>
       <SelectTrigger aria-labelledby={labelledBy} size="sm" className={cn("w-44 bg-card", className)}>
         <SelectValue />
       </SelectTrigger>

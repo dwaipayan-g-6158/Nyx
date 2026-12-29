@@ -56,6 +56,8 @@ const NYX_PERSONALITY_CUSTOM_MAX = 600;
 const NYX_THEMES = Object.freeze(["system", "light", "dark"]);
 const NYX_CALL_CONSENT_IDS = Object.freeze(["local-only", "announced", "redacted"]);
 const NYX_CALL_BRIEF_SCOPES = Object.freeze(["actions", "full"]);
+const NYX_CARE_BREAK_MINUTES = Object.freeze([30, 50, 90]);
+const NYX_CARE_LATE_HOURS = Object.freeze([20, 21, 22, 23, 0, 1]);
 const DEFAULT_INTEGRATION_INSTALLED_IDS = Object.freeze(["claude-code", "codex"]);
 const DEFAULT_INTEGRATION_INSTALLED_SET = new Set(DEFAULT_INTEGRATION_INSTALLED_IDS);
 
@@ -218,6 +220,15 @@ const SCHEMA = {
   nyxPetPinned: { type: "boolean", default: false },
   // Say "your next meeting is starting" aloud at the start (nyx-ui-calendar.js).
   nyxMeetingVoice: { type: "boolean", default: false },
+  // Pet care: the pet suggests breaks and water, and says when it is late (Settings > Reminders > Wellbeing).
+  nyxCare: { type: "boolean", default: true },
+  nyxCareBreakMinutes: { type: "number", default: 50, enum: NYX_CARE_BREAK_MINUTES },
+  nyxCareWater: { type: "boolean", default: true },
+  nyxCareLate: { type: "boolean", default: true },
+  nyxCareLateHour: { type: "number", default: 22, enum: NYX_CARE_LATE_HOURS },
+  nyxCareHumour: { type: "boolean", default: true },
+  // Set by the host once the first care card has been shown; it has no control.
+  nyxCareIntroduced: { type: "boolean", default: false },
   // Where the pet lives: the pet window's x/y where the owner last dropped it.
   nyxPetHome: {
     type: "object",
@@ -1048,6 +1059,8 @@ module.exports = {
   NYX_THEMES,
   NYX_CALL_CONSENT_IDS,
   NYX_CALL_BRIEF_SCOPES,
+  NYX_CARE_BREAK_MINUTES,
+  NYX_CARE_LATE_HOURS,
   SCHEMA,
   SCHEMA_KEYS,
   AGENT_FLAGS,

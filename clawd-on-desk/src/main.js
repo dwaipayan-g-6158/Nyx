@@ -104,11 +104,13 @@ const { createWindowRectProbe, ownWindowIds } = require("./nyx-pet-world");
 const { createScreenSense } = require("./nyx-pet-senses");
 const { createSceneDirector } = require("./nyx-pet-scenes");
 const { artItems } = require("./nyx-pet-deck");
+const { tiredArt } = require("./nyx-pet-tired");
 const { createForegroundWindowProbe } = require("./win-fullscreen-detect");
 const { createInputIdleProbe, createTypingProbe, classifyActivity, AGENT_WORK_STATES } = require("./nyx-activity");
 const { resolveMotionFile, roamChoice, motionDuration } = require("./nyx-pet-motion");
 const { createPetHop, pickBeside } = require("./nyx-pet-hop");
 const { createPetClock } = require("./nyx-pet-clock");
+const { createRings } = require("./nyx-pet-rings");
 const { classifyDrop } = require("./nyx-drop-router");
 const { createPetActionRouter, voiceStateMood, createGateWatcher } = require("./nyx-pet-actions");
 const { applyEnvAtBoot: applyNyxRuntimeEnvAtBoot } = require("./nyx-runtime-apply");
@@ -363,6 +365,7 @@ let petHop = null;
 let petVisit = null; // the pet comes to the pointer for a meeting (a second use of nyx-pet-hop.js)
 const PET_VISIT_MS = 700;
 let petVisitOwner = null;
+let petVisitArrivesAt = 0;
 let nyxPetLife = null; // src/nyx-pet-life.js, created after the roam module
 let nyxPetGateWatcher = null;
 let nyxLastForegroundFullscreen = false; // recorded by the topmost watchdog's probe calls
@@ -672,6 +675,16 @@ function getNyxSnips() {
 nyxUiHost.registerOpener("classic-settings", () => { settingsWindowRuntime.open(); });
 // Set once the session HUD exists (below): opening the chat closes the hover strip.
 let hudChatGuard = null;
+// The ring around the pet, shared by meetings, the focus timer and breaks. It fits the pet's visible part, not its
+// (much larger, partly empty) window, and does not show in mini mode.
+const nyxPetRings = createRings({
+  send: (info) => {
+    if (!win || win.isDestroyed()) return false;
+    const hidden = !!info && _mini.getMiniMode();
+    win.webContents.send("pet:countdown", info && !hidden ? { ...info, pet: petArtInWindow() } : null);
+    return !hidden;
+  },
+});
 // One shared deps bag for every nyx-ui domain module (docs/superpowers/plans/SEAMS.md).
 // Getters and functions read late: _minicpmChat, _minicpmOnboarding, _menu and
 // _menuCtx are created further down, after the domains register.
@@ -732,18 +745,42 @@ const nyxUiDeps = {
     return !!(brief && typeof brief.isInMeeting === "function" && brief.isInMeeting());
   },
   isFullscreen: () => _isForegroundFullscreen() === true,
-  // The ring fits the pet's visible part, not its (much larger, partly empty) window.
-  countdown: (info) => {
-    if (!win || win.isDestroyed()) return;
-    if (!info || _mini.getMiniMode()) { win.webContents.send("pet:countdown", null); return; }
-    win.webContents.send("pet:countdown", { ...info, pet: petArtInWindow() });
-  },
-  // The meeting card and the reminder card share the visit; only whoever called the pet last sends it home.
+  // The ring around the pet: the calendar's, and ("focus" | "care", info) for the others.
+  countdown: (info) => nyxPetRings.set("calendar", info),
+  ring: (owner, info) => nyxPetRings.set(owner, info),
+  // The meeting, reminder and care cards share the visit; only whoever called the pet last sends it home. Care never
+  // takes over a visit of the others, and gives way as soon as one of them calls. Returns how long the pet still walks.
   visitPet: (who) => {
-    petVisitOwner = who;
-    return petVisit && petVisit.isHopped() ? 0 : visitPetForMeeting();
+    const visiting = !!petVisit && petVisit.isHopped();
+    if (!visiting || who !== "care") petVisitOwner = who;
+    if (who !== "care") nyxUiDeps.yieldCare();
+    if (visiting) return Math.min(PET_VISIT_MS, Math.max(0, petVisitArrivesAt - Date.now())); // the clock may change
+    const travel = visitPetForMeeting();
+    petVisitArrivesAt = Date.now() + travel;
+    return travel;
   },
   returnPet: (who) => { if (petVisit && who === petVisitOwner) petVisit.back(); },
+  // Breaks, water and the focus timer (nyx-ui-care.js).
+  inputIdleMs: () => {
+    const idleMs = nyxInputIdleMs();
+    return Number.isFinite(idleMs) ? idleMs : powerMonitor.getSystemIdleTime() * 1000;
+  },
+  keyIdleMs: () => nyxTyping.typingIdleMs(),
+  isPermissionWaiting: () => pendingPermissions.length > 0,
+  isMeetingNamed: () => {
+    const brief = nyxUi.modules.brief;
+    return !!(brief && typeof brief.isMeetingNamed === "function" && brief.isMeetingNamed());
+  },
+  meetingWindow: () => (nyxUi.modules.brief ? nyxUi.modules.brief.meetingWindow() : null),
+  nextMeetingAt: () => (nyxUi.modules.calendar ? nyxUi.modules.calendar.nextStart() : null),
+  themeId: () => { const theme = getActiveTheme(); return theme && theme._id; },
+  setPetTired: (on) => { if (nyxPetLife) nyxPetLife.setTired(on, screen.getCursorScreenPoint()); },
+  setPetStill: (on) => { if (nyxPetLife) nyxPetLife.setStill(on); },
+  wavePet: () => nyxMood.setMood("reminder"),
+  // Before a meeting or reminder card opens in the same place.
+  yieldCare: () => { if (nyxUi.modules.care) nyxUi.modules.care.yieldCard(); },
+  // The focus timer under More in the radial ring (nyx-ui-radial.js).
+  getCare: () => nyxUi.modules.care,
 };
 const nyxUi = registerNyxUiDomains(nyxUiIpc, nyxUiDeps);
 
@@ -1198,6 +1235,7 @@ function syncHitStateAfterLoad() {
     currentState: _state.getCurrentState(),
     miniMode: _mini.getMiniMode(),
     dndEnabled: doNotDisturb,
+    tiredPose: !!nyxPetLife && nyxPetLife.isPosing,
   });
 }
 
@@ -3246,9 +3284,9 @@ const _menuCtx = {
   openMinicpmChat: () => openMinicpmChat(),
   // The request is retried for about two seconds: the menu's own window can still hold the focus when the click arrives.
   findMe: () => { try { if (nyxPetLife) nyxPetLife.requestHideAndSeek(); } catch (err) { console.warn("Nyx: find me failed:", err && err.message); } },
-  // The setting, not the engine's state: a menu is built when the app starts and again only on a few events, so anything
-  // that changes by the second (typing, focus) would leave the item stale. The engine refuses when the moment is wrong.
-  canFindMe: () => _settingsController.get("nyxPetLife") !== false,
+  // The setting, and whether the pet is tired or stays put: the menus are built again when one of these changes. Not what
+  // changes by the second (typing, focus): that would leave the item stale. The engine refuses when the moment is wrong.
+  canFindMe: () => _settingsController.get("nyxPetLife") !== false && !!nyxPetLife && nyxPetLife.canHide(),
   get petPinned() { return _settingsController.get("nyxPetPinned") === true; },
   set petPinned(v) { _settingsController.applyUpdate("nyxPetPinned", v); },
   // The call pill can hide to the tray; while a call is recorded the tray offers to show it again.
@@ -3727,6 +3765,7 @@ function createWindow() {
     statPath: (p) => fs.promises.stat(p),
     openTerminalAt: (dir) => openTerminalAt(dir),
     dropLog: (message) => console.log(`Clawd: ${message}`),
+    onClickReaction: (ms) => { if (nyxPetLife) nyxPetLife.onReaction(ms); },
     onDragEnd: () => {
       try { if (nyxPetBehaviors) nyxPetBehaviors.onDragEnd(); } catch (err) { console.warn("Nyx: onDragEnd failed:", err && err.message); }
       try { if (nyxPetLife) nyxPetLife.onDragEnd(nyxPetHomeAfterDrop()); } catch (err) { console.warn("Nyx: pet life onDragEnd failed:", err && err.message); }
@@ -4021,7 +4060,7 @@ try {
       try { nyxPetBehaviors.refresh(); } catch (err) { console.warn("Nyx: pet behaviours refresh failed:", err && err.message); }
     });
   }
-  // Find me in the menus is greyed out while pet life is off.
+  // Find me in the menus is greyed out while pet life is off (and while the pet is tired or still: modeChanged below).
   _settingsController.subscribeKey("nyxPetPinned", () => {
     try { rebuildAllMenus(); } catch (err) { console.warn("Nyx: menu rebuild failed:", err && err.message); }
   });
@@ -4103,6 +4142,7 @@ function nyxPetHomeAfterDrop() {
   return { x: b.x, y: wa.y + wa.height - b.height + ((margins && margins.bottom) || 0) };
 }
 let nyxArt = { theme: null, items: [] };
+let nyxTiredArt = { theme: null, art: null };
 function nyxPetRoamsWhileWorking() {
   return _settingsController.get("nyxPetRoamWhileWorking") !== false;
 }
@@ -4175,6 +4215,15 @@ nyxPetLife = createPetLife({
     const theme = getActiveTheme();
     if (theme !== nyxArt.theme) nyxArt = { theme, items: artItems(theme) };
     return nyxArt.items;
+  },
+  modeChanged: () => rebuildAllMenus(),
+  // The input window lets a poke through to a tired pet.
+  tiredPose: (on) => sendToHitWin("hit-state-sync", { tiredPose: on }),
+  // The same object as long as the theme is: pet life draws a tired pet again when it changes.
+  tiredArt: () => {
+    const theme = getActiveTheme();
+    if (theme !== nyxTiredArt.theme) nyxTiredArt = { theme, art: tiredArt(theme) };
+    return nyxTiredArt.art;
   },
   resolveFile: (kind, options) => resolveMotionFile(getActiveTheme(), kind, { ...options, working: AGENT_WORK_STATES.has(_state.getAgentState()) }),
   alerting: () => pendingPermissions.length > 0 || ["error", "attention", "notification"].includes(_state.getAgentState()),

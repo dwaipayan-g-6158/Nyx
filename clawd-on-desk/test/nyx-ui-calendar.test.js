@@ -16,7 +16,7 @@ const meeting = (uid, start, extra = ["CONFERENCE;VALUE=URI:" + JOIN]) => vevent
 function rig({ events = [meeting("a", START)], at = START - 20 * MIN, saved = URL_OK, flags = {} } = {}) {
   const r = { now: at, events, status: 200, opened: [], toasts: [], visits: 0, returns: 0, spoken: [], ring: null, pushes: [], logs: [], fetches: 0, open: false, closed: null, flags };
   let link = saved;
-  r.domain = create({
+  r.domain = create(r.deps = {
     link: {
       get: () => link,
       set: (value) => { link = value; },
@@ -242,4 +242,38 @@ test("connecting saves only a link that works; removing forgets everything", asy
     { ...r.call("getState") },
     { connected: false, host: null, tail: null, checkedAt: null, error: null, next: null, card: [] },
   );
+});
+
+test("nextStart is the next start, joined, dismissed or not, until five minutes after it", async () => {
+  for (const end of [(r) => r.call("join", { key: r.call("getState").card[0].key }), (r) => r.call("dismiss"), () => {}]) {
+    const r = await started({ events: [meeting("b", START + 60 * MIN), meeting("a", START)] });
+    assert.equal(r.domain.nextStart(), START);
+    await r.to(START - MIN);
+    await end(r);
+    assert.equal(r.domain.nextStart(), START);
+    r.now = START + 5 * MIN - 1;
+    assert.equal(r.domain.nextStart(), START);
+    r.now = START + 5 * MIN;
+    assert.equal(r.domain.nextStart(), START + 60 * MIN);
+  }
+  const allDay = vevent({ uid: "d", start: "VALUE=DATE:20261223", summary: "Holiday" });
+  const cancelled = meeting("c", START, ["STATUS:CANCELLED"]);
+  const r = await started({ events: [allDay, cancelled, meeting("b", START + 60 * MIN)] });
+  assert.equal(r.domain.nextStart(), START + 60 * MIN, "not an all-day or a cancelled one");
+  r.events = [];
+  await r.call("checkNow");
+  assert.equal(r.domain.nextStart(), null);
+});
+
+test("a care card gives way before the meeting card opens, after the pet was called", async () => {
+  const order = [];
+  const r = rig({ at: START - MIN, flags: { travel: 700 } });
+  r.deps.yieldCare = () => { order.push(["yield", r.open, r.visits]); };
+  await r.domain.start();
+  assert.deepEqual(order, [], "the pet is still on its way");
+  r.arrive();
+  assert.deepEqual(order, [["yield", false, 1]]);
+  assert.equal(r.open, true);
+  await r.to(r.now + 15000);
+  assert.equal(order.length, 1);
 });

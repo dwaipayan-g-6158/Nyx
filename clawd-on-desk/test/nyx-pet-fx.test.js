@@ -175,3 +175,32 @@ test("a clip is drawn on the clip target when there is one, sized by it, and the
   fx.play({ kind: "reset" });
   assert.strictEqual(target.style.clipPath, "");
 });
+
+test("a slump sinks and dims, stays until a reset, and a repeat does not sink again", () => {
+  const c = fakeContainer();
+  const fx = createFxController({ container: c, reducedMotion: () => false });
+  fx.play({ kind: "slump", ms: 1400 });
+  const [a] = c.calls;
+  const last = a.keyframes[a.keyframes.length - 1];
+  assert.deepStrictEqual([last.scale, last.opacity], ["1.04 0.9", 0.8]);
+  assert.strictEqual(a.options.fill, "forwards");
+  assert.strictEqual(a.options.duration, 1400);
+  fx.play({ kind: "slump", ms: 1400 });
+  assert.strictEqual(c.calls.length, 1);
+  assert.ok(!a.cancelled);
+  fx.play({ kind: "reset" });
+  assert.ok(a.cancelled);
+  fx.play({ kind: "slump", ms: 1400 });
+  assert.strictEqual(c.calls.length, 2, "after a reset it can sink again");
+});
+
+test("a slump is a pose: under reduced motion, or with no time, it is there at once", () => {
+  for (const [reduced, ms] of [[true, 1400], [false, 0]]) {
+    const c = fakeContainer();
+    const fx = createFxController({ container: c, reducedMotion: () => reduced });
+    fx.play({ kind: "slump", ms });
+    assert.strictEqual(c.calls.length, 1);
+    assert.strictEqual(c.calls[0].options.duration, 0);
+    assert.strictEqual(c.calls[0].options.fill, "forwards");
+  }
+});

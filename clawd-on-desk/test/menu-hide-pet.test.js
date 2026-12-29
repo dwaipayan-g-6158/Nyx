@@ -1,8 +1,11 @@
 const assert = require("node:assert");
+const fs = require("node:fs");
 const Module = require("node:module");
+const path = require("node:path");
 const { describe, it } = require("node:test");
 
 const { i18n } = require("../src/i18n");
+const { createPetLife } = require("../src/nyx-pet-life");
 
 const MENU_MODULE_PATH = require.resolve("../src/menu");
 
@@ -206,6 +209,27 @@ describe("Find me in the pet's menus (petlife tier C)", () => {
     const none = buildBaseCtx();
     initMenu(none).buildContextMenu();
     assert.ok(!none.contextMenu.template.some((item) => item.label === "Find me"));
+  });
+
+  it("greys Find me out while the pet is tired or still, in both menus, and brings it back", () => {
+    let menu = null;
+    const life = createPetLife({ modeChanged: () => menu.rebuildAllMenus() });
+    const ctx = buildBaseCtx({ tray: tray(), findMe: () => {}, canFindMe: () => life.canHide() });
+    menu = loadMenuWithElectron(fakeElectron())(ctx);
+    menu.rebuildAllMenus();
+    const enabled = () => [ctx.contextMenu, ctx.tray.contextMenu].map((m) => m.template.find((item) => item.label === "Find me").enabled);
+    assert.deepStrictEqual(enabled(), [true, true]);
+    life.setTired(true, { x: 1, y: 1 });
+    assert.deepStrictEqual(enabled(), [false, false]);
+    life.setTired(false);
+    assert.deepStrictEqual(enabled(), [true, true]);
+    life.setStill(true);
+    assert.deepStrictEqual(enabled(), [false, false]);
+    life.setStill(false);
+    assert.deepStrictEqual(enabled(), [true, true]);
+    const main = fs.readFileSync(path.join(__dirname, "..", "src", "main.js"), "utf8");
+    assert.match(main, /canFindMe: \(\) => .*nyxPetLife\.canHide\(\)/);
+    assert.match(main, /modeChanged: \(\) => rebuildAllMenus\(\)/);
   });
 
   it("shows Find me right after Sleep in the tray menu too", () => {

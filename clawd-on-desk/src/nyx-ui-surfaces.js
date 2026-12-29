@@ -194,6 +194,20 @@ const SURFACES = Object.freeze({
     skipTaskbar: true,
     showInactive: true,
   }),
+  // The care card (nyx-ui-care.js): a break, water, or welcome back. The domain closes it after two minutes at most.
+  care: surface({
+    width: 360,
+    height: 160,
+    frame: false,
+    transparent: false,
+    alwaysOnTop: true,
+    anchor: "pet",
+    idleCloseMs: 1800000,
+    material: "none",
+    resizable: false,
+    skipTaskbar: true,
+    showInactive: true,
+  }),
   // Plan C2 Task 6 (request 2): the call-brief window.
   brief: surface({
     width: 960,

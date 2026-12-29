@@ -282,6 +282,44 @@ test("create reads nothing from deps and wires the radial domain", () => {
   assert.deepEqual(opened, ["brief"], "Call briefs opens the brief viewer");
 });
 
+test("More has the focus timer after the pin: it starts 25 minutes, or stops the one that runs", () => {
+  const setup = menuSetup();
+  const calls = [];
+  let focus = null;
+  const care = {
+    focus: () => focus,
+    handlers: {
+      startFocus: (payload) => { calls.push(["start", payload]); focus = { endsAt: 1, lead: 1 }; return { ok: true }; },
+      stopFocus: () => { calls.push(["stop"]); focus = null; },
+    },
+  };
+  const deps = { host: makeHost(), screen: fakeScreen([primary]), getMenu: () => setup.menu, getMenuCtx: () => setup.ctx, getCare: () => care };
+  const live = create(deps);
+  const entry = () => live.handlers.getMore().find((e) => e.id === "focus");
+  assert.deepEqual(live.handlers.getMore().map((e) => e.id), ["mini", "dnd", "hide", "pin", "focus", "login", "calls", "dashboard", "quit"]);
+  assert.deepEqual(entry(), { id: "focus", label: "Focus for 25 minutes", enabled: true });
+  live.handlers.run({ id: "focus" });
+  assert.deepEqual(entry(), { id: "focus", label: "Stop focus", enabled: true });
+  live.handlers.run({ id: "focus" });
+  assert.equal(entry().label, "Focus for 25 minutes");
+  assert.deepEqual(calls, [["start", { minutes: 25 }], ["stop"]]);
+
+  deps.getCare = () => undefined; // the care domain did not load
+  assert.equal(entry(), undefined);
+});
+
+test("a click on Stop focus as the timer ends does not start a new one", () => {
+  const setup = menuSetup();
+  const calls = [];
+  let focus = { endsAt: 1, lead: 1 };
+  const care = { focus: () => focus, handlers: { startFocus: () => calls.push("start"), stopFocus: () => calls.push("stop") } };
+  const live = create({ host: makeHost(), screen: fakeScreen([primary]), getMenu: () => setup.menu, getMenuCtx: () => setup.ctx, getCare: () => care });
+  live.handlers.getMore();
+  focus = null;
+  live.handlers.run({ id: "focus" });
+  assert.deepEqual(calls, ["stop"]);
+});
+
 // ---- the pet steps aside (nyx-pet-hop.js is wired through these two hooks in main.js) ----
 
 test("onPlaced hears the ring's bounds as the window is placed, and a throwing hook does not stop the ring", () => {

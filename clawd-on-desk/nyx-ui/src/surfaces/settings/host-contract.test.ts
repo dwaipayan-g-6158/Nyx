@@ -6,12 +6,20 @@ import { describe, expect, it } from "vitest";
 import { en } from "@/i18n/en";
 import { SHORTCUT_DEFAULTS } from "@/lib/shortcuts";
 import { RESET_PET_SIZE, RESET_PREFS } from "./resetDefaults";
+import { BREAK_MINUTES, LATE_HOURS } from "./sections/WellbeingGroup";
 
 const host = createRequire(import.meta.url);
 const shortcutActions = host("../../../../src/shortcut-actions.js") as { SHORTCUT_ACTION_IDS: string[]; getDefaultShortcuts(): Record<string, string>; SHORTCUT_ACTIONS: Record<string, { persistent: boolean }> };
-const prefs = host("../../../../src/prefs.js") as { getDefaults(): Record<string, unknown>; SCHEMA_KEYS: string[] };
+const prefs = host("../../../../src/prefs.js") as { getDefaults(): Record<string, unknown>; SCHEMA_KEYS: string[]; NYX_CARE_BREAK_MINUTES: number[]; NYX_CARE_LATE_HOURS: number[] };
 const settingsDomain = host("../../../../src/nyx-ui-settings.js") as { RESET_PREF_KEYS: string[] };
 const personality = host("../../../../src/nyx-personality.js") as { ARCHITECT_SCAFFOLD: string; CUSTOM_MAX: number; PERSONALITY_IDS: string[] };
+
+describe("wellbeing", () => {
+  it("offers exactly the break lengths and late hours the host accepts", () => {
+    expect(BREAK_MINUTES).toEqual(prefs.NYX_CARE_BREAK_MINUTES);
+    expect(LATE_HOURS).toEqual(prefs.NYX_CARE_LATE_HOURS);
+  });
+});
 
 describe("shortcuts", () => {
   it("the section covers exactly the host's actions with the host's defaults", () => {

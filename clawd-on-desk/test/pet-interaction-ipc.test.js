@@ -99,6 +99,7 @@ function createHarness(overrides = {}) {
     },
     dropLog: (message) => calls.push(["dropLog", message]),
     onDragEnd: overrides.onDragEnd ? () => calls.push(["onDragEnd"]) : undefined,
+    onClickReaction: overrides.onClickReaction,
     // Default to the enabled platforms so the suite behaves the same on a
     // macOS dev machine; the macOS-disabled path has its own explicit test.
     isMacPlatform: overrides.isMacPlatform != null ? overrides.isMacPlatform : false,
@@ -469,4 +470,11 @@ test("pet drop does not ping the hit window when the terminal launch fails", asy
   assert.deepStrictEqual(sender.sent, []);
   const logs = calls.filter((c) => c[0] === "dropLog").map((c) => c[1]);
   assert.ok(logs.some((m) => m.includes("launch failed") && m.includes("no terminal")), logs.join("; "));
+});
+
+test("pet interaction IPC tells pet life how long a click reaction lasts", () => {
+  const seen = [];
+  const { ipcMain } = createHarness({ onClickReaction: (ms) => seen.push(ms) });
+  ipcMain.send("play-click-reaction", "click.svg", 900);
+  assert.deepStrictEqual(seen, [900]);
 });

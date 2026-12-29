@@ -2318,6 +2318,15 @@ describe("updateRegistry Nyx 1.0 keys", () => {
     ok("nyxCallRetentionDays", 1); ok("nyxCallRetentionDays", 365);
     err("nyxCallRetentionDays", 0); err("nyxCallRetentionDays", 366); err("nyxCallRetentionDays", 1.5); err("nyxCallRetentionDays", "30");
   });
+  it("validates the Wellbeing keys", () => {
+    for (const key of ["nyxCare", "nyxCareWater", "nyxCareLate", "nyxCareHumour", "nyxCareIntroduced"]) {
+      ok(key, true); ok(key, false); err(key, "true");
+    }
+    for (const v of [30, 50, 90]) ok("nyxCareBreakMinutes", v);
+    err("nyxCareBreakMinutes", 45); err("nyxCareBreakMinutes", "50");
+    for (const v of [20, 21, 22, 23, 0, 1]) ok("nyxCareLateHour", v);
+    err("nyxCareLateHour", 5); err("nyxCareLateHour", "22");
+  });
 });
 
 describe("Claude preference validators", () => {

@@ -56,6 +56,8 @@ const {
   NYX_THEMES,
   NYX_CALL_CONSENT_IDS,
   NYX_CALL_BRIEF_SCOPES,
+  NYX_CARE_BREAK_MINUTES,
+  NYX_CARE_LATE_HOURS,
   SCHEMA,
 } = require("./prefs");
 const {
@@ -246,6 +248,13 @@ const updateRegistry = {
   nyxPetRoamWhileWorking: requireBoolean("nyxPetRoamWhileWorking"),
   nyxPetPinned: requireBoolean("nyxPetPinned"),
   nyxMeetingVoice: requireBoolean("nyxMeetingVoice"),
+  nyxCare: requireBoolean("nyxCare"),
+  nyxCareBreakMinutes: requireEnum("nyxCareBreakMinutes", NYX_CARE_BREAK_MINUTES),
+  nyxCareWater: requireBoolean("nyxCareWater"),
+  nyxCareLate: requireBoolean("nyxCareLate"),
+  nyxCareLateHour: requireEnum("nyxCareLateHour", NYX_CARE_LATE_HOURS),
+  nyxCareHumour: requireBoolean("nyxCareHumour"),
+  nyxCareIntroduced: requireBoolean("nyxCareIntroduced"),
   nyxPetHome: (value) => {
     if (value === null) return { status: "ok" };
     if (!value || typeof value !== "object" || !Number.isFinite(value.x) || !Number.isFinite(value.y)) {

@@ -33,6 +33,12 @@ function matchMeeting(win) {
   return null;
 }
 
+// Stricter than matchMeeting, for care: "Activity | Priya" and the like are Teams' own views, not a meeting.
+function isNamed(win) {
+  if (!matchMeeting(win)) return false;
+  return !TEAMS_EXES.has(win.exe.toLowerCase()) || !TEAMS_VIEWS.has(win.title.split("|")[0].trim().toLowerCase());
+}
+
 function create(deps) {
   const intervalMs = deps.intervalMs || 3000;
   const endGraceMs = deps.endGraceMs != null ? deps.endGraceMs : 20000;
@@ -49,7 +55,9 @@ function create(deps) {
         const seen = deps.probe.inspect(current.handle);
         if (seen && seen.alive) {
           current.goneSince = null;
-          if (matchMeeting({ exe: current.exe, title: seen.title })) current.matchedAt = now();
+          const win = { exe: current.exe, title: seen.title };
+          if (matchMeeting(win)) current.matchedAt = now();
+          if (isNamed(win)) current.namedAt = now();
         }
         else if (current.goneSince == null) current.goneSince = now();
         if (current.goneSince != null && now() - current.goneSince > endGraceMs) {
@@ -64,7 +72,7 @@ function create(deps) {
       if (!fg || forgotten.has(fg.id)) return;
       const m = matchMeeting(fg);
       if (!m) return;
-      current = { app: m.app, id: fg.id, handle: fg.handle, goneSince: null, exe: fg.exe, matchedAt: now() };
+      current = { app: m.app, id: fg.id, handle: fg.handle, goneSince: null, exe: fg.exe, matchedAt: now(), namedAt: isNamed(fg) ? now() : null };
       deps.onMeeting({ app: m.app, id: fg.id, handle: fg.handle });
     } catch {
       // A probe hiccup skips this tick.
@@ -85,6 +93,8 @@ function create(deps) {
     current: () => (current ? { app: current.app, id: current.id } : null),
     // Whether the owner still seems to be in it (reminders are held while so).
     inMeeting: () => !!current && (!BROWSERS.has(String(current.exe).toLowerCase()) || now() - current.matchedAt <= LEFT_MS),
+    // Stricter: the title still says so, for Teams too, whose window can outlive its meeting.
+    named: () => !!current && current.namedAt !== null && now() - current.namedAt <= LEFT_MS,
     forget(id) {
       forgotten.add(String(id));
     },

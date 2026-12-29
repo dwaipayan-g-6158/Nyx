@@ -36,3 +36,21 @@ test("the ring fills toward the start, reads now after it, and leaves nothing ru
   ring.show(null);
   assert.deepEqual([element.hidden, tick], [true, null]);
 });
+
+test("a plain ring shows the minutes left, then hides and stops its timer", () => {
+  const label = {};
+  const element = { hidden: true, querySelector: (s) => (s === "span" ? label : { style: {} }) };
+  let time = 0;
+  let tick = null;
+  const ring = createCountdown({ element, now: () => time, setInterval: (fn) => { tick = fn; return 1; }, clearInterval: () => { tick = null; } });
+  const info = { start: 300000, lead: 300000, plain: true };
+  ring.show(info);
+  time = 299000;
+  tick();
+  assert.deepEqual([element.hidden, label.textContent], [false, "1 min"]);
+  time = 300000;
+  tick();
+  assert.deepEqual([element.hidden, tick, label.textContent], [true, null, "1 min"]);
+  ring.show(info);
+  assert.deepEqual([element.hidden, tick], [true, null]);
+});
