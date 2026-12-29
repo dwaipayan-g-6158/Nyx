@@ -48,7 +48,7 @@ If several are due at once: after a meeting, break, late, water. Welcome back is
 ### Rules
 
 - **Work and rest.** Work is time with any key or mouse input in the last 5 minutes, plus time in a detected meeting even
-  without input (one known by its title alone counts for 60 minutes at most, see below). Rest is 5 minutes without input outside a meeting, or the PC locked or asleep for 5 minutes. Rest sets the
+  without input (one known by its title alone counts for 60 minutes after the last use of the microphone, see below). Rest is 5 minutes without input outside a meeting, or the PC locked or asleep for 5 minutes. Rest sets the
   break clock to zero and clears the tired state. It does not reset water.
 - **A good moment.** A due card waits until no key has been pressed for 20 seconds while the owner is still there. After 15
   minutes of waiting, 5 seconds is enough. It never appears during typing.
@@ -113,7 +113,8 @@ The first card ever shown adds "You can change this in Settings > Reminders." Th
 - **Do not trust the meeting detection as a clock.** It was made for one offer that can be dismissed: a Teams meeting lasts
   until its window closes, whatever the title becomes, and the title rules are unverified. Care counts a meeting only while the
   title still matches or an app is using the microphone, and shows the after-a-meeting card only if the microphone was in use
-  during it. A title without the microphone seen in use in that meeting counts for at most 60 minutes, unless the
+  during it. A title counts for 60 minutes since the microphone was last seen in use in that meeting window (or since the
+  title was first seen, if it never was), unless the
   microphone cannot be read; after that, input alone decides between work and rest until the microphone is used or the meeting
   window changes. A Teams title that begins with one of its own views ("Activity | Priya") is no meeting for care. This has to be tried in a real Teams call before the owner relies on it.
 - **Tired is a pet-life state**, not a mood overlay, so alerts keep their priority.

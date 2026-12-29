@@ -730,16 +730,30 @@ test("a title without the microphone is a meeting for an hour at most, and then 
   assert.equal(early.opens.length, 0);
 });
 
-test("a call in which the microphone was used is a meeting for as long as its title stays", async () => {
-  const talking = rig({ flags: { meeting: true, named: true }, mic: true });
-  await talking.go(4 * HOUR);
-  assert.equal(talking.opens.length, 0);
-  // Spoke for ten minutes, then listened.
-  const listening = rig({ flags: { meeting: true, named: true }, mic: true });
-  await listening.go(10 * MIN);
-  listening.mic = false;
-  await listening.go(3 * HOUR);
-  assert.equal(listening.opens.length, 0);
+test("a call that holds the microphone is a meeting for as long as it lasts, and for an hour after its last use", async () => {
+  const r = rig({ flags: { meeting: true, named: true }, mic: true });
+  await r.go(3 * HOUR);
+  assert.equal(r.opens.length, 0);
+  r.mic = false;
+  await r.go(HOUR - MIN);
+  assert.equal(r.opens.length, 0, "still listening");
+  await r.go(3 * MIN);
+  assert.equal(r.opens.length, 1);
+});
+
+test("push-to-talk beside a mistaken title holds the cards back for an hour, not for the day", async () => {
+  const r = rig({ flags: { meeting: true, named: true } });
+  await r.go(30 * MIN);
+  r.mic = true;
+  await r.go(MIN);
+  r.mic = false;
+  await r.go(HOUR - 2 * MIN);
+  assert.equal(r.opens.length, 0);
+  await r.go(5 * MIN);
+  assert.equal(r.opens.length, 1);
+  r.answer("break");
+  await r.go(51 * MIN);
+  assert.equal(r.opens.length, 2, "and they keep coming");
 });
 
 test("where the microphone cannot be read the title alone stands", async () => {
@@ -758,8 +772,10 @@ test("after its hour a title counts again once the microphone is used or the win
   used.mic = true;
   await used.go(2 * MIN);
   used.mic = false;
-  await used.go(3 * HOUR);
-  assert.equal(used.opens.length, 1);
+  await used.go(HOUR - MIN);
+  assert.equal(used.opens.length, 1, "an hour from its last use");
+  await used.go(3 * MIN);
+  assert.equal(used.opens.length, 2);
 
   const other = await spent();
   other.meetingWindow = "w2";

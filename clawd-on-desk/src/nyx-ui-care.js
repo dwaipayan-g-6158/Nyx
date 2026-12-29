@@ -16,7 +16,7 @@ const TICK_MS = 15 * SEC;
 const QUICK_TICK_MS = 2 * SEC; // while only typing keeps a card back, or one is up and may have to go
 const BREAK_MS = 5 * MIN;
 const MEETING_ENDS_MS = 1 * MIN; // a meeting is over once it was gone for this long
-const TITLE_ALONE_MS = 60 * MIN; // a title may be mistaken: without the microphone it counts for so long
+const TITLE_ALONE_MS = 60 * MIN; // a title may be mistaken: it counts for so long after the microphone was last in use
 const MIC_KEEP_MS = 15 * SEC; // how old an answer may be for a card
 const MIC_FOLLOW_MS = 1 * MIN; // and for following a meeting or a call
 const MIC_OLD_MS = 90 * SEC; // an older answer says nothing about the meeting any more
@@ -55,7 +55,7 @@ function create(deps) {
   let meetingGoneMs = 0;
   let meetingHadMic = false;
   let meetingWindow = null; // the last one seen
-  let titleAloneMs = 0; // how long its title alone made it a meeting
+  let titleAloneMs = 0; // since the microphone was last in use there, or since its title was first seen
   let awaitsPause = false; // only typing keeps a card back
   let micInUse = null;
   let micAt = null;
@@ -143,7 +143,7 @@ function create(deps) {
   }
 
   // A meeting window alone proves little (nyx-meeting-detect.js): its title must still say so, or the microphone be in
-  // use. A title is believed for an hour, and longer once the microphone was in use or when that cannot be read.
+  // use. A title is believed for an hour from the last use of the microphone, and longer when that cannot be read.
   // A short gap does not end the meeting, and meetingHadMic outlives it, for the card that follows.
   function trackMeeting(dt) {
     trackWindow();
@@ -154,9 +154,9 @@ function create(deps) {
     const named = detected && flag("isMeetingNamed");
     if (!inMeeting) meetingHadMic = false;
     if (usesMic) meetingHadMic = true;
-    const alone = named && !meetingHadMic && micInUse === false;
-    if (alone) titleAloneMs += dt;
-    const mistaken = alone && titleAloneMs >= TITLE_ALONE_MS;
+    if (usesMic) titleAloneMs = 0;
+    else if (named || titleAloneMs > 0) titleAloneMs += dt;
+    const mistaken = named && !usesMic && micInUse === false && titleAloneMs >= TITLE_ALONE_MS;
     const live = usesMic || (named && !mistaken);
     meetingGoneMs = live ? 0 : meetingGoneMs + dt;
     inMeeting = live || (inMeeting && !mistaken && meetingGoneMs < MEETING_ENDS_MS);
