@@ -13,7 +13,7 @@ const SURFACE = "care";
 const SEC = 1000;
 const MIN = 60 * SEC;
 const TICK_MS = 15 * SEC;
-const DUE_TICK_MS = 2 * SEC; // while a card waits for a good moment, so that a pause in typing is not missed
+const QUICK_TICK_MS = 2 * SEC; // while a card waits for a pause in typing, or is up and may have to go
 const BREAK_MS = 5 * MIN;
 const MEETING_ENDS_MS = 1 * MIN; // a meeting is over once it was gone for this long
 const MIC_KEEP_MS = 15 * SEC;
@@ -226,7 +226,7 @@ function create(deps) {
         if (coming !== mine) return;
         if (!next) {
           hook("returnPet", "care");
-          if (micInUse === true || inMeeting || quietWord()) pauseMs = PAUSE_MS;
+          pauseMs = PAUSE_MS;
         }
       }
     }
@@ -329,7 +329,7 @@ function create(deps) {
 
   function schedule() {
     cancel(timer);
-    timer = later(tick, rules.state().due ? DUE_TICK_MS : TICK_MS);
+    timer = later(tick, card || rules.state().due ? QUICK_TICK_MS : TICK_MS);
     if (timer && typeof timer.unref === "function") timer.unref();
   }
 

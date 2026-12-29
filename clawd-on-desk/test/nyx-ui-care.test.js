@@ -233,12 +233,12 @@ test("giving way while the pet is on its way: it goes home and no card opens", a
 });
 
 test("no longer a good moment on arrival: typing, something quiet or the microphone sends the pet home", async () => {
-  for (const [spoil, wait] of [
-    [(r) => { r.keyIdle = 0; }, 0],
-    [(r) => { r.lockState = "locked"; }, 0],
-    [(r) => { r.flags.fullscreen = true; }, 5 * MIN],
-    [(r) => { r.flags.permission = true; }, 5 * MIN],
-    [(r) => { r.mic = true; }, 5 * MIN],
+  for (const spoil of [
+    (r) => { r.keyIdle = 0; },
+    (r) => { r.lockState = "locked"; },
+    (r) => { r.flags.fullscreen = true; },
+    (r) => { r.flags.permission = true; },
+    (r) => { r.mic = true; },
   ]) {
     const r = rig();
     await r.go(50 * MIN);
@@ -251,7 +251,7 @@ test("no longer a good moment on arrival: typing, something quiet or the microph
     r.flags.permission = false;
     r.lockState = "active";
     r.keyIdle = 30 * SEC;
-    await r.go(Math.max(0, wait - 10 * SEC));
+    await r.go(5 * MIN - 10 * SEC);
     assert.equal(r.visits, 1, "no second visit yet");
     await r.go(30 * SEC);
     assert.equal(r.kind(), "break", "and the card still comes");
@@ -349,6 +349,50 @@ test("permission bubbles that come and go for a quarter of an hour bring one car
   assert.equal(walking.opens.length, 0);
   const [visits, cards] = await flicker("fullscreen", await carded());
   assert.ok(visits <= 3 && cards <= 3, visits + " visits, " + cards + " cards");
+});
+
+test("typing in bursts, begun again whenever the pet sets off, brings it at most once in five minutes", async () => {
+  const at = [];
+  const r = rig({ change: (deps) => {
+    const { visitPet } = deps;
+    deps.visitPet = (who) => { at.push(r.now); r.keyIdle = 0; return visitPet(who); };
+  } });
+  r.keyIdle = 0;
+  await r.go(50 * MIN);
+  const end = r.now + 30 * MIN;
+  while (r.now < end) {
+    r.keyIdle = 0;
+    await r.go(10 * SEC);
+    const { visits } = r;
+    for (let paused = 0; paused < 25 * SEC && r.visits === visits; paused += SEC) {
+      r.keyIdle += SEC;
+      await r.go(SEC);
+    }
+  }
+  assert.ok(at.length >= 3 && at.length <= 6, at.length + " visits");
+  for (let i = 1; i < at.length; i += 1) assert.ok(at[i] - at[i - 1] >= 5 * MIN);
+  assert.deepEqual([r.opens.length, r.returns], [0, r.visits]);
+});
+
+test("a card that is up goes within two seconds, and the microphone is still read every 15 seconds at most", async () => {
+  for (const begin of [
+    (r) => { r.flags.fullscreen = true; },
+    (r) => { r.flags.dnd = true; },
+    (r) => { Object.assign(r.flags, { meeting: true, named: true }); },
+  ]) {
+    const r = await carded();
+    begin(r);
+    await r.go(2 * SEC);
+    assert.equal(r.kind(), null);
+  }
+  const r = await carded();
+  const reads = r.micReads;
+  await r.go(MIN);
+  assert.equal(r.kind(), "break");
+  assert.ok(r.micReads - reads >= 3 && r.micReads - reads <= 4, "read " + (r.micReads - reads) + " times in a minute");
+  r.mic = true;
+  await r.go(17 * SEC);
+  assert.equal(r.kind(), null);
 });
 
 test("a welcome that was taken down is dropped", async () => {
