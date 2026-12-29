@@ -454,7 +454,7 @@ void main(){gl_Position=vec4(3.,3.,0.,1.);gl_PointSize=1.;vC=vec4(0);uint id=uin
       // An arch goes out to the left, takes hold, and it is drawn after it.
       "mini-crabwalk": (t) => { const u = (t % 1.3) / 1.3; const r = smooth(0, 0.42, u) * (1 - smooth(0.55, 0.96, u)); const pull = smooth(0.42, 0.85, u) * (1 - smooth(0.9, 1, u)); return { x: -0.02 - 0.2 * pull, size: 0.84, crab: 1, reach: r, gazeX: -0.8, tilt: -9 * r + 5 * pull, wide: 1 + 0.05 * pull, loops: 0.1, ...STILL, ground: 0 }; },
       // Sunrise over the edge of the screen.
-      "mini-peek": (t) => ({ x: 0.85 - 0.5 * ease(t, 0.7), size: 1.12, y: 0.03 * wave(t, 0.4), gazeX: -0.9, gazeY: 0.1, heat: 0.2, cor: 2, spic: 1.8, wings: 0.8, loops: 1, high: 1.5, near: 0.5, track: 0.1, wander: 0, ground: 0 }),
+      "mini-peek": (t) => ({ x: 0.85 - 0.87 * ease(t, 0.7), size: 1.12, y: 0.03 * wave(t, 0.4), gazeX: -0.9, gazeY: 0.1, heat: 0.2, cor: 2, spic: 1.8, wings: 0.8, loops: 1, high: 1.5, near: 0.5, track: 0.1, wander: 0, ground: 0 }),
       "mini-working": (t) => ({ x: -0.38, size: 0.86, arc: 2, run: 2, loops: 0, high: 1.3, spin: 0.4, boil: 1.6, tilt: 4 * wave(t, 0.3), gazeX: -0.2, track: 0, wander: 0.1, ground: 0 }),
       "mini-alert": (t) => ({ ...eject(t, 1.6), cmeD: -1.15, x: -0.06 + 0.05 * hump(t % 1.6, 0.1, 0.3, 1), size: 0.84, loops: 0.3, high: 0.7, heat: 0.05 + 0.5 * hump(t % 1.6, 0.1, 0.3, 0.9), provoke: 0.3, gazeX: -0.6, gazeY: 0.2, ...STILL, ground: 0 }),
       "mini-happy": (t) => ({ willow: 0.85, rain: 1.4, x: -0.46, size: 0.74, y: -0.1 + 0.06 * Math.abs(wave(t, 0.5)), loops: 0, heat: 0.25 + 0.15 * beat(t, 1), mote: 0.8, spin: 0.5, ...STILL, ground: 0 }),
