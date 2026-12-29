@@ -104,6 +104,7 @@ const { createWindowRectProbe, ownWindowIds } = require("./nyx-pet-world");
 const { createScreenSense } = require("./nyx-pet-senses");
 const { createSceneDirector } = require("./nyx-pet-scenes");
 const { artItems } = require("./nyx-pet-deck");
+const { tiredArt } = require("./nyx-pet-tired");
 const { createForegroundWindowProbe } = require("./win-fullscreen-detect");
 const { createInputIdleProbe, createTypingProbe, classifyActivity, AGENT_WORK_STATES } = require("./nyx-activity");
 const { resolveMotionFile, roamChoice, motionDuration } = require("./nyx-pet-motion");
@@ -4111,6 +4112,7 @@ function nyxPetHomeAfterDrop() {
   return { x: b.x, y: wa.y + wa.height - b.height + ((margins && margins.bottom) || 0) };
 }
 let nyxArt = { theme: null, items: [] };
+let nyxTiredArt = { theme: null, art: null };
 function nyxPetRoamsWhileWorking() {
   return _settingsController.get("nyxPetRoamWhileWorking") !== false;
 }
@@ -4183,6 +4185,12 @@ nyxPetLife = createPetLife({
     const theme = getActiveTheme();
     if (theme !== nyxArt.theme) nyxArt = { theme, items: artItems(theme) };
     return nyxArt.items;
+  },
+  // The same object as long as the theme is: pet life draws a tired pet again when it changes.
+  tiredArt: () => {
+    const theme = getActiveTheme();
+    if (theme !== nyxTiredArt.theme) nyxTiredArt = { theme, art: tiredArt(theme) };
+    return nyxTiredArt.art;
   },
   resolveFile: (kind, options) => resolveMotionFile(getActiveTheme(), kind, { ...options, working: AGENT_WORK_STATES.has(_state.getAgentState()) }),
   alerting: () => pendingPermissions.length > 0 || ["error", "attention", "notification"].includes(_state.getAgentState()),

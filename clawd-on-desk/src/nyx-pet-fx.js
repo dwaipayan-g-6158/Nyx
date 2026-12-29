@@ -14,11 +14,13 @@
 //   { kind: "rest", deg, ms }       leans against a wall or a window side and straightens again
 //   { kind: "spark", name, ms, at }  particles (nyx-pet-particles.js)
 //   { kind: "fade", to, ms }      opacity to 0..1 (stays)
+//   { kind: "slump", ms }         sags and dims a little, and stays until a reset; ms 0 or reduced motion: at once
 //   { kind: "clip", rects }       draw the pet everywhere but inside rects ({x,y,w,h}, window px): hiding behind windows; [] removes it
 //   { kind: "reset" }             cancel everything now (the clip too)
 //
 // Rotation goes through --nyx-lean, composed in CSS beside --nyx-tilt (which nyxCursorFollow owns), so the two never
-// fight. Nothing runs while no payload is playing, and nothing plays under reduced motion.
+// fight. Nothing runs while no payload is playing, and nothing plays under reduced motion (a clip and a slump are poses,
+// not motion: they apply).
 //
 // No require(): index.html loads this file through a <script> tag, so it publishes globalThis.NyxPetFx as well as
 // module.exports.
@@ -59,6 +61,7 @@
     let held = []; // windup and topple stay until the next effect
     let fadeLevel = 1;
     let lastFade = null;
+    let slumped = false;
 
     function animate(keyframes, options) {
       if (!container || typeof container.animate !== "function") return null;
@@ -92,6 +95,7 @@
       held = [];
       lastFade = null;
       fadeLevel = 1;
+      slumped = false;
       setClip([]);
       if (particles) particles.clear();
     }
@@ -142,10 +146,19 @@
         { duration: Math.min(total, LOOP_MS_MAX), easing: "ease-in-out", fill: "none" });
     }
 
+    // A tired pet without art for it. Sent again while it already sags, it changes nothing.
+    function slump(payload) {
+      if (slumped) return;
+      const ms = Number(payload.ms);
+      const duration = reducedMotion() || !(ms > 0) ? 0 : clamp(ms, MS_MIN, MS_MAX);
+      slumped = !!animate([{ scale: "1 1", opacity: 1 }, { scale: "1.04 0.9", opacity: 0.8 }], { duration, easing: "ease-in-out", fill: "forwards" });
+    }
+
     function play(payload) {
       if (!payload || typeof payload !== "object") return;
       if (payload.kind === "reset") return reset();
       if (payload.kind === "clip") { if (Array.isArray(payload.rects)) setClip(payload.rects); return; }
+      if (payload.kind === "slump") return slump(payload);
       if (reducedMotion()) return;
       if (payload.kind === "spark") { if (particles) particles.burst(payload); return; }
       if (BODY_KINDS.has(payload.kind) && ownBody(payload)) return release();
