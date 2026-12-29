@@ -13,13 +13,14 @@ const SURFACE = "care";
 const SEC = 1000;
 const MIN = 60 * SEC;
 const TICK_MS = 15 * SEC;
-const QUICK_TICK_MS = 2 * SEC; // while a card waits for a pause in typing, or is up and may have to go
+const QUICK_TICK_MS = 2 * SEC; // while only typing keeps a card back, or one is up and may have to go
 const BREAK_MS = 5 * MIN;
 const MEETING_ENDS_MS = 1 * MIN; // a meeting is over once it was gone for this long
-const MIC_KEEP_MS = 15 * SEC;
-const MIC_OLD_MS = 45 * SEC; // an older answer says nothing about the meeting any more
+const TITLE_ALONE_MS = 60 * MIN; // a title may be mistaken: without the microphone it counts for so long
+const MIC_KEEP_MS = 15 * SEC; // how old an answer may be for a card
+const MIC_FOLLOW_MS = 1 * MIN; // and for following a meeting or a call
+const MIC_OLD_MS = 90 * SEC; // an older answer says nothing about the meeting any more
 const PAUSE_MS = 5 * MIN; // after a card or a visit that was called off, so that the pet does not go back and forth
-const BESIDE_CARD = new Set(["permission", "chat"]); // these hold a card back, but leave one that is up alone
 const FOCUS_MINUTES = [25, 50];
 const VISITS = new Set(["break", "meeting", "water"]);
 const STAYS_MS = { break: 2 * MIN, meeting: 2 * MIN, water: MIN, late: MIN, welcome: 10 * SEC };
@@ -53,6 +54,9 @@ function create(deps) {
   let inMeeting = false;
   let meetingGoneMs = 0;
   let meetingHadMic = false;
+  let meetingWindow = null; // the last one seen
+  let titleAloneMs = 0; // how long its title alone made it a meeting
+  let awaitsPause = false; // only typing keeps a card back
   let micInUse = null;
   let micAt = null;
   let micReading = null;
@@ -88,15 +92,16 @@ function create(deps) {
 
   // ── Signals ──
 
+  // "permission" comes last: it leaves a card that is up alone, and must not hide a word that does not.
   function quietWord() {
     if (flag("isPetHidden")) return "pet hidden";
     if (flag("isDnd")) return "do not disturb";
     if (flag("isFullscreen")) return "full screen";
     if (flag("isQuiet")) return "recording";
-    if (flag("isPermissionWaiting")) return "permission";
     if (isOpen("chat")) return "chat";
     if (isOpen("due")) return "reminder";
     if (isOpen("meeting")) return "meeting card";
+    if (flag("isPermissionWaiting")) return "permission";
     return null;
   }
 
@@ -111,9 +116,9 @@ function create(deps) {
   }
 
   // Whether an app is using the microphone, or null. An answer is kept for a while: each one starts a process.
-  function readMic({ fresh = false } = {}) {
+  function readMic(keepMs = MIC_KEEP_MS) {
     const age = micAt === null ? Infinity : now() - micAt;
-    if (!fresh && age >= 0 && age < MIC_KEEP_MS) return Promise.resolve(micInUse);
+    if (age >= 0 && age < keepMs) return Promise.resolve(micInUse);
     if (!micReading) {
       if (!mic) mic = deps.mic || createMicUse();
       micReading = Promise.resolve(mic.inUse()).catch(() => null).then((inUse) => {
@@ -126,18 +131,35 @@ function create(deps) {
     return micReading;
   }
 
+  // Another window is another meeting: what the microphone did in the last one says nothing about it.
+  function trackWindow() {
+    const id = hook("meetingWindow") || null;
+    if (id === null || id === meetingWindow) return;
+    meetingWindow = id;
+    titleAloneMs = 0;
+    meetingHadMic = false;
+    micInUse = null;
+    micAt = null;
+  }
+
   // A meeting window alone proves little (nyx-meeting-detect.js): its title must still say so, or the microphone be in
-  // use. A short gap does not end the meeting, and meetingHadMic outlives it, for the card that follows.
+  // use. A title is believed for an hour, and longer once the microphone was in use or when that cannot be read.
+  // A short gap does not end the meeting, and meetingHadMic outlives it, for the card that follows.
   function trackMeeting(dt) {
+    trackWindow();
     const detected = flag("isInMeeting");
-    if (detected) void readMic(); // for the next tick
+    if (detected) void readMic(MIC_FOLLOW_MS); // for the next tick
     const age = micAt === null ? Infinity : now() - micAt;
     const usesMic = detected && micInUse === true && age >= 0 && age <= MIC_OLD_MS;
-    const live = detected && (usesMic || flag("isMeetingNamed"));
-    if (live && !inMeeting) meetingHadMic = false;
-    meetingGoneMs = live ? 0 : meetingGoneMs + dt;
-    inMeeting = live || (inMeeting && meetingGoneMs < MEETING_ENDS_MS);
+    const named = detected && flag("isMeetingNamed");
+    if (!inMeeting) meetingHadMic = false;
     if (usesMic) meetingHadMic = true;
+    const alone = named && !meetingHadMic && micInUse === false;
+    if (alone) titleAloneMs += dt;
+    const mistaken = alone && titleAloneMs >= TITLE_ALONE_MS;
+    const live = usesMic || (named && !mistaken);
+    meetingGoneMs = live ? 0 : meetingGoneMs + dt;
+    inMeeting = live || (inMeeting && !mistaken && meetingGoneMs < MEETING_ENDS_MS);
   }
 
   // Tells the rules what is going on and does what they say, all but the card: that one is returned.
@@ -169,6 +191,8 @@ function create(deps) {
     });
     if (out.held) noteHeld(out.held);
     else if (!rules.state().due) heldWord = null;
+    awaitsPause = out.awaitsPause;
+    if (awaitsPause && micInUse === true) void readMic(MIC_FOLLOW_MS); // is that call over?
     setTired(out.tired);
     setFocus(out.focus);
     sendRings();
@@ -211,8 +235,8 @@ function create(deps) {
   async function bring() {
     const mine = { timer: null };
     coming = mine;
-    const inUse = async (options) => {
-      const used = (await readMic(options)) === true;
+    const inUse = async (keepMs) => {
+      const used = (await readMic(keepMs)) === true;
       if (used && coming === mine) noteHeld("microphone");
       return used;
     };
@@ -222,7 +246,7 @@ function create(deps) {
       const travel = number(hook("visitPet", "care"), 0);
       if (travel > 0) {
         await new Promise((resolve) => { mine.timer = later(resolve, travel); });
-        next = (await inUse({ fresh: true })) || coming !== mine ? null : look();
+        next = (await inUse(0)) || coming !== mine ? null : look();
         if (coming !== mine) return;
         if (!next) {
           hook("returnPet", "care");
@@ -316,11 +340,11 @@ function create(deps) {
     schedule();
   }
 
-  // A card that is up goes when a call, a full-screen app or the like begins.
+  // A card that is up goes when a call, a full-screen app or the like begins, or the chat covers it.
   async function checkCard() {
     const mine = card;
     const word = quietWord();
-    let reason = inMeeting ? "meeting" : word && !BESIDE_CARD.has(word) ? word : null;
+    let reason = inMeeting ? "meeting" : word !== "permission" ? word : null;
     if (!reason && (await readMic()) === true) reason = "microphone";
     if (!reason || card !== mine) return;
     noteHeld(reason);
@@ -329,7 +353,8 @@ function create(deps) {
 
   function schedule() {
     cancel(timer);
-    timer = later(tick, card || rules.state().due ? QUICK_TICK_MS : TICK_MS);
+    const quick = card || (awaitsPause && pauseMs === 0 && micInUse !== true);
+    timer = later(tick, quick ? QUICK_TICK_MS : TICK_MS);
     if (timer && typeof timer.unref === "function") timer.unref();
   }
 

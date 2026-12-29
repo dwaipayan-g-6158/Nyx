@@ -244,12 +244,22 @@ test("connecting saves only a link that works; removing forgets everything", asy
   );
 });
 
-test("nextStart is the next meeting that would be reminded of", async () => {
-  const r = await started({ events: [meeting("a", START), meeting("b", START + 60 * MIN)] });
-  assert.equal(r.domain.nextStart(), START);
-  await r.to(START - MIN);
-  await r.call("join", { key: r.call("getState").card[0].key });
-  assert.equal(r.domain.nextStart(), START + 60 * MIN, "not one already joined");
+test("nextStart is the next start, joined, dismissed or not, until five minutes after it", async () => {
+  for (const end of [(r) => r.call("join", { key: r.call("getState").card[0].key }), (r) => r.call("dismiss"), () => {}]) {
+    const r = await started({ events: [meeting("b", START + 60 * MIN), meeting("a", START)] });
+    assert.equal(r.domain.nextStart(), START);
+    await r.to(START - MIN);
+    await end(r);
+    assert.equal(r.domain.nextStart(), START);
+    r.now = START + 5 * MIN - 1;
+    assert.equal(r.domain.nextStart(), START);
+    r.now = START + 5 * MIN;
+    assert.equal(r.domain.nextStart(), START + 60 * MIN);
+  }
+  const allDay = vevent({ uid: "d", start: "VALUE=DATE:20261223", summary: "Holiday" });
+  const cancelled = meeting("c", START, ["STATUS:CANCELLED"]);
+  const r = await started({ events: [allDay, cancelled, meeting("b", START + 60 * MIN)] });
+  assert.equal(r.domain.nextStart(), START + 60 * MIN, "not an all-day or a cancelled one");
   r.events = [];
   await r.call("checkNow");
   assert.equal(r.domain.nextStart(), null);

@@ -103,7 +103,7 @@ test("start runs the detector on Windows when nyxCallDetect is on", () => {
   mod.dispose();
 });
 
-test("isMeetingNamed follows the detector, and is false without one", () => {
+test("isMeetingNamed and meetingWindow follow the detector, and say nothing without one", () => {
   const c = captureDeps({ nyxCallDetect: true });
   let tick;
   c.deps.setInterval = (fn) => { tick = fn; return 7; };
@@ -113,12 +113,12 @@ test("isMeetingNamed follows the detector, and is false without one", () => {
     inspect: () => ({ alive: true, title }),
   });
   const mod = create(c.deps);
-  assert.equal(mod.isMeetingNamed(), false);
+  assert.deepEqual([mod.isMeetingNamed(), mod.meetingWindow()], [false, null]);
   mod.start();
   tick();
-  assert.equal(mod.isMeetingNamed(), true);
+  assert.deepEqual([mod.isMeetingNamed(), mod.meetingWindow()], [true, "2"]);
   mod.dispose();
-  assert.equal(mod.isMeetingNamed(), false);
+  assert.deepEqual([mod.isMeetingNamed(), mod.meetingWindow()], [false, null]);
 });
 
 test("only a trusted click from the call surface starts a recording, and stop queues it", () => {

@@ -771,6 +771,7 @@ const nyxUiDeps = {
     const brief = nyxUi.modules.brief;
     return !!(brief && typeof brief.isMeetingNamed === "function" && brief.isMeetingNamed());
   },
+  meetingWindow: () => (nyxUi.modules.brief ? nyxUi.modules.brief.meetingWindow() : null),
   nextMeetingAt: () => (nyxUi.modules.calendar ? nyxUi.modules.calendar.nextStart() : null),
   themeId: () => { const theme = getActiveTheme(); return theme && theme._id; },
   setPetTired: (on) => { if (nyxPetLife) nyxPetLife.setTired(on, screen.getCursorScreenPoint()); },

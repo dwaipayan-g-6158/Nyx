@@ -3,7 +3,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { create } = require("../src/nyx-ui-care");
+const { create: createCalendar } = require("../src/nyx-ui-calendar");
 const { createRings } = require("../src/nyx-pet-rings");
+const { calendar, vevent } = require("./helpers/calendar-fixture");
 
 const SEC = 1000;
 const MIN = 60 * SEC;
@@ -16,7 +18,7 @@ const settle = () => new Promise((resolve) => { setImmediate(resolve); });
 // The domain on a clock that only moves with go(), and an owner who is at the PC but not typing.
 function rig({ flags = {}, prefs = {}, at = START, mic = false, start = true, change = () => {} } = {}) {
   const r = {
-    now: at, flags, mic, micReads: 0, idle: 0, keyIdle: 30 * SEC, lockState: "active", nextMeeting: null,
+    now: at, flags, mic, micReads: 0, meetingWindow: "w1", idle: 0, keyIdle: 30 * SEC, lockState: "active", nextMeeting: null,
     prefs: { nyxCare: true, nyxCareBreakMinutes: 50, nyxCareWater: false, nyxCareLate: false, nyxCareLateHour: 22, nyxCareHumour: true, nyxCareIntroduced: true, ...prefs },
     open: new Set(), opens: [], closes: 0, onClosed: null, failOpen: false,
     visits: 0, returns: 0, waves: 0, tired: [], still: [], rings: {}, ringCalls: [], picked: [], pushes: [], logs: [], updates: [], keys: {}, power: {},
@@ -46,6 +48,7 @@ function rig({ flags = {}, prefs = {}, at = START, mic = false, start = true, ch
     nextMeetingAt: () => r.nextMeeting,
     isPetHidden: flag("hidden"), isDnd: flag("dnd"), isFullscreen: flag("fullscreen"), isQuiet: flag("recording"),
     isPermissionWaiting: flag("permission"), isInMeeting: flag("meeting"), isMeetingNamed: flag("named"),
+    meetingWindow: () => (flags.meeting ? r.meetingWindow : null),
     visitPet: (who) => { assert.equal(who, "care"); r.visits += 1; return flags.near ? 0 : TRAVEL; },
     returnPet: (who) => { assert.equal(who, "care"); r.returns += 1; },
     wavePet: () => { r.waves += 1; },
@@ -316,14 +319,32 @@ test("what must not be disturbed takes a card down without an answer, and it com
   }
 });
 
-test("a permission bubble or the chat leaves a card that is up alone", async () => {
+test("a permission bubble leaves a card that is up alone", async () => {
   const r = await carded();
   r.flags.permission = true;
-  r.open.add("chat");
   await r.go(MIN);
   assert.deepEqual([r.kind(), r.returns], ["break", 0]);
   r.answer("later");
   assert.equal(r.open.has("care"), false);
+});
+
+test("the chat takes a card down without an answer, also beside a permission bubble, and it comes back after five minutes", async () => {
+  for (const permission of [false, true]) {
+    const r = await carded();
+    r.flags.permission = permission;
+    r.open.add("chat");
+    await r.go(2 * SEC);
+    assert.deepEqual([r.kind(), r.open.has("care"), r.returns], [null, false, 1]);
+    assert.equal(r.logs.at(-1), "[care] card held: chat");
+    r.flags.permission = false;
+    r.open.delete("chat");
+    await r.go(4 * MIN + 40 * SEC);
+    assert.equal(r.visits, 1);
+    await r.go(40 * SEC);
+    assert.equal(r.kind(), "break");
+    r.answer("no");
+    assert.deepEqual(r.tired, [], "the first no");
+  }
 });
 
 test("permission bubbles that come and go for a quarter of an hour bring one card, and full screen at most three", async () => {
@@ -673,12 +694,180 @@ test("a meeting without the microphone, or a window whose title says nothing, ge
   assert.equal(stale.kind(), "break");
 });
 
-test("in an unnamed call the microphone, read on every tick, says that it is a meeting", async () => {
+test("in an unnamed call the microphone, read once a minute, says that it is a meeting", async () => {
   const r = rig({ flags: { meeting: true }, mic: true });
-  await r.go(51 * MIN);
+  await r.go(HOUR);
   assert.equal(r.visits, 0);
-  assert.ok(r.micReads >= 200, "read " + r.micReads + " times");
+  assert.ok(r.micReads >= 58 && r.micReads <= 62, "read " + r.micReads + " times in an hour");
   assert.deepEqual(r.logs, ["[care] card held: meeting"]);
+});
+
+test("a title without the microphone is a meeting for an hour at most, and then cards and rest are as usual", async () => {
+  const r = rig({ flags: { meeting: true, named: true } });
+  await r.go(HOUR - 15 * SEC);
+  assert.equal(r.visits, 0);
+  await r.go(MIN);
+  assert.equal(r.kind(), "break");
+  r.answer("break");
+  await r.go(20 * MIN);
+  await r.away(20 * MIN);
+  r.back();
+  await r.go(15 * SEC);
+  assert.equal(r.kind(), "welcome", "20 minutes away were a rest");
+  const cards = r.opens.length;
+  while (r.now < START + 9 * HOUR) {
+    await r.go(MIN);
+    if (r.kind()) r.answer("break");
+  }
+  assert.ok(r.opens.length - cards >= 7, r.opens.length - cards + " cards in the rest of nine hours");
+
+  // The same absence while the title still counts is no rest.
+  const early = rig({ flags: { meeting: true, named: true } });
+  await early.go(20 * MIN);
+  await early.away(20 * MIN);
+  early.back();
+  await early.go(MIN);
+  assert.equal(early.opens.length, 0);
+});
+
+test("a call in which the microphone was used is a meeting for as long as its title stays", async () => {
+  const talking = rig({ flags: { meeting: true, named: true }, mic: true });
+  await talking.go(4 * HOUR);
+  assert.equal(talking.opens.length, 0);
+  // Spoke for ten minutes, then listened.
+  const listening = rig({ flags: { meeting: true, named: true }, mic: true });
+  await listening.go(10 * MIN);
+  listening.mic = false;
+  await listening.go(3 * HOUR);
+  assert.equal(listening.opens.length, 0);
+});
+
+test("where the microphone cannot be read the title alone stands", async () => {
+  const r = rig({ flags: { meeting: true, named: true }, mic: null });
+  await r.go(4 * HOUR);
+  assert.equal(r.opens.length, 0);
+});
+
+test("after its hour a title counts again once the microphone is used or the window is another", async () => {
+  const spent = async () => {
+    const r = await carded({ flags: { meeting: true, named: true } }, HOUR + 30 * SEC);
+    r.answer("break");
+    return r;
+  };
+  const used = await spent();
+  used.mic = true;
+  await used.go(2 * MIN);
+  used.mic = false;
+  await used.go(3 * HOUR);
+  assert.equal(used.opens.length, 1);
+
+  const other = await spent();
+  other.meetingWindow = "w2";
+  await other.go(HOUR - MIN);
+  assert.equal(other.opens.length, 1, "an hour of its own");
+  await other.go(2 * MIN);
+  assert.equal(other.opens.length, 2);
+
+  // The microphone of one call says nothing about the next window.
+  const next = rig({ flags: { meeting: true, named: true }, mic: true });
+  await next.go(30 * MIN);
+  next.mic = false;
+  next.meetingWindow = "w2";
+  await next.go(HOUR + 2 * MIN);
+  assert.equal(next.opens.length, 1);
+
+  // Neither a window that was away for a moment nor a changed title starts the hour afresh.
+  const same = await spent();
+  same.flags.meeting = false;
+  await same.go(3 * MIN);
+  same.flags.meeting = true;
+  await same.go(48 * MIN);
+  assert.equal(same.opens.length, 2);
+});
+
+test("the clock ticks every 2 seconds only while a card waits for a pause in typing or is up", async () => {
+  // The longest wait for the next tick within a minute, a visit left aside.
+  const wait = async (r) => {
+    let longest = 0;
+    for (let passed = 0; passed < MIN; passed += SEC) {
+      longest = Math.max(longest, ...[...r.timers.values()].map((timer) => timer.at - r.now).filter((ms) => ms <= 15 * SEC));
+      await r.go(SEC);
+    }
+    return longest;
+  };
+  const typing = rig();
+  typing.keyIdle = 0;
+  assert.equal(await wait(typing), 15 * SEC, "nothing is due");
+  await typing.go(50 * MIN);
+  assert.equal(await wait(typing), 2 * SEC);
+  typing.flags.dnd = true;
+  await typing.go(2 * SEC);
+  assert.ok(await wait(typing) > 13 * SEC, "held by a quiet word");
+  typing.flags.dnd = false;
+  await typing.go(15 * SEC);
+  typing.nextMeeting = typing.now + 3 * MIN;
+  await typing.go(2 * SEC);
+  assert.ok(await wait(typing) > 13 * SEC, "a meeting is near");
+
+  const up = await carded();
+  assert.ok(await wait(up) <= 2 * SEC);
+
+  const call = rig({ mic: true });
+  await call.go(51 * MIN);
+  assert.ok(await wait(call) > 13 * SEC, "held by the microphone");
+  call.keyIdle = 0;
+  const reads = call.micReads;
+  await call.go(15 * SEC);
+  assert.ok(await wait(call) > 13 * SEC, "also while the owner types");
+  assert.ok(call.micReads - reads <= 2);
+  call.mic = false;
+  await call.go(MIN + 15 * SEC);
+  assert.equal(await wait(call), 2 * SEC, "the call is over");
+});
+
+// Care and the calendar on one clock and one host, joined as main.js joins them.
+async function withCalendar(meetingAt) {
+  let agenda = null;
+  const r = rig({ start: false, change: (deps) => {
+    deps.nextMeetingAt = () => agenda.nextStart();
+    const stamp = ":" + new Date(meetingAt).toISOString().replace(/[-:]|\.\d{3}/g, "");
+    const feed = calendar([vevent({ uid: "a", start: stamp, extra: ["CONFERENCE;VALUE=URI:https://meeting.zoho.in/meeting/abc"] })]);
+    agenda = createCalendar({
+      ...deps,
+      link: { get: () => "https://calendar.zoho.in/ical/x", describe: () => ({ host: "calendar.zoho.in", tail: "x" }) },
+      fetch: async () => ({ ok: true, status: 200, body: [Buffer.from(feed)] }),
+      setInterval: (fn, ms) => { const again = () => { deps.setTimeout(again, ms); fn(); }; return deps.setTimeout(again, ms); },
+      clearInterval: () => {},
+      visitPet: () => { r.domain.yieldCard(); return 0; },
+      returnPet: () => {},
+      yieldCare: () => r.domain.yieldCard(),
+      setMood: () => {},
+      shell: { openExternal: async () => {} },
+    });
+  } });
+  await agenda.start();
+  r.domain.start();
+  r.agenda = agenda;
+  return r;
+}
+
+test("with the real calendar, Join or Dismiss does not let a break card in before five minutes after the start", async () => {
+  for (const act of [
+    (r) => r.agenda.handlers.join({ key: r.agenda.handlers.getState().card[0].key }),
+    (r) => r.agenda.handlers.dismiss(),
+  ]) {
+    const start = START + 54 * MIN;
+    const r = await withCalendar(start);
+    await r.go(53 * MIN + 15 * SEC);
+    assert.deepEqual(r.opens, ["meeting"]);
+    await act(r);
+    assert.equal(r.open.size, 0);
+    await r.go(start + 5 * MIN - r.now - SEC);
+    assert.deepEqual(r.opens, ["meeting"]);
+    await r.go(20 * SEC);
+    assert.deepEqual(r.opens, ["meeting", "care"]);
+    assert.equal(r.kind(), "break");
+  }
 });
 
 test("back from a locked or sleeping PC: a welcome at once", async () => {

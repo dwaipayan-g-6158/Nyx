@@ -374,13 +374,58 @@ test("every quiet word holds the card, reports it in held, and leaves one card a
   assert.equal(d.out.held, "meeting", "a meeting is quiet even when the caller did not say so");
 });
 
-test("nothing in the 6 minutes before a meeting", () => {
+test("nothing from 6 minutes before a meeting until 5 minutes after its start", () => {
   const d = day();
   const nextMeetingAt = d.sig.now + 56 * MIN;
-  assert.deepEqual(d.go(56 * MIN - 15 * SEC, { ...CALM, nextMeetingAt }), []);
+  assert.deepEqual(d.go(61 * MIN - 15 * SEC, { ...CALM, nextMeetingAt }), []);
   const early = day();
   assert.deepEqual(early.go(50 * MIN, { ...CALM, nextMeetingAt: early.sig.now + 56 * MIN + SEC }), ["break"]);
-  assert.deepEqual(d.go(15 * SEC), ["break"], "one that began without a detected call holds nothing");
+  assert.deepEqual(d.go(15 * SEC), ["break"], "one that began without a detected call holds nothing more");
+});
+
+test("only a card that waits for a pause in typing is reported as such", () => {
+  const d = day();
+  assert.equal(d.tick(TYPING).awaitsPause, false, "nothing is due");
+  d.go(50 * MIN);
+  assert.equal(d.out.awaitsPause, true);
+  assert.equal(d.tick({ quiet: "chat" }).awaitsPause, false);
+  assert.equal(d.tick({ quiet: null, inMeeting: true }).awaitsPause, false);
+  assert.equal(d.tick({ inMeeting: false, nextMeetingAt: d.sig.now + MIN }).awaitsPause, false);
+  assert.equal(d.tick({ nextMeetingAt: null, locked: true }).awaitsPause, false);
+  assert.equal(d.tick({ locked: false, inputIdleMs: 2 * MIN, keyIdleMs: 2 * MIN }).awaitsPause, false, "nobody types");
+  assert.equal(d.tick(TYPING).awaitsPause, true);
+  assert.ok(d.tick(CALM).card);
+  assert.equal(d.out.awaitsPause, false);
+});
+
+test("the card after a focus timer comes also when tired, and a no to it changes nothing", () => {
+  const d = tiredDay({ water: true, late: true });
+  d.rules.startFocus(25, d.sig.now);
+  assert.deepEqual(d.go(25 * MIN), ["break"]);
+  assert.equal(d.out.card.focus, true);
+  d.reply("break", "later");
+  assert.deepEqual(d.go(10 * MIN), ["break"], "asked for again");
+  d.reply("break", "no");
+  assert.equal(d.tick().tired, true);
+  assert.deepEqual(d.go(2 * HOUR), [], "and no other card");
+  assert.equal(d.out.tired, true);
+  d.rules.startFocus(25, d.sig.now);
+  d.go(25 * MIN);
+  d.reply("break", "break");
+  assert.equal(d.tick().tired, false, "a break taken is a rest, as ever");
+});
+
+test("the card after a focus timer comes also after Good night, and a no to it never tires the pet", () => {
+  const d = day({ late: true, water: true }, { hour: 22 });
+  d.go(30 * MIN, CALM);
+  d.reply("late", "night");
+  for (let i = 0; i < 3; i += 1) {
+    d.rules.startFocus(25, d.sig.now);
+    assert.deepEqual(d.go(25 * MIN), ["break"]);
+    d.reply("break", "no");
+    assert.equal(d.tick().tired, false);
+  }
+  assert.deepEqual(d.go(2 * HOUR, { hour: 1 }), [], "still silent");
 });
 
 test("focus: no cards while it runs, a break card at the next calm moment after it, nothing when stopped early", () => {
@@ -563,7 +608,7 @@ test("the module keeps its published numbers", () => {
     REST_MS: 5 * MIN, LATER_MS: 10 * MIN, AGAIN_MS: 30 * MIN, WATER_MS: 90 * MIN, WATER_JOIN_MS: 20 * MIN, GAP_MS: 20 * MIN,
     CALM_MS: 20 * SEC, CALM_SHORT_MS: 5 * SEC, HERE_MS: MIN, WAIT_MS: 15 * MIN, WELCOME_CALM_MS: 3 * SEC, WELCOME_DROP_MS: 2 * MIN,
     WELCOME_MAX_AWAY_MS: 3 * HOUR, WELCOMES_A_DAY: 3, MEETING_LONG_MS: 25 * MIN, MEETING_FRESH_MS: 10 * MIN,
-    BEFORE_MEETING_MS: 6 * MIN, LATE_MIN_WORK_MS: 30 * MIN, NIGHT_ENDS: 4,
+    BEFORE_MEETING_MS: 6 * MIN, MEETING_BEGAN_MS: 5 * MIN, LATE_MIN_WORK_MS: 30 * MIN, NIGHT_ENDS: 4,
   });
 });
 

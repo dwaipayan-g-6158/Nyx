@@ -25,6 +25,7 @@ const CARE = Object.freeze({
   MEETING_LONG_MS: 25 * MIN,
   MEETING_FRESH_MS: 10 * MIN,
   BEFORE_MEETING_MS: 6 * MIN,
+  MEETING_BEGAN_MS: 5 * MIN, // after its start: the owner is on the way into it
   LATE_MIN_WORK_MS: 30 * MIN,
   NIGHT_ENDS: 4,
 });
@@ -151,7 +152,9 @@ function createCareRules() {
 
   function dueKind(s) {
     const { settings } = s;
-    if (up || focus || tired || goodNight) return null;
+    if (up || focus) return null;
+    // The card after a focus timer was asked for, so it comes also when no other does.
+    if (tired || goodNight) return focusMinutes || (later && later.focusMinutes && t >= later.at) ? "break" : null;
     if (settings.on && backAt !== null && welcomes < CARE.WELCOMES_A_DAY) return "welcome";
     const gapOver = lastCardAt === null || t - lastCardAt >= CARE.GAP_MS;
     if (!gapOver) return later && t >= later.at ? "break" : null;
@@ -166,8 +169,10 @@ function createCareRules() {
     return null;
   }
 
+  const isHere = (s) => !s.locked && s.inputIdleMs < CARE.HERE_MS;
+
   function isCalm(s) {
-    if (s.locked || s.inputIdleMs >= CARE.HERE_MS) return false;
+    if (!isHere(s)) return false;
     const keyIdle = s.keyIdleMs === null ? s.inputIdleMs : s.keyIdleMs;
     if (due === "welcome") return keyIdle >= CARE.WELCOME_CALM_MS;
     return keyIdle >= (waitedMs >= CARE.WAIT_MS ? CARE.CALM_SHORT_MS : CARE.CALM_MS);
@@ -212,17 +217,19 @@ function createCareRules() {
     due = dueKind(s);
     const quiet = s.quiet || (s.inMeeting ? "meeting" : null);
     const untilMeeting = s.nextMeetingAt === null ? 0 : s.nextMeetingAt - s.now;
-    const beforeMeeting = untilMeeting > 0 && untilMeeting <= CARE.BEFORE_MEETING_MS;
+    const nearMeeting = s.nextMeetingAt !== null && untilMeeting <= CARE.BEFORE_MEETING_MS && untilMeeting > -CARE.MEETING_BEGAN_MS;
+    const free = !!due && !quiet && !nearMeeting;
     if (!due) waitedMs = 0;
-    else if (!quiet && !beforeMeeting && due !== "welcome") waitedMs += dt;
+    else if (free && due !== "welcome") waitedMs += dt;
 
-    const card = due && !quiet && !beforeMeeting && isCalm(s) ? makeCard(settings) : null;
+    const card = free && isCalm(s) ? makeCard(settings) : null;
     if (card) offered = card;
     return {
       card,
       tired,
       focus: focus && { endsAt: s.now + focus.end - t, lead: focus.minutes * MIN },
       held: due ? quiet : null,
+      awaitsPause: free && !card && isHere(s), // only typing keeps the card back, so the caller can look more often
     };
   }
 
@@ -265,7 +272,7 @@ function createCareRules() {
       later = { at: t + CARE.LATER_MS, focusMinutes: card.focusMinutes };
     } else if (button === "no" && !card.rested) {
       againAt = work + CARE.AGAIN_MS;
-      noes += 1;
+      if (!goodNight) noes += 1;
       tired = noes >= NOES_TO_TIRED;
     }
   }
@@ -289,7 +296,7 @@ function createCareRules() {
     focus = null;
   }
 
-  // `due` is the kind of card waiting for a good moment, so the caller can look more often.
+  // `due` is the kind of card that is due, held back or not.
   return { tick, answer, shown, closed, startFocus, stopFocus, state: () => ({ work, water, due }) };
 }
 

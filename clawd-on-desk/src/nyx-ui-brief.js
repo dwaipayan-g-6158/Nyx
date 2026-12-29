@@ -599,6 +599,8 @@ function create(deps) {
     isInMeeting: () => !!(detector && detector.inMeeting()),
     // Stricter, for Nyx pet care: its title still says so.
     isMeetingNamed: () => !!(detector && detector.named()),
+    // The id of that window, to tell one meeting from the next; null without one. Never logged.
+    meetingWindow: () => { const current = detector && detector.current(); return current ? current.id : null; },
     openBriefs,
     _meeting: onMeeting,
     _ended: onEnded,

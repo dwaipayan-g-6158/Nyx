@@ -330,9 +330,10 @@ function create(deps) {
   return {
     handlers,
     openCard,
-    // When the next meeting starts that would be reminded of, or null.
+    // When the next meeting starts, joined and dismissed ones included, or null. One that has just begun is still the
+    // answer for GRACE_MS, since its owner is on the way into it.
     nextStart: () => {
-      const next = meetings.find((m) => m.start > now() && !done.has(m.key));
+      const next = meetings.find((m) => m.start + GRACE_MS > now());
       return next ? next.start : null;
     },
     // Returns the first check (tests await it); it never rejects.
