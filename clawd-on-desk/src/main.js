@@ -365,6 +365,7 @@ let petHop = null;
 let petVisit = null; // the pet comes to the pointer for a meeting (a second use of nyx-pet-hop.js)
 const PET_VISIT_MS = 700;
 let petVisitOwner = null;
+let petVisitArrivesAt = 0;
 let nyxPetLife = null; // src/nyx-pet-life.js, created after the roam module
 let nyxPetGateWatcher = null;
 let nyxLastForegroundFullscreen = false; // recorded by the topmost watchdog's probe calls
@@ -748,11 +749,15 @@ const nyxUiDeps = {
   countdown: (info) => nyxPetRings.set("calendar", info),
   ring: (owner, info) => nyxPetRings.set(owner, info),
   // The meeting, reminder and care cards share the visit; only whoever called the pet last sends it home. Care never
-  // takes over a visit of the others.
+  // takes over a visit of the others, and gives way as soon as one of them calls. Returns how long the pet still walks.
   visitPet: (who) => {
     const visiting = !!petVisit && petVisit.isHopped();
     if (!visiting || who !== "care") petVisitOwner = who;
-    return visiting ? 0 : visitPetForMeeting();
+    if (who !== "care") nyxUiDeps.yieldCare();
+    if (visiting) return Math.max(0, petVisitArrivesAt - Date.now());
+    const travel = visitPetForMeeting();
+    petVisitArrivesAt = Date.now() + travel;
+    return travel;
   },
   returnPet: (who) => { if (petVisit && who === petVisitOwner) petVisit.back(); },
   // Breaks, water and the focus timer (nyx-ui-care.js).

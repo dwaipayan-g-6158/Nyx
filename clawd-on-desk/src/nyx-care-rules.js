@@ -264,8 +264,12 @@ function createCareRules() {
   }
 
   function closed(reason) {
-    if (reason === "yielded") up = null;
-    else answer("no");
+    if (reason !== "yielded") {
+      answer("no");
+      return;
+    }
+    if (up && up.kind === "welcome") backAt = null; // later it would be no welcome any more
+    up = null;
   }
 
   function startFocus(minutes, now) {

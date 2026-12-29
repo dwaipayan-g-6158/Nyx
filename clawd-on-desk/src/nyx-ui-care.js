@@ -18,7 +18,8 @@ const BREAK_MS = 5 * MIN;
 const MEETING_ENDS_MS = 1 * MIN; // a meeting is over once it was gone for this long
 const MIC_KEEP_MS = 15 * SEC;
 const MIC_OLD_MS = 45 * SEC; // an older answer says nothing about the meeting any more
-const RETRY_MS = 5 * MIN; // after a card that did not open or crashed
+const PAUSE_MS = 5 * MIN; // after a card or a visit that was called off, so that the pet does not go back and forth
+const BESIDE_CARD = new Set(["permission", "chat"]); // these hold a card back, but leave one that is up alone
 const FOCUS_MINUTES = [25, 50];
 const VISITS = new Set(["break", "meeting", "water"]);
 const STAYS_MS = { break: 2 * MIN, meeting: 2 * MIN, water: MIN, late: MIN, welcome: 10 * SEC };
@@ -41,7 +42,8 @@ function create(deps) {
   let card = null; // on screen: { kind, text, author, intro, focus }
   let cardTimer = null;
   let coming = null; // a card on its way: the microphone is being read or the pet walks
-  let retryMs = 0; // no new card for so long
+  let pauseMs = 0; // no new card for so long
+  let introduced = false; // in this run, saved or not
   let breakMs = 0; // left of the break the owner is taking
   let breakRing = false;
   let focus = null; // { endsAt, lead }
@@ -143,7 +145,7 @@ function create(deps) {
     const t = now();
     const dt = lastLook === null ? 0 : Math.max(0, t - lastLook);
     lastLook = t;
-    retryMs = Math.max(0, retryMs - dt);
+    pauseMs = Math.max(0, pauseMs - dt);
     breakMs = Math.max(0, breakMs - dt);
     trackMeeting(dt);
     const p = prefs();
@@ -222,7 +224,10 @@ function create(deps) {
         await new Promise((resolve) => { mine.timer = later(resolve, travel); });
         next = (await inUse({ fresh: true })) || coming !== mine ? null : look();
         if (coming !== mine) return;
-        if (!next) hook("returnPet", "care");
+        if (!next) {
+          hook("returnPet", "care");
+          if (micInUse === true || inMeeting || quietWord()) pauseMs = PAUSE_MS;
+        }
       }
     }
     coming = null;
@@ -231,19 +236,20 @@ function create(deps) {
   }
 
   function open(next) {
-    rules.shown(next.kind);
     const p = prefs();
-    if (!lines) lines = deps.lines || createLines();
-    const words = lines.pick({ kind: next.focus ? "focus" : next.kind, minutes: next.minutes, water: next.water },
-      hook("themeId"), { humour: p.nyxCareHumour !== false });
-    const introduce = p.nyxCareIntroduced !== true;
-    card = { kind: next.kind, text: words.text, author: words.author, intro: introduce ? INTRO : null, focus: next.focus === true };
+    const introduce = p.nyxCareIntroduced !== true && !introduced;
     try {
+      if (!lines) lines = deps.lines || createLines();
+      const words = lines.pick({ kind: next.focus ? "focus" : next.kind, minutes: next.minutes, water: next.water },
+        hook("themeId"), { humour: p.nyxCareHumour !== false });
+      rules.shown(next.kind);
+      card = { kind: next.kind, text: words.text, author: words.author, intro: introduce ? INTRO : null, focus: next.focus === true };
       deps.host.open(SURFACE);
     } catch {
       log("the card did not open");
-      retryMs = RETRY_MS;
-      withdraw();
+      pauseMs = PAUSE_MS;
+      if (card) withdraw();
+      else hook("returnPet", "care");
       return;
     }
     log("card shown:", next.kind);
@@ -254,7 +260,10 @@ function create(deps) {
   }
 
   async function saveIntroduced() {
-    try { await deps.settingsController.applyUpdate("nyxCareIntroduced", true); } catch { log("the introduction was not saved"); }
+    introduced = true;
+    let result = null;
+    try { result = await deps.settingsController.applyUpdate("nyxCareIntroduced", true); } catch { /* not saved */ }
+    if (!result || result.status !== "ok") log("the introduction was not saved");
   }
 
   // Every way a card closes comes through here, once per card. The card is forgotten first: closing its window reports
@@ -286,9 +295,15 @@ function create(deps) {
     if (card) takeDown(() => rules.closed("yielded"));
   }
 
+  // The same for something that must not be disturbed: the next visit waits a while.
+  function giveWay() {
+    if (card || coming) pauseMs = PAUSE_MS;
+    withdraw();
+  }
+
   function onClosed(id, reason) {
     if (id !== SURFACE || !card) return;
-    if (reason === "crashed") retryMs = RETRY_MS;
+    if (reason === "crashed") pauseMs = PAUSE_MS;
     finish(() => rules.closed(reason === "crashed" ? "yielded" : "timeout"));
   }
 
@@ -296,12 +311,20 @@ function create(deps) {
 
   function tick() {
     const next = look();
-    const quiet = card && (quietWord() || (inMeeting ? "meeting" : null));
-    if (quiet) {
-      noteHeld(quiet);
-      withdraw();
-    } else if (next && !coming && retryMs === 0) void bring();
+    if (card) void checkCard();
+    else if (next && !coming && pauseMs === 0) void bring();
     schedule();
+  }
+
+  // A card that is up goes when a call, a full-screen app or the like begins.
+  async function checkCard() {
+    const mine = card;
+    const word = quietWord();
+    let reason = inMeeting ? "meeting" : word && !BESIDE_CARD.has(word) ? word : null;
+    if (!reason && (await readMic()) === true) reason = "microphone";
+    if (!reason || card !== mine) return;
+    noteHeld(reason);
+    giveWay();
   }
 
   function schedule() {
@@ -371,7 +394,7 @@ function create(deps) {
   return {
     handlers,
     // A meeting or reminder card is about to open in the same place.
-    yieldCard: withdraw,
+    yieldCard: giveWay,
     focus: () => state().focus,
     start() {
       if (deps.host && typeof deps.host.onSurfaceClosed === "function") cleanups.push(deps.host.onSurfaceClosed(onClosed));

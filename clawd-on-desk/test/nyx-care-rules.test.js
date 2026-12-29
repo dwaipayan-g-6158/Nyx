@@ -548,3 +548,13 @@ test("the break card right after a focus timer says so; one put off, or an ordin
   plain.go(50 * MIN, CALM);
   assert.equal("focus" in plain.out.card, false);
 });
+
+test("a welcome that gave way is dropped", () => {
+  const d = day();
+  d.go(MIN, CALM);
+  d.away(6 * MIN);
+  assert.deepEqual(d.go(15 * SEC, CALM), ["welcome"]);
+  d.rules.shown("welcome");
+  d.rules.closed("yielded");
+  assert.deepEqual(d.go(5 * MIN), []);
+});

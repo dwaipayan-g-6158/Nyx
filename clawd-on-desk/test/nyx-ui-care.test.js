@@ -228,16 +228,17 @@ test("giving way while the pet is on its way: it goes home and no card opens", a
   await r.go(MIN);
   assert.deepEqual([r.kind(), r.opens.length, r.visits], [null, 0, 1]);
   r.open.delete("meeting");
-  await r.go(20 * SEC);
+  await r.go(5 * MIN);
   assert.equal(r.kind(), "break");
 });
 
 test("no longer a good moment on arrival: typing, something quiet or the microphone sends the pet home", async () => {
-  for (const spoil of [
-    (r) => { r.keyIdle = 0; },
-    (r) => { r.flags.fullscreen = true; },
-    (r) => { r.lockState = "locked"; },
-    (r) => { r.mic = true; },
+  for (const [spoil, wait] of [
+    [(r) => { r.keyIdle = 0; }, 0],
+    [(r) => { r.lockState = "locked"; }, 0],
+    [(r) => { r.flags.fullscreen = true; }, 5 * MIN],
+    [(r) => { r.flags.permission = true; }, 5 * MIN],
+    [(r) => { r.mic = true; }, 5 * MIN],
   ]) {
     const r = rig();
     await r.go(50 * MIN);
@@ -247,8 +248,11 @@ test("no longer a good moment on arrival: typing, something quiet or the microph
     assert.deepEqual([r.kind(), r.opens.length, r.returns], [null, 0, 1]);
     r.mic = false;
     r.flags.fullscreen = false;
+    r.flags.permission = false;
     r.lockState = "active";
     r.keyIdle = 30 * SEC;
+    await r.go(Math.max(0, wait - 10 * SEC));
+    assert.equal(r.visits, 1, "no second visit yet");
     await r.go(30 * SEC);
     assert.equal(r.kind(), "break", "and the card still comes");
   }
@@ -288,14 +292,101 @@ test("each quiet state holds the card, is logged by its word once, and gives the
   }
 });
 
-test("something quiet that begins while the card is up takes it down without an answer", async () => {
+test("what must not be disturbed takes a card down without an answer, and it comes back after five minutes", async () => {
+  for (const [begin, end, word] of [
+    [(r) => { r.flags.fullscreen = true; }, (r) => { r.flags.fullscreen = false; }, "full screen"],
+    [(r) => { r.flags.dnd = true; }, (r) => { r.flags.dnd = false; }, "do not disturb"],
+    [(r) => { r.flags.hidden = true; }, (r) => { r.flags.hidden = false; }, "pet hidden"],
+    [(r) => { r.flags.recording = true; }, (r) => { r.flags.recording = false; }, "recording"],
+    [(r) => { r.mic = true; }, (r) => { r.mic = false; }, "microphone"],
+    [(r) => { Object.assign(r.flags, { meeting: true, named: true }); }, (r) => { Object.assign(r.flags, { meeting: false, named: false }); }, "meeting"],
+  ]) {
+    const r = await carded();
+    begin(r);
+    await r.go(15 * SEC);
+    assert.deepEqual([r.kind(), r.open.size, r.returns], [null, 0, 1], word);
+    assert.equal(r.logs.at(-1), "[care] card held: " + word);
+    end(r);
+    await r.go(4 * MIN + 40 * SEC);
+    assert.equal(r.visits, 1, word);
+    await r.go(40 * SEC);
+    assert.equal(r.kind(), "break", word);
+    r.answer("no");
+    assert.deepEqual(r.tired, [], "the first no");
+  }
+});
+
+test("a permission bubble or the chat leaves a card that is up alone", async () => {
   const r = await carded();
-  r.flags.fullscreen = true;
+  r.flags.permission = true;
+  r.open.add("chat");
+  await r.go(MIN);
+  assert.deepEqual([r.kind(), r.returns], ["break", 0]);
+  r.answer("later");
+  assert.equal(r.open.has("care"), false);
+});
+
+test("permission bubbles that come and go for a quarter of an hour bring one card, and full screen at most three", async () => {
+  const flicker = async (name, r) => {
+    for (let passed = 0; passed < 15 * MIN; passed += 20 * SEC) {
+      r.flags[name] = !r.flags[name];
+      await r.go(20 * SEC);
+    }
+    return [r.visits, r.opens.length];
+  };
+  assert.deepEqual(await flicker("permission", await carded()), [1, 1]);
+  // Every walk is spoiled by a bubble.
+  const walking = rig({ change: (deps) => {
+    const { visitPet } = deps;
+    deps.visitPet = (who) => { walking.flags.permission = true; return visitPet(who); };
+  } });
+  await walking.go(50 * MIN);
+  for (let passed = 0; passed < 15 * MIN; passed += SEC) {
+    await walking.go(SEC);
+    if (walking.returns === walking.visits) walking.flags.permission = false;
+  }
+  assert.ok(walking.visits >= 2 && walking.visits <= 4, walking.visits + " visits");
+  assert.equal(walking.opens.length, 0);
+  const [visits, cards] = await flicker("fullscreen", await carded());
+  assert.ok(visits <= 3 && cards <= 3, visits + " visits, " + cards + " cards");
+});
+
+test("a welcome that was taken down is dropped", async () => {
+  const r = rig();
+  await r.go(MIN);
+  await r.away(6 * MIN);
+  r.back();
   await r.go(15 * SEC);
-  assert.deepEqual([r.kind(), r.open.size, r.returns], [null, 0, 1]);
-  r.flags.fullscreen = false;
-  await r.go(20 * SEC);
+  assert.equal(r.kind(), "welcome");
+  r.domain.yieldCard();
+  await r.go(10 * MIN);
+  assert.equal(r.opens.length, 1);
+});
+
+test("words that cannot be picked send the pet home, and care goes on", async () => {
+  let fail = true;
+  const r = rig({ change: (deps) => {
+    const { pick } = deps.lines;
+    deps.lines = { pick: (...args) => { if (fail) throw new Error("no line 7"); return pick(...args); } };
+  } });
+  await r.go(51 * MIN);
+  assert.deepEqual([r.kind(), r.visits, r.returns, r.opens.length], [null, 1, 1, 0]);
+  assert.deepEqual(r.logs, ["[care] the card did not open"]);
+  fail = false;
+  await r.go(5 * MIN);
   assert.equal(r.kind(), "break");
+});
+
+test("the introduction is shown once in a run also when it could not be saved", async () => {
+  for (const applyUpdate of [() => ({ status: "error", message: "locked 1" }), async () => ({ status: "error" }), () => { throw new Error("disk 2"); }]) {
+    const r = await carded({ prefs: { nyxCareIntroduced: false }, change: (deps) => { deps.settingsController.applyUpdate = applyUpdate; } });
+    assert.ok(r.state().card.intro);
+    assert.equal(r.logs.at(-1), "[care] the introduction was not saved");
+    r.answer("later");
+    await r.go(11 * MIN);
+    assert.equal(r.kind(), "break");
+    assert.equal(r.state().card.intro, null);
+  }
 });
 
 test("no card in the six minutes before a meeting", async () => {
