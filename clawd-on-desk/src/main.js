@@ -1207,6 +1207,7 @@ function syncHitStateAfterLoad() {
     currentState: _state.getCurrentState(),
     miniMode: _mini.getMiniMode(),
     dndEnabled: doNotDisturb,
+    tiredPose: !!nyxPetLife && nyxPetLife.isPosing,
   });
 }
 
@@ -3255,9 +3256,9 @@ const _menuCtx = {
   openMinicpmChat: () => openMinicpmChat(),
   // The request is retried for about two seconds: the menu's own window can still hold the focus when the click arrives.
   findMe: () => { try { if (nyxPetLife) nyxPetLife.requestHideAndSeek(); } catch (err) { console.warn("Nyx: find me failed:", err && err.message); } },
-  // The setting, not the engine's state: a menu is built when the app starts and again only on a few events, so anything
-  // that changes by the second (typing, focus) would leave the item stale. The engine refuses when the moment is wrong.
-  canFindMe: () => _settingsController.get("nyxPetLife") !== false,
+  // The setting, and whether the pet is tired or stays put: the menus are built again when one of these changes. Not what
+  // changes by the second (typing, focus): that would leave the item stale. The engine refuses when the moment is wrong.
+  canFindMe: () => _settingsController.get("nyxPetLife") !== false && !!nyxPetLife && nyxPetLife.canHide(),
   get petPinned() { return _settingsController.get("nyxPetPinned") === true; },
   set petPinned(v) { _settingsController.applyUpdate("nyxPetPinned", v); },
   // The call pill can hide to the tray; while a call is recorded the tray offers to show it again.
@@ -3736,6 +3737,7 @@ function createWindow() {
     statPath: (p) => fs.promises.stat(p),
     openTerminalAt: (dir) => openTerminalAt(dir),
     dropLog: (message) => console.log(`Clawd: ${message}`),
+    onClickReaction: (ms) => { if (nyxPetLife) nyxPetLife.onReaction(ms); },
     onDragEnd: () => {
       try { if (nyxPetBehaviors) nyxPetBehaviors.onDragEnd(); } catch (err) { console.warn("Nyx: onDragEnd failed:", err && err.message); }
       try { if (nyxPetLife) nyxPetLife.onDragEnd(nyxPetHomeAfterDrop()); } catch (err) { console.warn("Nyx: pet life onDragEnd failed:", err && err.message); }
@@ -4030,7 +4032,7 @@ try {
       try { nyxPetBehaviors.refresh(); } catch (err) { console.warn("Nyx: pet behaviours refresh failed:", err && err.message); }
     });
   }
-  // Find me in the menus is greyed out while pet life is off.
+  // Find me in the menus is greyed out while pet life is off (and while the pet is tired or still: modeChanged below).
   _settingsController.subscribeKey("nyxPetPinned", () => {
     try { rebuildAllMenus(); } catch (err) { console.warn("Nyx: menu rebuild failed:", err && err.message); }
   });
@@ -4186,6 +4188,9 @@ nyxPetLife = createPetLife({
     if (theme !== nyxArt.theme) nyxArt = { theme, items: artItems(theme) };
     return nyxArt.items;
   },
+  modeChanged: () => rebuildAllMenus(),
+  // The input window lets a poke through to a tired pet.
+  tiredPose: (on) => sendToHitWin("hit-state-sync", { tiredPose: on }),
   // The same object as long as the theme is: pet life draws a tired pet again when it changes.
   tiredArt: () => {
     const theme = getActiveTheme();

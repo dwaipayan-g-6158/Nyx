@@ -99,7 +99,7 @@ module.exports = function initMenu(ctx) {
   }
 
   // Find me: the pet hides behind a window and the owner looks for it (petlife hide and seek). Left out when the host
-  // gives no findMe; greyed out while pet life is off or the pet is busy (canFindMe).
+  // gives no findMe; greyed out while pet life is off, or the pet is tired or stays put for the focus timer (canFindMe).
   function buildFindMeMenuItems() {
     if (typeof ctx.findMe !== "function") return [];
     return [{

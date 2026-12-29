@@ -360,6 +360,7 @@ function createPetLife(deps) {
   // before it is chosen, for a pinned pet and once the owner has dropped the pet somewhere: those are tired at home.
   let tired = { on: false, point: null, spot: null, dropped: false };
   let pose = null; // the tired art on screen: { art, step, until }
+  let reactUntil = 0; // the owner poked the tired pet: its reaction has the screen until then
   let homeRide = null; // the window a home on a window top sits on, as last seen settled: { id, rect }
   let terrainAt = -Infinity;
   let terrainWindows = [];
@@ -645,20 +646,21 @@ function createPetLife(deps) {
   // pose that was there long enough to be seen is reported to the deck (nyx-pet-deck.js), which deals the others again.
   let onScreen = null; // { file, since }
 
-  function draw(file) {
+  function draw(file, quiet = false) {
     if (onScreen && onScreen.file === file) return void call("showMotion", file);
     drawn();
-    onScreen = { file, since: now() };
+    onScreen = { file, since: now(), quiet };
     call("showMotion", file);
   }
 
   function drawn() {
     if (!onScreen) return;
-    const { file, since } = onScreen;
+    const { file, since, quiet } = onScreen;
     onScreen = null;
     const ms = now() - since;
     if (ms < SEEN_MS) return;
     call("shown", file);
+    if (quiet) return; // tired poses: the log must not tell how long the owner went without a break
     log(`pet life: showed ${file} for ${(ms / 1000).toFixed(1)} s`);
   }
 
@@ -668,36 +670,51 @@ function createPetLife(deps) {
   function holdPose() {
     const art = alerting() ? null : call("tiredArt");
     if (!art) return endPose();
+    if (now() < reactUntil) return;
     if (pose && pose.art !== art) leavePose();
-    if (!pose || call("getCurrentState") !== "roam") pose = { art, step: 0, until: 0 };
+    if (!pose || call("getCurrentState") !== "roam") setPose({ art, step: 0, until: 0 });
     else if (art.steps.length > 1 && now() >= pose.until) pose.step = (pose.step + 1) % art.steps.length;
-    else return;
+    else if (!reactUntil) return;
+    reactUntil = 0;
     const step = art.steps[pose.step];
     pose.until = now() + step.ms;
-    draw(step.file);
+    draw(step.file, true);
     if (!art.slump) return;
     fxState.held = true; // whatever takes over lets go of it
     call("playFx", { kind: "slump", ms: call("reducedMotion") === true ? 0 : SLUMP_MS });
   }
 
+  // The input window hears whether the pose is up: a poke then gets its reaction, as over the resting art.
+  function setPose(next) {
+    if (!!next !== !!pose) call("tiredPose", !!next);
+    pose = next;
+  }
+
+  // The renderer plays a click reaction for ms. A tired pet stands up for it and is drawn tired again afterwards.
+  function onReaction(ms) {
+    if (!enabled || !tired.on || !Number.isFinite(ms)) return;
+    reactUntil = now() + ms;
+    if (pose) fxSettle();
+  }
+
   // Something else is about to be drawn.
   function leavePose() {
     if (!pose) return;
-    pose = null;
+    setPose(null);
     fxSettle();
   }
 
   // Nothing else is: back to the resting art.
   function endPose() {
     if (!pose) return;
-    pose = null;
+    setPose(null);
     finishMotion();
   }
 
   async function wakeUp(step) {
     const token = { cancelled: false, timer: null };
     trip = { token, startedAt: now(), waking: true };
-    draw(step.file);
+    draw(step.file, true);
     await wait(token, step.ms, () => enabled && !alerting());
     if (trip && trip.token === token) trip = null;
     if (!(homing && homing.animate)) finishMotion();
@@ -716,21 +733,29 @@ function createPetLife(deps) {
     if (tired.spot) homeOnWindow = undefined;
   }
 
+  // Pinned while it is tired beside the pointer: that is where the owner stuck it, so it is saved as its home.
+  function keepSpot() {
+    const { spot } = tired;
+    tired = { ...tired, spot: null, dropped: true };
+    writeHome(spot);
+  }
+
   // The owner turned down two breaks: until they rest, the pet looks tired near point, where the pointer was. Remembered,
   // with nothing drawn, while pet life is off. Saying it again changes nothing.
   function setTired(on, point) {
     if (!!on === tired.on) return;
     if (on) {
       tired = { on: true, point: point || null, spot: null, dropped: false };
+      call("modeChanged");
       return;
     }
     const { spot } = tired;
     const wake = pose && pose.art.wake;
+    if (spot) homeOnWindow = undefined;
+    if (spot && call("pinned") === true) keepSpot();
     tired = { on: false, point: null, spot: null, dropped: false };
-    if (spot) {
-      homeOnWindow = undefined;
-      if (call("pinned") === true) writeHome(spot); // the owner stuck it here meanwhile
-    }
+    reactUntil = 0;
+    call("modeChanged");
     if (!enabled) return;
     if (wake) {
       leavePose();
@@ -747,7 +772,9 @@ function createPetLife(deps) {
 
   // The focus timer runs: no trips, zoomies or rounds. The rest goes on as usual.
   function setStill(on) {
+    if (!!on === still) return;
     still = !!on;
+    call("modeChanged");
   }
 
   function show(kind, options) {
@@ -1699,7 +1726,11 @@ function createPetLife(deps) {
     if (gate && watchdog()) return;
     if (!trip && !homing && !moving && atHome()) ladderStep = 0;
     if (lookFile && (trip || homing || moving)) lookFile = null; // the art belongs to the trip now
-    if (!gate) { stopLook(); endPose(); }
+    if (!gate) {
+      stopLook();
+      // A press holds the pet as a drag does: the pose stays until it moves, or the redraw would swallow the click.
+      if (!(call("holdStill") === true && atHome())) endPose();
+    }
 
     if (!gate && (trip || homing)) {
       stand(); // a fullscreen app, Sleep and the like must not freeze it mid-air or across two screens
@@ -1727,6 +1758,7 @@ function createPetLife(deps) {
     syncHome();
     const pinned = call("pinned") === true; // the owner stuck it here: no falling, riding or trips
     if (settleOwed && atHome()) settleHome();
+    if (pinned && tired.spot) keepSpot();
     if (tired.on && !pinned) chooseSpot();
     if (!atHome()) {
       void startHoming();
@@ -1855,6 +1887,7 @@ function createPetLife(deps) {
     enabled = next;
     if (enabled) {
       nextTripAt = now() + cfg().quietMs;
+      if (tired.spot && call("pinned") === true) keepSpot();
       tired.spot = null; // chosen again: the screens may have changed
       lastSeen = null;
       homeOnWindow = undefined;
@@ -1863,7 +1896,7 @@ function createPetLife(deps) {
       brainTimer = setIntervalFn(brain, BRAIN_MS);
     } else {
       lookFile = null;
-      pose = null;
+      setPose(null);
       if (requestTimer !== null) { clearTimeoutFn(requestTimer); requestTimer = null; }
       if (brainTimer) clearIntervalFn(brainTimer);
       brainTimer = null;
@@ -1958,6 +1991,10 @@ function createPetLife(deps) {
     get isTired() { return tired.on; },
     setStill,
     get isStill() { return still; },
+    get isPosing() { return !!pose; },
+    onReaction,
+    // Find me in the menus: refused as long as the pet is tired or stays put.
+    canHide: () => !still && !tired.on,
     hideAndSeek,
     requestHideAndSeek,
     react,

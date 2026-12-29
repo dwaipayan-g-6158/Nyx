@@ -233,8 +233,22 @@ test("a pet pinned beside the pointer while tired stays there afterwards", async
   const w = await settledTired();
   w.pinned = true;
   await w.advance(1000);
-  assert.deepStrictEqual(w.homes, []);
+  assert.deepStrictEqual(w.homes, [w.spot], "saved at once: a restart must not send it back");
+  w.life.setEnabled(false);
+  w.life.setEnabled(true);
+  await w.advance(MINUTE);
+  assert.deepStrictEqual(w.at(), w.spot);
   w.life.setTired(false);
+  await w.advance(MINUTE);
+  assert.deepStrictEqual(w.at(), w.spot);
+  assert.deepStrictEqual(w.world.home, w.spot);
+});
+
+test("pinned at its tired spot while pet life is off, it stays there when pet life comes back", async () => {
+  const w = await settledTired();
+  w.life.setEnabled(false);
+  w.pinned = true;
+  w.life.setEnabled(true);
   await w.advance(MINUTE);
   assert.deepStrictEqual(w.at(), w.spot);
   assert.deepStrictEqual(w.world.home, w.spot);
@@ -261,6 +275,109 @@ test("a press that does not move the tired pet is no drop: its saved home stays"
   await w.advance(1000);
   assert.deepStrictEqual(w.homes, []);
   assert.deepStrictEqual(w.at(), w.spot);
+});
+
+// The host never calls onDragStart: the engine sees a closed gate, a held pet, and then onDragEnd.
+test("a real drag while tired: the pose goes once the pet moves, and it is tired where it was dropped", async () => {
+  const w = await settledTired({ holdStill: () => !w.world.gate });
+  w.world.gate = false;
+  for (let i = 0; i < 20; i++) {
+    w.world.bounds.x += 40;
+    w.world.bounds.y -= 10;
+    await w.advance(100);
+  }
+  assert.strictEqual(w.world.state, "idle", "no tired pose in the owner's hand");
+  w.world.bounds.y = 840;
+  const drop = w.at();
+  w.world.shown.length = 0;
+  w.world.gate = true;
+  w.life.onDragEnd(null);
+  await w.advance(5 * MINUTE);
+  assert.deepStrictEqual(w.at(), drop);
+  assert.deepStrictEqual(w.homes, [drop]);
+  assert.deepStrictEqual([...new Set(w.world.shown)].sort(), ["doze.svg", "yawn.svg"]);
+});
+
+test("a press in place leaves the pose up, so the redraw cannot swallow the click", async () => {
+  const w = await settledTired({ holdStill: () => !w.world.gate });
+  await w.advance(1000);
+  w.world.shown.length = 0;
+  w.world.gate = false;
+  await w.advance(1000);
+  assert.strictEqual(w.world.state, "roam");
+  assert.strictEqual(w.life.isPosing, true);
+  w.world.gate = true;
+  await w.advance(500);
+  assert.ok(w.world.shown.length <= 1, "at most the pose whose turn it was");
+});
+
+test("a poke has the screen for as long as its reaction lasts, then the pet is drawn tired again", async () => {
+  const w = await settledTired();
+  await w.advance(1000);
+  w.world.shown.length = 0;
+  w.life.onReaction(3500);
+  await w.advance(3400);
+  assert.deepStrictEqual(w.world.shown, [], "nothing is drawn over the reaction");
+  await w.advance(700);
+  assert.strictEqual(w.world.shown.length, 1);
+  await w.advance(MINUTE);
+  assert.ok(w.world.shown.includes("yawn.svg") && w.world.shown.includes("doze.svg"));
+  w.art = SAGGING;
+  await w.advance(500);
+  w.fx.length = 0;
+  w.life.onReaction(2500);
+  assert.deepStrictEqual(w.fx.map((p) => p.kind), ["reset"], "it stands up for the reaction");
+  await w.advance(2400);
+  assert.strictEqual(w.fx.length, 1);
+  await w.advance(700);
+  assert.deepStrictEqual(w.fx.map((p) => p.kind), ["reset", "slump"]);
+});
+
+test("an alert does not wait for a reaction to end, and a reaction means nothing to a pet that is not tired", async () => {
+  const w = await settledTired();
+  w.life.onReaction(3500);
+  w.alert = true;
+  await w.advance(500);
+  assert.strictEqual(w.life.isPosing, false);
+  const fresh = tiredWorld();
+  fresh.life.setEnabled(true);
+  fresh.life.onReaction(3500);
+  await fresh.advance(500);
+  assert.deepStrictEqual(fresh.world.shown, []);
+});
+
+test("the host hears when the pose goes up and comes down, and when tired or still flips", async () => {
+  const poses = [];
+  let modes = 0;
+  const w = await settledTired({ tiredPose: (on) => poses.push(on), modeChanged: () => { modes++; } });
+  await w.advance(MINUTE);
+  assert.deepStrictEqual(poses, [true]);
+  assert.strictEqual(modes, 1);
+  w.life.setTired(true, POINT);
+  assert.strictEqual(modes, 1);
+  assert.strictEqual(w.life.canHide(), false);
+  w.life.setTired(false);
+  assert.deepStrictEqual(poses, [true, false]);
+  assert.strictEqual(w.life.canHide(), true);
+  w.life.setStill(true);
+  w.life.setStill(true);
+  assert.strictEqual(w.life.canHide(), false);
+  w.life.setStill(false);
+  assert.strictEqual(modes, 4);
+  assert.strictEqual(w.life.canHide(), true);
+});
+
+test("the log says nothing about the tired poses or the waking", async () => {
+  const w = await settledTired();
+  await w.advance(5 * MINUTE);
+  w.world.level = "busy";
+  w.life.setTired(false);
+  await w.advance(20000);
+  assert.ok(w.world.shown.includes("wake.svg"));
+  assert.deepStrictEqual(w.logs.filter((m) => /yawn|doze|wake|tired/.test(m)), []);
+  w.world.level = "present";
+  await w.advance(5 * MINUTE);
+  assert.ok(w.logs.some((m) => /showed /.test(m)), "other poses are still logged");
 });
 
 test("another pet is tired in its own art, also when its files have the same names", async () => {
