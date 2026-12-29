@@ -1687,6 +1687,33 @@ describe("prefs Nyx 1.0 keys", () => {
   });
 });
 
+describe("prefs Wellbeing keys", () => {
+  const read = (raw) => prefs.validate({ version: prefs.CURRENT_VERSION, ...raw });
+
+  it("defaults every key", () => {
+    const d = prefs.getDefaults();
+    assert.strictEqual(d.nyxCare, true);
+    assert.strictEqual(d.nyxCareBreakMinutes, 50);
+    assert.strictEqual(d.nyxCareWater, true);
+    assert.strictEqual(d.nyxCareLate, true);
+    assert.strictEqual(d.nyxCareLateHour, 22);
+    assert.strictEqual(d.nyxCareHumour, true);
+    assert.strictEqual(d.nyxCareIntroduced, false);
+  });
+
+  it("keeps the offered break lengths and hours, midnight included", () => {
+    for (const minutes of [30, 50, 90]) assert.strictEqual(read({ nyxCareBreakMinutes: minutes }).nyxCareBreakMinutes, minutes);
+    for (const hour of [20, 21, 22, 23, 0, 1]) assert.strictEqual(read({ nyxCareLateHour: hour }).nyxCareLateHour, hour);
+  });
+
+  it("falls back from values that are not offered", () => {
+    for (const minutes of [45, "50", NaN]) assert.strictEqual(read({ nyxCareBreakMinutes: minutes }).nyxCareBreakMinutes, 50);
+    for (const hour of [5, "22", 24]) assert.strictEqual(read({ nyxCareLateHour: hour }).nyxCareLateHour, 22);
+    assert.strictEqual(read({ nyxCare: "no" }).nyxCare, true);
+    assert.strictEqual(read({ nyxCareIntroduced: 1 }).nyxCareIntroduced, false);
+  });
+});
+
 describe("prefs.migrate v11 → v12 (Nyx 1.0: cybercat pin, update checks off)", () => {
   it("is CURRENT_VERSION 13", () => {
     assert.strictEqual(prefs.CURRENT_VERSION, 13);
