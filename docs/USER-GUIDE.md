@@ -2,7 +2,7 @@
 
 This guide is for people using Nyx on Windows. For a short overview, see the [README](../README.md). Everything here describes what the app does today; where something is limited, it says so.
 
-Contents: [First run](#first-run) | [Chatting](#chatting) | [Use Claude as the first engine](#use-claude-as-the-first-engine) | [Voice](#voice) | [Documents and screenshots](#documents-and-screenshots) | [Memory and incognito](#memory-and-incognito) | [Reminders and tasks](#reminders-and-tasks) | [Meeting reminders](#meeting-reminders-from-zoho-calendar) | [Pets and moods](#pets-and-moods) | [Shortcuts](#shortcuts) | [Call briefs](#call-briefs) | [Settings](#settings) | [Privacy and network use](#privacy-and-network-use) | [Troubleshooting](#troubleshooting)
+Contents: [First run](#first-run) | [Chatting](#chatting) | [Use Claude as the first engine](#use-claude-as-the-first-engine) | [Voice](#voice) | [Documents and screenshots](#documents-and-screenshots) | [Memory and incognito](#memory-and-incognito) | [Reminders and tasks](#reminders-and-tasks) | [Meeting reminders](#meeting-reminders-from-zoho-calendar) | [Breaks, water and focus](#breaks-water-and-focus) | [Pets and moods](#pets-and-moods) | [Shortcuts](#shortcuts) | [Call briefs](#call-briefs) | [Settings](#settings) | [Privacy and network use](#privacy-and-network-use) | [Troubleshooting](#troubleshooting)
 
 ## First run
 
@@ -101,6 +101,27 @@ Nyx can remind you of the meetings in your Zoho Calendar and open their join lin
 - **Delay.** Nyx reads the calendar at start and every 15 minutes (**Check now** reads it at once). A meeting added or moved less than about 15 minutes before it starts can be missed, and Zoho itself may take a while to publish a change.
 - **Limits.** Nyx must be running and the PC awake. A meeting you declined may still remind. One calendar at a time.
 - **The link works like a password.** Anyone who has it can read your whole calendar. Nyx keeps it encrypted on this PC and shows only its host and last four characters. To replace it, choose **Reset** next to Private URL in Zoho, then **Remove** in Nyx and paste the new one.
+
+## Breaks, water and focus
+
+When you have been at the PC for a long time, the pet comes over with a small card and suggests a break or some water. The card never takes the keyboard from what you are doing.
+
+| Card | When it comes | Buttons |
+| --- | --- | --- |
+| Break | After 50 minutes of work (30 or 90 if you choose). | **Taking a break**, **In 10 min**, **Not now** |
+| Water | After 90 minutes of work. When a break is due soon, the break card mentions water instead. | **Had some**, **Not now** |
+| After a meeting | Within 10 minutes after a meeting of 25 minutes or more in which the microphone was used. | As on the break card |
+| Late | Once a night, after 22:00 (or the hour you choose) and at least 30 minutes of work. | **Good night**: no more of these cards until 04:00 |
+| Welcome back | When you return after 5 minutes to 3 hours, at most 3 times a day. Sometimes with a joke or a quote. | None; it closes after 10 seconds |
+
+- **What counts as a break.** 5 minutes without the keyboard and mouse, or with the PC locked or asleep. You do not have to tell Nyx: stepping away is enough. Time in a meeting counts as work, also when you only listen.
+- **Your answer.** **Taking a break** starts the count again, and a ring fills around the pet for 5 minutes. **In 10 min** asks again after 10 minutes. **Not now** asks again after 30 more minutes of work. A break card you leave alone closes after 2 minutes and counts as **Not now**; so does its X.
+- **When it keeps quiet.** A card waits until you have not pressed a key for 20 seconds (5 seconds when it has already waited long; 3 for the welcome back). None comes in a meeting, while an app uses the microphone or Nyx records a call, on Do Not Disturb, with an app full screen or the pet hidden, while the chat, a permission bubble, a reminder card or a meeting card is open, or in the 6 minutes before a meeting in your Zoho Calendar. Apart from the welcome back and an **In 10 min** you asked for, cards are at least 20 minutes apart.
+- **Which meetings it knows.** Only Teams and Zoho Meeting are recognised as meetings. In any other call it is the microphone in use that keeps the cards away; an app that has held the microphone for 4 hours or more is ignored, since that is rarely a call. If you only listen in another app, a card can appear. This has not been tried in a real Teams call yet.
+- **The tired pet.** After the second **Not now** to a break without a rest in between, no more cards come. The pet looks tired instead and settles on the floor of the screen, near your pointer. A pinned pet and one in mini mode stay where they are. It recovers when you take a break (5 minutes away). With **Pet life** off it shows nothing; the cards stop all the same.
+- **Focus timer.** Run **Start focus (25 minutes)** or **Start focus (50 minutes)** in the command palette, or choose **Focus for 25 minutes** under **More** in the radial menu. A ring fills around the pet, the pet takes no trips and none of these cards come. When the time is up, the break card comes at the next good moment. **Stop focus**, in the same two places, ends it early. The timer does not survive a restart of Nyx.
+- **Settings.** The **Wellbeing** group in **Settings > Reminders** has **Look after me**, **Suggest a break every**, **Remind me to drink water**, **Tell me when it is late**, **Late from** and **Jokes and quotes**. Turn **Look after me** off and all of this stops, except the focus timer and the card at its end.
+- **Privacy.** Nothing about your day is stored or sent. The counts are kept in memory and start again with Nyx. Only the settings above are saved, and that you have seen the first card.
 
 ## Pets and moods
 
@@ -211,7 +232,7 @@ The tray menu's **Settings...** opens these sections:
 | Privacy | What is stored locally, **Check for updates automatically** and the network list. |
 | Call briefs | Offer, default consent mode, possible objections and signals, Write briefs with Claude, retention, recording policy, delete all calls. |
 | Shortcuts | Change, reset and clear global shortcuts. |
-| Reminders | Mute, volume, notice bubble time, and **Open Reminders**. |
+| Reminders | Mute, volume, notice bubble time, **Open Reminders**, and the **Wellbeing** group (see [Breaks, water and focus](#breaks-water-and-focus)). |
 | Advanced | The chat switch (**Try the new chat**), **Open classic settings**, diagnostics (version, engine address, logs folder) and **Reset settings...**. |
 | About | Version, licence, copyright and a link to the source. |
 

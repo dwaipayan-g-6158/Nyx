@@ -23,6 +23,7 @@ New to Nyx? Read the [User guide](docs/USER-GUIDE.md). What changed in 2.0 is in
 - **A new Settings window**, a **command palette** and a **radial quick-action menu**.
 - **Pets and moods.** Pick a pet, install more from the Petdex gallery, and watch it react while it listens, thinks, speaks, reads, remembers and reminds you.
 - **Meeting reminders.** Paste the private iCal link of your Zoho Calendar and a countdown ring fills around the pet in the last 5 minutes, and a minute before the start the pet comes over with a **Join** button for Zoho Meeting, Teams, Zoom, Google Meet and Webex links.
+- **Breaks, water and focus.** After a long stretch of work the pet comes over and suggests a break or some water, but not while you type, in a Teams or Zoho Meeting call or while an app uses the microphone. A focus timer fills a ring around the pet. Nothing about your day is stored or sent. See the [user guide](docs/USER-GUIDE.md#breaks-water-and-focus).
 - **Call briefs.** Nyx offers to take notes on a Teams or Zoho Meeting call and, after you stop, builds a brief of commitments, metrics and a follow-up email draft on this PC.
 - **Coding-agent awareness.** The pet still reacts to Claude Code, Codex and the other agents the original desk pet supports, and still narrates what an agent just did.
 - **Personalities.** Companion, Professional, Architect, Creative, Minimalist or your own description change how Nyx talks. The bundled neko persona adapter still works (say "switch to neko" in the chat).
