@@ -109,6 +109,7 @@ const { createInputIdleProbe, createTypingProbe, classifyActivity, AGENT_WORK_ST
 const { resolveMotionFile, roamChoice, motionDuration } = require("./nyx-pet-motion");
 const { createPetHop, pickBeside } = require("./nyx-pet-hop");
 const { createPetClock } = require("./nyx-pet-clock");
+const { createRings } = require("./nyx-pet-rings");
 const { classifyDrop } = require("./nyx-drop-router");
 const { createPetActionRouter, voiceStateMood, createGateWatcher } = require("./nyx-pet-actions");
 const { applyEnvAtBoot: applyNyxRuntimeEnvAtBoot } = require("./nyx-runtime-apply");
@@ -672,6 +673,16 @@ function getNyxSnips() {
 nyxUiHost.registerOpener("classic-settings", () => { settingsWindowRuntime.open(); });
 // Set once the session HUD exists (below): opening the chat closes the hover strip.
 let hudChatGuard = null;
+// The ring around the pet, shared by meetings, the focus timer and breaks. It fits the pet's visible part, not its
+// (much larger, partly empty) window, and does not show in mini mode.
+const nyxPetRings = createRings({
+  send: (info) => {
+    if (!win || win.isDestroyed()) return false;
+    const hidden = !!info && _mini.getMiniMode();
+    win.webContents.send("pet:countdown", info && !hidden ? { ...info, pet: petArtInWindow() } : null);
+    return !hidden;
+  },
+});
 // One shared deps bag for every nyx-ui domain module (docs/superpowers/plans/SEAMS.md).
 // Getters and functions read late: _minicpmChat, _minicpmOnboarding, _menu and
 // _menuCtx are created further down, after the domains register.
@@ -732,12 +743,9 @@ const nyxUiDeps = {
     return !!(brief && typeof brief.isInMeeting === "function" && brief.isInMeeting());
   },
   isFullscreen: () => _isForegroundFullscreen() === true,
-  // The ring fits the pet's visible part, not its (much larger, partly empty) window.
-  countdown: (info) => {
-    if (!win || win.isDestroyed()) return;
-    if (!info || _mini.getMiniMode()) { win.webContents.send("pet:countdown", null); return; }
-    win.webContents.send("pet:countdown", { ...info, pet: petArtInWindow() });
-  },
+  // The ring around the pet: the calendar's, and ("focus" | "care", info) for the others.
+  countdown: (info) => nyxPetRings.set("calendar", info),
+  ring: (owner, info) => nyxPetRings.set(owner, info),
   // The meeting card and the reminder card share the visit; only whoever called the pet last sends it home.
   visitPet: (who) => {
     petVisitOwner = who;

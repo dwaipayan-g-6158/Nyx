@@ -1,9 +1,10 @@
 "use strict";
 
-// The meeting countdown ring on the pet window: it fills over the lead time and then reads "now". It lives in the pet's
+// The countdown ring on the pet window: it fills over the lead time and then reads "now". It lives in the pet's
 // own window, so it follows the pet wherever it walks, hops or is dragged, and never takes a click.
 //
-// The host sends { start, lead } (times only) on pet:countdown, or null to remove the ring.
+// The host sends { start, lead } (times only) on pet:countdown, or null to remove the ring. With plain: true (a focus
+// timer or a break) the ring hides itself at the end instead of reading "now". Whose ring it is: nyx-pet-rings.js.
 //
 // No require(): index.html loads this file through a <script> tag.
 
@@ -34,6 +35,8 @@
       element.style.width = element.style.height = size + "px";
     }
 
+    const ended = (info) => info.plain === true && info.start <= now();
+
     function draw() {
       const left = shown.start - now();
       const filled = Math.min(1, Math.max(0, 1 - left / shown.lead));
@@ -42,14 +45,19 @@
       label.textContent = left > 0 ? Math.ceil(left / 60000) + " min" : "now";
     }
 
+    function tick() {
+      if (ended(shown)) show(null);
+      else draw();
+    }
+
     function show(payload) {
-      const ok = payload && Number.isFinite(payload.start) && Number.isFinite(payload.lead) && payload.lead > 0;
+      const ok = payload && Number.isFinite(payload.start) && Number.isFinite(payload.lead) && payload.lead > 0 && !ended(payload);
       shown = ok ? payload : null;
       element.hidden = !shown;
       if (shown) {
         place(shown.pet);
         draw();
-        if (timer === null) timer = (d.setInterval || setInterval)(draw, 1000);
+        if (timer === null) timer = (d.setInterval || setInterval)(tick, 1000);
       } else if (timer !== null) {
         (d.clearInterval || clearInterval)(timer);
         timer = null;
