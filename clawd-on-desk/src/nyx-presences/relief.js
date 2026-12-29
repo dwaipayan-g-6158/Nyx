@@ -42,6 +42,7 @@
     sea: { at: [-1, 1, 0, 1], tall: 0.36, src: `float a=c.x*4.6-T*2.6+.7*sin(c.y*2.6+T*.5),b=c.x*7.3+c.y*3.-T*3.7;h+=V(amp,f)*(.24*pow(.5+.5*sin(a+.5*cos(a)),1.5)+.05*sin(b)+.05);` },
     spill: { at: [-1, 1, 0, 0], tall: 0.60, src: `float x=c.x/W2,k=(x*.5+.5)*1.55-T*.16+.07*sin(c.y*5.+T*.6)+.03*sin(c.y*11.-T),q=fract(k),w=smoothstep(.12,.80,q)*smoothstep(1.,.93,q),d=smoothstep(.15,.7,x);h+=V(amp,f)*(.03+.54*w*w*(1.-.45*x*x)*mix(1.,.45+.55*smoothstep(-.5,.5,sin(c.y*17.+floor(k)*2.)),d));` },
     star: { at: [-1, 0, 1, 0], tall: 0.62, src: `float R=max(abs(cc),.1),l=r/R;vec3 v=vec3(c/max(r,1e-3)*sin(l),cos(l));v.xz=vec2(v.x*sr.x-v.z*sr.y,v.x*sr.y+v.z*sr.x);v.yz=vec2(v.y*sr.z-v.z*sr.w,v.y*sr.w+v.z*sr.z);v=abs(v);float m=max(v.x,max(v.y,v.z));h+=amp*(.05+.52*smoothstep(.84,.985,m));` },
+    drop: { at: [-1, 0, 1, 0], tall: 0.9, src: `float R=max(abs(cc),.1),l=r/R,n=hh(floor(c/cs+.5)*.713+2.);vec3 v=vec3(c/max(r,1e-3)*sin(l),cos(l));float g=dot(v,sr.xyz),k=max(g*.88+.12,0.);h+=amp*(.46+.30*sr.w)*k*k*(.18+.82*k)*(.80+.24*n)*(1.+.09*sin(T*3.5+g*9.));` },
     spike: { at: [-1, 0, 1, 0], tall: 0.5, src: `float n=hh(floor(c/cs+.5)*.713+1.);h+=amp*(.10+.38*n*n)*(.86+.14*sin(T*4.+n*40.));` },
     hark: { at: [-1, 0, 1, 0], tall: 0.28, src: `float q=.5+.5*cos(r*10.+T*5.);h+=amp*(.02+(.13+.30*uV)*q*q*q*q*smoothstep(1.5,.6,r));` },
     rung: { at: [-1, 0, 0, 1], tall: 0.3, src: `float a=abs(c.y)/H2,k=abs(fract(c.x/.26+T*.5)-.5);h+=V(amp,f)*max(.28*sqrt(max(1.-sq((a-.68)/.24),0.)),.15*smoothstep(.17,.11,k)*step(a,.7));` },
@@ -153,7 +154,7 @@ void main(){o=vec4(0);
  vec3 iv=1./(abs(rd)+1e-5)*(step(0.,rd)*2.-1.),t0=(vec3(-BX.xy,BL)-ro)*iv,t1=(BX-ro)*iv,ta=min(t0,t1),tz=max(t0,t1);float t=max(ta.x,max(ta.y,ta.z)),far=min(tz.x,min(tz.y,tz.z));if(far<=t)return;
  float px=1.72/(uS*max(uSize,.1));
 #ifdef BALL
- if(kc!=0.){vec3 w=ro-vec3(0,0,zc-cc);float b=dot(w,rd),R=abs(cc)+(kc>0.?gTop+rr*2.:PL+.04),q=b*b-dot(w,w)+R*R;if(q<=0.)return;q=sqrt(q);t=max(t,-b-q);far=min(far,q-b);if(far<=t)return;} // curled up it fits in a sphere
+ if(kc!=0.){vec3 w=ro-vec3(0,0,zc-cc);float R=abs(cc)+(kc>0.?gTop+rr*2.:PL+.04);if(mid==DROP){float l=(.52+.34*sr.w)*max(amp,0.)*.5;w-=sr.xyz*l;R=abs(cc)+gTop+rr*2.-.9*max(amp,0.)+l;}float b=dot(w,rd),q=b*b-dot(w,w)+R*R;if(q<=0.)return;q=sqrt(q);t=max(t,-b-q);far=min(far,q-b);if(far<=t)return;} // curled up it fits in a sphere, a drop in a smaller one
 #endif
 #ifdef ROLL
  if(kc!=0.){vec2 w=ro.xz-vec2(0.,zc-cc);float a=max(dot(rd.xz,rd.xz),1e-4),b=dot(w,rd.xz)/a,R=abs(cc)+(kc>0.?gTop+rr*2.:PL+.04),q=b*b-(dot(w,w)-R*R)/a;if(q<=0.)return;q=sqrt(q);t=max(t,-b-q);far=min(far,q-b);if(far<=t)return;}
@@ -191,7 +192,13 @@ float top=gTop+rr*2.,bot=-PL-.02,bend=kc<0.?.62:1.;
   vec2 a0=q.xy-c0,a1=q.xy-c1;bool k0=dot(a0,a0)<dot(a1,a1);vec2 c=k0?c0:c1,v=k0?a0:a1;
   vec3 pn=vec3(v.x,v.x*.5+v.y*.8660254,v.y*.8660254-v.x*.5),dn=vec3(d.x,d.x*.5+d.y*.8660254,d.y*.8660254-d.x*.5);
   vec3 ex=(cs*.5-pn*sign(dn))/max(abs(dn),1e-4);float out_=max(min(ex.x,min(ex.y,ex.z)),0.)+cs*.02,fl_=9.;if(e>-LW-cs)out_=min(out_,cs*.4);
+#ifdef BALL
+  if(mid==DROP&&q.z>.2)out_=min(out_,cs*1.7); // far out the cells grow narrow toward the middle
+#endif
   if(q.z>=0.&&d.z<0.)fl_=-q.z/d.z;else if(q.z<=-TH&&d.z>0.)fl_=(-TH-q.z)/d.z; // the plate, from over it or from under it
+#ifdef BALL
+  if(mid==DROP&&q.z>.12){vec3 w=p-vec3(0,0,zc-cc);float g=dot(w,sr.xyz)/length(w),k=max(g*.88+.25,0.);if(q.z>.2+(.54+.36*sr.w)*max(amp,0.)*k*k*(.18+.82*k)){t+=max(out_,cs*.8);continue;}} // over the drop there is only air
+#endif
   if(outl(c)<-LW-rr*.9){
    float k=hh(c),h=H(c,k>.984?-5.:k-.5)+rr*.75+(k>.984?.02:0.)+fract(k*37.)*.012,lo=min(q.z,q.z+d.z*out_),hi=max(q.z,q.z+d.z*out_);
    if(lo<h+rr&&hi>h-PL-rs){
@@ -319,7 +326,7 @@ PO=cs*200.;
  {float k=clamp(x_jug/max(x_orb+x_jug,.01),0.,1.),a=fl*1.25,s=(1.-min(amp,1.))*.52;b0=vec4(mix(vec2(sin(fl*.37),sin(fl*.53+1.))*.5,vec2(.60*sin(a),.44*sin(a*2.)),k),mix(.40,.235,k),s);
   a+=2.0944;b1=vec4(mix(uP*vec2(.72,.68),vec2(.60*sin(a),.44*sin(a*2.)),k),mix(.25+.1*uNr,.235,k),s);a+=2.0944;b2=vec4(vec2(.60*sin(a),.44*sin(a*2.)),.235*k,s);}
  mr=vec2(cos(fl*.3),sin(fl*.3));fd=vec2(1,0);br=vec2(1,0);d0=d1=d2=vec4(0);sr=vec4(cos(fl*.9),sin(fl*.9),cos(fl*.63),sin(fl*.63));
-${list.includes('fish')?' {float a=fl*.42;mr=vec2(cos(a),sin(a))*.46;fd=vec2(-sin(a),cos(a));}\n':''}${list.includes('tide')?' mr=vec2(cos(fl*.11+.5),sin(fl*.11+.5));\n':''}${list.includes('iron')?' mr=vec2(sin(uT*.83),sin(uT*1.13+1.))*.10;\n':''}${list.includes('bell')?' {float a=.40*sin(fl*TAU*.5)*x_swing;br=vec2(cos(a),sin(a));}\n':''}${list.includes('rain')?' d0=fallen(0.);d1=fallen(1.);d2=fallen(2.);\n':''}
+${list.includes('drop')?' if(mid=='+MOTIFS.drop.id+'){vec2 e=vec2(-x_tugx,-1.-x_tugy);float k=length(e);e/=max(k,1e-3);sr=vec4(vec3(e*r,.12)*M,min(k*.62,1.));amp*=smoothstep(.55,.95,bend);}\n':''}${list.includes('fish')?' {float a=fl*.42;mr=vec2(cos(a),sin(a))*.46;fd=vec2(-sin(a),cos(a));}\n':''}${list.includes('tide')?' mr=vec2(cos(fl*.11+.5),sin(fl*.11+.5));\n':''}${list.includes('iron')?' mr=vec2(sin(uT*.83),sin(uT*1.13+1.))*.10;\n':''}${list.includes('bell')?' {float a=.40*sin(fl*TAU*.5)*x_swing;br=vec2(cos(a),sin(a));}\n':''}${list.includes('rain')?' d0=fallen(0.);d1=fallen(1.);d2=fallen(2.);\n':''}
  gTop=min(max(x_base,0.)+.03+.20*abs(uImp)+length(vl)*max(W2,H2)+tall*max(amp,0.)+abs(x_ring)*.26+uSpark*.17+max(-x_dent,0.),1.1);
  // the box it fits in, seen from the sheet
  o=max(gTop+rr*2.,PL);float bn=kind==0?0.:1.;BX=vec3(x_bw+SP*1.1+.02+bn*o,x_bh+SP*.6+.02+(kind==2?o:0.),abs(zc)+abs(ST)+gTop+rr*2.);BL=-abs(zc)-abs(ST)-PL-.03;
@@ -330,7 +337,7 @@ ${list.includes('fish')?' {float a=fl*.42;mr=vec2(cos(a),sin(a))*.46;fd=vec2(-si
  vec2 q=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2))*2.-1.;u=toBody((q*.5+.5)*uR/uS-uC/uS);gl_Position=vec4(q,0.,1.);}`;
 
   const layers = PROGRAMS.map((flags, n) => {
-    const list = motifsOf(n), head = flags.map((f) => "#define " + f + (f === "IRON" ? " " + MOTIFS.iron.id : f === "TWOSIDED" ? " " + MOTIFS.say.id : "") + "\n").join("") + SHARED;
+    const list = motifsOf(n), head = flags.map((f) => "#define " + f + (f === "IRON" ? " " + MOTIFS.iron.id : f === "TWOSIDED" ? " " + MOTIFS.say.id : f === "BALL" ? "\n#define DROP " + MOTIFS.drop.id : "") + "\n").join("") + SHARED;
     return { kind: "tiles", count: 1, corners: 3, vertex: head + PASSED.replace(/IO/g, "flat out") + "out vec2 u;" + vertex(n, list), fragment: head + PASSED.replace(/IO/g, "flat in") + "in vec2 u;out vec4 o;" + BED + height(list) + PINS };
   });
   const P = { rest: 0, hz: 2.3, damping: 0.72 }; // a motif: 1 when it is there
@@ -376,6 +383,7 @@ ${list.includes('fish')?' {float a=fl*.42;mr=vec2(cos(a),sin(a))*.46;fd=vec2(-si
       swing: { rest: 1, hz: 2 }, // how far the bell swings
       front: { rest: 0, hz: 8, damping: 1 }, // where the falling front is, and the ring
       ring: { rest: 0, hz: 5, damping: 0.8 }, dent: { rest: 0, hz: 6, damping: 0.45 }, // a ring running out, a place pressed in
+      tugx: { rest: 0, hz: 1.7, damping: 0.32 }, tugy: { rest: 0, hz: 1.9, damping: 0.4 }, // the pull it is carried with; what trails swings after it
       hitx: { rest: 0, hz: 9, damping: 1 }, hity: { rest: 0, hz: 9, damping: 1 }, // from here
     },
     layers,
@@ -428,8 +436,8 @@ ${list.includes('fish')?' {float a=fl*.42;mr=vec2(cos(a),sin(a))*.46;fd=vec2(-si
       // A ring bursts from the middle, and it stands up behind it.
       wake: (t) => ({ heat: 0.7, tide: t > 1 ? 1 : 0, ball: DOME * ease(t, 1), ring: 1.3 * hump(t, 0, 0.12, 1), front: t * 1.7, base: 0.03 + 0.24 * hump(t, 0.05, 0.4, 1), pitch: 1.24 - 0.62 * ease(t, 0.8), y: -0.68 * (1 - ease(t, 0.7)) + 0.1 * hump(t, 0.3, 0.7, 1.3), pin: 0.15 + 0.27 * ease(t, 0.8), glow: 0.6 * hump(t, 0, 0.3, 1.2), light: 0.65 + 0.35 * ease(t, 0.5), track: 0.2, wander: 0 }),
 
-      // Held by the top: a long plate that hangs, and all its pins slide the way it is not going.
-      drag: (t, b) => ({ heat: 0.3, bw: 0.64, bh: 1.05, bc: 1, pitch: 0.12, yaw: clamp(-b.vx * 0.22, -0.9, 0.9) - 0.15, tilt: clamp(b.vx * 6, -26, 26), base: 0.16, dent: -0.34, hitx: 0, hity: 0.72, ring: 0.2, front: 0.35 + 0.3 * wave(t, 0.8), pin: 0.5, track: 0, wander: 0, ground: 0 }),
+      // Held by the top it gathers to a drop: the pins hang down long, and stream out behind the way it is pulled.
+      drag: (t, b) => { const q = 1 / (1 + 0.25 * Math.hypot(b.vx, b.vy)); return { heat: 0.6, ball: 1, drop: 1, tugx: b.vx * q * 1.1 + 0.28 * wave(t, 0.55), tugy: b.vy * q * 1.1, go: 1.6 + 0.5 * b.speed, bw: 0.42, bh: 0.42, base: 0.07, glow: 0.45, light: 1.2, pin: 0.3, pitch: 0.2, yaw: -0.3 + 0.1 * wave(t, 0.3), y: 0.34, x: 0.03 * wave(t, 0.55, 0.2), track: 0, wander: 0, ground: 0 }; },
       // Pressed in on that side; the plate swings away and the ring runs across.
       "poke-left": (t) => ({ heat: 0.6, tide: t > 1.05 ? 1 : 0, ball: DOME * smooth(0.7, 1.2, t), hitx: -0.62, base: 0.03 + 0.27 * hump(t, 0, 0.12, 1.2), dent: 0.42 * hump(t, 0, 0.07, 0.6), ring: 1.15 * hump(t, 0.03, 0.16, 1.1), front: 0.1 + t * 1.75, x: 0.2 * hump(t, 0, 0.12, 0.9), yaw: -0.3 - 0.75 * hump(t, 0, 0.13, 1), pitch: 0.5, tilt: 7 * hump(t, 0, 0.14, 0.9), track: 0, wander: 0 }),
       "poke-right": (t) => ({ heat: 0.6, tide: t > 1.05 ? 1 : 0, ball: DOME * smooth(0.7, 1.2, t), hitx: 0.62, base: 0.03 + 0.27 * hump(t, 0, 0.12, 1.2), dent: 0.42 * hump(t, 0, 0.07, 0.6), ring: 1.15 * hump(t, 0.03, 0.16, 1.1), front: 0.1 + t * 1.75, x: -0.2 * hump(t, 0, 0.12, 0.9), yaw: -0.3 + 1.05 * hump(t, 0, 0.13, 1), pitch: 0.5, tilt: -7 * hump(t, 0, 0.14, 0.9), track: 0, wander: 0 }),
