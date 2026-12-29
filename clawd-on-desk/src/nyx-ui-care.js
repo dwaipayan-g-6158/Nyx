@@ -376,7 +376,7 @@ function create(deps) {
     },
     startFocus: (payload) => {
       const minutes = payload && payload.minutes;
-      if (!FOCUS_MINUTES.includes(minutes)) return { ok: false };
+      if (!FOCUS_MINUTES.includes(minutes)) return { ok: false, error: "The focus timer runs for 25 or 50 minutes." };
       withdraw();
       rules.startFocus(minutes, now());
       look();

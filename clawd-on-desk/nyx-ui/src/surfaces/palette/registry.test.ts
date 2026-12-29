@@ -80,4 +80,13 @@ describe("allActions (the files in actions/)", () => {
     expect(byId["reminder.create"].input?.placeholder).toBeTruthy();
     expect(byId["settings.open"].invoke).toEqual({ domain: "palette", method: "openSettings" });
   });
+
+  it("starts the focus timer for 25 or 50 minutes, and stops it", () => {
+    const focus = allActions.filter((a) => a.id.startsWith("care.")).map((a) => [a.id, a.title, a.invoke]);
+    expect(focus).toEqual([
+      ["care.focus25", "Start focus (25 minutes)", { domain: "care", method: "startFocus", payload: { minutes: 25 } }],
+      ["care.focus50", "Start focus (50 minutes)", { domain: "care", method: "startFocus", payload: { minutes: 50 } }],
+      ["care.focusStop", "Stop focus", { domain: "care", method: "stopFocus" }],
+    ]);
+  });
 });

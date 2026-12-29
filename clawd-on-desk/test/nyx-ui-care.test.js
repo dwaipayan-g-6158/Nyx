@@ -537,8 +537,9 @@ test("the first card ever says where to change this, once", async () => {
 
 test("a focus timer shows its ring and keeps the pet put, refuses other lengths, and ends in a break card", async () => {
   const r = rig();
-  for (const minutes of [40, "25", null, undefined, NaN]) assert.deepEqual(r.call("startFocus", { minutes }), { ok: false });
-  assert.deepEqual(r.call("startFocus"), { ok: false });
+  const refused = { ok: false, error: "The focus timer runs for 25 or 50 minutes." }; // the palette shows the error
+  for (const minutes of [40, "25", null, undefined, NaN]) assert.deepEqual(r.call("startFocus", { minutes }), refused);
+  assert.deepEqual(r.call("startFocus"), refused);
   assert.equal(r.domain.focus(), null);
   assert.deepEqual(r.call("startFocus", { minutes: 25 }), { ok: true });
   const focus = { endsAt: START + 25 * MIN, lead: 25 * MIN };

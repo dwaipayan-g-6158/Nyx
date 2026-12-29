@@ -1,4 +1,4 @@
-import { Brain, CircleDot, EyeOff, FileText, Headphones, LayoutDashboard, ListTodo, LogIn, Mic, Minimize2, Monitor, Moon, Power, ScanText, Settings, type LucideIcon } from "lucide-react";
+import { Brain, CircleDot, EyeOff, FileText, Headphones, LayoutDashboard, ListTodo, LogIn, Mic, Minimize2, Monitor, Moon, Power, ScanText, Settings, Timer, type LucideIcon } from "lucide-react";
 import type { Invoke } from "@/lib/bridge/run";
 
 export type RadialItem = { id: string; label: string; hint: string; icon: LucideIcon; invoke: Invoke };
@@ -29,6 +29,7 @@ const MORE_ICONS: Record<string, LucideIcon> = {
   dnd: Moon,
   hide: EyeOff,
   display: Monitor,
+  focus: Timer,
   login: LogIn,
   dashboard: LayoutDashboard,
   calls: Headphones,

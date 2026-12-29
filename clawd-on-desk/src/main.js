@@ -778,6 +778,8 @@ const nyxUiDeps = {
   wavePet: () => nyxMood.setMood("reminder"),
   // Before a meeting or reminder card opens in the same place.
   yieldCare: () => { if (nyxUi.modules.care) nyxUi.modules.care.yieldCard(); },
+  // The focus timer under More in the radial ring (nyx-ui-radial.js).
+  getCare: () => nyxUi.modules.care,
 };
 const nyxUi = registerNyxUiDomains(nyxUiIpc, nyxUiDeps);
 
