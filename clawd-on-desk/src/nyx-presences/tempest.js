@@ -122,7 +122,14 @@ void main(){o=vec4(0.);if(GATE<.2||dot(u,u)>2.7)return;
 #if HELD
  if(ts<98.&&tr>.02&&t>=ts-.02){float ed=smoothstep(1.,.93,length((ro+rd*ts-sc-rd*dot(ro+rd*ts-sc,rd)))/sR);col+=sC*tr*ed;tr*=1.-ed*(x_stone>x_ball?.96:.9);}
 #endif
- float al=1.-tr;col*=mix(.3,1.,min(uW,1.2));
+ float al=1.-tr;
+#if DUST
+ // It is gone before the drawn circle ends; more so while it swings over to the other side and is wide.
+ {float w=min(abs(x_wedge),1.),k=smoothstep(1.6,mix(1.15,1.47,w*w),length(u));tr=1.-al*k;col*=k;al*=k;}
+#elif STORMY
+ {float k=smoothstep(1.62,1.46,length(u));tr=1.-al*k;col*=k;al*=k;}
+#endif
+ col*=mix(.3,1.,min(uW,1.2));
  float n=uF<.985?smoothstep(-.06,.06,uF*1.35-.15-(ns(vec3(u*6.,1.))*.7+ns(vec3(u*21.,4.))*.3)):1.;
  vec3 tc=1.-exp(-max(col,0.)/max(al,1e-3)*1.35);col=-log(max(1.-tc*al,1e-3))/1.35; // what a thin edge looks like after the tone curve is what it is before it
  al=(1.-pow(1.-al,1.7))*smoothstep(.73,.1,ga);col*=smoothstep(.73,.1,ga);o=vec4(col*n,al*n);}
@@ -242,7 +249,7 @@ void main(){o=vec4(0.);if(dot(u,u)>3.1)return;vec3 c=vec3(0.);float a=0.,G=gnd()
  if(x_dust>.01){float X=u.x-x_fx+uVel.x*.2-shear(G),y=(u.y-G)/(.5*x_dust),R=x_dust*(.27+.24*smoothstep(0.,.3,y)-.2*smoothstep(.4,1.1,y));if(y>-.12&&y<1.15&&abs(X)<R*1.3){float v=clamp(X/(R*1.3),-1.,1.),an=asin(v),cz=sqrt(max(1.-v*v,0.));float f=0.;
    for(int i=0;i<2;i++){float g=i==0?an+t_whirl*.8:3.1416-an+t_whirl*.8;vec2 w=vec2(cos(g),sin(g))*1.9;float n=ns(vec3(w*1.6,y*2.1-t_whirl*.12))*.62+ns(vec3(w*4.2,y*5.-t_whirl*.2+5.))*.38;f+=smoothstep(.26,.66,n)*(i==0?.7:.5);}
    float k=f*smoothstep(1.,.35,abs(v)+.25*(ns(vec3(v*5.,y*4.,uT))-.5))*smoothstep(-.12,.06,y)*smoothstep(1.12,.3,y)*min(x_dust*1.5,1.);k=min(k*1.15,.82);float li=mix(1.,.35,smoothstep(-.7,.8,v))*(.55+.6*f);vec3 dc=mix(vec3(.62,.47,.36),vec3(.9,.95,1.05),clamp(x_white,0.,1.))*li;c=c*(1.-k)+dc*k;a=a*(1.-k)+k;}}
- if(x_haboob>.01){float dr=x_wedge,X=u.x*dr,y=u.y-G;if(y>-.06&&y<1.5&&X<1.1){float n=ns(vec3(X*2.4+t_run*5.,y*7.,uT*.3))*.6+ns(vec3(X*6.+t_run*9.,y*19.,3.))*.4,h=1.3*exp(-max(.6-X,0.)*.95);float k=smoothstep(.36,.75,n)*smoothstep(h,h*.35,y)*smoothstep(-.06,.02,y)*smoothstep(-1.5,-.5,X)*smoothstep(1.05,.75,X)*(.5-.32*smoothstep(-.5,.1,X)*step(y,h))*x_haboob;c=c*(1.-k)+vec3(.86,.6,.34)*(.6+.5*n)*k;a=a*(1.-k)+k;}}
+ if(x_haboob>.01){float dr=x_wedge,X=u.x*dr,y=u.y-G;if(y>-.06&&y<1.5&&X<1.1){float n=ns(vec3(X*2.4+t_run*5.,y*7.,uT*.3))*.6+ns(vec3(X*6.+t_run*9.,y*19.,3.))*.4,h=1.3*exp(-max(.6-X,0.)*.95);float k=smoothstep(.36,.75,n)*smoothstep(h,h*.35,y)*smoothstep(-.06,.02,y)*smoothstep(1.74,1.6,length(u))*smoothstep(-1.5,-.5,X)*smoothstep(1.05,.75,X)*(.5-.32*smoothstep(-.5,.1,X)*step(y,h))*x_haboob;c=c*(1.-k)+vec3(.86,.6,.34)*(.6+.5*n)*k;a=a*(1.-k)+k;}}
  // Lightning
  float bl=max(x_bolt,0.),ld=clamp(x_lead,0.,1.);float sd=floor(x_seed+.5)*1.37+2.;
  if(bl>.015||x_faint>.02){for(int i=0;i<3;i++){float f=float(i),w=clamp(x_bolts-f,0.,1.);if(w<.02)continue;float s=sd+f*3.1;vec2 A=vec2(x_ax,x_ay),B=vec2(x_tx,x_ty);
