@@ -1,0 +1,331 @@
+{
+  "schemaVersion": 1,
+  "name": "Tide",
+  "author": "Nyx",
+  "version": "1.0.0",
+  "description": "A round column cut out of the open sea, with no glass around it. The light, the shoal and the whale are still in it, and the water rises toward your cursor as if you were its moon.",
+  "preview": "tide-idle.svg",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 200
+  },
+  "layout": {
+    "contentBox": {
+      "x": 38,
+      "y": 50,
+      "width": 124,
+      "height": 134
+    }
+  },
+  "eyeTracking": {
+    "enabled": false,
+    "states": []
+  },
+  "rendering": {
+    "svgChannel": "object",
+    "presence": "tide",
+    "presenceStages": {
+      "tide-idle.svg": "idle",
+      "tide-flourish.svg": "flourish",
+      "tide-survey.svg": "survey",
+      "tide-settle.svg": "settle",
+      "tide-roam.svg": "roam",
+      "tide-think.svg": "think",
+      "tide-work-1.svg": "work-1",
+      "tide-work-2.svg": "work-2",
+      "tide-work-3.svg": "work-3",
+      "tide-juggle.svg": "juggle",
+      "tide-juggle-2.svg": "juggle-2",
+      "tide-error.svg": "error",
+      "tide-attention.svg": "attention",
+      "tide-notification.svg": "notification",
+      "tide-sweep.svg": "sweep",
+      "tide-carry.svg": "carry",
+      "tide-yawn.svg": "yawn",
+      "tide-doze.svg": "doze",
+      "tide-collapse.svg": "collapse",
+      "tide-sleep.svg": "sleep",
+      "tide-wake.svg": "wake",
+      "tide-drag.svg": "drag",
+      "tide-poke-left.svg": "poke-left",
+      "tide-poke-right.svg": "poke-right",
+      "tide-annoyed.svg": "annoyed",
+      "tide-double.svg": "double",
+      "tide-walk.svg": "walk",
+      "tide-run.svg": "run",
+      "tide-jump.svg": "jump",
+      "tide-fall.svg": "fall",
+      "tide-wave.svg": "wave",
+      "tide-perch.svg": "perch",
+      "tide-look-up.svg": "look-up",
+      "tide-look-upRight.svg": "look-upRight",
+      "tide-look-right.svg": "look-right",
+      "tide-look-downRight.svg": "look-downRight",
+      "tide-look-down.svg": "look-down",
+      "tide-look-downLeft.svg": "look-downLeft",
+      "tide-look-left.svg": "look-left",
+      "tide-look-upLeft.svg": "look-upLeft",
+      "tide-mini-idle.svg": "mini-idle",
+      "tide-mini-enter.svg": "mini-enter",
+      "tide-mini-enter-sleep.svg": "mini-enter-sleep",
+      "tide-mini-crabwalk.svg": "mini-crabwalk",
+      "tide-mini-peek.svg": "mini-peek",
+      "tide-mini-working.svg": "mini-working",
+      "tide-mini-alert.svg": "mini-alert",
+      "tide-mini-happy.svg": "mini-happy",
+      "tide-mini-sleep.svg": "mini-sleep",
+      "tide-listen.svg": "listen",
+      "tide-speak.svg": "speak",
+      "tide-read.svg": "read",
+      "tide-remember.svg": "remember",
+      "tide-confused.svg": "confused"
+    }
+  },
+  "states": {
+    "idle": [
+      "tide-idle.svg"
+    ],
+    "thinking": [
+      "tide-think.svg"
+    ],
+    "working": [
+      "tide-work-1.svg"
+    ],
+    "juggling": [
+      "tide-juggle.svg"
+    ],
+    "sweeping": [
+      "tide-sweep.svg"
+    ],
+    "carrying": [
+      "tide-carry.svg"
+    ],
+    "notification": [
+      "tide-notification.svg"
+    ],
+    "attention": [
+      "tide-attention.svg"
+    ],
+    "error": [
+      "tide-error.svg"
+    ],
+    "yawning": [
+      "tide-yawn.svg"
+    ],
+    "dozing": [
+      "tide-doze.svg"
+    ],
+    "collapsing": [
+      "tide-collapse.svg"
+    ],
+    "sleeping": [
+      "tide-sleep.svg"
+    ],
+    "waking": [
+      "tide-wake.svg"
+    ],
+    "roam": [
+      "tide-roam.svg"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "full"
+  },
+  "timings": {
+    "yawnDuration": 3000,
+    "collapseDuration": 1500,
+    "wakeDuration": 1700
+  },
+  "idleAnimations": [
+    {
+      "file": "tide-flourish.svg",
+      "duration": 6000
+    },
+    {
+      "file": "tide-survey.svg",
+      "duration": 6500
+    },
+    {
+      "file": "tide-settle.svg",
+      "duration": 7000
+    }
+  ],
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "tide-work-3.svg"
+    },
+    {
+      "minSessions": 2,
+      "file": "tide-work-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "tide-work-1.svg"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 2,
+      "file": "tide-juggle-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "tide-juggle.svg"
+    }
+  ],
+  "hitBoxes": {
+    "default": {
+      "x": 38,
+      "y": 50,
+      "w": 124,
+      "h": 134
+    },
+    "sleeping": {
+      "x": 38,
+      "y": 84,
+      "w": 124,
+      "h": 100
+    },
+    "wide": {
+      "x": 26,
+      "y": 50,
+      "w": 148,
+      "h": 134
+    }
+  },
+  "wideHitboxFiles": [
+    "tide-attention.svg",
+    "tide-notification.svg",
+    "tide-annoyed.svg",
+    "tide-double.svg"
+  ],
+  "sleepingHitboxFiles": [
+    "tide-sleep.svg",
+    "tide-collapse.svg"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "tide-drag.svg"
+    },
+    "clickLeft": {
+      "file": "tide-poke-left.svg",
+      "duration": 1500
+    },
+    "clickRight": {
+      "file": "tide-poke-right.svg",
+      "duration": 1500
+    },
+    "annoyed": {
+      "file": "tide-annoyed.svg",
+      "duration": 2200
+    },
+    "double": {
+      "files": [
+        "tide-double.svg"
+      ],
+      "duration": 1900
+    }
+  },
+  "miniMode": {
+    "supported": true,
+    "flipAssets": true,
+    "offsetRatio": 0.45,
+    "states": {
+      "mini-idle": [
+        "tide-mini-idle.svg"
+      ],
+      "mini-enter": [
+        "tide-mini-enter.svg"
+      ],
+      "mini-enter-sleep": [
+        "tide-mini-enter-sleep.svg"
+      ],
+      "mini-crabwalk": [
+        "tide-mini-crabwalk.svg"
+      ],
+      "mini-peek": [
+        "tide-mini-peek.svg"
+      ],
+      "mini-working": [
+        "tide-mini-working.svg"
+      ],
+      "mini-alert": [
+        "tide-mini-alert.svg"
+      ],
+      "mini-happy": [
+        "tide-mini-happy.svg"
+      ],
+      "mini-sleep": [
+        "tide-mini-sleep.svg"
+      ]
+    },
+    "timings": {
+      "minDisplay": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      },
+      "autoReturn": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      }
+    }
+  },
+  "moods": {
+    "idle": "tide-idle.svg",
+    "reminder": "tide-notification.svg",
+    "success": "tide-attention.svg",
+    "error": "tide-error.svg",
+    "confused": "tide-confused.svg",
+    "listening": "tide-listen.svg",
+    "thinking": "tide-think.svg",
+    "reading": "tide-read.svg",
+    "sleeping": "tide-sleep.svg",
+    "remembering": "tide-remember.svg",
+    "speaking": "tide-speak.svg"
+  },
+  "movement": {
+    "walk": {
+      "file": "tide-walk.svg"
+    },
+    "run": {
+      "file": "tide-run.svg"
+    },
+    "jump": {
+      "file": "tide-jump.svg",
+      "duration": 840
+    },
+    "fall": {
+      "file": "tide-fall.svg"
+    },
+    "wave": {
+      "file": "tide-wave.svg",
+      "duration": 2200
+    },
+    "perch": {
+      "file": "tide-perch.svg"
+    },
+    "look": {
+      "up": "tide-look-up.svg",
+      "upRight": "tide-look-upRight.svg",
+      "right": "tide-look-right.svg",
+      "downRight": "tide-look-downRight.svg",
+      "down": "tide-look-down.svg",
+      "downLeft": "tide-look-downLeft.svg",
+      "left": "tide-look-left.svg",
+      "upLeft": "tide-look-upLeft.svg"
+    }
+  },
+  "objectScale": {
+    "widthRatio": 0.7733,
+    "heightRatio": 0.7733,
+    "offsetX": 0.1133,
+    "offsetY": 0,
+    "objBottom": -0.0119,
+    "imgBottom": -0.0119
+  }
+}

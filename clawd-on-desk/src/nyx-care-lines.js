@@ -3,8 +3,8 @@
 // Every word the pet says about breaks, water and coming back, and the picker that deals them out. Calm and dry pets have
 // no body, and warm lines are shared by all the others, so no line names a species or a paw.
 
-const CALM = new Set(["vigil", "quorum", "choir", "null"]);
-const DRY = new Set(["shroud", "ichor", "thorn", "maw"]);
+const CALM = new Set(["vigil", "quorum", "choir", "null", "tide", "refrain", "medusa", "rime", "relief"]);
+const DRY = new Set(["shroud", "ichor", "thorn", "maw", "tempest"]);
 
 const LINES = {
   break: {

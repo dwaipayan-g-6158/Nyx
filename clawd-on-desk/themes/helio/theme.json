@@ -1,0 +1,331 @@
+{
+  "schemaVersion": 1,
+  "name": "Helio",
+  "author": "Nyx",
+  "version": "1.0.0",
+  "description": "A small living star. Its surface boils, arches of fire stand on it, and its field lines are how it points, grips, throws and walks.",
+  "preview": "helio-idle.svg",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 200
+  },
+  "layout": {
+    "contentBox": {
+      "x": 38,
+      "y": 50,
+      "width": 124,
+      "height": 134
+    }
+  },
+  "eyeTracking": {
+    "enabled": false,
+    "states": []
+  },
+  "rendering": {
+    "svgChannel": "object",
+    "presence": "helio",
+    "presenceStages": {
+      "helio-idle.svg": "idle",
+      "helio-flourish.svg": "flourish",
+      "helio-survey.svg": "survey",
+      "helio-settle.svg": "settle",
+      "helio-roam.svg": "roam",
+      "helio-think.svg": "think",
+      "helio-work-1.svg": "work-1",
+      "helio-work-2.svg": "work-2",
+      "helio-work-3.svg": "work-3",
+      "helio-juggle.svg": "juggle",
+      "helio-juggle-2.svg": "juggle-2",
+      "helio-error.svg": "error",
+      "helio-attention.svg": "attention",
+      "helio-notification.svg": "notification",
+      "helio-sweep.svg": "sweep",
+      "helio-carry.svg": "carry",
+      "helio-yawn.svg": "yawn",
+      "helio-doze.svg": "doze",
+      "helio-collapse.svg": "collapse",
+      "helio-sleep.svg": "sleep",
+      "helio-wake.svg": "wake",
+      "helio-drag.svg": "drag",
+      "helio-poke-left.svg": "poke-left",
+      "helio-poke-right.svg": "poke-right",
+      "helio-annoyed.svg": "annoyed",
+      "helio-double.svg": "double",
+      "helio-walk.svg": "walk",
+      "helio-run.svg": "run",
+      "helio-jump.svg": "jump",
+      "helio-fall.svg": "fall",
+      "helio-wave.svg": "wave",
+      "helio-perch.svg": "perch",
+      "helio-look-up.svg": "look-up",
+      "helio-look-upRight.svg": "look-upRight",
+      "helio-look-right.svg": "look-right",
+      "helio-look-downRight.svg": "look-downRight",
+      "helio-look-down.svg": "look-down",
+      "helio-look-downLeft.svg": "look-downLeft",
+      "helio-look-left.svg": "look-left",
+      "helio-look-upLeft.svg": "look-upLeft",
+      "helio-mini-idle.svg": "mini-idle",
+      "helio-mini-enter.svg": "mini-enter",
+      "helio-mini-enter-sleep.svg": "mini-enter-sleep",
+      "helio-mini-crabwalk.svg": "mini-crabwalk",
+      "helio-mini-peek.svg": "mini-peek",
+      "helio-mini-working.svg": "mini-working",
+      "helio-mini-alert.svg": "mini-alert",
+      "helio-mini-happy.svg": "mini-happy",
+      "helio-mini-sleep.svg": "mini-sleep",
+      "helio-listen.svg": "listen",
+      "helio-speak.svg": "speak",
+      "helio-read.svg": "read",
+      "helio-remember.svg": "remember",
+      "helio-confused.svg": "confused"
+    }
+  },
+  "states": {
+    "idle": [
+      "helio-idle.svg"
+    ],
+    "thinking": [
+      "helio-think.svg"
+    ],
+    "working": [
+      "helio-work-1.svg"
+    ],
+    "juggling": [
+      "helio-juggle.svg"
+    ],
+    "sweeping": [
+      "helio-sweep.svg"
+    ],
+    "carrying": [
+      "helio-carry.svg"
+    ],
+    "notification": [
+      "helio-notification.svg"
+    ],
+    "attention": [
+      "helio-attention.svg"
+    ],
+    "error": [
+      "helio-error.svg"
+    ],
+    "yawning": [
+      "helio-yawn.svg"
+    ],
+    "dozing": [
+      "helio-doze.svg"
+    ],
+    "collapsing": [
+      "helio-collapse.svg"
+    ],
+    "sleeping": [
+      "helio-sleep.svg"
+    ],
+    "waking": [
+      "helio-wake.svg"
+    ],
+    "roam": [
+      "helio-roam.svg"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "full"
+  },
+  "timings": {
+    "yawnDuration": 3000,
+    "collapseDuration": 1500,
+    "wakeDuration": 1700
+  },
+  "idleAnimations": [
+    {
+      "file": "helio-flourish.svg",
+      "duration": 6000
+    },
+    {
+      "file": "helio-survey.svg",
+      "duration": 6500
+    },
+    {
+      "file": "helio-settle.svg",
+      "duration": 7000
+    }
+  ],
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "helio-work-3.svg"
+    },
+    {
+      "minSessions": 2,
+      "file": "helio-work-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "helio-work-1.svg"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 2,
+      "file": "helio-juggle-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "helio-juggle.svg"
+    }
+  ],
+  "hitBoxes": {
+    "default": {
+      "x": 38,
+      "y": 50,
+      "w": 124,
+      "h": 134
+    },
+    "sleeping": {
+      "x": 38,
+      "y": 84,
+      "w": 124,
+      "h": 100
+    },
+    "wide": {
+      "x": 26,
+      "y": 50,
+      "w": 148,
+      "h": 134
+    }
+  },
+  "wideHitboxFiles": [
+    "helio-attention.svg",
+    "helio-notification.svg",
+    "helio-annoyed.svg",
+    "helio-double.svg"
+  ],
+  "sleepingHitboxFiles": [
+    "helio-sleep.svg",
+    "helio-collapse.svg"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "helio-drag.svg"
+    },
+    "clickLeft": {
+      "file": "helio-poke-left.svg",
+      "duration": 1500
+    },
+    "clickRight": {
+      "file": "helio-poke-right.svg",
+      "duration": 1500
+    },
+    "annoyed": {
+      "file": "helio-annoyed.svg",
+      "duration": 2200
+    },
+    "double": {
+      "files": [
+        "helio-double.svg"
+      ],
+      "duration": 1900
+    }
+  },
+  "miniMode": {
+    "supported": true,
+    "flipAssets": true,
+    "offsetRatio": 0.45,
+    "states": {
+      "mini-idle": [
+        "helio-mini-idle.svg"
+      ],
+      "mini-enter": [
+        "helio-mini-enter.svg"
+      ],
+      "mini-enter-sleep": [
+        "helio-mini-enter-sleep.svg"
+      ],
+      "mini-crabwalk": [
+        "helio-mini-crabwalk.svg"
+      ],
+      "mini-peek": [
+        "helio-mini-peek.svg"
+      ],
+      "mini-working": [
+        "helio-mini-working.svg"
+      ],
+      "mini-alert": [
+        "helio-mini-alert.svg"
+      ],
+      "mini-happy": [
+        "helio-mini-happy.svg"
+      ],
+      "mini-sleep": [
+        "helio-mini-sleep.svg"
+      ]
+    },
+    "timings": {
+      "minDisplay": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      },
+      "autoReturn": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      }
+    }
+  },
+  "moods": {
+    "idle": "helio-idle.svg",
+    "reminder": "helio-notification.svg",
+    "success": "helio-attention.svg",
+    "error": "helio-error.svg",
+    "confused": "helio-confused.svg",
+    "listening": "helio-listen.svg",
+    "thinking": "helio-think.svg",
+    "reading": "helio-read.svg",
+    "sleeping": "helio-sleep.svg",
+    "remembering": "helio-remember.svg",
+    "speaking": "helio-speak.svg"
+  },
+  "movement": {
+    "walk": {
+      "file": "helio-walk.svg"
+    },
+    "run": {
+      "file": "helio-run.svg"
+    },
+    "jump": {
+      "file": "helio-jump.svg",
+      "duration": 840
+    },
+    "fall": {
+      "file": "helio-fall.svg"
+    },
+    "wave": {
+      "file": "helio-wave.svg",
+      "duration": 2200
+    },
+    "perch": {
+      "file": "helio-perch.svg"
+    },
+    "look": {
+      "up": "helio-look-up.svg",
+      "upRight": "helio-look-upRight.svg",
+      "right": "helio-look-right.svg",
+      "downRight": "helio-look-downRight.svg",
+      "down": "helio-look-down.svg",
+      "downLeft": "helio-look-downLeft.svg",
+      "left": "helio-look-left.svg",
+      "upLeft": "helio-look-upLeft.svg"
+    }
+  },
+  "objectScale": {
+    "widthRatio": 0.7733,
+    "heightRatio": 0.7733,
+    "offsetX": 0.1133,
+    "offsetY": 0,
+    "objBottom": -0.0119,
+    "imgBottom": -0.0119
+  }
+}

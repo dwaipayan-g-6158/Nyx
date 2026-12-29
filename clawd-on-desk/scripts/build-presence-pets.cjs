@@ -18,7 +18,7 @@ const crypto = require("node:crypto");
 const ROOT = path.join(__dirname, "..");
 const THEMES = path.join(ROOT, "themes");
 const DEFS = path.join(ROOT, "src", "nyx-presences");
-const ORDER = ["vigil", "quorum", "choir", "null", "shroud", "ichor", "thorn", "maw"];
+const ORDER = ["vigil", "quorum", "choir", "null", "shroud", "ichor", "thorn", "maw", "helio", "tempest", "tide", "refrain", "medusa", "rime", "relief"];
 const { STAGES, LOOKS } = require("../src/nyx-presence");
 const STILL_PX = 256;
 

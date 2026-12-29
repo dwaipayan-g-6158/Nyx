@@ -1,0 +1,331 @@
+{
+  "schemaVersion": 1,
+  "name": "Medusa",
+  "author": "Nyx",
+  "version": "1.0.0",
+  "description": "A deep-sea body made of clear light. The light goes first and the body follows.",
+  "preview": "medusa-idle.svg",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 200
+  },
+  "layout": {
+    "contentBox": {
+      "x": 38,
+      "y": 50,
+      "width": 124,
+      "height": 134
+    }
+  },
+  "eyeTracking": {
+    "enabled": false,
+    "states": []
+  },
+  "rendering": {
+    "svgChannel": "object",
+    "presence": "medusa",
+    "presenceStages": {
+      "medusa-idle.svg": "idle",
+      "medusa-flourish.svg": "flourish",
+      "medusa-survey.svg": "survey",
+      "medusa-settle.svg": "settle",
+      "medusa-roam.svg": "roam",
+      "medusa-think.svg": "think",
+      "medusa-work-1.svg": "work-1",
+      "medusa-work-2.svg": "work-2",
+      "medusa-work-3.svg": "work-3",
+      "medusa-juggle.svg": "juggle",
+      "medusa-juggle-2.svg": "juggle-2",
+      "medusa-error.svg": "error",
+      "medusa-attention.svg": "attention",
+      "medusa-notification.svg": "notification",
+      "medusa-sweep.svg": "sweep",
+      "medusa-carry.svg": "carry",
+      "medusa-yawn.svg": "yawn",
+      "medusa-doze.svg": "doze",
+      "medusa-collapse.svg": "collapse",
+      "medusa-sleep.svg": "sleep",
+      "medusa-wake.svg": "wake",
+      "medusa-drag.svg": "drag",
+      "medusa-poke-left.svg": "poke-left",
+      "medusa-poke-right.svg": "poke-right",
+      "medusa-annoyed.svg": "annoyed",
+      "medusa-double.svg": "double",
+      "medusa-walk.svg": "walk",
+      "medusa-run.svg": "run",
+      "medusa-jump.svg": "jump",
+      "medusa-fall.svg": "fall",
+      "medusa-wave.svg": "wave",
+      "medusa-perch.svg": "perch",
+      "medusa-look-up.svg": "look-up",
+      "medusa-look-upRight.svg": "look-upRight",
+      "medusa-look-right.svg": "look-right",
+      "medusa-look-downRight.svg": "look-downRight",
+      "medusa-look-down.svg": "look-down",
+      "medusa-look-downLeft.svg": "look-downLeft",
+      "medusa-look-left.svg": "look-left",
+      "medusa-look-upLeft.svg": "look-upLeft",
+      "medusa-mini-idle.svg": "mini-idle",
+      "medusa-mini-enter.svg": "mini-enter",
+      "medusa-mini-enter-sleep.svg": "mini-enter-sleep",
+      "medusa-mini-crabwalk.svg": "mini-crabwalk",
+      "medusa-mini-peek.svg": "mini-peek",
+      "medusa-mini-working.svg": "mini-working",
+      "medusa-mini-alert.svg": "mini-alert",
+      "medusa-mini-happy.svg": "mini-happy",
+      "medusa-mini-sleep.svg": "mini-sleep",
+      "medusa-listen.svg": "listen",
+      "medusa-speak.svg": "speak",
+      "medusa-read.svg": "read",
+      "medusa-remember.svg": "remember",
+      "medusa-confused.svg": "confused"
+    }
+  },
+  "states": {
+    "idle": [
+      "medusa-idle.svg"
+    ],
+    "thinking": [
+      "medusa-think.svg"
+    ],
+    "working": [
+      "medusa-work-1.svg"
+    ],
+    "juggling": [
+      "medusa-juggle.svg"
+    ],
+    "sweeping": [
+      "medusa-sweep.svg"
+    ],
+    "carrying": [
+      "medusa-carry.svg"
+    ],
+    "notification": [
+      "medusa-notification.svg"
+    ],
+    "attention": [
+      "medusa-attention.svg"
+    ],
+    "error": [
+      "medusa-error.svg"
+    ],
+    "yawning": [
+      "medusa-yawn.svg"
+    ],
+    "dozing": [
+      "medusa-doze.svg"
+    ],
+    "collapsing": [
+      "medusa-collapse.svg"
+    ],
+    "sleeping": [
+      "medusa-sleep.svg"
+    ],
+    "waking": [
+      "medusa-wake.svg"
+    ],
+    "roam": [
+      "medusa-roam.svg"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "full"
+  },
+  "timings": {
+    "yawnDuration": 3000,
+    "collapseDuration": 1500,
+    "wakeDuration": 1700
+  },
+  "idleAnimations": [
+    {
+      "file": "medusa-flourish.svg",
+      "duration": 6000
+    },
+    {
+      "file": "medusa-survey.svg",
+      "duration": 6500
+    },
+    {
+      "file": "medusa-settle.svg",
+      "duration": 7000
+    }
+  ],
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "medusa-work-3.svg"
+    },
+    {
+      "minSessions": 2,
+      "file": "medusa-work-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "medusa-work-1.svg"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 2,
+      "file": "medusa-juggle-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "medusa-juggle.svg"
+    }
+  ],
+  "hitBoxes": {
+    "default": {
+      "x": 38,
+      "y": 50,
+      "w": 124,
+      "h": 134
+    },
+    "sleeping": {
+      "x": 38,
+      "y": 84,
+      "w": 124,
+      "h": 100
+    },
+    "wide": {
+      "x": 26,
+      "y": 50,
+      "w": 148,
+      "h": 134
+    }
+  },
+  "wideHitboxFiles": [
+    "medusa-attention.svg",
+    "medusa-notification.svg",
+    "medusa-annoyed.svg",
+    "medusa-double.svg"
+  ],
+  "sleepingHitboxFiles": [
+    "medusa-sleep.svg",
+    "medusa-collapse.svg"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "medusa-drag.svg"
+    },
+    "clickLeft": {
+      "file": "medusa-poke-left.svg",
+      "duration": 1500
+    },
+    "clickRight": {
+      "file": "medusa-poke-right.svg",
+      "duration": 1500
+    },
+    "annoyed": {
+      "file": "medusa-annoyed.svg",
+      "duration": 2200
+    },
+    "double": {
+      "files": [
+        "medusa-double.svg"
+      ],
+      "duration": 1900
+    }
+  },
+  "miniMode": {
+    "supported": true,
+    "flipAssets": true,
+    "offsetRatio": 0.45,
+    "states": {
+      "mini-idle": [
+        "medusa-mini-idle.svg"
+      ],
+      "mini-enter": [
+        "medusa-mini-enter.svg"
+      ],
+      "mini-enter-sleep": [
+        "medusa-mini-enter-sleep.svg"
+      ],
+      "mini-crabwalk": [
+        "medusa-mini-crabwalk.svg"
+      ],
+      "mini-peek": [
+        "medusa-mini-peek.svg"
+      ],
+      "mini-working": [
+        "medusa-mini-working.svg"
+      ],
+      "mini-alert": [
+        "medusa-mini-alert.svg"
+      ],
+      "mini-happy": [
+        "medusa-mini-happy.svg"
+      ],
+      "mini-sleep": [
+        "medusa-mini-sleep.svg"
+      ]
+    },
+    "timings": {
+      "minDisplay": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      },
+      "autoReturn": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      }
+    }
+  },
+  "moods": {
+    "idle": "medusa-idle.svg",
+    "reminder": "medusa-notification.svg",
+    "success": "medusa-attention.svg",
+    "error": "medusa-error.svg",
+    "confused": "medusa-confused.svg",
+    "listening": "medusa-listen.svg",
+    "thinking": "medusa-think.svg",
+    "reading": "medusa-read.svg",
+    "sleeping": "medusa-sleep.svg",
+    "remembering": "medusa-remember.svg",
+    "speaking": "medusa-speak.svg"
+  },
+  "movement": {
+    "walk": {
+      "file": "medusa-walk.svg"
+    },
+    "run": {
+      "file": "medusa-run.svg"
+    },
+    "jump": {
+      "file": "medusa-jump.svg",
+      "duration": 840
+    },
+    "fall": {
+      "file": "medusa-fall.svg"
+    },
+    "wave": {
+      "file": "medusa-wave.svg",
+      "duration": 2200
+    },
+    "perch": {
+      "file": "medusa-perch.svg"
+    },
+    "look": {
+      "up": "medusa-look-up.svg",
+      "upRight": "medusa-look-upRight.svg",
+      "right": "medusa-look-right.svg",
+      "downRight": "medusa-look-downRight.svg",
+      "down": "medusa-look-down.svg",
+      "downLeft": "medusa-look-downLeft.svg",
+      "left": "medusa-look-left.svg",
+      "upLeft": "medusa-look-upLeft.svg"
+    }
+  },
+  "objectScale": {
+    "widthRatio": 0.7733,
+    "heightRatio": 0.7733,
+    "offsetX": 0.1133,
+    "offsetY": 0,
+    "objBottom": -0.0119,
+    "imgBottom": -0.0119
+  }
+}

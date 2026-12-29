@@ -1,0 +1,331 @@
+{
+  "schemaVersion": 1,
+  "name": "Refrain",
+  "author": "Nyx",
+  "version": "1.0.0",
+  "description": "Metal that unfolds into itself without end.",
+  "preview": "refrain-idle.svg",
+  "viewBox": {
+    "x": 0,
+    "y": 0,
+    "width": 200,
+    "height": 200
+  },
+  "layout": {
+    "contentBox": {
+      "x": 38,
+      "y": 50,
+      "width": 124,
+      "height": 134
+    }
+  },
+  "eyeTracking": {
+    "enabled": false,
+    "states": []
+  },
+  "rendering": {
+    "svgChannel": "object",
+    "presence": "refrain",
+    "presenceStages": {
+      "refrain-idle.svg": "idle",
+      "refrain-flourish.svg": "flourish",
+      "refrain-survey.svg": "survey",
+      "refrain-settle.svg": "settle",
+      "refrain-roam.svg": "roam",
+      "refrain-think.svg": "think",
+      "refrain-work-1.svg": "work-1",
+      "refrain-work-2.svg": "work-2",
+      "refrain-work-3.svg": "work-3",
+      "refrain-juggle.svg": "juggle",
+      "refrain-juggle-2.svg": "juggle-2",
+      "refrain-error.svg": "error",
+      "refrain-attention.svg": "attention",
+      "refrain-notification.svg": "notification",
+      "refrain-sweep.svg": "sweep",
+      "refrain-carry.svg": "carry",
+      "refrain-yawn.svg": "yawn",
+      "refrain-doze.svg": "doze",
+      "refrain-collapse.svg": "collapse",
+      "refrain-sleep.svg": "sleep",
+      "refrain-wake.svg": "wake",
+      "refrain-drag.svg": "drag",
+      "refrain-poke-left.svg": "poke-left",
+      "refrain-poke-right.svg": "poke-right",
+      "refrain-annoyed.svg": "annoyed",
+      "refrain-double.svg": "double",
+      "refrain-walk.svg": "walk",
+      "refrain-run.svg": "run",
+      "refrain-jump.svg": "jump",
+      "refrain-fall.svg": "fall",
+      "refrain-wave.svg": "wave",
+      "refrain-perch.svg": "perch",
+      "refrain-look-up.svg": "look-up",
+      "refrain-look-upRight.svg": "look-upRight",
+      "refrain-look-right.svg": "look-right",
+      "refrain-look-downRight.svg": "look-downRight",
+      "refrain-look-down.svg": "look-down",
+      "refrain-look-downLeft.svg": "look-downLeft",
+      "refrain-look-left.svg": "look-left",
+      "refrain-look-upLeft.svg": "look-upLeft",
+      "refrain-mini-idle.svg": "mini-idle",
+      "refrain-mini-enter.svg": "mini-enter",
+      "refrain-mini-enter-sleep.svg": "mini-enter-sleep",
+      "refrain-mini-crabwalk.svg": "mini-crabwalk",
+      "refrain-mini-peek.svg": "mini-peek",
+      "refrain-mini-working.svg": "mini-working",
+      "refrain-mini-alert.svg": "mini-alert",
+      "refrain-mini-happy.svg": "mini-happy",
+      "refrain-mini-sleep.svg": "mini-sleep",
+      "refrain-listen.svg": "listen",
+      "refrain-speak.svg": "speak",
+      "refrain-read.svg": "read",
+      "refrain-remember.svg": "remember",
+      "refrain-confused.svg": "confused"
+    }
+  },
+  "states": {
+    "idle": [
+      "refrain-idle.svg"
+    ],
+    "thinking": [
+      "refrain-think.svg"
+    ],
+    "working": [
+      "refrain-work-1.svg"
+    ],
+    "juggling": [
+      "refrain-juggle.svg"
+    ],
+    "sweeping": [
+      "refrain-sweep.svg"
+    ],
+    "carrying": [
+      "refrain-carry.svg"
+    ],
+    "notification": [
+      "refrain-notification.svg"
+    ],
+    "attention": [
+      "refrain-attention.svg"
+    ],
+    "error": [
+      "refrain-error.svg"
+    ],
+    "yawning": [
+      "refrain-yawn.svg"
+    ],
+    "dozing": [
+      "refrain-doze.svg"
+    ],
+    "collapsing": [
+      "refrain-collapse.svg"
+    ],
+    "sleeping": [
+      "refrain-sleep.svg"
+    ],
+    "waking": [
+      "refrain-wake.svg"
+    ],
+    "roam": [
+      "refrain-roam.svg"
+    ]
+  },
+  "sleepSequence": {
+    "mode": "full"
+  },
+  "timings": {
+    "yawnDuration": 3000,
+    "collapseDuration": 1500,
+    "wakeDuration": 1700
+  },
+  "idleAnimations": [
+    {
+      "file": "refrain-flourish.svg",
+      "duration": 6000
+    },
+    {
+      "file": "refrain-survey.svg",
+      "duration": 6500
+    },
+    {
+      "file": "refrain-settle.svg",
+      "duration": 7000
+    }
+  ],
+  "workingTiers": [
+    {
+      "minSessions": 3,
+      "file": "refrain-work-3.svg"
+    },
+    {
+      "minSessions": 2,
+      "file": "refrain-work-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "refrain-work-1.svg"
+    }
+  ],
+  "jugglingTiers": [
+    {
+      "minSessions": 2,
+      "file": "refrain-juggle-2.svg"
+    },
+    {
+      "minSessions": 1,
+      "file": "refrain-juggle.svg"
+    }
+  ],
+  "hitBoxes": {
+    "default": {
+      "x": 38,
+      "y": 50,
+      "w": 124,
+      "h": 134
+    },
+    "sleeping": {
+      "x": 38,
+      "y": 84,
+      "w": 124,
+      "h": 100
+    },
+    "wide": {
+      "x": 26,
+      "y": 50,
+      "w": 148,
+      "h": 134
+    }
+  },
+  "wideHitboxFiles": [
+    "refrain-attention.svg",
+    "refrain-notification.svg",
+    "refrain-annoyed.svg",
+    "refrain-double.svg"
+  ],
+  "sleepingHitboxFiles": [
+    "refrain-sleep.svg",
+    "refrain-collapse.svg"
+  ],
+  "reactions": {
+    "drag": {
+      "file": "refrain-drag.svg"
+    },
+    "clickLeft": {
+      "file": "refrain-poke-left.svg",
+      "duration": 1500
+    },
+    "clickRight": {
+      "file": "refrain-poke-right.svg",
+      "duration": 1500
+    },
+    "annoyed": {
+      "file": "refrain-annoyed.svg",
+      "duration": 2200
+    },
+    "double": {
+      "files": [
+        "refrain-double.svg"
+      ],
+      "duration": 1900
+    }
+  },
+  "miniMode": {
+    "supported": true,
+    "flipAssets": true,
+    "offsetRatio": 0.45,
+    "states": {
+      "mini-idle": [
+        "refrain-mini-idle.svg"
+      ],
+      "mini-enter": [
+        "refrain-mini-enter.svg"
+      ],
+      "mini-enter-sleep": [
+        "refrain-mini-enter-sleep.svg"
+      ],
+      "mini-crabwalk": [
+        "refrain-mini-crabwalk.svg"
+      ],
+      "mini-peek": [
+        "refrain-mini-peek.svg"
+      ],
+      "mini-working": [
+        "refrain-mini-working.svg"
+      ],
+      "mini-alert": [
+        "refrain-mini-alert.svg"
+      ],
+      "mini-happy": [
+        "refrain-mini-happy.svg"
+      ],
+      "mini-sleep": [
+        "refrain-mini-sleep.svg"
+      ]
+    },
+    "timings": {
+      "minDisplay": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      },
+      "autoReturn": {
+        "mini-alert": 4000,
+        "mini-happy": 4000,
+        "mini-peek": 1500
+      }
+    }
+  },
+  "moods": {
+    "idle": "refrain-idle.svg",
+    "reminder": "refrain-notification.svg",
+    "success": "refrain-attention.svg",
+    "error": "refrain-error.svg",
+    "confused": "refrain-confused.svg",
+    "listening": "refrain-listen.svg",
+    "thinking": "refrain-think.svg",
+    "reading": "refrain-read.svg",
+    "sleeping": "refrain-sleep.svg",
+    "remembering": "refrain-remember.svg",
+    "speaking": "refrain-speak.svg"
+  },
+  "movement": {
+    "walk": {
+      "file": "refrain-walk.svg"
+    },
+    "run": {
+      "file": "refrain-run.svg"
+    },
+    "jump": {
+      "file": "refrain-jump.svg",
+      "duration": 840
+    },
+    "fall": {
+      "file": "refrain-fall.svg"
+    },
+    "wave": {
+      "file": "refrain-wave.svg",
+      "duration": 2200
+    },
+    "perch": {
+      "file": "refrain-perch.svg"
+    },
+    "look": {
+      "up": "refrain-look-up.svg",
+      "upRight": "refrain-look-upRight.svg",
+      "right": "refrain-look-right.svg",
+      "downRight": "refrain-look-downRight.svg",
+      "down": "refrain-look-down.svg",
+      "downLeft": "refrain-look-downLeft.svg",
+      "left": "refrain-look-left.svg",
+      "upLeft": "refrain-look-upLeft.svg"
+    }
+  },
+  "objectScale": {
+    "widthRatio": 0.7733,
+    "heightRatio": 0.7733,
+    "offsetX": 0.1133,
+    "offsetY": 0,
+    "objBottom": -0.0119,
+    "imgBottom": -0.0119
+  }
+}

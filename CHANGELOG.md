@@ -4,6 +4,11 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.13.0] - 2026-12-30
+
+### Added
+- **Seven more presences**, drawn live: Helio, a small star with arches of fire; Tempest, a storm that thinks in lightning; Tide, a column of open sea with a whale in it; Refrain, metal that keeps unfolding around a blue heart; Medusa, a deep-sea body of light; Rime, frost that grows to where it is going; and Relief, steel pins with something moving beneath them. Each has its own animation for every card in the classic settings. Choose one in Settings > Appearance.
+
 ## [2.12.0] - 2026-12-29
 
 ### Added

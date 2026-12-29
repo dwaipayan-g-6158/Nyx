@@ -40,8 +40,8 @@ function cards(theme) {
   return out;
 }
 
-test("there are eight presences", () => {
-  assert.deepStrictEqual(ORDER, ["vigil", "quorum", "choir", "null", "shroud", "ichor", "thorn", "maw"]);
+test("there are fifteen presences", () => {
+  assert.deepStrictEqual(ORDER, ["vigil", "quorum", "choir", "null", "shroud", "ichor", "thorn", "maw", "helio", "tempest", "tide", "refrain", "medusa", "rime", "relief"]);
   for (const id of ORDER) assert.strictEqual(load(id).id, id);
   const page = read(path.join(__dirname, "..", "src", "index.html"));
   for (const id of ORDER) assert.ok(page.includes(`nyx-presences/${id}.js`), id + " is loaded by the pet window");

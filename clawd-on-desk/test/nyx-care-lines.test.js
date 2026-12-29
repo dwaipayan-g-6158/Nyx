@@ -21,9 +21,9 @@ function seeded(seed) {
 const lines = MOMENTS.flatMap((moment) => MANNERS.flatMap((manner) => LINES[moment][manner].map((text) => ({ moment, manner, text }))));
 
 test("each pet speaks in its own manner", () => {
-  for (const id of ["vigil", "quorum", "choir", "null"]) assert.equal(mannerOf(id), "calm", id);
-  for (const id of ["shroud", "ichor", "thorn", "maw"]) assert.equal(mannerOf(id), "dry", id);
-  for (const id of ["cybercat", "prompt-penguin", "pip", "my-own-pet", "constructor", undefined, null]) assert.equal(mannerOf(id), "warm", String(id));
+  for (const id of ["vigil", "quorum", "choir", "null", "tide", "refrain", "medusa", "rime", "relief"]) assert.equal(mannerOf(id), "calm", id);
+  for (const id of ["shroud", "ichor", "thorn", "maw", "tempest"]) assert.equal(mannerOf(id), "dry", id);
+  for (const id of ["cybercat", "prompt-penguin", "pip", "helio", "my-own-pet", "constructor", undefined, null]) assert.equal(mannerOf(id), "warm", String(id));
 });
 
 test("there are enough words for every moment and manner", () => {

@@ -11,7 +11,7 @@ const { resolveMotionFile, motionDuration } = require("../src/nyx-pet-motion");
 const { buildThemeJson } = require("../src/codex-pet-adapter");
 const { fakeWorld, mulberry32, WA } = require("./helpers/nyx-pet-life-world");
 
-const THEMES = ["cybercat", "calico", "cloudling", "hamster", "byte-bunny", "codex-frog", "prompt-penguin", "red-panda", "pip", "vigil", "ichor"];
+const THEMES = ["cybercat", "calico", "cloudling", "hamster", "byte-bunny", "codex-frog", "prompt-penguin", "red-panda", "pip", "vigil", "ichor", "helio"];
 themeLoader.init(path.join(__dirname, "..", "src"), path.join(__dirname, "tmp-deck"));
 const themeOf = (id) => themeLoader.loadTheme(id);
 
