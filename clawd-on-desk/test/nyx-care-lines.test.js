@@ -5,7 +5,7 @@ const { mannerOf, createLines, LINES, WATER_TAIL, JOKES, QUOTES } = require("../
 
 const MOMENTS = ["break", "water", "meeting", "late", "welcome", "focus"];
 const MANNERS = ["calm", "warm", "dry"];
-const BANNED = /\b(should have|lazy|again\?|streak|goal|litre|liter|glasses|calorie|posture|weight)\b/i;
+const BANNED = /\b(?:should have|lazy|streak|goal|litre|liter|glasses|calorie|posture|weight)\b|\bagain\?/i;
 const LOUD = /[!\p{Extended_Pictographic}]/u;
 const fill = (text) => text.replaceAll("{minutes}", "120");
 
@@ -100,6 +100,21 @@ test("a set is used up before a line comes back", () => {
     const said = set.map(() => pick({ kind: "late", minutes: 40, water: false }, "maw", { humour: true }).text);
     assert.deepEqual([...said].sort(), [...set].sort());
   }
+});
+
+test("a new round never opens with the line that closed the last one", () => {
+  const { pick } = createLines({ random: seeded(7) });
+  let before = null;
+  for (let i = 0; i < 2000; i += 1) {
+    const { text } = pick({ kind: "late", minutes: 40, water: false }, "maw", { humour: true });
+    assert.notEqual(text, before);
+    before = text;
+  }
+});
+
+test("a verse is stored with line breaks, not slashes", () => {
+  assert.ok(QUOTES.some((q) => q.text.includes("\n")));
+  for (const { text } of QUOTES) assert.doesNotMatch(text, / \/ /);
 });
 
 test("jokes and quotes are used up before one comes back", () => {
