@@ -79,12 +79,19 @@ describe("care card", () => {
     await waitFor(() => expect(button("Not now")).toBeEnabled());
   });
 
-  it("names the author of a quote and keeps its lines", async () => {
+  it("names the author of a quote and draws each line of a verse as a block of its own", async () => {
     const text = "What is this life if, full of care,\nWe have no time to stand and stare.";
     await show({ kind: "welcome", text, author: "W. H. Davies" });
     expect(screen.getByText("W. H. Davies")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(text);
-    expect(screen.getByRole("heading", { level: 1 })).toHaveClass("whitespace-pre-line");
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe(text);
+    expect([...heading.children].map((line) => line.textContent?.trim())).toEqual(text.split("\n"));
+    for (const line of heading.children) expect(line).toHaveClass("block", "pl-3", "-indent-3");
+  });
+
+  it("draws other words without an indent", async () => {
+    await show({});
+    expect(screen.getByRole("heading", { level: 1 }).children).toHaveLength(0);
   });
 
   it("shows the introduction only when it is sent", async () => {

@@ -1,3 +1,4 @@
+import { formatClock } from "../../reminders/model";
 import type { SectionProps } from "../sections";
 import { ChoiceSelect, Group, Row, SwitchRow } from "../ui";
 
@@ -5,7 +6,7 @@ import { ChoiceSelect, Group, Row, SwitchRow } from "../ui";
 export const BREAK_MINUTES = [30, 50, 90];
 export const LATE_HOURS = [20, 21, 22, 23, 0, 1];
 
-const clock = (hour: number) => new Date(2026, 0, 1, hour).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const clock = (hour: number) => formatClock(new Date(2026, 0, 1, hour).getTime());
 
 export default function WellbeingGroup({ settings, t }: Pick<SectionProps, "settings" | "t">) {
   const s = settings.snapshot ?? {};

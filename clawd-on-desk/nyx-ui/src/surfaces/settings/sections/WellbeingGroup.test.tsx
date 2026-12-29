@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createT } from "@/i18n";
 import { fakeBridge } from "@/lib/fake-bridge";
 import "@/lib/test-dom";
+import { formatClock } from "../../reminders/model";
 import Reminders from "./Reminders";
 import WellbeingGroup from "./WellbeingGroup";
 
@@ -13,7 +14,7 @@ const SWITCHES = [
   ["Tell me when it is late", "nyxCareLate"],
   ["Jokes and quotes", "nyxCareHumour"],
 ] as const;
-const clock = (hour: number) => new Date(2026, 0, 1, hour).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const clock = (hour: number) => formatClock(new Date(2026, 0, 1, hour).getTime());
 
 function show(snapshot: Record<string, unknown> = {}) {
   const user = userEvent.setup();

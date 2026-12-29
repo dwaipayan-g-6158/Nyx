@@ -512,6 +512,37 @@ test("asleep or locked for 5 minutes is rest", () => {
   assert.deepEqual(wake.go(15 * SEC, { locked: false }), ["welcome"], "locked on waking: away since before the sleep");
 });
 
+test("an absence that ends between two ticks is rest and brings a welcome", () => {
+  const between = day({ water: true });
+  between.go(40 * MIN, CALM);
+  between.set({ inputIdleMs: 10 * SEC, keyIdleMs: 10 * SEC });
+  between.away(4 * MIN + 45 * SEC);
+  const { water } = between.rules.state();
+  assert.deepEqual(between.go(15 * SEC, { inputIdleMs: 0, keyIdleMs: 5 * SEC }), ["welcome"], "5 min 10 s away");
+  assert.equal(between.rules.state().work, 0);
+  assert.equal(between.rules.state().water, water, "the absence is no work for water either");
+
+  const asleep = day();
+  asleep.go(40 * MIN, TYPING);
+  asleep.away(4 * MIN);
+  asleep.set({ now: asleep.sig.now + 4 * MIN });
+  assert.equal(asleep.tick({ inputIdleMs: 0, keyIdleMs: 5 * SEC }).card.kind, "welcome", "4 min idle, then 4 min asleep");
+  assert.equal(asleep.rules.state().work, 0);
+
+  const short = day();
+  short.go(40 * MIN, TYPING);
+  short.away(4 * MIN + 30 * SEC);
+  assert.deepEqual(short.go(15 * SEC, TYPING), []);
+  assert.equal(short.rules.state().work, 44 * MIN + 45 * SEC, "4 min 45 s is no rest");
+
+  const call = day();
+  call.go(40 * MIN, TYPING);
+  call.away(8 * MIN, { inMeeting: true, quiet: "meeting" });
+  call.away(4 * MIN + 30 * SEC, { inMeeting: false, quiet: null });
+  call.go(15 * SEC, TYPING);
+  assert.ok(call.rules.state().work >= 48 * MIN, "idle time in a meeting does not count towards rest");
+});
+
 test("a no to water waits for the next break card and never tires the pet", () => {
   for (const no of [(d) => d.reply("water", "no"), (d) => { d.rules.shown("water"); d.rules.closed("timeout"); }]) {
     const d = day({ water: true, breakMinutes: 90 });
@@ -557,4 +588,24 @@ test("a welcome that gave way is dropped", () => {
   d.rules.shown("welcome");
   d.rules.closed("yielded");
   assert.deepEqual(d.go(5 * MIN), []);
+});
+
+test("a welcome or a late card that gave way does not use up the day's or the night's", () => {
+  const d = day({}, { hour: 9 });
+  const back = () => { d.go(MIN, TYPING); d.away(6 * MIN); return d.go(15 * SEC, { inputIdleMs: 0, keyIdleMs: 3 * SEC }); };
+  for (const reason of ["yielded", "timeout", "yielded", "timeout", "timeout"]) {
+    assert.deepEqual(back(), ["welcome"], reason);
+    d.rules.shown("welcome");
+    d.rules.closed(reason);
+  }
+  assert.deepEqual(back(), [], "three were seen");
+
+  const night = day({ late: true, breakMinutes: 90 }, { hour: 22 });
+  assert.deepEqual(night.go(30 * MIN, CALM), ["late"]);
+  night.rules.shown("late");
+  night.rules.closed("yielded");
+  assert.deepEqual(night.go(15 * SEC), ["late"], "still to come");
+  night.rules.shown("late");
+  night.rules.closed("timeout");
+  assert.deepEqual(night.go(45 * MIN), [], "once a night");
 });

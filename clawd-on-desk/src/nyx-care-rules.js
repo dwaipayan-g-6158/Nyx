@@ -58,6 +58,7 @@ function createCareRules() {
   let seen = false; // the owner was at the PC in this run
   let wasLocked = false;
   let lockedMs = 0;
+  let lastInputAt = null; // as the last tick saw it
   let awaySince = null;
   let backAt = null; // while a welcome is to come
 
@@ -116,6 +117,12 @@ function createCareRules() {
     else if (lockedMs >= CARE.REST_MS) since = t - lockedMs;
     // A gap alone may be a changed clock: it is rest, but only a locked PC shows that the owner was away.
     else if (gap && wasLocked) since = t - dt;
+    else if (!gap && awaySince === null && lastInputAt !== null) {
+      // The owner left and came back between two ticks, or slept the PC shortly after leaving.
+      const left = lastMeetingAt === null ? lastInputAt : Math.max(lastInputAt, lastMeetingAt);
+      if (t - s.inputIdleMs - left >= CARE.REST_MS) since = left;
+    }
+    lastInputAt = t - s.inputIdleMs;
     if (since !== null && seen && awaySince === null) awaySince = since;
     wasLocked = s.locked;
 
@@ -184,13 +191,13 @@ function createCareRules() {
     t += dt;
 
     trackDay(s.hour);
-    if (!gap && !s.locked && (s.inMeeting || s.inputIdleMs < CARE.REST_MS)) {
-      work += dt;
-      water += dt;
-    }
     trackMeeting(s, dt, gap);
     const resting = trackPresence(s, dt, gap);
     if (resting) rest();
+    else if (!s.locked && (s.inMeeting || s.inputIdleMs < CARE.REST_MS)) {
+      work += dt;
+      water += dt;
+    }
     trackFocus(resting);
 
     if (meetingEndedAt !== null && t - meetingEndedAt > CARE.MEETING_FRESH_MS) meetingEndedAt = null;

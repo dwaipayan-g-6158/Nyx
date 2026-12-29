@@ -45,6 +45,7 @@ export default function CareSurface({ bridge }: { bridge: NyxBridge }) {
   };
   const answer = (button: CareButton) => send(() => api.answer(button));
   const buttons = BUTTONS[card.kind];
+  const lines = card.text.split("\n");
   const dismiss = () => (buttons.some(([button]) => button === "no") ? answer("no") : send(() => bridge.app.closeSurface()));
 
   return (
@@ -60,8 +61,11 @@ export default function CareSurface({ bridge }: { bridge: NyxBridge }) {
         <X />
       </Button>
 
-      <h1 id="care-title" className="pr-8 text-base leading-[22px] font-semibold tracking-[-0.01em] text-balance break-words whitespace-pre-line">
-        {card.text}
+      <h1 id="care-title" className="pr-8 text-base leading-[22px] font-semibold tracking-[-0.01em] text-balance break-words">
+        {lines.length > 1 ? lines.map((line, index) => (
+          // A verse: a line too long for the card goes on indented, so that it does not look like the next one.
+          <span key={index} className="block pl-3 -indent-3">{index ? "\n" + line : line}</span>
+        )) : card.text}
       </h1>
       {card.author ? <p className="mt-1 text-xs leading-4 text-muted-foreground">{card.author}</p> : null}
       {card.intro ? <p className="mt-2 text-xs leading-4 text-muted-foreground">{card.intro}</p> : null}

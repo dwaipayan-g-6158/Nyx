@@ -384,7 +384,8 @@ function createPetLife(deps) {
     return footFrame(bounds, call("getVisibleBox", bounds));
   }
 
-  // Where the pet belongs: the saved home, or a tired pet's spot, which is never saved.
+  // Where the pet belongs: the saved home, or a tired pet's spot. The spot is saved as home only when the owner pins the
+  // pet there (keepSpot); a pet the owner drops while it is tired is at home where it was dropped (onDragEnd).
   function readHome() {
     return tired.spot || call("getHome");
   }

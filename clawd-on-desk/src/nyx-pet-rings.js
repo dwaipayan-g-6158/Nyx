@@ -3,6 +3,8 @@
 // Who owns the ring around the pet (nyx-pet-countdown.js draws it). A meeting covers a focus timer, which covers a
 // break; what is covered comes back when the one above it goes, unless it has ended meanwhile.
 //
+// Owners set their ring again on every check while it runs, since mini mode and a change of pet can hide it.
+//
 // send(info) gets the ring to show, or null for none. It returns false when the ring cannot be shown just now; the
 // next set of any owner then sends it again.
 

@@ -44,7 +44,7 @@ function createMicUse({ platform = process.platform, run = queryRegistry, now = 
       if (!apps.length) return null;
       const at = now() + FILETIME_EPOCH_MS;
       return apps.some(({ LastUsedTimeStart: start, LastUsedTimeStop: stop }) =>
-        stop === 0 && (start === undefined || at - start < HELD_MS));
+        stop === 0 && (!start || at - start < HELD_MS));
     },
   };
 }

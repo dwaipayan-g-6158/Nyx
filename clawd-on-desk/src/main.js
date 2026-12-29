@@ -754,7 +754,7 @@ const nyxUiDeps = {
     const visiting = !!petVisit && petVisit.isHopped();
     if (!visiting || who !== "care") petVisitOwner = who;
     if (who !== "care") nyxUiDeps.yieldCare();
-    if (visiting) return Math.max(0, petVisitArrivesAt - Date.now());
+    if (visiting) return Math.min(PET_VISIT_MS, Math.max(0, petVisitArrivesAt - Date.now())); // the clock may change
     const travel = visitPetForMeeting();
     petVisitArrivesAt = Date.now() + travel;
     return travel;

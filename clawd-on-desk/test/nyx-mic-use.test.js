@@ -63,7 +63,8 @@ test("an app that started 4 hours ago or more does not count, another one still 
   assert.equal(await inUse({ [STORE_APP]: usingSince(NOW - 9 * HOUR), [DESKTOP_APP]: usingSince(NOW - 1000) }), true);
 });
 
-test("an app in use counts when its start is missing, unreadable or in the future", async () => {
+test("an app in use counts when its start is missing, zero, unreadable or in the future", async () => {
+  assert.equal(await inUse({ [STORE_APP]: { start: "0x0", stop: "0x0" } }), true);
   assert.equal(await inUse({ [DESKTOP_APP]: usingSince(NOW - 9 * HOUR), [STORE_APP]: { stop: "0x0" } }), true);
   assert.equal(await inUse({ [STORE_APP]: { start: "garbled", stop: "0x0" } }), true);
   assert.equal(await inUse({ [STORE_APP]: usingSince(NOW + 2 * HOUR) }), true);
