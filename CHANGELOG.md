@@ -4,6 +4,11 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+## [2.13.1] - 2026-12-31
+
+### Changed
+- About credits Nyx to D11i.
+
 ### Removed
 - The update check. It never ran in Nyx, and its switch in Settings > Privacy did nothing.
 - The maintainer's account and address from the app and the file properties.
