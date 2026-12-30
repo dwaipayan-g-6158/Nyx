@@ -159,7 +159,7 @@ void main(){o=vec4(0.);if(GATE<.2||dot(u,u)>2.7)return;
    float yy=mix(q.y,c.y+dp,smoothstep(-dp*1.1,-dp*.2,q.y)),hx=max(length(max(abs(q.xz)-hb+rc,0.))-rc,0.);float d2=length(vec2(hx,yy))-dp;float d3=length(vec2(hx,(q.y+dp*.62)*1.3))-dp*.5;d=sm(d2*.8,d3,.07);}
   if(x_ripple>.01){float l=length(q.xz*vec2(1.,1.15));d-=x_ripple*(.012+.05*uV+.03)*sin(l*25.+uT*5.)*smoothstep(1.1,.7,l);}
   if(x_hole>.01)d=-sm(-d,length(q.xz*vec2(1.,1.15))-x_hole,.12);
-  if(x_spill>.01){float e=(.5+.32*sin(p.x*6.+.6)+.18*sin(p.x*13.+2.))*x_spill*.5,y=p.y-x_level+.12;vec2 h=vec2(abs(p.x)-sx*.86,abs(y+e*.5)-e*.5);float f=(length(vec3(max(h,0.),p.z-x_puff-.02+y*.12))-.075)*.75;rg=mix(rg,.45,smoothstep(-.1,-.2,y));d=sm(d,f,.12);} // tongues of it run down over the edge
+  if(x_spill>.01){float e=(.5+.32*sin(p.x*6.+.6)+.18*sin(p.x*13.+2.))*x_spill*.5,y=p.y-x_level+.12;e*=1.+.22*sin(t_pour*.4+p.x*4.);vec2 h=vec2(abs(p.x)-sx*.86,abs(y+e*.5)-e*.5);float f=(length(vec3(max(h,0.),p.z-x_puff-.02+y*.12))-.075-.03*x_spill*sin(y*17.+t_pour+2.*sin(p.x*5.)))*.7;rg=mix(rg,.45,smoothstep(-.1,-.2,y));d=sm(d,f,.12);} // tongues of it run down over the edge, one swell after another
   D=sm(D,d*.86+max(1.-x_bank*2.2,0.)*.3,.16);}
 `, { held: 1 });
 
@@ -181,7 +181,7 @@ void main(){o=vec4(0.);if(GATE<.2||dot(u,u)>2.7)return;
   const BACK = BASE + String.raw`
 vec3 spec(float x){return clamp(vec3(smoothstep(.45,.72,x)+.45*smoothstep(.16,.0,x),smoothstep(.18,.42,x)*smoothstep(.86,.6,x),smoothstep(.5,.22,x)),0.,1.);}
 void main(){o=vec4(0.);float r0=length(u);if(r0>1.75)return;vec3 c=vec3(0.);float a=0.;vec2 sp=vec2(x_sx,x_sy);
- if(x_night>.01){float R=x_sky*smoothstep(0.,.6,x_night),m=smoothstep(R,R-.07,length(u-vec2(0.,R-.88))+.03*(ns(vec3(u*5.,2.))-.5))*smoothstep(0.,.1,x_night);a=.95*m;c=mix(vec3(.012,.018,.05),vec3(.028,.046,.12),smoothstep(.9,-.8,u.y))*a;} // a piece of night with an edge to it, that comes up from below: a soft or half clear one is a grey smudge on white
+ if(x_night>.01){float cl=smoothstep(0.,.4,x_clear),R=x_sky*smoothstep(.06,.6,x_night);R=mix(R,min(R,x_clear*.86+.04),cl);float y0=mix(mix(x_level-.4*x_deep,x_foot+.12,smoothstep(.15,.5,x_tower))+R,.05,cl),m=smoothstep(R,R-.07,length(u-vec2(0.,y0))+.03*(ns(vec3(u*5.,2.))-.5))*smoothstep(0.,.1,x_night);a=.95*m;c=mix(vec3(.012,.018,.05),vec3(.028,.046,.12),smoothstep(.9,-.8,u.y))*a;} // a piece of night with an edge to it, that comes up from behind the cloud that is there and goes down behind it (in the ring it opens from the middle): a soft or half clear one is a grey smudge on white
  if(x_veil>.01){float m=smoothstep(1.35,.35,length((u-vec2(0.,-.15))*vec2(.95,1.))+.25*ns(vec3(u*2.4+vec2(uT*.2,0.),uT*.2)))*x_veil;c=mix(c,vec3(.16,.2,.27),m);a=max(a,m*.62);}
  if(x_sun>.01||x_dogs>.01){vec2 d=u-sp;float r=length(d),out_=smoothstep(1.6,.5,r0);vec3 w=mix(vec3(1.5,1.36,1.1),vec3(1.7,.86,.38),clamp(x_dusk,0.,1.));
   float disc=smoothstep(.115,.1,r)*smoothstep(gnd(),gnd()+.1,u.y)*smoothstep(.35,.75,x_sun)/max(x_sun,.35);c+=x_sun*(w*(1.7*disc+.42*exp(-max(r-.1,0.)*5.5)+.1*exp(-r*1.6)*out_)+vec3(1.2)*disc*.6);a=max(a,x_sun*(disc+.55*exp(-max(r-.1,0.)*5.)));
@@ -204,7 +204,7 @@ void main(){o=vec4(0.);float r0=length(u);if(r0>1.75)return;vec3 c=vec3(0.);floa
    te*=smoothstep(-.5,.1,k)*smoothstep(.62,.35,k);up*=smoothstep(.4,.62,k)*smoothstep(1.12,.85,k);float halo=exp(-pow(x/.1,2.)-pow((k-.8)/.22,2.));
    vec3 s=vec3(1.9,.36,.32)*(up*.42+col_*.7)+mix(vec3(.7,.3,1.4),vec3(2.1,.4,.42),smoothstep(-.3,.45,k))*te*.55+vec3(1.3,.16,.14)*halo*.5;s*=x_sprite*(.35+.8*h1(sd+2.));c+=s;a=max(a,min(max(s.r,s.b)*.35,.6));}
   c+=x_sprite*vec3(.8,.12,.12)*exp(-pow((u.y-1.45)/.07,2.)-u.x*u.x*4.)*.5;}
- if(x_moon>.01){vec2 d=u-vec2(x_mx,x_my);float r=length(d)/.15,l=smoothstep(1.03,.95,r),s=smoothstep(-.06,.12,length(d/.15-vec2(.42,.2))-.93);float t=.72+.28*ns(vec3(d*17.,3.));c=mix(c,vec3(1.,.96,.86)*(1.05*t*s+.03),l*x_moon*step(.02,s+.02));c+=vec3(.5,.56,.72)*exp(-max(r-1.,0.)*1.1)*.17*x_moon;a=max(a,l*x_moon*(s*.95+.0));}
+ if(x_moon>.01){float mo=x_moon*smoothstep(.5,.59,x_night);vec2 d=u-vec2(x_mx,x_my);float r=length(d)/.15,l=smoothstep(1.03,.95,r),s=smoothstep(-.06,.12,length(d/.15-vec2(.42,.2))-.93);float t=.72+.28*ns(vec3(d*17.,3.));c=mix(c,vec3(1.,.96,.86)*(1.05*t*s+.03),l*mo*step(.02,s+.02));c+=vec3(.5,.56,.72)*exp(-max(r-1.,0.)*1.1)*.17*mo;a=max(a,l*mo*(s*.95+.0));}
  float W=mix(.3,1.,min(uW,1.2))*smoothstep(0.,.8,uF);o=vec4(max(c,0.)*W,clamp(a,0.,1.)*smoothstep(0.,.8,uF));}
 `;
 
@@ -244,7 +244,7 @@ void main(){o=vec4(0.);if(dot(u,u)>3.1)return;vec3 c=vec3(0.);float a=0.,G=gnd()
   float al=clamp(x_rain,0.,1.5)*in_*cur*mix(.5+.3*st,.3+.13*st,clamp(x_dusk,0.,1.)*.8);vec3 rc=mix(vec3(.33,.365,.43),vec3(1.15,.95,.7),clamp(x_dusk,0.,1.)*.85)*(1.-.55*clamp(x_murk,0.,1.))*(.62+.45*st)+vec3(.6,.7,1.2)*(max(x_bolt,0.)*.4+max(x_glow,0.)*.05);
   al=min(al,.85);c+=rc*al;a+=al;
   float ms=exp(-pow((y-G-.03)/.055,2.))*smoothstep(w*1.5,w*.5,abs(X))*clamp(x_rain,0.,1.)*smoothstep(.75,1.05,x_fallto)*(1.-.7*clamp(x_tower,0.,1.))*(.5+.6*ns(vec3(X*11.,uT*2.4,7.)));c+=vec3(.5,.57,.68)*ms*.5*(1.-a);a+=ms*.42*(1.-a);}
- if(x_foam>.01){float X=u.x-mix(x_rainx,x_fx-uVel.x*.2+shear(G),clamp(x_white,0.,1.)),sp=x_foam*1.05;float s=abs(X)/sp;float top=G+.03+.2*x_foam*exp(-pow((s-.82)/.2,2.))+.05*x_foam;float n=ns(vec3(X*7.-sign(X)*t_fall*.8,u.y*9.,uT))*.6+ns(vec3(X*17.-sign(X)*t_fall*1.4,u.y*19.,uT*1.4+3.))*.4;float m=smoothstep(0.,.09,top+.11*(n-.4)-u.y)*smoothstep(G-.05,G+.0,u.y)*smoothstep(1.05,.9,s)*min(x_foam*3.,1.)*(1.-smoothstep(.75,1.,x_foam)*.4);
+ if(x_foam>.01){float X=u.x-mix(x_rainx,x_fx-uVel.x*.2+shear(G),clamp(x_white,0.,1.)),sp=x_foam*1.05;float s=abs(X)/sp;float top=G+.03+.2*x_foam*exp(-pow((s-.82)/.2,2.))+.05*x_foam;float n=ns(vec3(X*7.-sign(X)*t_fall*.8,u.y*9.,uT))*.6+ns(vec3(X*17.-sign(X)*t_fall*1.4,u.y*19.,uT*1.4+3.))*.4;float m=smoothstep(0.,.09,top+.11*(n-.4)-u.y)*smoothstep(G-.05,G+.0,u.y)*smoothstep(1.05,.55,s+.25*(n-.5))*min(x_foam*3.,1.)*(1.-smoothstep(.75,1.,x_foam)*.4);
   vec3 k=mix(vec3(.3,.36,.46),vec3(.92,.95,1.),clamp(n*1.3-.25+(u.y-G)*2.2,0.,1.));c=c*(1.-m*.9)+k*m*.9;a=a*(1.-m*.9)+m*.9;}
  if(x_dust>.01){float X=u.x-x_fx+uVel.x*.2-shear(G),y=(u.y-G)/(.5*x_dust),R=x_dust*(.27+.24*smoothstep(0.,.3,y)-.2*smoothstep(.4,1.1,y));if(y>-.12&&y<1.15&&abs(X)<R*1.3){float v=clamp(X/(R*1.3),-1.,1.),an=asin(v),cz=sqrt(max(1.-v*v,0.));float f=0.;
    for(int i=0;i<2;i++){float g=i==0?an+t_whirl*.8:3.1416-an+t_whirl*.8;vec2 w=vec2(cos(g),sin(g))*1.9;float n=ns(vec3(w*1.6,y*2.1-t_whirl*.12))*.62+ns(vec3(w*4.2,y*5.-t_whirl*.2+5.))*.38;f+=smoothstep(.26,.66,n)*(i==0?.7:.5);}
@@ -332,7 +332,7 @@ void main(){uint id=uint(gl_VertexID);float a=h(id,1u),b=h(id,2u),c=h(id,3u),d=h
       orbit: { rest: 0, hz: 1.5 }, tail: { rest: 0, hz: 1.6 }, gait: { rest: 0, hz: 1.6, flow: true },
       bank: { rest: 0, hz: 1.6, damping: 0.9 }, // a layer: fog, a deck, a roll, a wall of dust
       level: { rest: 0, hz: 1.8, damping: 0.85 }, span: { rest: 1, hz: 1.7 }, deep: { rest: 0.14, hz: 1.9, damping: 0.8 }, shelf: { rest: 0.4, hz: 1.8 }, flat: { rest: 0.6, hz: 2 },
-      wedge: { rest: 0, hz: 2 }, crest: { rest: 0, hz: 1.8 }, run: { rest: 0, hz: 1.6, flow: true }, hole: { rest: 0, hz: 1.6, damping: 0.8 }, spill: { rest: 0, hz: 1.4 }, haboob: { rest: 0, hz: 2, damping: 0.9 }, pouch: { rest: 0, hz: 1.3 },
+      wedge: { rest: 0, hz: 2 }, crest: { rest: 0, hz: 1.8 }, run: { rest: 0, hz: 1.6, flow: true }, hole: { rest: 0, hz: 1.6, damping: 0.8 }, spill: { rest: 0, hz: 1.4 }, pour: { rest: 0, hz: 1.6, flow: true }, haboob: { rest: 0, hz: 2, damping: 0.9 }, pouch: { rest: 0, hz: 1.3 },
       lens: { rest: 0, hz: 1.4 }, // smooth standing lenses, up to four
       gyre: { rest: 0, hz: 1.9, damping: 0.9 }, eye: { rest: 0.13, hz: 1.4 }, // the cyclone and its eye
       clear: { rest: 0, hz: 1.5, damping: 0.85 }, rim: { rest: 0.2, hz: 1.6 }, // a ring of cloud with the sky in it
@@ -405,7 +405,7 @@ void main(){uint id=uint(gl_VertexID);float a=h(id,1u),b=h(id,2u),c=h(id,3u),d=h
       // In the blue hour a low layer nods and sinks; what it rains is gone before it lands.
       doze: (t) => { const n = smooth(0.4, 3.8, t % 5) * (1 - smooth(4.2, 4.8, t % 5)); return { ...none, bank: 1, level: -0.26 - 0.36 * n, span: 0.84 + 0.1 * n, deep: 0.3 - 0.09 * n, shelf: 0.5, flat: 0.9, rain: 0.6 * (1 - 0.6 * n), rainw: 0.5, foot: -0.4 - 0.36 * n, fallto: 0.55, fall: 1, blue: 0.95, murk: 0.25, soft: 0.6, bump: 0.75, comb: 0.3, boil: 0.35, flick: 0, tilt: 11 * n, light: 0.8 - 0.15 * n, rate: 0.75, track: 0.1, wander: 0 }; },
       // It lets go of everything at once: the rain comes down as one body, hits, and runs out along the ground.
-      collapse: (t) => ({ ...none, drama: 0.45 * (1 - smooth(0.5, 1.2, t)), cells: 3 * (1 - smooth(0.8, 1.3, t)), gap: 0.4, puff: 0.36 * (1 - smooth(0.4, 1.15, t)), rise: 0.6 * (1 - smooth(0.05, 0.65, t)), stand: 1, gait: 0.5, bank: 1, level: -0.2 - 0.72 * smooth(0.1, 0.95, t), span: 0.78 + 0.36 * smooth(0.3, 1.2, t), deep: 0.24 - 0.12 * smooth(0.3, 1.2, t), flat: 0.8, rain: 1.5 * hold(t, 0, 0.15, 0.6, 1.1), rainw: 0.62, fall: 9, foam: 0.7 * hold(t, 0.28, 0.85, 1, 1.4), foot: -0.42 - 0.4 * smooth(0.1, 0.9, t), dusk: 0.4 * ease(t, 1.5), flick: 0.1, murk: 0.06 + 0.3 * ease(t, 1.2), light: 1 - 0.2 * ease(t, 1.5), y: -0.05 * ease(t, 1), track: 0, wander: 0 }),
+      collapse: (t) => ({ ...none, drama: 0.45 * (1 - smooth(0.5, 1.2, t)), cells: 3 * (1 - smooth(0.8, 1.3, t)), gap: 0.4, puff: 0.36 * (1 - smooth(0.4, 1.15, t)), rise: 0.6 * (1 - smooth(0.05, 0.65, t)), stand: 1, gait: 0.5, bank: 1, level: -0.2 - 0.72 * smooth(0.1, 0.95, t), span: 0.78 + 0.36 * smooth(0.3, 1.2, t), deep: 0.24 - 0.12 * smooth(0.3, 1.2, t), shelf: 0.1 + 0.3 * smooth(0.6, 1, t), stria: 0, flat: 0.8, rain: 1.5 * hold(t, 0, 0.15, 0.6, 1.1), rainw: 0.62, fall: 9, foam: 0.7 * hold(t, 0.28, 0.65, 0.7, 1.05), foot: -0.42 - 0.4 * smooth(0.1, 0.9, t), dusk: 0.4 * ease(t, 1.5), flick: 0.1, murk: 0.06 + 0.3 * ease(t, 1.2), light: 1 - 0.2 * ease(t, 1.5), y: -0.05 * ease(t, 1), track: 0, wander: 0 }),
       // Fog lies in the valley under the moon and breathes.
       sleep: (t) => ({ ...none, bank: 1, level: -0.86 + 0.02 * wave(t, 0.09), span: 1.16, deep: 0.12 + 0.018 * wave(t, 0.09), shelf: 0.45, flat: 0.8, run: 0.02, soft: 1, bump: 0.8, comb: 0.45, boil: 0.18, spin: 0, dusk: 0.16, murk: 0.12, heavy: 0.6, behind: 0.35, sx: 0.42, sy: 0.52, flick: 0, night: 0.62, sky: 0.95, moon: 0.9, mx: 0.42, my: 0.52, stars: 0.55, light: 0.8 + 0.07 * wave(t, 0.09), rate: 0.7, track: 0, wander: 0 }),
       // The sun comes up, the fog lifts off the ground in columns, and they join.
@@ -432,7 +432,7 @@ void main(){uint id=uint(gl_VertexID);float a=h(id,1u),b=h(id,2u),c=h(id,3u),d=h
       // A row of breakers rolls over the top of it: the air waves.
       wave: (t) => { const k = hold(t, 0, 0.35, 1.5, 2.1); return { tower: 1 - k, drama: 0.48 * k, rain: 0.55 * (1 - k), bank: k, level: -0.2, span: 1.22, deep: 0.19, shelf: 0.22, flat: 0.7, crest: k, run: 0.7 * k, bump: 0.55 + 0.45 * (1 - k), rag: 0.4 + 0.6 * k, soft: 0.1 * k, behind: 0.3, murk: 0.02, boil: 1, flick: 0.3, y: 0.05 * k, track: 0.2, wander: 0 }; },
       // It sits on the edge, and pours over it.
-      perch: (t) => ({ ...none, drama: 0.8, cells: 3, gap: 0.4, level: -0.63 + 0.015 * wave(t, 0.12), rise: 1.05, stand: 1, gait: 0.5, bank: 1, span: 0.68, deep: 0.17, shelf: 0.3, flat: 0.9, spill: 0.75, puff: 0.3, comb: -0.2, boil: 0.9, bump: 1.1, rag: 0.6, behind: 0.25, dusk: 0.15, flick: 0.5, storm: 0.4, glow: 0.55 + 0.5 * wave(t, 0.31), gx: 0.12 * wave(t, 0.17), gy: 0.42, y: breathe(t), sx: 0.7, sy: 0.7, track: 0.3, wander: 0.7 }),
+      perch: (t) => ({ ...none, drama: 0.8, cells: 3, gap: 0.4, level: -0.63 + 0.015 * wave(t, 0.12), rise: 1.05, stand: 1, gait: 0.5, bank: 1, span: 0.68, deep: 0.17, shelf: 0.3, flat: 0.9, spill: 0.75, pour: 2.6, lean: -0.16, puff: 0.3, comb: -0.2, boil: 0.9, bump: 1.1, rag: 0.6, behind: 0.25, dusk: 0.15, flick: 0.5, storm: 0.4, glow: 0.55 + 0.5 * wave(t, 0.31), gx: 0.12 * wave(t, 0.17), gy: 0.42, y: breathe(t), sx: 0.7, sy: 0.7, track: 0.3, wander: 0.7 }),
 
       // What came round the edge stays there: a small thunderhead, breathing.
       "mini-idle": (t) => ({ x: -0.4 + 0.015 * wave(t, 0.07), y: breathe(t), size: 0.84, crown: 0.5 + 0.04 * wave(t, 0.09), plate: 0.64, high: 0.62 + 0.03 * wave(t, 0.11), lean: -0.06 + 0.06 * wave(t, 0.06), boil: 1.3, flick: 0.6, rain: 0.5, rainx: -0.18, gazeX: -0.6, track: 0.4, wander: 0.3, ground: 0 }),
