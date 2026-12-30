@@ -112,7 +112,7 @@ void prepSea(){
  // globes of water in the air: three thrown high to one side and low back again, five in an arch over the jet; torn off above, or falling from below
  ng=0.;gk=mix(.13,.05,sat(x_globes+x_leak));for(int i=0;i<5;i++){float f=float(i);vec4 g=vec4(0.);
   float on=sat(x_globes-f);if(on>.01){float k=sat(x_globes*.5-1.5),c=fract(t_jug*.5+f/mix(3.,5.,k)),m=mix(.667,1.,k),w=c<m?c/m:(1.-c)/(1.-m+1e-4),z=c<m?1.:.25;
-   vec2 q=mix(vec2(w-.5,4.*w*(1.-w)*z),vec2(-.68*cos(w*PI),sin(w*PI)),k);g=vec4(xv*q.x+zv*.12,Lv+mix(.13,-.20,k)+x_arc*q.y,on*mix(.170+.012*sin(f*4.),.135,k)).xzyw;}
+   vec2 q=mix(vec2(w-.5,4.*w*(1.-w)*z),vec2(-.68*cos(w*PI),sin(w*PI)),k);g=vec4(xv*q.x+zv*.12,Lv+mix(.13,-.20,k)+x_arc*q.y,on*mix((.170+.012*sin(f*4.))*sat(x_arc*1.15-.03),.135,k)).xzyw;}
   on=sat(x_chain-f);if(on>.01){float c=fract(t_pace*.5+f/3.);g=vec4(xv*(.04*sin(uT*3.+f*2.)-uVel.x*.25*c),Lv+.02+.42*max(x_dome,0.)+.82*c,on*.095*(1.-.45*c)*smoothstep(0.,.18,c)*smoothstep(1.,.8,c)).xzyw;}
   on=sat(x_leak-f);if(on>.01){float c=fract(t_pace*.6+f*.37),k=max(c-.3,0.);vec2 s=xv*(.45*sin(f*2.4+1.)*x_rad+x_sway*x_hung*(Lv-Bt)*(Lv-Bt)*.5)+zv*.2*cos(f*3.);g=vec4(s-xv*uVel.x*k*.25,0.,.085*smoothstep(0.,.3,c)*on*(1.-.5*smoothstep(.7,1.,c))).xzyw;g.y=Bt+.05-.10*smoothstep(.0,.3,c)-k*k*2.2;}
   gb[i]=g;ng=max(ng,g.w);}
@@ -194,7 +194,8 @@ vec4 water(vec3 ro,vec3 rd){
  if(al>0.&&j>3){light();if(x_rch>.01)n=normalize(n+x_rch*.16*smoothstep(.02,.12,max(wall(p,length(p.xz),0.),p.y-top(p.xz)))*sin(p.yzx*vec3(29.,23.,26.)-uT*vec3(-5.,3.,4.)+2.*sin(p.zxy*13.)));
   vec3 pb=unbend(p);float pt=0.,pf=0.;vec2 ps=pb.xz;if(x_part>.005){float a=dot(pb.xz,xv);pt=smoothstep(.10,.0,abs(abs(a)-x_part))*smoothstep(0.,.1,x_part);pf=abs(a)<x_part+.05?1.:0.;pb.xz-=xv*sign(a)*min(x_part,abs(a));}
   float hv=top(pb.xz),dep=max(hv-pb.y,0.),rr0=length(pb.xz);float ab=pb.y-hv,thn=max(smoothstep(.03,.22,ab)*(1.-sat(Cu*2.)),max(smoothstep(.0,.15,Bt-pb.y+(x_leak>.01?.09*sat(x_leak):0.)),ng+x_rch>.004?smoothstep(.04,.14,wall(pb,rr0,dot(pb.xz,xv))):0.));if(x_curl>.01&&Cu>.01){float f=dot(pb.xz,xv)*sign(x_way)+.16,E=Cu*.95*(f<0.?exp(-f*f*2.6):1.-1.8*f*f);dep=mix(dep,max(Lv+max(E,0.)-pb.y,0.)*.8,sat(Cu));}
-  dep*=1.-.9*smoothstep(Rd+.02,Rd+.16,rr0);if(x_leak>.01)dep*=1.-.9*sat(x_leak)*smoothstep(-.10,.06,Bt-pb.y);float up=smoothstep(.2,.6,n.y)*(1.-thn);vec3 s=vec3(0.);if(up>.01)s=sea(pb.xz);
+  dep*=1.-.9*smoothstep(Rd+.02,Rd+.16,rr0);if(x_leak>.01)dep*=1.-.9*sat(x_leak)*smoothstep(-.10,.06,Bt-pb.y);if(x_chain>.01){float k=sat(x_chain);thn*=mix(1.,.6*smoothstep(-.1,.4,pb.y-Lv-.42*max(x_dome,0.)),k);dep=mix(dep,max(dep,.22),k);} // what tears off the tail is still its blue, and pales as it rises
+   float up=smoothstep(.2,.6,n.y)*(1.-thn)*(1.-.8*sat(x_chain));vec3 s=vec3(0.);if(up>.01)s=sea(pb.xz);
   vec3 nn=normalize(n-vec3(s.y,0.,s.z)*up*.95);float nv=max(dot(nn,-rd),.03),fr=.02+.98*pow(1.-nv,5.);vec3 rf=reflect(rd,nn);float dn=step(rf.y,0.);rf.y=abs(rf.y);
   vec3 c;float A=1.;
   float sa=x_bed>.01?sand(ps):-9.;if(x_part>.05&&abs(dot(ps,xv))<x_part-.02){dep=0.;sa=max(sa,pb.y);}
@@ -220,7 +221,7 @@ vec4 water(vec3 ro,vec3 rd){
     if(x_vortex>.01){float g=atan(pb.z,pb.x+1e-4);fm=max(fm,x_vortex*(.75*smoothstep(.15,1.,sin(3.*g+log(rr0+.05)*7.+t_spin*2.+.6))*smoothstep(.95,.35,rr0)+.7*smoothstep(.30,.08,rr0)));}
     if(x_froth>.01){float q=length(pb.xz-cc);q+=.10*(n1-.5)+.05*sin(atan(pb.z-cc.y,pb.x-cc.x+1e-4)*5.+uT);fm=max(fm,x_froth*smoothstep(x_cr+.14,x_cr-.12,q)*(.50+.24*smoothstep(.14,.0,abs(q-x_cr))+.16*smoothstep(x_cr*.6,0.,q)));}
     if(x_bore>.01){vec3 g=surge(dot(pb.xz,xv),dot(pb.xz,zv));fm=max(fm,max(g.y*1.05,g.z*.60));}
-    if(x_broom>.01){float q=dot(pb.xz,xv)-bq.x+.06*(n1-.5);fm=max(fm,x_broom*max(.60*smoothstep(.46,.66,nz(vec3(fp*6.,3.))-.35*(1.-max(smoothstep(-.03,.03,q),bq.z))),.70*bq.y*smoothstep(-.06,.05,q)*smoothstep(.40,.05,q)));}
+    if(x_broom>.01){float q=dot(pb.xz,xv)-bq.x+.06*(n1-.5);fm=max(fm,x_broom*max(.60*smoothstep(.46,.66,nz(vec3(fp*6.,3.+5.*floor(t_roll+.28)))-.35*(1.-max(smoothstep(-.03,.03,q),bq.z))),.70*bq.y*smoothstep(-.06,.05,q)*smoothstep(.40,.05,q)));}
     if(x_stand>.01)fm=max(fm,x_stand*.52*smoothstep(.08,.30,hv-Lv));
     if(x_globes>.01)for(int i=0;i<5;i++){fm=max(fm,.75*smoothstep(.26,.10,length(pb.xz-gb[i].xz))*smoothstep(.30,.14,gb[i].y-Lv)*smoothstep(.0,.1,gb[i].w));}
     if(x_jet+x_spout+x_dome>.01)fm=max(fm,(min(x_jet,1.)+min(x_spout,1.))*smoothstep(.42,.12,length(pb.xz-cc*step(x_spout,.01)))+.0);}
@@ -268,7 +269,7 @@ vec3 whaleSkin(vec3 q,vec3 n,vec3 nl,vec3 rd,float wet){
  float t=.5-q.x;float bl=nz(q*9.+3.),bf=nz(q*46.);
  float arm=smoothstep(.10,.13,abs(q.z));float und=smoothstep(.12,-.28,nl.y+.30*(bl-.5)+arm*.1);if(t>.93)und=max(und,smoothstep(.5,.75,bl+.2)*step(nl.y,0.));und=max(und,arm*smoothstep(.30,.55,bl+.25*step(nl.y,.2)));
  vec3 c=mix(vec3(.030,.040,.050)*(.92+.2*bf),vec3(.66,.70,.71)*(.92+.12*bf),und);
- float pl=smoothstep(.55,.42,t)*smoothstep(-.1,-.5,nl.y)*smoothstep(.02,.06,t)*(1.-arm);c*=1.-.62*pl*smoothstep(.2,.8,.5+.5*sin(q.z*330.));
+ float pl=smoothstep(.55,.42,t)*smoothstep(-.1,-.5,nl.y)*smoothstep(.02,.06,t)*(1.-arm);c*=1.-.62*pl*(1.-.85*wet)*smoothstep(.2,.8,.5+.5*sin(q.z*330.));
  {float jl=q.y-.012+.05*smoothstep(.20,.33,t)-.02*sin(t*9.),jm=smoothstep(.36,.30,t)*(1.-arm);c*=1.-.8*jm*smoothstep(.010,.002,abs(jl));c+=vec3(.10,.12,.13)*jm*smoothstep(.012,.0,abs(jl+.014));}
  float dl=sat(dot(n,Ls)*.75+.25);vec3 rf=reflect(rd,n);float f=.045+.95*pow(1.-sat(dot(n,-rd)),3.4);
  vec3 a=c*(cSun*dl*1.15+cHor*.30*(.6+.4*n.y)+cSct*.12)+sky(vec3(rf.x,abs(rf.y),rf.z))*f*(.6+.5*step(0.,rf.y));
