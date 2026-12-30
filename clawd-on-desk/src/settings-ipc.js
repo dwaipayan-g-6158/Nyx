@@ -439,7 +439,6 @@ function registerSettingsIpc(options = {}) {
     return {
       version: app.getVersion(),
       appName: productMetadata.appDisplayName,
-      repoUrl: productMetadata.repoUrl,
       modelRepoUrl: productMetadata.modelRepoUrl,
       license: productMetadata.licenseId,
       copyright: productMetadata.copyrightLine,

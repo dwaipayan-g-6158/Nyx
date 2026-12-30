@@ -30,7 +30,7 @@ function readAbout(value: unknown): AboutInfo | null {
   const v = value as Record<string, unknown>;
   const text = (x: unknown) => (typeof x === "string" ? x : "");
   if (!text(v.version)) return null;
-  return { version: text(v.version), appName: text(v.appName) || "Nyx", repoUrl: text(v.repoUrl), license: text(v.license), copyright: text(v.copyright) };
+  return { version: text(v.version), appName: text(v.appName) || "Nyx", license: text(v.license), copyright: text(v.copyright) };
 }
 
 export default function About({ bridge, t }: SectionProps) {

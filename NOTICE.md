@@ -136,7 +136,7 @@ vite, vitest, jsdom, @vitejs/plugin-react, @testing-library/react, @testing-libr
 @testing-library/jest-dom (all MIT), typescript (Apache-2.0), axe-core 4.14.1
 (Mozilla Public License 2.0, used unmodified by the accessibility check), and,
 in `scripts/nyx-capture/`, playwright-core (Apache-2.0), pixelmatch (ISC) and
-pngjs (MIT). The Electron host uses electron, electron-builder, electron-updater,
+pngjs (MIT). The Electron host uses electron, electron-builder,
 http-proxy-agent, https-proxy-agent, socks-proxy-agent, htmlparser2, koffi and ws
 (all MIT); see `clawd-on-desk/package.json`.
 

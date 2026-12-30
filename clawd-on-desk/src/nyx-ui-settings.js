@@ -15,7 +15,6 @@ const RESET_PREF_KEYS = Object.freeze([
   "nyxHighContrast",
   "nyxReducedMotion",
   "openAtLogin",
-  "autoUpdateCheck",
   "soundMuted",
   "soundVolume",
   "notificationBubbleAutoCloseSeconds",

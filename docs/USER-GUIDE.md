@@ -229,7 +229,7 @@ The tray menu's **Settings...** opens these sections:
 | Voice | Reading replies aloud, the voice engine (Windows voice or Kokoro), speed and preview, **Install local voices**, the microphone and its test, dictation language and behaviour. |
 | Memory | What Nyx remembers about you: notes, suggestions and chat history. |
 | AI Engine | The runtime profile (Lightweight, Balanced, Performance). Applying one restarts the engine. The **Claude** group holds your Anthropic API key, the Claude model and the **Ask Claude first** switch. |
-| Privacy | What is stored locally, **Check for updates automatically** and the network list. |
+| Privacy | What is stored locally and the network list. |
 | Call briefs | Offer, default consent mode, possible objections and signals, Write briefs with Claude, retention, recording policy, delete all calls. |
 | Shortcuts | Change, reset and clear global shortcuts. |
 | Reminders | Mute, volume, notice bubble time, **Open Reminders**, and the **Wellbeing** group (see [Breaks, water and focus](#breaks-water-and-focus)). |

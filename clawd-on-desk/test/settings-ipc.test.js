@@ -745,7 +745,6 @@ test("settings IPC serves agent/about/update/external and remove-theme dialog he
     assert.deepStrictEqual(await ipcMain.invoke("settings:get-about-info"), {
       version: "1.2.3",
       appName: "Nyx",
-      repoUrl: "https://github.com/dwaipayan-g-6158/Nyx",
       modelRepoUrl: "https://huggingface.co/openbmb/MiniCPM5-1B-GGUF",
       license: "AGPL-3.0-only",
       copyright: "",

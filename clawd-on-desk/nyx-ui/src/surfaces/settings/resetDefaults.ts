@@ -12,7 +12,6 @@ export const RESET_PREFS: readonly (readonly [key: string, value: unknown])[] = 
   ["nyxHighContrast", false],
   ["nyxReducedMotion", false],
   ["openAtLogin", false],
-  ["autoUpdateCheck", false],
   ["soundMuted", false],
   ["soundVolume", 1],
   ["notificationBubbleAutoCloseSeconds", 6],

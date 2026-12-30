@@ -2,7 +2,7 @@
 import type { NyxBridge } from "@/lib/bridge";
 
 export type Diagnostics = { appVersion: string; electron: string; os: string; sidecarUrl: string; logsDir: string | null };
-export type About = { version: string; appName: string; repoUrl: string; license: string; copyright: string };
+export type About = { version: string; appName: string; license: string; copyright: string };
 
 export function createAdvancedApi(b: NyxBridge) {
   return {

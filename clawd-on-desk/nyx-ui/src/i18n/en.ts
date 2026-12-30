@@ -74,8 +74,6 @@ export const en = {
   "settings.privacy.localDesc": "Your chats, notes and memories live in an encrypted file on this PC. Nyx's built-in model runs here and needs no account.",
   "settings.privacy.cloudOn": "Claude is on",
   "settings.privacy.cloudOnDesc": "Your chat messages and the conversation so far, Nyx's personality instructions (a Custom persona is text you wrote), the memories Nyx recalls for them, and text you ask Nyx to summarize, explain or rewrite (files dropped on the pet, screen text) are sent to Anthropic over the internet. The picture of a screen snip goes with your question too, unless the chat is Incognito; Nyx keeps it encrypted on this PC with its conversation and deletes it after 3 days. Pet narration (a line about what your coding agent just did) and short persona commands go to Claude as well, except while Incognito is on. Call briefs stay on this PC unless you turn on Write briefs with Claude, and then only calls recorded as Announced are sent. The classic chat window stays on this PC.",
-  "settings.privacy.updates": "Check for updates automatically",
-  "settings.privacy.updatesDesc": "Off by default. When on, Nyx asks GitHub for the latest version every 12 hours.",
   "settings.privacy.network": "Network",
   "settings.privacy.calendar": "Zoho Calendar",
   "settings.privacy.calendarDesc": "Only if you add a calendar link under Reminders: Nyx downloads that calendar from Zoho every 5 minutes. Nothing is sent but the request for it.",

@@ -9,7 +9,6 @@
     "nyxProfile": "balanced",
     "nyxPersonality": "companion",
     "nyxPersonalityCustom": "",
-    "autoUpdateCheck": false,
     "soundMuted": false,
     "soundVolume": 0.7,
     "notificationBubbleAutoCloseSeconds": 6,
@@ -233,7 +232,6 @@
   "advanced.getAbout": {
     "version": "0.19.2",
     "appName": "Nyx",
-    "repoUrl": "https://github.com/dwaipayan-g-6158/Nyx",
     "license": "AGPL-3.0-only",
     "copyright": ""
   },

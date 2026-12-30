@@ -9,7 +9,6 @@
     "nyxProfile": "balanced",
     "nyxPersonality": "companion",
     "nyxPersonalityCustom": "",
-    "autoUpdateCheck": false,
     "soundMuted": false,
     "soundVolume": 0.7,
     "notificationBubbleAutoCloseSeconds": 6

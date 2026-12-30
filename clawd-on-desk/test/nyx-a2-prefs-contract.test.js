@@ -46,7 +46,7 @@ test("updateRegistry accepts every profile and personality and rejects the rest"
 });
 
 test("the keys Settings writes are all registered", () => {
-  for (const key of ["nyxProfile", "nyxPersonality", "nyxPersonalityCustom", "nyxTheme", "nyxHighContrast", "nyxReducedMotion", "nyxLowResource", "autoUpdateCheck"]) {
+  for (const key of ["nyxProfile", "nyxPersonality", "nyxPersonalityCustom", "nyxTheme", "nyxHighContrast", "nyxReducedMotion", "nyxLowResource"]) {
     assert.strictEqual(typeof updateRegistry[key] === "function" || typeof updateRegistry[key] === "object", true, key);
   }
 });

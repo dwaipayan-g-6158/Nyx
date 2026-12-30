@@ -4,6 +4,10 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ## [Unreleased]
 
+### Removed
+- The update check. It never ran in Nyx, and its switch in Settings > Privacy did nothing.
+- The maintainer's account and address from the app and the file properties.
+
 ## [2.13.0] - 2026-12-30
 
 ### Added

@@ -45,7 +45,7 @@ submitter; Petdex lists no licence for them.
 
 ## Nyx
 
-Nyx is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-only). Source: https://github.com/dwaipayan-g-6158/Nyx. The full notice list is in NOTICE.md at the repository root; its third-party sections are repeated below so they ship with the app.
+Nyx is licensed under the GNU Affero General Public License v3.0 (AGPL-3.0-only). The source code is available from the place where you downloaded Nyx. The full notice list is in NOTICE.md at the repository root; its third-party sections are repeated below so they ship with the app.
 
 ## Third-party components
 
@@ -154,7 +154,7 @@ vite, vitest, jsdom, @vitejs/plugin-react, @testing-library/react, @testing-libr
 @testing-library/jest-dom (all MIT), typescript (Apache-2.0), axe-core 4.14.1
 (Mozilla Public License 2.0, used unmodified by the accessibility check), and,
 in `scripts/nyx-capture/`, playwright-core (Apache-2.0), pixelmatch (ISC) and
-pngjs (MIT). The Electron host uses electron, electron-builder, electron-updater,
+pngjs (MIT). The Electron host uses electron, electron-builder,
 http-proxy-agent, https-proxy-agent, socks-proxy-agent, htmlparser2, koffi and ws
 (all MIT); see `clawd-on-desk/package.json`.
 

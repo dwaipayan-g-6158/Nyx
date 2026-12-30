@@ -49,7 +49,6 @@ function create(deps) {
     getAbout: () => ({
       version: deps.app.getVersion(),
       appName: metadata.appDisplayName,
-      repoUrl: metadata.repoUrl,
       license: metadata.licenseId,
       copyright: metadata.copyrightLine,
     }),

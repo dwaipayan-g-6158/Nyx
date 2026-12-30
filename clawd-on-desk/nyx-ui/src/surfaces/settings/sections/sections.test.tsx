@@ -119,13 +119,10 @@ describe("General", () => {
 });
 
 describe("Privacy", () => {
-  it("says the data is stored locally and writes autoUpdateCheck", async () => {
-    const { user, bridge } = await show("privacy", "Privacy");
+  it("says the data is stored locally and offers no update check", async () => {
+    await show("privacy", "Privacy");
     expect(screen.getByText("Stored locally on this computer")).toBeInTheDocument();
-    const sw = screen.getByRole("switch", { name: /check for updates automatically/i });
-    expect(sw).not.toBeChecked();
-    await user.click(sw);
-    await waitFor(() => expect(bridge.payloads("settings", "update")).toEqual([{ key: "autoUpdateCheck", value: true }]));
+    expect(screen.queryByText(/update/i)).not.toBeInTheDocument();
   });
 });
 

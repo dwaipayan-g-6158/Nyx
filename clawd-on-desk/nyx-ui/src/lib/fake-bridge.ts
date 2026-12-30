@@ -27,7 +27,6 @@ export const DEFAULT_SNAPSHOT: Record<string, unknown> = {
   nyxProfile: "balanced",
   nyxPersonality: "companion",
   nyxPersonalityCustom: "",
-  autoUpdateCheck: false,
   soundMuted: false,
   soundVolume: 1,
   notificationBubbleAutoCloseSeconds: 6,

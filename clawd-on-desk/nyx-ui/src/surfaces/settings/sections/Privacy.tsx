@@ -1,6 +1,6 @@
 import { CloudIcon, ShieldCheckIcon } from "lucide-react";
 import type { SectionProps } from "../sections";
-import { Group, Row, SectionHeader, SwitchRow } from "../ui";
+import { Group, Row, SectionHeader } from "../ui";
 
 export default function Privacy({ settings, t }: SectionProps) {
   const s = settings.snapshot ?? {};
@@ -19,12 +19,6 @@ export default function Privacy({ settings, t }: SectionProps) {
       </Group>
       <Group title={t("settings.privacy.network")}>
         <Row label={t("settings.privacy.calendar")} description={t("settings.privacy.calendarDesc")} />
-        <SwitchRow
-          label={t("settings.privacy.updates")}
-          description={t("settings.privacy.updatesDesc")}
-          checked={s.autoUpdateCheck === true}
-          onChange={(next) => void settings.update("autoUpdateCheck", next)}
-        />
       </Group>
     </>
   );

@@ -116,8 +116,7 @@ Chats, notes and memories are stored in an encrypted file on this PC (Windows da
 | huggingface.co | You download the chat model (the default source), or Nyx fetches the Whisper speech model the first time dictation or a call brief needs it. |
 | modelscope.cn | You download the chat model from ModelScope, the alternative source. |
 | www.cloudflare.com and ipapi.co | During the model download, to learn your country and pick the nearer source. |
-| github.com | You choose **Install local voices** (the Kokoro voice files, about 121 MB), or Nyx checks for an update (below). |
-| api.github.com | Nyx checks for an update. This happens only when **Check for updates automatically** (Settings > Privacy) is on, which it is not by default, or when you choose Check for Updates. |
+| github.com | You choose **Install local voices** (the Kokoro voice files, about 121 MB). |
 | petdex.dev and assets.petdex.dev | You click **Load gallery** in the pet gallery, or install a pet from it. |
 | api.telegram.org | Only if you turned on Telegram permission approval in the classic settings. |
 | calendar.zoho.com, .in, .eu or your Zoho region | Only if you added a calendar link: Nyx downloads that calendar at start and every 15 minutes while it runs. |

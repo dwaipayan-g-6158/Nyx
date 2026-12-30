@@ -15,9 +15,7 @@ test("About shows Nyx's exact chat identity in every language", () => {
   }
 });
 
-test("Nyx Windows upgrades use the existing installer ID and fork update feed", () => {
+test("Nyx Windows upgrades use the existing installer ID", () => {
   assert.equal(pkg.build.nsis.guid, "ffbe7b81-2b5d-5c68-82a5-63017456e094");
   assert.equal(pkg.build.win.artifactName, "Nyx-Setup-${version}-${arch}.${ext}");
-  assert.equal(metadata.githubOwner, "dwaipayan-g-6158");
-  assert.equal(pkg.build.publish[0].owner, metadata.githubOwner);
 });

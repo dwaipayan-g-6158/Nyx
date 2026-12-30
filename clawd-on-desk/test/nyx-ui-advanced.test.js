@@ -66,7 +66,6 @@ test("getAbout matches settings:get-about-info", () => {
   assert.deepStrictEqual(setup().handlers.getAbout(), {
     version: "0.19.2",
     appName: metadata.appDisplayName,
-    repoUrl: metadata.repoUrl,
     license: metadata.licenseId,
     copyright: metadata.copyrightLine,
   });
