@@ -1301,7 +1301,7 @@ describe("settings renderer browser environment", () => {
     }
   });
 
-  it("shows no source code link in About and credits Zoho and Dwai with a beating heart", () => {
+  it("shows no source code link in About and credits D11i with a beating heart", () => {
     const aboutSource = fs.readFileSync(path.join(SRC_DIR, "settings-tab-about.js"), "utf8");
     const css = fs.readFileSync(SETTINGS_CSS, "utf8");
     const strings = loadSettingsI18nForTest();
@@ -1313,9 +1313,8 @@ describe("settings renderer browser environment", () => {
     assert.match(css, /@media \(prefers-reduced-motion: reduce\)[^}]*\{[^}]*\.about-heart[^}]*animation: none/s);
     for (const lang of ["en", "ko", "ja"]) {
       assert.ok(!("aboutRepositoryLabel" in strings[lang]), `${lang} keeps no Repository label`);
-      assert.match(strings[lang].aboutCredit, /\{heart\}/, `${lang} has a heart slot`);
+      assert.strictEqual(strings[lang].aboutCredit, "Created with {heart} by D11i", lang);
     }
-    assert.strictEqual(strings.en.aboutCredit, "Created with love {heart} by Zoho and Dwai");
   });
 
   it("keeps Telegram approval drafts local across toggles and rerenders", async () => {

@@ -8,12 +8,12 @@ import { Facts } from "../facts";
 import type { SectionProps } from "../sections";
 import { Group, SectionHeader } from "../ui";
 
-// "Created with love {heart} by Zoho and Dwai": the heart is a slot so each language can place it, and it beats.
-// The accessible name is the sentence without the slot; the heart itself is decoration.
+// "Created with {heart} by D11i": the heart is a slot so each language can place it, and it beats.
+// The accessible name reads the heart as "love"; the heart itself is decoration.
 function Credit({ t }: Pick<SectionProps, "t">) {
   const text = t("settings.about.credit");
   const [before, after = ""] = text.split("{heart}");
-  const label = text.replace("{heart}", "").replace(/\s{2,}/g, " ").trim();
+  const label = text.replace("{heart}", "love");
   return (
     <p role="img" aria-label={label} className="mt-8 flex items-center justify-center gap-1.5 text-[13px] text-muted-foreground">
       <span aria-hidden="true">{before.trimEnd()}</span>

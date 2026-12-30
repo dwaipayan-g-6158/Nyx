@@ -591,13 +591,13 @@ describe("About", () => {
     expect(screen.queryByText("Source code")).not.toBeInTheDocument();
   });
 
-  it("credits Zoho and Dwai with a beating heart", async () => {
+  it("credits D11i with a beating heart", async () => {
     await show("about", "About", {
       "advanced.getAbout": { version: "0.19.4", appName: "Nyx", repoUrl: "", license: "AGPL-3.0", copyright: "" },
     });
-    const credit = await screen.findByLabelText("Created with love by Zoho and Dwai");
-    expect(credit).toHaveTextContent("Created with love");
-    expect(credit).toHaveTextContent("by Zoho and Dwai");
+    const credit = await screen.findByLabelText("Created with love by D11i");
+    expect(credit).toHaveTextContent("Created with");
+    expect(credit).toHaveTextContent("by D11i");
     expect(credit.querySelector(".nyx-heartbeat")).not.toBeNull();
   });
 
