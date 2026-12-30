@@ -38,7 +38,7 @@ Edge outline(vec2 v){Edge E;vec2 p=v-mid();float R=rad();float mir=0.;
  if(x_dent*x_dent>1e-4){float a=acos(clamp(dot(d,normalize(vec2(x_dent<0.?-1.:1.,.14))),-1.,1.));Rl*=1.-abs(x_dent)*(.2*exp(-a*a*5.)-.07*exp(-pow((a-.75)/.3,2.)));}
  if(x_quake>.01){float a=acos(clamp(dot(d,normalize(vec2(x_side<0.?-1.:1.,.14))),-1.,1.)),z=a-x_quakeA*2.6;Rl*=1.+.03*x_quake*sin(z*20.)*exp(-z*z*14.);}
   E.p=p;E.d=d;E.r=r;E.an=an;E.R=R;E.Rl=Rl;E.mir=mir;return E;}
-float stoop(){return 1.-.5*S(-.75,-.97,uP.y/max(length(uP),.2));} // straight down its streamer is short: the ground is near
+float stoop(){return 1.-.45*S(-.75,-.97,uP.y/max(length(uP),.2));} // straight down its streamer is short and comes to a point: the ground is near
 vec3 warm(float t){vec3 c=mix(vec3(.035,.006,.002),vec3(.72,.12,.008),S(-.05,.36,t));c=mix(c,vec3(1.15,.4,.04),S(.26,.62,t));c=mix(c,vec3(1.5,.86,.26),S(.55,.98,t));return mix(c,vec3(2.2,1.9,1.45),S(.95,1.7,t));}
 `;
 
@@ -106,9 +106,8 @@ void main(){
   // The body, laid into that place. A layer of its own: its regions are worked out once a frame and not at every pixel.
   const DISC = SHARED + String.raw`out vec2 u;flat out vec4 vA[6];flat out vec4 vB[6];flat out mat3 vF;flat out float vL[6];
 void main(){int c=gl_VertexID;vec2 e=vec2(c==1||c==2||c==4?1.:0.,c==2||c==4||c==5?1.:0.)*2.-1.;u=mid()+e*rad()*1.14;for(int i=0;i<6;i++){vec3 a,b;float big,g=region(i,a,b,big);vA[i]=vec4(a,g);vB[i]=vec4(b,big);}vF=frame();
- // large spots keep off the middle of its face; asleep only the foremost is left, and never two side by side
- float k1=0.,k2=0.;float k[6];for(int i=0;i<6;i++){float z=(vF*vA[i].xyz).z,off=S(.96,.76,z);vL[i]=mix(1.,off,S(1.6,2.,x_spot));k[i]=vA[i].w*vB[i].w*S(-.1,.5,z)*off;k2=max(k2,min(k[i],k1));k1=max(k1,k[i]);}
- if(x_spot>2.9)for(int i=0;i<6;i++)vL[i]=mix(vL[i],k[i]<k1?0.:1.35*S(.0,.3,(k1-k2)/max(k1,.01)),S(2.9,3.4,x_spot));gl_Position=vec4((uC+toView(u)*uS)/uR*2.-1.,0.,1.);}
+ // large spots keep off the middle of its face
+ for(int i=0;i<6;i++)vL[i]=mix(1.,S(.96,.76,(vF*vA[i].xyz).z),S(1.6,2.,x_spot));gl_Position=vec4((uC+toView(u)*uS)/uR*2.-1.,0.,1.);}
 `;
   const SURFACE = SHARED + String.raw`in vec2 u;flat in vec4 vA[6];flat in vec4 vB[6];flat in mat3 vF;flat in float vL[6];out vec4 o;
 vec3 h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)+.013);p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
@@ -137,11 +136,11 @@ vec3 surface(vec3 n,vec3 q){const float grain=9.;
   vec3 ra=vec3(0),rb=vec3(0);float bg=0.,rg=0.,n1=0.,n2=0.,ri=0.;for(int i=0;i<6;i++){vec3 a=vA[i].xyz,b=vB[i].xyz;float big=vB[i].w,gr=vA[i].w;vec3 m=(a+b)*.5,z=q-m;float s2=dot(a-b,a-b)*.25,ne=exp(-dot(z,z)/(s2*2.6+.012))*gr;if(ne>n1){n2=n1;n1=ne;ra=a;rb=b;bg=big;rg=gr;ri=float(i);}else n2=max(n2,ne);}
   if(n1>.004){vec3 e1=normalize(ra-rb+1e-6),e2=cross(normalize(ra+rb+1e-6),e1);float sp=length(ra-rb)*.5;vec2 z=vec2(dot(q,e1),dot(q,e2)),d1=z-vec2(sp,0.),d2=z+vec2(sp,0.);float ps=atan(d1.x*d2.y-d1.y*d2.x,dot(d1,d2)+1e-6);
    // threads that run from one pole to the other: circles through both
-   float th=ns(vec3(cos(ps),sin(ps),ri)*vec3(8.,8.,3.)+vec3(0.,0.,(length(d1)-length(d2))*3.));float vast=S(1.6,2.1,x_spot);t+=(n1-n2*.5)*(.1+.95*th*th)*.8*(1.-.75*vast);
+   float th=ns(vec3(cos(ps),sin(ps),ri)*vec3(8.,8.,3.)+vec3(0.,0.,(length(d1)-length(d2))*3.));float vast=S(1.6,2.1,x_spot);t+=(n1-n2*.5)*(.1+.95*th*th)*.8*(1.-.75*vast)*(1.-.9*sat(x_mast*x_cool*2.)); // none when it dozes: rings and rays on a dark face are an eye
    // one spot that leads, and a swarm of pores behind it. A large one is long, ragged and broken by bridges of light: a round one would be an eye
    float wob=1.+.6*(ns(vec3(z*24.+9.,ri))-.5),s=9.;vec2 w=vec2(1,0),d0=mix(d1,(d1*rot(.35)+wv.xy*.35)*vec2(.5,1.4),vast);for(int j=0;j<4;j++){vec2 d=j==0?d0:d1+(j==1?vec2(.105,.02):j==2?vec2(.155,-.035):vec2(.2,.03))*bg;float sz=(j==0?.07:j==1?.045:j==2?.028:.02)*bg*rg*max(x_spot,0.)*wob*vL[int(ri)]*mix(.62,1.,sat(x_loops+x_snap)),l=length(d)+1e-4;if(sz>.008&&l/sz<s){s=l/sz;w=d/l;}}
    if(s<2.7){float fil=ns(vec3(w*(11.+4.*S(1.,3.,x_spot)),s*2.2-t_boil*.35+ri));fil=mix(fil,fz,vast);float pen=S(2.15+.4*fil,1.7,s),u1=S(1.06+.18*fil,.86,s);
-    t=mix(t,.22+.5*fil*S(.8,1.5,s)+.1*S(1.4,1.9,s)+.3*S(2.7,3.4,x_spot)*S(.95,1.3,s),pen);t=mix(t,.0+.12*S(.55,.8,ns(vec3(z*52.,t_boil*.2))),u1*(1.-vast*S(.07,.02,abs(net-.5))));}}}
+    t=mix(t,.22+.5*fil*S(.8,1.5,s)+.1*S(1.4,1.9,s),pen);t=mix(t,.0+.12*S(.55,.8,ns(vec3(z*52.,t_boil*.2))),u1*(1.-vast*S(.07,.02,abs(net-.5))));}}}
  // the feet of what it builds when it works: two ribbons over its crown, two bright regions face to face, or fires all round its edge
  if(x_arc>.01){float w1=sat(1.-abs(x_arc-1.)),w2=sat(1.-abs(x_arc-2.)),w3=sat(x_arc-2.),gr=.6+.8*ns(q*24.);t*=1.-.18*sat(x_arc);
   if(w1>.01)t+=w1*gr*(exp(-pow((n.z-.55)/.05,2.))+.3*exp(-pow((n.z-.5)/.2,2.)))*S(.3,.7,n.y)*.9;
@@ -241,8 +240,8 @@ void main(){gl_Position=vec4(3.,3.,0.,1.);vA=vec4(0);vP=vec3(0);vB=vec4(0);vD=ve
  if(x_comet>.01&&I%3>0){vec2 wi=windward();vec3 f=vec3(wi,0.),e1=vec3(-wi.y,wi.x,0.);float ps=A1*TAU,ro=R+.03+.12*A2;vec3 la=e1*cos(ps)+vec3(0,0,1)*sin(ps);float al=min(s/.42,1.)*PI*.5,l=max(s-.36,0.)*(1.5+.7*A3);vec3 p=(f*cos(al)+la*sin(al))*ro*(1.-.22*S(.4,1.,s))-f*l*1.15+e1*.05*sin(l*8.-t_wind*4.+A4*2.)*l;add(x_comet,p,(.1+.4*A5)*S(1.,.55,s)*S(.0,.25,s));}
 `);
   const GESTURES_C = gestures(["aim", "cup", "leg", "crab", "dish", "grip", "feet"], "24", String.raw` if(x_aim>.01){float am=x_aim*sat(length(uP)*1.5);vec2 g0=uP/max(length(uP),.05);vec3 g=normalize(vec3(g0,.22)),e1=normalize(vec3(-g0.y,g0.x,.0)+1e-5),e2=cross(g,e1);float sd=I%2==0?1.:-1.;float ps=(A1-.5)*1.5,de=.12+.62*A2;vec3 la=(e1*cos(ps)+e2*sin(ps));vec3 a=g*cos(de)+la*sin(de)*sd,b=g*cos(de)-la*sin(de)*sd;vec3 p;float br;
-  if(I%5<2){p=arch(a,b,.05+.52*de*(.8+.4*A3),.15,s);p+=g*pow(bow,8.)*.1*de;br=.22*(.25+A3);}
-  else{float f=S(0.,.55,s);p=R*(g*cos(de))+la*sd*R*sin(de)*(1.+.25*sin(PI*min(s*1.8,1.)))*(1.-f)+la*sd*.045*A4*f*(1.+s)+g*(s*(.6+.55*A5)*stoop()+.06*sin(PI*min(s*1.6,1.)));br=.24*pow(max(1.-s,0.),.7)*(.35+A3)*(1.-.55*S(.2,.5,s)*S(.8,.4,s));}
+  if(I%5<2){p=arch(a,b,.05+.52*de*(.8+.4*A3)*stoop()*stoop(),.15,s);p+=g*pow(bow,8.)*.1*de;br=.22*(.25+A3);}
+  else{float f=S(0.,.55,s);p=R*(g*cos(de))+la*sd*R*sin(de)*(1.+.25*sin(PI*min(s*1.8,1.)))*(1.-f)+la*sd*.045*A4*f*(1.+s*(5.*stoop()-4.))+g*(s*(.6+.55*A5)*stoop()+.06*sin(PI*min(s*1.6,1.)));br=.24*pow(max(1.-s,0.),.7)*(.35+A3)*(1.-.55*S(.2,.5,s)*S(.8,.4,s));}
   add(am,p,br);}
  if(x_cup>.01){float ps=A1*TAU+uT*.12,de=.28+.4*A2;vec3 pl=planet();float Rp=.2*max(x_planet,.2);vec3 a=vec3(sin(de)*cos(ps),cos(de),sin(de)*sin(ps));float th=mix(.1,1.5+.5*A3,s),q=ps+s*1.1;vec3 p2=pl+(Rp+.055+.06*A4+.16*max(s-.75,0.))*vec3(sin(th)*cos(q),-cos(th),sin(th)*sin(q));vec3 p=mix(a*R+a*s*.25,p2,S(0.,.62,s));add(x_cup,p,.2*(.4+.7*A5)*S(1.,.72,s));}
  if(x_leg>.01){int k=I%5;float f=fract(t_run+float(k)*.2),gr=S(0.,.2,f)*S(1.,.8,f),dr=uFace,x=1.05-2.1*f;
@@ -434,8 +433,8 @@ void main(){gl_Position=vec4(3.,3.,0.,1.);gl_PointSize=1.;vC=vec4(0);uint id=uin
 
       // A hole opens in its face until there is little else, a long breath of wind goes out, and it closes.
       yawn: (t) => ({ hole: 0.84 * hold(t, 1.2, 1.8, 2.7, 0.1), rad: 1 + 0.16 * hump(t, 0.1, 1.3, 2.6), cool: 0.75 * smooth(0.3, 2.6, t), loops: 1 - 0.8 * hold(t, 0.8, 2, 2.8), mote: 0.3 + 1.5 * hump(t, 1, 1.7, 2.7), wind: 0.4 + 1.8 * hump(t, 1.1, 1.6, 2.6), heat: -0.12 * ease(t, 2.8), y: 0.04 * hump(t, 0.2, 1.3, 2.6), gazeY: 0.2, boil: 0.5, spin: 0.05, ...STILL }),
-      // Red, small and slow. Great dark spots go over its face, and its one arch nods with it as it sinks, and catches itself.
-      doze: (t) => { const u = t % 5; const n = smooth(0, 3.6, u) * (1 - smooth(4.2, 4.6, u)); return { cool: 1, rad: 0.86, heat: -0.1 + 0.05 * wave(t, 0.12), spot: 3.6, loops: 0, mast: 0.5, lean: 0.35 + 0.75 * n, leanB: 0.4 + 1.1 * n, cor: 0.45, spic: 0.5, y: -0.36 - 0.1 * n, tilt: 11 * n, boil: 0.35, spin: 0.2, rain: 0.4, mote: 0.1, rate: 0.7, ground: 0.6, track: 0.1, wander: 0 }; },
+      // Red, small and slow. Its spots are small: a great one is an eye or a mouth. Its one arch nods with it as it sinks, and catches itself.
+      doze: (t) => { const u = t % 5; const n = smooth(0, 3.6, u) * (1 - smooth(4.2, 4.6, u)); return { cool: 1, rad: 0.86, heat: -0.1 + 0.05 * wave(t, 0.12), spot: 0.6, loops: 0, mast: 0.5, lean: 0.35 + 0.75 * n, leanB: 0.4 + 1.1 * n, cor: 0.45, spic: 0.5, y: -0.36 - 0.1 * n, tilt: 11 * n, boil: 0.35, spin: 0.2, rain: 0.4, mote: 0.1, rate: 0.7, ground: 0.6, track: 0.1, wander: 0 }; },
       // The fire goes out in the middle and that falls in; the shell is left hanging, light comes out through it, then it falls after and strikes, and what is left drops.
       collapse: (t) => ({ rad: 1 + 0.08 * hump(t, 0, 0.12, 0.26) - 0.5 * smooth(0.14, 0.42, t) + 0.08 * smooth(0.75, 0.9, t) + 0.16 * smooth(0.9, 1.4, t), shell: hold(t, 0.26, 0.7, 0.9, 0.1), shellR: 1.2 + 0.12 * smooth(0.15, 0.4, t) - 0.75 * Math.pow(smooth(0.3, 0.86, t), 1.6), dwarf: smooth(0.6, 1.3, t), cool: 1 - 0.6 * hump(t, 0.1, 0.45, 1), heat: 0.7 * hump(t, 0.12, 0.4, 0.75) + 0.7 * hump(t, 0.68, 0.8, 1.1), wind: -3 * hump(t, 0.1, 0.4, 0.9), mote: 1.4 * hump(t, 0, 0.35, 0.8), loops: 1 - smooth(0, 0.3, t), cor: 1 - 0.8 * smooth(0.1, 0.4, t), spic: 1 - smooth(0.1, 0.5, t), y: -0.62 * smooth(0.6, 1.15, t), tilt: 14 * smooth(0.7, 1.4, t), ...STILL }),
       // An ember in its crust. It breathes.
