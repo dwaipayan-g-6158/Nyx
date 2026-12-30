@@ -182,7 +182,7 @@ const float STALK=.1;
 void place(int i,mat3 M,out vec3 c,out vec3 up,out float g,out float ph){float f=float(i),r=h(uint(i),21u),r2=h(uint(i),22u);
  float n=max(x_brood,1.),a=f/n*TAU+t_orbit*.55+.25*sin(t_drift*.21+f*2.);
  float grown=S(0.,1.,C(x_brood-f)); // they come out of the bell and go back into it
- vec3 c1=grown*vec3(cos(a)*x_reach*(1.+.12*r),.16*sin(a*2.+f)+.25*sin(a)+.12*sin(t_drift*.4+f*2.1),sin(a)*x_reach*.8),u1=normalize(vec3(-sin(a)*.8,.9,cos(a)*.5));
+ vec3 c1=grown*vec3(cos(a)*x_reach*(1.+.12*r),(.16*sin(a*2.+f)+.25*sin(a)+.12*sin(t_drift*.4+f*2.1))*C(x_reach),sin(a)*x_reach*.8),u1=normalize(vec3(-sin(a)*.8,.9,cos(a)*.5));
  float s2=.07+.68*f/n,g2=.29*mix(.6,1.1,S(0.,.45,s2))*x_small;vec3 st=stem(s2),tn=normalize(stem(s2+.03)-stem(s2-.03));float sd=mod(f,2.)*2.-1.;vec3 oo=vec3(sd,0.,.3*sin(f*2.4+t_drift*.12)),u2=-normalize(oo+vec3(0.,-.62,0.)+tn*.2),c2=st-u2*(.5*g2+STALK);
  vec3 c3=at(M,(i<2?vec3(f*.56-.28,-.46,.1):vec3(f*.29-.87,i==3?-.8:-.86,.2))+vec3(.02*sin(t_drift*.5+f*2.),.03*sin(t_drift*.7+f*1.7),0.)),u3=normalize(M[1]+.2*M*vec3(sin(t_drift*.5+f),0.,cos(t_drift*.4+f)));
  vec3 c4=at(M,vec3(.0,-.40-x_gap/max(x_bell,.3),.0)),u4=normalize(M[1]+.16*vec3(sin(t_drift*.8-f*.8),0.,cos(t_drift*.7-f*.7)));
@@ -252,7 +252,7 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
   const TUBE = { crown: 1.5, wall: 0.1, lip: -0.06, span: 1.42 };
   const BUD = { crown: 1.42, wall: 1.3, lip: 0.42 };
   const BARE = { threads: 0, arms: 0, gut: 0, pouch: 0 };
-  const COLONY = { ...BARE, chain: 1, reach: 0.3, bell: 0.03, wake: 0, comb: 0 };
+  const COLONY = { ...BARE, chain: 1, bell: 0.03, wake: 0, comb: 0 };
   const BED = -0.45; // how low it is when it lies on the ground
 
   // What every stage has: the threads and the arms are dragged by the water, and they still hang from where the body was.
@@ -311,7 +311,7 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
     // Its arms reach out wide into what drifts there, close on it like a hand, and carry it up under the netted bell.
     sweep: (t) => { const u = t % 4.4; const k = hold(u, 0.9, 1.9, 3.1, 4.3); return { ...BARE, gut: 0.7 + 0.35 * k, span: 1.5 - 0.1 * k, crown: 1.0 + 0.15 * k, wall: 0.1 + 0.4 * k, lip: -0.3 + 0.5 * k, thick: 0.3, net: 1, milk: 1.3, puff: 1.6, lap: 0.6, bell: 0.76, amp: 0, wake: 0, comb: 0, threads: 0.4, len: 0.98 + 0.24 * k, grasp: 1 + k, signal: 0.8, spark: 1.4 * (1 - k), burst: -0.75, run: 1.4 * k, beat: 0.8, tip: 0.1, lean: 0.18 * wave(t, 1 / 4.4), hang: 1.7, y: 0.22 - 0.04 * k, spin: 0.35, snow: 2.2, track: 0, wander: 0 }; },
     // It broods: five young, warm as its own inside, float under a tall bell, and it swims heavily for them.
-    carry: (t) => ({ nest: 1, brood: 5, reach: 0.3, crown: 1.38, wall: 0.36, lip: -0.1, span: 1.7, thick: 0.75, milk: 0.6, threads: 0.55, flare: 0.5, len: 0.62, arms: 0, pouch: 0, gut: 0.55, beat: 0.42, amp: 0.3, run: 0.6, comb: 0, tip: -0.12, lean: 0.07 * wave(t, 0.21), y: -0.1, hang: 0.7, spin: 0.35, light: 1.05, track: 0.1, wander: 0.2 }),
+    carry: (t) => ({ nest: 1, brood: 5, crown: 1.38, wall: 0.36, lip: -0.1, span: 1.7, thick: 0.75, milk: 0.6, threads: 0.55, flare: 0.5, len: 0.62, arms: 0, pouch: 0, gut: 0.36, beat: 0.42, amp: 0.3, run: 0.6, comb: 0, tip: -0.12, lean: 0.07 * wave(t, 0.21), y: -0.1, hang: 0.7, spin: 0.35, light: 1.05, track: 0.1, wander: 0.2 }),
 
     // The margin rolls back as far as it goes, stays there, and folds down with a shiver.
     yawn: (t) => { const k = hold(t, 0.1, 1.25, 1.75, 2.7); const s = hump(t, 2, 2.3, 2.9); return { crown: 1.15 - 0.25 * k, wall: 0.42 - 1.15 * k, lip: -0.15 - 1.5 * k, span: 1.32 + 0.16 * k, amp: 0.1, tight: 0.35 * s, x: 0.012 * wave(t, 9) * s, len: 1.3 + 0.2 * k, flare: 0.3 + 0.5 * k, tip: 0.1 - 0.5 * k, y: 0.08 * k, light: 1 - 0.25 * ease(t, 2.8), run: 0.3, beat: 0.15, lean: -0.1 * k, comb: 0, track: 0, wander: 0 }; },
@@ -337,8 +337,8 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
     walk: (t, b) => ({ lean: way(t, b) * clamp(0.5 + 0.17 * b.speed, 0.5, 0.95), tip: 0.3, beat: stroke(b, 0.32, 1.4), amp: 0.85, sag: 0.45, len: 1.25, flare: 0.2, run: 1.3, wake: 1.5, y: 0.02, crown: 0.98, wall: 0.24, span: 1.36, spin: 0.15, track: 0, wander: 0 }),
     // A tube, flat out: hard short jets, every thread drawn straight behind it.
     run: (t, b) => ({ ...TUBE, span: 1.5, lean: way(t, b) * 1.5, tip: 0.06 + 0.5 * (1 - Math.abs(way(t, b))), beat: stroke(b, 1.1, 2.4), amp: 0.42, bell: 0.92, hang: 1.25, sag: 0.02, wavy: 0.3, flare: -0.1, len: 1.05, arms: 0.8, frill: 0.55, run: 1.9, wake: 2.2, spark: 0.75, comb: 0.8, shine: 2, spin: 0.9, track: 0, wander: 0 }),
-    // One great squeeze, and it shoots up like a seed with its threads shut behind it. Down again, it hangs as it does at rest.
-    jump: (t, b) => { const rise = b.vy / (b.speed + 0.5); const up = smooth(0, 0.75, rise); const open = smooth(0.1, 0.6, -rise) * smooth(0.12, 0.4, t); const top = (1 - up) * (1 - open); const landed = Math.max(smooth(0.5, 0.8, t), (1 - b.going) * smooth(0.3, 0.7, t)); return { ...toRest({ crown: 1.42 - 0.4 * open, wall: 0.8 + 0.42 * top - 0.42 * open, lip: 0.1 + 0.2 * top + 0.15 * open, span: 1.4 + 0.24 * up, tight: 0.42 * hump(t, 0, 0.1, 0.4), hang: 1.2 - 0.3 * open, bell: 0.92, len: 1.15 - 0.15 * open, flare: -0.05 + 0.6 * open, ray: 0.38 * open, wavy: 0.35 + 0.7 * (1 - up), sag: 0, lean: clamp(Math.atan2(b.vx, 1.6 + Math.abs(b.vy)), -0.8, 0.8) * (1 - 0.5 * open), tip: 0.1 - 0.25 * open, run: 0.7 + 0.7 * open, beat: 1.4, wake: 2.4 * (1 - 0.6 * open), spark: 0.7 * up }, landed), amp: 0.5 * landed, track: 0, wander: 0, ground: 0 }; },
+    // One great squeeze, and it shoots up like a seed with its threads shut behind it. Once it stands still again, it hangs as it does at rest.
+    jump: (t, b) => { const rise = b.vy / (b.speed + 0.5); const up = smooth(0, 0.75, rise); const open = smooth(0.1, 0.6, -rise) * smooth(0.12, 0.4, t); const top = (1 - up) * (1 - open); const landed = smooth(0, 0.6, 1 - b.going) * smooth(0.3, 0.7, t); return { ...toRest({ crown: 1.42 - 0.4 * open, wall: 0.8 + 0.42 * top - 0.42 * open, lip: 0.1 + 0.2 * top + 0.15 * open, span: 1.4 + 0.24 * up, tight: 0.42 * hump(t, 0, 0.1, 0.4), hang: 1.2 - 0.3 * open, bell: 0.92, len: 1.15 - 0.15 * open, flare: -0.05 + 0.6 * open, ray: 0.38 * open, wavy: 0.35 + 0.7 * (1 - up), sag: 0, lean: clamp(Math.atan2(b.vx, 1.6 + Math.abs(b.vy)), -0.8, 0.8) * (1 - 0.5 * open), tip: 0.1 - 0.25 * open, run: 0.7 + 0.7 * open, beat: 1.4, wake: 2.4 * (1 - 0.6 * open), spark: 0.7 * up }, landed), amp: 0.5 * landed, track: 0, wander: 0, ground: 0 }; },
     // The bell fills like a parachute and every thread streams up past it.
     fall: (t) => ({ ...SAUCER, crown: 0.62, wall: 0.55 + 0.1 * wave(t, 3.1), lip: 0.35 + 0.2 * wave(t, 3.7), span: 1.55, ray: 0.75, flare: 0.8, sag: 1, len: 0.88, lagy: -0.75, taily: -0.6, wavy: 1.3, drift: 3, arms: 0.55, amp: 0, tip: -0.3, lean: 0.2 * wave(t, 0.8), y: -0.12, hang: 0.5, run: 0.8, beat: 1, comb: 0, wake: 0, track: 0, wander: 0, ground: 0 }),
     // It lies over, shows you its open hand of eight petals, and closes it, twice.
@@ -356,7 +356,7 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
     // It leans out and turns its open underside to you, to see what there is.
     "mini-peek": (t) => { const k = ease(t, 0.5); return { x: -0.05 - 0.38 * k, y: 0.05, size: 0.9, crown: 0.95, wall: 0.05, lip: -0.6, tip: -0.85 * k, lean: 0.95 * k, ray: 0.45, flare: 0.7, len: 0.7, sag: 0.3, arms: 0.7, hang: 0.3, amp: 0.25, beat: 0.4, run: 1.4, near: 0.4, wake: 0, track: 0.3, wander: 0, ground: 0 }; },
     "mini-working": (t) => ({ ...COLONY, x: -0.53, y: 0.02, size: 1.05, brood: 6, small: 1.15, arc: 0.2, beat: 1, run: 1.7, drift: 1.8, track: 0, wander: 0, ground: 0 }),
-    "mini-alert": (t) => { const k = hump(t % 1.2, 0, 0.16, 0.8); return { x: -0.62, y: 0.05, size: 0.6 + 0.05 * k, ...DISC, crown: 0.55 - 0.15 * k, wall: 0.2 - 0.2 * k, lip: -0.1 - 0.5 * k, sign: 1 + 1.2 * k, tip: 1.12, lean: -0.3, ray: 0.9, len: 0.55, sag: 0.05, hang: 0.1, light: 0.75 + 0.45 * k, wheel: 0.1 + 1.2 * k, pin: 1.0, milk: 1.5, amp: 0.1, beat: 1 / 1.2, run: 0.2, comb: 0, wake: 0, spin: 0.1, track: 0.2, wander: 0, ground: 0 }; },
+    "mini-alert": (t) => { const k = hump(t % 1.2, 0, 0.16, 0.8); return { x: -0.62, y: 0.05, size: 0.6 + 0.05 * k, ...DISC, crown: 0.55 - 0.15 * k, wall: 0.2 - 0.2 * k, lip: -0.1 - 0.5 * k, sign: 1 + 0.4 * k, tip: 1.12, lean: -0.3, ray: 0.9, len: 0.55, sag: 0.05, hang: 0.1, light: 0.7 + 0.3 * k, wheel: 0.1 + 0.55 * k, pin: 1.0, milk: 1.5, amp: 0.1, beat: 1 / 1.2, run: 0.2, comb: 0, wake: 0, spin: 0.1, track: 0.2, wander: 0, ground: 0 }; },
     "mini-happy": (t) => ({ x: -0.64, y: 0.03 + 0.06 * Math.abs(wave(t, 0.5)), size: 0.45, ...DISC, petal: 0.5, wall: 0.1 + 0.35 * wave(t, 1), tip: 1.3, lean: 0.25 * wave(t, 0.5), hang: 0, ray: 1, len: 0.4, sag: 0, comb: 1.5, shine: 1.4, spark: 1.2, warm: 1, amp: 0, run: 1.4, beat: 1, spin: 1.2, wake: 0, track: 0, wander: 0, ground: 0 }),
     // Shut to a bud, it hangs in the corner like a lamp turned low.
     "mini-sleep": (t) => ({ x: -0.25, y: 0.16 + 0.02 * wave(t, 0.09), size: 0.86, ...BUD, span: 1.6, len: 0.75, arms: 0, coil: 0.8, amp: 0.08, beat: 0.12, lean: -0.15 + 0.03 * wave(t, 0.06), light: 0.58 + 0.07 * wave(t, 0.09), run: 0.45, spin: 0.06, comb: 0, wake: 0, rate: 0.8, track: 0, wander: 0, ground: 0 }),
@@ -386,7 +386,7 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
 
   // Asleep on its back, by how much.
   function SLEEP(k) {
-    return { crown: 1.15 - 0.4 * k, wall: 0.42 - 0.12 * k, lip: -0.15 + 0.1 * k, span: 1.32, tip: 0.1 + 2.72 * k, hang: 1, y: BED * k, len: 1.3 - 0.85 * k, flare: 0.3 + 0.7 * k, ray: 0.35 * k, sag: 0.35 - 0.35 * k, coil: 0.6 * k, arms: 0.95 - 0.45 * k, frill: 1 + 0.5 * k, wavy: 1 - 0.4 * k, drift: 1 - 0.55 * k, spin: 0.25 - 0.2 * k, comb: 0.2 * (1 - k), wake: 0, track: 0, wander: 0 };
+    return { crown: 1.15 - 0.4 * k, wall: 0.42 - 0.12 * k, lip: -0.15 + 0.1 * k, span: 1.32, tip: 0.1 + 2.72 * k, hang: 1, threads: 1, y: BED * k, len: 1.3 - 0.85 * k, flare: 0.3 + 0.7 * k, ray: 0.35 * k, sag: 0.35 - 0.35 * k, coil: 0.6 * k, arms: 0.95 - 0.45 * k, frill: 1 + 0.5 * k, wavy: 1 - 0.4 * k, drift: 1 - 0.55 * k, spin: 0.25 - 0.2 * k, comb: 0.2 * (1 - k), wake: 0, track: 0, wander: 0 };
   }
 
   // Touched: light bursts where the finger was and crosses the body; that side shrinks from it, and then the rest follows.
@@ -454,7 +454,7 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
       pouch: { rest: 1, hz: 2 },
       puff: { rest: 1, hz: 2 },
       brood: { rest: 0, hz: 1.8, damping: 1 },
-      reach: { rest: 1.05, hz: 1.6, damping: 0.8 },
+      reach: { rest: 0.2, hz: 1.6, damping: 0.8 },
       small: { rest: 1, hz: 2 },
       gap: { rest: 1, hz: 2, damping: 0.7 },
       chain: { rest: 0, hz: 1.5 },
