@@ -11,7 +11,7 @@
 #define C(x) clamp(x,0.,1.)
 #define PI 3.14159265
 // How far it has turned about its own axis; opened as two leaves, its rows settle to the same places on both.
-float turn(){float r=t_spin*.3;for(int i=0;i<2;i++)r-=C(x_leaf)*sin(r*8.)/8.;return r;}
+float turn(){float r=t_spin*.3;if(abs(x_leaf)>.001)for(int i=0;i<2;i++)r-=C(x_leaf)*sin(r*8.)/8.;return r;}
 // One beat: a fast squeeze, a slow elastic refill, a pause in which it opens a little too wide.
 float beat(float p){p=fract(p);return S(0.,.19,p)*(1.-S(.19,.64,p))-.13*S(.55,.72,p)*(1.-S(.76,1.,p));}
 // How far one beat has carried it: it goes on gliding after the squeeze.
@@ -29,11 +29,11 @@ vec3 skin(float a,float s,float in_,float late){
  float L=x_span*(1.+x_lobe*e*cos(a*2.)*S(0.,.6,s)+x_petal*e*(.5+.5*cos(a*8.))),l1=.42*L,l2=.4*L,l3=.18*L,d=s*L;
  vec3 q=bend(vec3(0.),x_crown+.16*c,l1,d);q=bend(q,x_wall+.8*c,l2,d-l1);q=bend(q,x_lip+.55*c,l3,d-l1-l2);
  float f=S(.35,1.,s);q.x=sqrt(q.x*q.x+1e-6);
- q.x*=1.+f*(x_fold*.5+.06*max(c,0.))*cos(a*16.)+x_peri*f*(1.-S(.86,1.,s))*sin(s*9.-t_push*TAU);
+ q.x*=1.+f*(x_fold*.5+.06*max(c,0.))*cos(a*16.);
  float lap=S(.8,1.,s)*x_lap*(.06*(1.-abs(sin(a*8.)))*-1.+.03+.01*cos(a*5.+1.)+.008*sin(a*11.));q.xy+=vec2(cos(q.z),-sin(q.z))*lap;
  q.xy+=vec2(sin(q.z),cos(q.z))*x_puff*S(.12,.5,s)*S(1.02,.86,s)*(.013*(1.-cos(a*16.))+.012*sin(a*3.+s*5.+t_drift*.3)*s);
- q.xy+=vec2(sin(q.z),cos(q.z))*uV*.03*rings(s)*S(.05,.4,s);
- q.y+=x_pull*.36*exp(-s*s*24.);
+ if(uV>.0005)q.xy+=vec2(sin(q.z),cos(q.z))*uV*.03*rings(s)*S(.05,.4,s);
+ if(abs(x_pull)>.0005)q.y+=x_pull*.36*exp(-s*s*24.);
  float th=x_thick*(.115*pow(max(1.-s,0.),.75)+.012)*S(1.02,.9,s)*(1.+.35*c);q.xy-=in_*th*vec2(sin(q.z),cos(q.z));
  return vec3(q.x*cos(a)*(1.+x_oval),q.y,q.x*sin(a)*(1.-x_oval));}
 // How it stands: leaning (clockwise), tipped toward you (its crown comes forward) or away, and which way it heads.
@@ -57,6 +57,8 @@ float wheel(float a0,float s){float a=a0-s*1.5;float f=fract((a*2.-t_pin*TAU)/TA
 float struck(vec2 p){float d=length(p-vec2(sign(x_hit)*.62,.12));return exp(-pow((d-x_front*2.1)*7.,2.))*.8*min(abs(x_hit),1.4)*S(2.1,1.2,d);}
 // Which way hung a moment ago: the far ends still point there.
 vec3 older(){float a=x_follow+uP.x*.16*(1.-abs(x_follow)*.5),b=x_followt;return -vec3(sin(a)*cos(b),cos(a)*cos(b),sin(b));}
+// Let go on the ground: what hangs below it lies down there, in loops, and spreads.
+vec3 pile(vec3 p,float r){float y=-(1.17+uOff.y)/uSize+.12*r,d=max(y-p.y,0.)*C(x_pile);p.y+=d*(1.-.07*r);p.x+=d*(.55*p.x+.22*sin(r*41.+d*7.));p.z+=d*.4*cos(r*29.+d*6.);return p;}
 // Nothing reaches the edge of the picture: it has faded before.
 float room(vec2 p){p=toView(p);return S(1.62,1.3,abs(p.x))*S(1.86,1.55,p.y)*S(-1.42,-1.18,p.y);}
 `;
@@ -64,7 +66,7 @@ float room(vec2 p){p=toView(p);return S(1.62,1.3,abs(p.x))*S(1.86,1.55,p.y)*S(-1
   const BELL = BODY + String.raw`out vec3 vN,vP;out vec4 vK;
 void main(){int q=gl_VertexID/6,k=gl_VertexID%6;ivec2 g=ivec2(q%112,gl_InstanceID)+ivec2(k==1||k==2||k==4?1:0,k==2||k==4||k==5?1:0);
  float a=float(g.x)/112.*TAU,y=float(abs(g.y-25))/25.,in_=g.y<25?0.:1.;float s=clamp(1.-pow(max(y,1e-5),1.35),.004,1.);
- mat3 M=stand();float b=a+turn();vec3 p=skin(b,s,in_,0.),pa=skin(b+.02,s,in_,0.),ps=skin(b,min(s+.012,1.),in_,0.);if(s>.985)ps=p+(p-skin(b,s-.012,in_,0.));
+ mat3 M=stand();float b=a+turn();vec3 p=skin(b,s,in_,0.),pa=skin(b+.02,s,in_,0.),ps=skin(b,s>.985?s-.012:s+.012,in_,0.);if(s>.985)ps=p+(p-ps);
  vec3 n=cross(ps-p,pa-p);n=n/max(length(n),1e-7)*(in_>.5?1.:-1.);vN=M*n;vP=at(M,p);vK=vec4(a,s,in_,squeeze(b,s,0.));gl_Position=proj(vP);}`;
 
   const TISSUE = BODY + String.raw`in vec3 vN,vP;in vec4 vK;out vec4 o;
@@ -80,25 +82,30 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float a=vK.x,s=vK.y,in_=vK.z,c=vK.w;f
  float wig=.10*sin(s*17.+floor(a/TAU*16.+.5)*2.3)*S(.2,.6,s)+.05*sin(s*41.+a*3.);float ua=a/TAU*16.,da=fwidth(ua),x0=fract(ua+.5)-.5,x=x0+wig,wd=mix(.085,.03,S(.1,.6,s))*(1.+.3*sin(s*60.+floor(ua+.5)));
  float can=ln(x,wd,da)*S(.12,.24,s)*S(.97,.92,s);float fk=S(.42,.86,s),x2=abs(x0)-.27*fk-.03*sin(s*38.+floor(ua+.5)*4.),x3=abs(abs(x0)-.27*fk)-.12*S(.68,.92,s)+.02*sin(s*55.);
  can+=(ln(x2,.022,da)*.7*S(.42,.5,s)+ln(x3,.014,da)*.5*S(.68,.76,s))*S(.96,.92,s);can=min(can,1.);can*=mix(1.,.35,C(da*2.4-.3));
-if(x_net>.01){float u1=a/TAU*18.+.35*sin(s*11.+a*2.),v1=s*15.+.4*sin(a*5.+s*4.),dg=fwidth(u1)+fwidth(v1);float g=max(ln(abs(fract(u1+v1*.5)-.5),.05,dg*.8),ln(abs(fract(u1-v1*.5)-.5),.05,dg*.8))*S(.1,.2,s)*C(1.7-dg*2.);can=mix(can,g*.8,C(x_net));}
- float ring=ln(s-.945-.006*sin(a*40.),.009,fwidth(s));
+float ds=fwidth(s);
+if(x_net>.01){float u1=a/TAU*18.+.35*sin(s*11.+a*2.),v1=s*15.+.4*sin(a*5.+s*4.),dg=da*1.6+ds*19.;float g=max(ln(abs(fract(u1+v1*.5)-.5),.05,dg*.8),ln(abs(fract(u1-v1*.5)-.5),.05,dg*.8))*S(.1,.2,s)*C(1.7-dg*2.);can=mix(can,g*.8,C(x_net));}
+ float ring=ln(s-.945-.006*sin(a*40.),.009,ds);
  float rn=runner(s);t+=base*(can*.2+ring*.3)*(.5+.5*wrap);al+=can*.3+ring*.4;
  t+=mix(CYAN,vec3(.75,1.,1.15),.6)*rn*(.07+1.05*can+.5*ring+.25*ed)*uW;
- float wh=wheel(a,s),hi=struck(vP.xy);t+=mix(vec3(.10,.42,1.5),vec3(.7,.95,1.4),wh*.5)*wh*S(.2,.75,s)*(.34+.95*can+.8*ring+.5*ed)*uW+mix(CYAN,vec3(.85,1.,1.2),.7)*hi*(.35+.8*can+.4*ed)*uW;al+=wh*S(.2,.75,s)*.2;
- if(x_code>.01&&out_){float cu=a/TAU*16.,id=floor(cu+.5);uint ui=uint(int(mod(id,16.)));float y=s*11.,iy=floor(y),pk=fract((iy+.5)/11.*1.1-t_signal*(.35+.3*h(ui,41u))+h(ui,42u)),on=pow(pk,5.)*S(1.,.96,pk);vec2 f=vec2((fract(cu+.5)-.5)/.24/(.6+.6*s),(fract(y)-.5)/.36);float q=S(1.,.45,length(f)+.0*fwidth(cu));
+ float wh=abs(x_wheel)>.0005?wheel(a,s):0.,hi=abs(x_hit)>.0005?struck(vP.xy):0.;if(wh+hi!=0.)t+=mix(vec3(.10,.42,1.5),vec3(.7,.95,1.4),wh*.5)*wh*S(.2,.75,s)*(.34+.95*can+.8*ring+.5*ed)*uW+mix(CYAN,vec3(.85,1.,1.2),.7)*hi*(.35+.8*can+.4*ed)*uW;al+=wh*S(.2,.75,s)*.2;
+ if(x_code>.01&&out_){float cu=a/TAU*16.,id=floor(cu+.5);uint ui=uint(int(mod(id,16.)));float y=s*11.,iy=floor(y),pk=fract((iy+.5)/11.*1.1-t_signal*(.35+.3*h(ui,41u))+h(ui,42u)),on=pow(pk,5.)*S(1.,.96,pk);vec2 f=vec2((fract(cu+.5)-.5)/.24/(.6+.6*s),(fract(y)-.5)/.36);float q=S(1.,.45,length(f));
   float far=.5+.5*sin(a*3.+t_signal*2.4);t+=mix(vec3(.35,.95,1.05),vec3(1.),on*.5)*q*(.06+1.5*on)*x_code*S(.12,.2,s)*S(.95,.88,s)*uW;al+=q*(.12+.4*on)*x_code;t+=mix(CYAN,vec3(1.),.4)*ring*pow(far,6.)*1.1*x_code*uW;}
- float vo=uV*pow(C(.5+.5*rings(s)),3.);t+=mix(CYAN,vec3(.9,.95,1.1),.5)*vo*(.35+.7*can+.5*ed)*1.5*uW;
+ if(uV>.0005){float vo=uV*pow(C(.5+.5*rings(s)),3.);t+=mix(CYAN,vec3(.9,.95,1.1),.5)*vo*(.35+.7*can+.5*ed)*1.5*uW;}
  if(!out_){ // ring muscle: fine pleats that show when it pulls
-  float st=.5+.5*sin(s*190.);float fs=fwidth(s*190.);t+=base*st*C(1.6-fs)*S(.45,.7,s)*S(.95,.85,s)*(.05+.22*C(c));}
+  float st=.5+.5*sin(s*190.);float fs=ds*190.;t+=base*st*C(1.6-fs)*S(.45,.7,s)*S(.95,.85,s)*(.05+.22*C(c));}
  else{ // small warts, and light on wet skin
-  vec2 w=vec2(a/TAU*96.,s*30.),id=floor(w);float hh=h(uint(int(mod(id.x,96.))),uint(int(id.y)+3));vec2 f=fract(w)-.5-.3*(vec2(hh,fract(hh*7.3))-.5);float dt=S(.28,.08,length(f))*step(.62,hh)*C(1.5-fwidth(w.y))*S(.1,.3,s)*S(1.,.9,s);t+=mix(base,vec3(1.),.5)*dt*.16*(wrap+.3);al+=dt*.1;
+  vec2 w=vec2(a/TAU*96.,s*30.),id=floor(w);float hh=h(uint(int(mod(id.x,96.))),uint(int(id.y)+3));vec2 f=fract(w)-.5-.3*(vec2(hh,fract(hh*7.3))-.5);float dt=S(.28,.08,length(f))*step(.62,hh)*C(1.5-ds*30.)*S(.1,.3,s)*S(1.,.9,s);t+=mix(base,vec3(1.),.5)*dt*.16*(wrap+.3);al+=dt*.1;
   vec3 H=normalize(L+V);float hh2=C(dot(nn,H)),sp=pow(hh2,90.)*.85;t+=mix(base,vec3(.7,.9,1.),.35)*pow(hh2,14.)*.13*front*step(0.,n.z);vec3 L2=normalize(vec3(.75,-.1,.4));float s2=pow(C(dot(nn,normalize(L2+V))),40.)*.2;t+=vec3(.85,.96,1.)*(sp+s2)*front*step(0.,n.z);al+=sp*.5;}
  // read: each line runs from the tip of one leaf, over the middle, to the tip of the other, and the light goes along it
- if(x_leaf>.01&&out_){float cu=a/TAU*8.,ra=(floor(cu)+.5)/8.*TAU+turn(),sn=sin(ra),li=sn>.65?0.:sn>0.?1.:sn>-.65?2.:3.,ps=cos(ra)>0.?s:-s,cx=abs(fract(cu)-.5+.05*sin(s*13.+floor(cu)*2.)*S(.1,.4,s)),wd=mix(.15,.085,S(.1,.8,s)),fu=fwidth(cu);
+ if(x_leaf>.01&&out_){float cu=a/TAU*8.,ra=(floor(cu)+.5)/8.*TAU+turn(),sn=sin(ra),li=sn>.65?0.:sn>0.?1.:sn>-.65?2.:3.,ps=cos(ra)>0.?s:-s,cx=abs(fract(cu)-.5+.05*sin(s*13.+floor(cu)*2.)*S(.1,.4,s)),wd=mix(.15,.085,S(.1,.8,s)),fu=da*.5;
   float row=S(wd+fu,max(wd-fu,0.),cx)*S(.05,.14,s)*S(.97,.9,s),hd=fract(min(x_scan,3.999))*2.3-1.15,on=1.-S(.45,.55,abs(floor(min(x_scan,3.999))-li)),nr=exp(-pow((ps-hd)*6.5,2.))*on,was=max(on*S(.0,.12,hd-ps),S(li+.98,li+1.,x_scan)*.42)*x_glow;
-  t+=(mix(CYAN,vec3(.8,1.,1.15),.35)*row*(.24+1.5*was)+mix(hue(s*1.4-t_shine*.2),vec3(1.),.55)*nr*x_glow*(row*4.+.7*S(.45,.0,cx)))*x_leaf*uW;al+=(row*(.3+.6*was)+nr*x_glow*row*.5)*x_leaf;}
+  t+=(mix(vec3(.03,.34,.95),vec3(.35,.9,1.15),was)*row*(.3+1.6*was)+mix(hue(s*1.4-t_shine*.2),vec3(1.),.55)*nr*x_glow*(row*4.+.7*S(.45,.0,cx)))*x_leaf*uW;al+=(row*(.75+.5*was)+nr*x_glow*S(.45,.1,cx)*.5)*x_leaf;}
+ // the sign it gives: deep folds between the canals, and a rim that flares at every call
+ if(x_sign>.001&&out_){float fo=pow(.5-.5*cos(a*16.+.5*sin(s*9.+a*3.)),2.5)*S(.22,.5,s)*S(.93,.82,s),w8=.5+.5*cos(a*8.),sg=C(x_sign);t*=1.-.72*fo*sg;t+=vec3(.05,.03,.22)*fo*sg;al+=fo*.55*sg;
+  float rm=S(.8,.9,s)*S(1.01,.97,s),pu=C(x_sign-1.);t+=(mix(vec3(.05,.35,1.1),vec3(.45,.88,1.2),pu)*rm*(.25+1.25*pu)*(.45+.55*w8))*uW;al+=rm*(.5+.3*pu);}
  // combs: rows of small plates that break the light, a wave of them at a time
- if(x_comb>.01&&out_){float cu=a/TAU*8.+.06*sin(s*7.+floor(a/TAU*8.)*1.7),fu=fwidth(cu),cx=abs(fract(cu)-.5),cw=(.026+.022*min(x_comb,2.))*S(1.,.5,abs(s-.52)*2.)+.006,y=s*62.+3.*cx*cx*60.,fy=fwidth(y),pl=mix(.55,S(.46,.2,abs(fract(y)-.5)),C(1.25-fy*1.3));
+ float cu=a/TAU*8.+.06*sin(s*7.+floor(a/TAU*8.)*1.7),fu=fwidth(cu),cx=abs(fract(cu)-.5),y=s*62.+3.*cx*cx*60.,fy=fwidth(y);
+ if(x_comb>.01&&out_){float cw=(.026+.022*min(x_comb,2.))*S(1.,.5,abs(s-.52)*2.)+.006,pl=mix(.55,S(.46,.2,abs(fract(y)-.5)),C(1.25-fy*1.3));
   float w=pow(.5+.5*sin(s*19.-t_shine*TAU+floor(cu)*.7),5.);float m=S(cw+fu*.8,cw-fu*.4,cx)*pl*S(.13,.2,s)*S(.93,.86,s)*x_comb;
   t+=mix(hue(s*2.6-t_shine*.23+nz*1.5+floor(cu)*.13),vec3(1.),.18)*vec3(1.,.95,1.2)*m*(.16+3.1*w)*(.45+.55*wrap)*uW;al+=m*.55;}
  o=vec4(max(mood(t),0.)*(1.+.7*uSpark),al)*front*aa*C(uF)*S(0.,.12,x_bell);}`;
@@ -114,22 +121,27 @@ vec3 thread(mat3 M,float a,float s0,float l,float len,vec4 r,vec3 dn){
  float ph=l*(4.6+2.2*r.y)*x_kink-t_drift*(.55+.2*r.z)+r.w*TAU;p+=M*(w1*sin(ph)+w2*.8*cos(ph*.83+r.x*9.))*.075*wa;
  if(x_coil>.01){float q=l*TAU*(4.+3.*r.y)+r.w*TAU;p=mix(p,p*.55,x_coil)+(M*vec3(cos(q),0.,sin(q))*.034)*x_coil*S(0.,.25,l);}
  p.xy-=vec2(x_lagx,x_lagy)*l*(.35+.65*l)*mix(1.,.55,x_ray);p.xy-=vec2(x_tailx,x_taily)*l*l;
- p.xy+=uP*uNr*.22*l*l;p.y+=uV*.03*sin(l*30.-uT*17.)*l;
+ p.xy+=uP*uNr*.22*l*l;if(uV>.0005)p.y+=uV*.03*sin(l*30.-uT*17.)*l;
+ float hd=C(x_code+x_grasp);if(hd>.01){ // at work: they reach out with their tips turned up, never still, or close under the mouth like the fingers of a hand
+  float gr=C(x_grasp-1.),u=l*PI,j=t_signal*TAU,in_=length(m.xz)*x_bell/len;vec3 busy=M*vec3(sin(j*.7+r.x*40.),.8*sin(j*1.1+r.y*50.),cos(j*.6+r.z*40.))*.05*S(.45,1.,l)*(1.-.6*gr);
+  vec3 op=ax*(.92*l-.62*C(x_grasp)*l)+o*mix(.42,.85,C(x_grasp))*sin(l*1.7)-dn*.3*S(.5,1.05,l)*C(x_code),cl=ax*.86*sin(u*.74)+o*(.24*sin(u)-in_*S(.3,1.,l)*.9);
+  p=mix(p,mix(op,cl,gr)+busy+M*(w1*sin(ph)+w2*cos(ph*.83))*.035*l,hd);p.xy-=vec2(x_lagx,x_lagy)*.35*l*l*hd;}
  vec3 e2=R+p*len;if(x_braid>.01){float th=a+l*6.-t_drift*.35,rd=.085+.03*sin(l*9.+a);vec3 q=at(M,vec3(0.,m.y,0.))+(ax*(1.-.4*l*x_sag)+dn*.4*l*x_sag)*l*len*.95;q+=M*vec3(cos(th),0.,sin(th))*mix(length(m.xz)*x_bell,rd,S(0.,.3,l));e2=mix(e2,q,C(x_braid));}
- if(x_shed>.01)e2+=(o*(.35+.5*r.y)-M[1]*(.1+.4*r.x)+vec3(.25*sin(r.w*40.),.2*sin(r.w*70.),0.)*l)*x_shed;return e2;}
+ if(x_shed>.01)e2+=(o*(.35+.5*r.y)-M[1]*(.1+.4*r.x)+vec3(.25*sin(r.w*40.),.2*sin(r.w*70.),0.)*l)*x_shed;if(x_pile>.01)e2=pile(e2,r.y);return e2;}
 void main(){int q=gl_VertexID/6,k=gl_VertexID%6;float sg=float(q)+(k==2||k==4||k==5?1.:0.),sd=(k==1||k==2||k==4)?1.:-1.;uint id=uint(gl_InstanceID);
  vec4 r=vec4(h(id,1u),h(id,2u),h(id,3u),h(id,4u));float fi=float(id);bool big=gl_InstanceID==0;float a=(fi+.5+.3*(r.x-.5))/36.*TAU+turn();if(big)a=.6+turn();
- float N=x_threads;float on=C(N*36.-mod(fi*13.,36.));float len=x_len*x_bell*(.62+.75*r.y*r.y)*(big?1.75:1.);float l=pow(sg/40.,1.15);
+ float N=x_threads;float on=C(N*36.-mod(fi*13.,36.));float len=x_len*x_bell*(.62+.75*r.y*r.y)*(big?1.75:1.);float l=pow(sg/40.,1.15),hd=C(x_code+x_grasp);len=mix(len,x_len*x_bell*(.88+.24*r.y),hd);
  if(on<.01||len<.02){gl_Position=vec4(3.,3.,0.,1.);return;}
  mat3 M=stand();vec3 dn=down();vec3 p=thread(M,a,.97,l,len,r,dn),p1=thread(M,a,.97,l+.012,len,r,dn);
- vec2 t=p1.xy-p.xy;t/=max(length(t),1e-5);float w=(big?.024:.0125)*(1.-.62*l)*(1.+1.1*S(.055,.012,l)*S(.0,.012,l));float px=1.35/(uS*uSize);float cv=min(1.,w/px);w=max(w,px);
- p.xy+=vec2(-t.y,t.x)*w*sd;vT=vec2(sd,l*len/x_bell);vK=vec4(l,r.w,on*cv*S(1.,.72,l),big?1.:0.);vL=wheel(a,1.+.5*l)*(1.-.35*l)+struck(p.xy)+x_shed*.7;vK.z*=(1.-.85*S(.45,1.,x_shed))*room(p.xy);gl_Position=proj(p);}`;
+ vec2 t=p1.xy-p.xy;t/=max(length(t),1e-5);float w=(big?.024:.0125)*(1.-.62*l)*(1.+1.1*S(.055,.012,l)*S(.0,.012,l));w=mix(w,.036*(1.-.55*l)*(1.+1.5*exp(-pow((l-.955)*20.,2.))),hd);float px=1.35/(uS*uSize);float cv=min(1.,w/px);w=max(w,px);
+ p.xy+=vec2(-t.y,t.x)*w*sd;vT=vec2(sd,l*len/x_bell);vK=vec4(l,r.w,on*cv*S(1.,mix(.72,.985,hd),l),big?1.:hd);vL=(abs(x_wheel)>.0005?wheel(a,1.+.5*l)*(1.-.35*l):0.)+(abs(x_hit)>.0005?struck(p.xy):0.)+x_shed*.7;vK.z*=(1.-.85*S(.45,1.,x_shed))*room(p.xy);gl_Position=proj(p);}`;
 
   const GLOW = BODY + String.raw`in vec2 vT;in vec4 vK;in float vL;out vec4 o;
 void main(){float x=abs(vT.x),l=vK.x,b=vT.y;float body=S(1.,.35,x),core=S(.6,.0,x);
  vec3 c=mix(CYAN,mix(VIO,vec3(.86,.4,.9),.5),S(0.,.5,l)*(.5+.5*vK.y));float bead=.5+.5*sin(b*70.+vK.y*40.);
  float rn=runner(1.+l*2.);vec3 t=c*(.22+.2*core)*(.75+.35*bead)+mix(c,vec3(.8,1.,1.15),.6)*rn*(.4+.8*bead)*body*uW;
- t+=mix(c,vec3(1.,.8,.9),.6)*S(.06,.02,l)*.5*body;float al=(.62+.3*core)*body*(vK.w>.5?1.2:1.);t+=mix(vec3(.12,.45,1.5),vec3(.8,1.,1.3),vL*.4)*vL*(.4+.5*bead)*uW;if(x_code>.01){float q=pow(fract(b*1.6-t_signal*.7+vK.y*7.),7.);t+=vec3(.6,1.,1.1)*q*1.3*x_code*uW;}t*=body;o=vec4(max(mood(t),0.),al)*vK.z*mix(.5,1.,uW)*S(0.,.012,l)*C(uF);}`;
+ t+=mix(c,vec3(1.,.8,.9),.6)*S(.06,.02,l)*.5*body;float al=(.62+.3*core)*body*(vK.w>.5?1.2:1.);t+=mix(vec3(.12,.45,1.5),vec3(.8,1.,1.3),vL*.4)*vL*(.4+.5*bead)*uW;if(x_code>.01){float q=pow(fract(b*1.6-t_signal*.7+vK.y*7.),7.);t+=vec3(.6,1.,1.1)*q*.5*x_code*uW;}
+ float hd=C(x_code+x_grasp);if(hd>.01){float g=fract(l*1.5-t_signal*mix(.75,-.75,C(x_grasp-1.))+vK.y*3.),q=exp(-pow((g-.5)*8.,2.)),tip=S(.89,.95,l),on=.35+.65*S(-.2,.6,sin(t_signal*TAU*1.5+vK.y*25.));t+=(mix(CYAN,vec3(.85,1.,1.1),q*core)*q*1.5+mix(vec3(.1,.7,1.),vec3(1.),core*.6)*tip*on*1.8)*hd*uW;al+=(q*.5+tip*.5)*body*hd;}t*=body;o=vec4(max(mood(t),0.),al)*vK.z*mix(.5,1.,uW)*S(0.,.012,l)*C(uF);}`;
 
   const ARM = BODY + String.raw`out vec3 vN;out vec4 vK;
 // An arm of the mouth: a ribbon with far more edge than middle, so the edge has to ruffle.
@@ -141,20 +153,21 @@ vec3 arm(mat3 M,float i,float l,float w,float len,vec3 dn){
  p.xy-=(vec2(x_lagx,x_lagy)*.4+vec2(x_tailx,x_taily)*.5*l)*l*S(.1,.75,l);
  float tw=a+l*2.6*(1.+.4*sin(i*2.))+.5*sin(t_drift*.31+i);vec3 x=vec3(cos(tw),0.,sin(tw)),y=vec3(-sin(tw),0.,cos(tw));
  float wd=(.105*S(0.,.16,l)*(1.-.72*l)+.02)*x_frill,rf=w*w;float q=l*34.+i*2.+w*1.3-t_drift*.8;
- p+=M*(x*w*wd+y*wd*rf*(.62*sin(q)+.2*sin(q*2.3+1.+w*2.))+vec3(0.,1.,0.)*rf*wd*.4*cos(q*1.1));return root+p*len-0.;}
+ p+=M*(x*w*wd+y*wd*rf*(.62*sin(q)+.2*sin(q*2.3+1.+w*2.))+vec3(0.,1.,0.)*rf*wd*.4*cos(q*1.1));p=root+p*len;if(x_pile>.01)p=pile(p,.25+.6*fract(i*.37)+.1*w);return p;}
 void main(){int q=gl_VertexID/6,k=gl_VertexID%6;ivec2 g=ivec2(q%8,q/8)+ivec2(k==1||k==2||k==4?1:0,k==2||k==4||k==5?1:0);float w=float(g.x)/4.-1.,l=float(g.y)/46.,i=float(gl_InstanceID);
  float len=x_arms*x_bell*(.72+.28*sin(i*2.4+1.));if(len<.02){gl_Position=vec4(3.,3.,0.,1.);return;}
  mat3 M=stand();vec3 dn=down();vec3 p=arm(M,i,l,w,len,dn),a=arm(M,i,l+.006,w,len,dn),b=arm(M,i,l,w+.06,len,dn);vec3 n=cross(a-p,b-p);vN=n/max(length(n),1e-8);vK=vec4(l,w,i,room(p.xy));gl_Position=proj(p);}`;
 
   const ORGAN = BODY + String.raw`out vec3 vN;out vec4 vK;
 // What it carries inside: the stomach under the crown, and eight long pouches on the canals that swing after every beat.
-vec3 organ(mat3 M,int i,float a,float v,vec3 dn){float z=cos(v*PI),r=sin(v*PI);
+vec3 organ(mat3 M,int i,float a,float v,vec3 dn,float b,vec3 m,vec3 q){float z=cos(v*PI),r=sin(v*PI);
  if(i==0){float k=r*(1.+.24*cos(a*4.)*S(.95,.3,v));vec3 p=vec3(cos(a)*k*.17,-x_thick*.115-.13+z*.15-.05*(1.-z),sin(a)*k*.17);p.xz*=1.-.25*S(.5,1.,v);return at(M,p*vec3(x_gut,1.,x_gut));}
- float b=(float(i)-.5)/8.*TAU+turn();vec3 m=skin(b,.40,1.,.05),q=skin(b,.40,1.,.32);vec3 R=at(M,m);vec3 d=normalize(mix(-M[1],dn,.35*x_sag)+M*(q-m)*2.+vec3(0.,1e-4,0.));d.xy-=vec2(x_lagx,x_lagy)*.35;
+ vec3 R=at(M,m);vec3 d=normalize(mix(-M[1],dn,.35*x_sag)+M*(q-m)*2.+vec3(0.,1e-4,0.));d.xy-=vec2(x_lagx,x_lagy)*.35;
  float up=.5-.5*z;vec3 o=M*vec3(cos(b),0.,sin(b)),t=M*vec3(-sin(b),0.,cos(b));float w=(.034+.022*up)*r*(1.+.12*sin(up*19.+a*2.))*x_pouch;return R+(d*up*.23+o*w*cos(a)*.8+t*w*sin(a))*x_bell*(.35+.65*x_pouch);}
 void main(){int q=gl_VertexID/6,k=gl_VertexID%6;ivec2 g=ivec2(q%16,q/16)+ivec2(k==1||k==2||k==4?1:0,k==2||k==4||k==5?1:0);float a=float(g.x)/16.*TAU,v=clamp(float(g.y)/10.,.004,.996);
- mat3 M=stand();vec3 dn=down();vec3 p=organ(M,gl_InstanceID,a,v,dn),pa=organ(M,gl_InstanceID,a+.05,v,dn),pv=organ(M,gl_InstanceID,a,v+.02*(v>.5?-1.:1.),dn);vec3 n=cross(pv-p,pa-p)*(v>.5?-1.:1.);vN=n/max(length(n),1e-9);
- vK=vec4(v,a,float(gl_InstanceID),1.);gl_Position=(gl_InstanceID==0?x_gut:x_pouch)<.02?vec4(3.,3.,0.,1.):proj(p);}`;
+ if((gl_InstanceID==0?x_gut:x_pouch)<.02){gl_Position=vec4(3.,3.,0.,1.);return;}
+ mat3 M=stand();vec3 dn=down();float b=(float(gl_InstanceID)-.5)/8.*TAU+turn();vec3 m=skin(b,.40,1.,.05),u=skin(b,.40,1.,.32);vec3 p=organ(M,gl_InstanceID,a,v,dn,b,m,u),pa=organ(M,gl_InstanceID,a+.05,v,dn,b,m,u),pv=organ(M,gl_InstanceID,a,v+.02*(v>.5?-1.:1.),dn,b,m,u);vec3 n=cross(pv-p,pa-p)*(v>.5?-1.:1.);vN=n/max(length(n),1e-9);
+ vK=vec4(v,a,float(gl_InstanceID),1.);gl_Position=proj(p);}`;
 
   const FLESH = BODY + String.raw`in vec3 vN;in vec4 vK;out vec4 o;
 void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)+1e-4));vec3 L=lamp();if(n.z<0.)discard;float wr=C(.4+.6*dot(n,L)),ed=pow(max(1.-nz,0.),2.),v=vK.x;bool gut=vK.z<.5;
@@ -207,8 +220,9 @@ void main(){float x=abs(vT.x),l=vT.y,b=S(1.,.4,x);float k=vK.x;float rn=exp(-pow
   const WATER = BODY + String.raw`out vec4 vC;out float vS;
 // What the water shows: snow drifting past, and the ring each beat leaves behind, rolling as it sinks.
 void main(){uint id=uint(gl_VertexID);int cls=gl_VertexID%20,nth=gl_VertexID/20;float a=h(id,1u),b=h(id,2u),c=h(id,3u),d=h(id,4u);vec3 p;float al;vec3 col=uCol;mat3 M=stand();float sz=1.;
+ if(cls>12&&x_spark<=.01){gl_Position=vec4(3.,3.,0.,1.);gl_PointSize=1.;return;}
  if(cls==0){float f=fract(b-uT*.012*(.5+d));p=vec3((a-.5)*2.7+.08*sin(uT*.3+c*30.),1.45-2.7*f,(c-.5)*1.6);p.xy-=vec2(x_lagx,x_lagy)*.2*(c-.5);float r=length(p.xy/vec2(1.3,1.4));al=S(1.,.7,r)*sin(f*PI)*(.10+.22*S(.7,1.,sin(uT*(.5+d)+d*40.)))*x_snow;col=mix(CYAN,vec3(1.),.5);sz=.7+.8*d;}
- else if(cls<13){int k=cls%2;float ag=fract((t_beat-.16-float(k))*.5);float n=fract(a*7.7+b);float R=mix(.44,.80,sqrt(ag))*x_span*.72,r=(.035+.085*ag)*(.55+.45*d),th=b*TAU,q=c*TAU-ag*13.*(1.2-d*.6);vec3 e=vec3(cos(th),0.,sin(th));vec3 l=e*(R+r*cos(q))+vec3(0.,-x_span*.62-.75*ag-r*sin(q),0.);p=at(M,l*(1.));p-=(M[1])*.0;p.xy-=vec2(x_lagx,x_lagy)*ag*.6;al=S(0.,.05,ag)*S(.8,.12,ag)*x_wake*.42*(.35+.65*a);col=mix(CYAN,vec3(.8,.95,1.1),.45);sz=.75;}
+ else if(cls<13){if(x_wake<.002){gl_Position=vec4(3.,3.,0.,1.);gl_PointSize=1.;return;}int k=cls%2;float ag=fract((t_beat-.16-float(k))*.5);float n=fract(a*7.7+b);float R=mix(.44,.80,sqrt(ag))*x_span*.72,r=(.035+.085*ag)*(.55+.45*d),th=b*TAU,q=c*TAU-ag*13.*(1.2-d*.6);vec3 e=vec3(cos(th),0.,sin(th));vec3 l=e*(R+r*cos(q))+vec3(0.,-x_span*.62-.75*ag-r*sin(q),0.);p=at(M,l*(1.));p-=(M[1])*.0;p.xy-=vec2(x_lagx,x_lagy)*ag*.6;al=S(0.,.05,ag)*S(.8,.12,ag)*x_wake*.42*(.35+.65*a);col=mix(CYAN,vec3(.8,.95,1.1),.45);sz=.75;}
  else if(x_spark>.01){ // sparks thrown off: from the margin outward, falling behind it
   float t0=fract(a+t_drift*.21),th=b*TAU;vec3 m=at(M,skin(th,.98,.5,0.));vec3 v=normalize(M*vec3(cos(th),.25-.8*c,sin(th))+vec3(0.,1e-3,0.));p=m+v*(1.-exp(-t0*3.))*(.25+.55*d)*x_burst+vec3(.03*sin(t0*9.+a*50.),-.14*t0*t0,0.);al=1.5*x_spark*S(0.,.06,t0)*pow(1.-t0,1.6)*(.4+.6*sin(t_drift*3.+a*90.));col=mix(hue(a*.35+.5+x_warm*.35),vec3(1.),.35);sz=1.3+1.3*step(.85,d);}
  if(al<.004){gl_Position=vec4(3.,3.,0.,1.);gl_PointSize=1.;return;}
@@ -273,8 +287,8 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
 
     // The threads wind into one cord under a closed lantern, and light climbs the cord into it.
     think: (t) => ({ think: 0.8, crown: 1.35, wall: 0.95, lip: 0.25, braid: 1, rev: 1, run: 2.1, beat: 0.4, amp: 0.12, len: 1.45, arms: 0.2, frill: 0.5, pouch: 0.5, gut: 1.25, spin: 0.9, drift: 1.6, comb: 0.1, wake: 0, y: 0.14 + 0.03 * wave(t, 0.13), lean: 0.05 * wave(t, 0.1), tip: 0.05, milk: 1.3, track: 0, wander: 0.2 }),
-    // One: signals run down the bell and out along every thread, and it beats steadily.
-    "work-1": (t) => ({ code: 1, signal: 1.5, beat: 0.62, amp: 0.7, run: 0.5, crown: 1.0, wall: 0.36, span: 1.4, tip: 0.5, lean: 0.12 * wave(t, 0.155), spin: 0.8, flare: 0.75, comb: 0, y: 0.05, track: 0.1, wander: 0.1 }),
+    // One: beads of light run down its tentacles to the tips, and the tips are never still.
+    "work-1": (t) => ({ code: 1, signal: 1.1, beat: 0.62, amp: 0.55, run: 0.5, crown: 1.1, wall: 0.16, span: 1.3, bell: 0.84, hang: 1.9, tip: 0.3, lean: 0.12 * wave(t, 0.155), spin: 0.5, arms: 0.6, threads: 0.34, len: 1.3, comb: 0, y: 0.12, track: 0.1, wander: 0.1 }),
     // Two: a second bell has grown on the same stem, and the two of them beat in turn.
     "work-2": (t) => ({ stack: 1, brood: 1, gap: 1.3, small: 1.3, size: 1.06, bell: 0.66, crown: 1.1, wall: 0.24, span: 1.36, len: 0.3, threads: 0.6, flare: 0.5, arms: 0, pouch: 0.6, gut: 0.9, beat: 0.8, amp: 0.8, hang: 1.7, y: 0.3, tip: 0.12, lean: 0.12 * wave(t, 0.17), spin: 0.8, comb: 0, wake: 0, track: 0, wander: 0.1 }),
     // Three and more: a whole colony on one stem, every bell of it at work.
@@ -287,10 +301,10 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
     error: (t) => { const s = 0.5 + 0.5 * Math.sign(Math.sin(t * 9.1) + Math.sin(t * 5.3) + 0.5); return { alarm: 1, asx: 0.62 + 0.08 * wave(t, 1.9), asy: -0.3, crown: 1.1, wall: 0.2, lip: -0.9, fold: 0.7, amp: 0.3, beat: 0.9 + 0.7 * wave(t, 0.7), run: 0.5 + 1.2 * s, light: 0.62 + 0.3 * s, lean: 0.62, tip: -0.22, len: 1.05, kink: 2.4, wavy: 1.9, flare: 0.1, sag: 0.8, y: -0.18, comb: 0, spin: 0.03, x: 0.02 * wave(t, 6.1) * beat(t, 0.9), wake: 0, track: 0.1, wander: 0 }; },
     // Done: it turns its face to you and opens like a flower, and light bursts out along every row.
     attention: (t) => { const k = ease(t, 1.1); return { ...mixTo(DISC, k), tip: 0.1 + 1.4 * k, hang: 1 - k, petal: 0.32 * k, span: 1.32 - 0.22 * k, y: 0.05 * k, ray: k, flare: 0.3, sag: 0.35 - 0.3 * k, len: 1.3 - 0.75 * k, amp: 0.45, beat: 0.62, comb: 1.5 * k, shine: 1.2, run: 1.5, spark: 1.2 * k, warm: 1, spin: 0.35, wavy: 1, size: 0.97 + 0.04 * beat(t, 1 / 0.62), wake: 0, wander: 0, track: 0.2 }; },
-    // It calls: the blue wheel of alarm goes round in the bell and down the threads, twice and a rest.
-    notification: (t) => { const u = t % 2.4; const k = hump(u, 0, 0.18, 0.7) + hump(u, 0.7, 0.88, 1.7); return { ...DISC, crown: 0.62 - 0.2 * k, wall: 0.28 - 0.22 * k, lip: -0.1 - 0.6 * k, span: 1.3, wheel: 0.4 + 1.0 * k, pin: 1.0, milk: 1.7, tip: 1.12, lean: 0.16 * wave(t, 1 / 2.4), hang: 0.12, flare: 0.75, ray: 0.92, sag: 0.15, len: 0.72, y: 0.12 + 0.09 * k, size: 0.98 + 0.08 * k, amp: 0.12, beat: 1 / 1.2, run: 0.15, comb: 0, spin: 0.1, wake: 0, track: 0.8, wander: 0 }; },
-    // A sheet as wide as the room opens, closes on what drifts there like a bag, squeezes, and opens again.
-    sweep: (t) => { const u = t % 4.4; const k = hold(u, 0.9, 1.9, 3.1, 4.3); return { ...BARE, gut: 0.55, span: 1.95 - 0.12 * k, crown: 1.0 + 0.32 * k, wall: 0.25 + 1.0 * k, lip: -0.2 + 1.5 * k, thick: 0.12, net: 1, milk: 1.5, peri: 0.015 + 0.075 * k, push: 0.9, puff: 1.6, lap: 0.4, fold: 0.6 * k, amp: 0, wake: 0, comb: 0, bell: 0.98, spark: 1.6 * (1 - k), burst: -0.75, run: 1.6 * k, beat: 0.8, tip: -0.42 + 0.3 * k, lean: 0.16 * wave(t, 1 / 4.4), hang: 0.35, spin: 0.15, snow: 2.2, track: 0, wander: 0 }; },
+    // It calls: its rim beats like a signal, twice and a rest, and a soft wheel of light goes round over deep folds.
+    notification: (t) => { const u = t % 2.4; const k = hump(u, 0, 0.18, 0.7) + hump(u, 0.7, 0.88, 1.7); return { ...DISC, crown: 0.72 - 0.22 * k, wall: 0.34 - 0.28 * k, lip: -0.1 - 0.7 * k, span: 1.3, fold: 0.1, petal: 0.12, sign: 1 + k, wheel: 0.16 + 0.62 * k, pin: 1.0, milk: 1.2, tip: 1.05, lean: 0.16 * wave(t, 1 / 2.4), hang: 0.12, flare: 0.75, ray: 0.92, sag: 0.15, len: 0.72, y: 0.12 + 0.09 * k, size: 0.96 + 0.06 * k, amp: 0.12, beat: 1 / 1.2, run: 0.15, comb: 0, spin: 0.1, wake: 0, track: 0.8, wander: 0 }; },
+    // Its arms reach out wide into what drifts there, close on it like a hand, and carry it up under the netted bell.
+    sweep: (t) => { const u = t % 4.4; const k = hold(u, 0.9, 1.9, 3.1, 4.3); return { ...BARE, gut: 0.7 + 0.35 * k, span: 1.5 - 0.1 * k, crown: 1.0 + 0.15 * k, wall: 0.1 + 0.4 * k, lip: -0.3 + 0.5 * k, thick: 0.3, net: 1, milk: 1.3, puff: 1.6, lap: 0.6, bell: 0.76, amp: 0, wake: 0, comb: 0, threads: 0.4, len: 0.98 + 0.24 * k, grasp: 1 + k, signal: 0.8, spark: 1.4 * (1 - k), burst: -0.75, run: 1.4 * k, beat: 0.8, tip: 0.1, lean: 0.18 * wave(t, 1 / 4.4), hang: 1.7, y: 0.22 - 0.04 * k, spin: 0.35, snow: 2.2, track: 0, wander: 0 }; },
     // It broods: the young hang from the canals under a tall bell, and it swims heavily for them.
     carry: (t) => ({ nest: 1, brood: 8, small: 1.75, nestlen: 1.7, crown: 1.38, wall: 0.36, lip: -0.1, span: 1.62, thick: 0.75, threads: 0.55, flare: 0.5, len: 0.62, arms: 0, pouch: 0, gut: 0.8, beat: 0.42, amp: 0.55, comb: 0, tip: -0.12, lean: 0.07 * wave(t, 0.21), y: -0.1, hang: 0.7, spin: 0.35, light: 1.05, track: 0.1, wander: 0.2 }),
 
@@ -298,8 +312,8 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
     yawn: (t) => { const k = hold(t, 0.1, 1.25, 1.75, 2.7); const s = hump(t, 2, 2.3, 2.9); return { crown: 1.15 - 0.25 * k, wall: 0.42 - 1.15 * k, lip: -0.15 - 1.5 * k, span: 1.32 + 0.16 * k, amp: 0.1, tight: 0.35 * s, x: 0.012 * wave(t, 9) * s, len: 1.3 + 0.2 * k, flare: 0.3 + 0.5 * k, tip: 0.1 - 0.5 * k, y: 0.08 * k, light: 1 - 0.25 * ease(t, 2.8), run: 0.3, beat: 0.15, lean: -0.1 * k, comb: 0, track: 0, wander: 0 }; },
     // Half shut, it tips over a little at a time, and rights itself with one weak beat.
     doze: (t) => { const u = (t % 6) / 6; const tip = smooth(0.1, 0.78, u) * (1 - smooth(0.82, 0.95, u)); return { crown: 1.05, wall: 0.5, lip: -0.7, span: 1.36, amp: 0, tight: 0.4 * hump(u, 0.78, 0.84, 1), lean: 0.6 * tip, y: -0.52 - 0.05 * tip, len: 0.62, arms: 0.45, flare: 1.7, ray: 0.35, sag: 0.3, wavy: 1.2, light: 0.66, run: 0.5 * hump(u, 0.7, 0.8, 0.98), beat: 0.17, drift: 0.5, spin: 0.08, comb: 0, wake: 0, rate: 0.8, track: 0.05, wander: 0 }; },
-    // The air goes out of it: it crumples, rolls over, and comes down on its crown.
-    collapse: (t) => { const k = ease(t, 1.25); return { ...SLEEP(k), fold: 0.45 * hump(t, 0, 0.45, 1.3), tight: 0.55 * hump(t, 0, 0.35, 1), lean: 0.55 * hump(t, 0.05, 0.6, 1.4), light: 0.95 - 0.4 * k, rate: 1, amp: 0 }; },
+    // It gives way softly: it sinks, the bell folds down over its own arms, and then it rolls onto its back.
+    collapse: (t) => { const k = ease(t, 0.8); const r = smooth(1.05, 2.1, t); const heap = { crown: 1.15 - 0.2 * k, wall: 0.42 + 0.1 * k, lip: -0.15 - 0.75 * k, span: 1.32 - 0.26 * k, fold: 0.85 * k, tip: 0.1 + 0.25 * k, threads: 1 - 0.5 * k, hang: 1 - 0.7 * k, arms: 0.95, frill: 1 + 0.15 * k, len: 1.3 - 0.6 * k, flare: 0.3 + 0.3 * k, sag: 0.35 + 0.3 * k, wavy: 1 + 0.6 * k, lean: 0.16 * k, ray: 0.15 * k, comb: 0.2 * (1 - k), coil: 0, drift: 1 - 0.4 * k, spin: 0.25 - 0.2 * k, wake: 0, track: 0, wander: 0 }; const end = SLEEP(1); return { ...Object.fromEntries(Object.keys(heap).map((key) => [key, heap[key] + ((key in end ? end[key] : 0) - heap[key]) * r])), y: -0.63 * k + 0.2 * smooth(1.05, 1.55, t) - 0.43 * smooth(1.6, 2.4, t), pile: k * (1 - r), light: 0.95 - 0.4 * ease(t, 1.4), run: 0.6 * (1 - k), rate: 1, amp: 0.4 * (1 - k) }; },
     // It lies on its back on the ground like a dish, arms up, and once in a long while it breathes.
     sleep: (t) => ({ ...SLEEP(1), light: 0.58 + 0.07 * wave(t, 0.085), amp: 0.2, beat: 0.11, run: 0.4, rate: 0.75, lean: 0.03 * wave(t, 0.05) }),
     // Light climbs from the last end of the threads, the body turns over after it, and the first beat shakes it out.
@@ -372,7 +386,7 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
 
   const stages = Object.fromEntries(Object.entries(plain).map(([name, fn]) => [name, inWater(fn)]));
 
-  const STILL = { perch: 1, "poke-left": 0.24, "poke-right": 0.24, wave: 0.36, double: 0.68, jump: 0.4, "mini-enter": 0.5, "mini-enter-sleep": 1.2, wake: 0.66, yawn: 1.5, collapse: 0.55, annoyed: 0.85, flourish: 3, survey: 3.2, settle: 4, sweep: 2.2, notification: 0.95, attention: 2.6, remember: 3.5, fall: 0.8, roam: 0.9, walk: 1.1, run: 0.8 };
+  const STILL = { perch: 1, "poke-left": 0.24, "poke-right": 0.24, wave: 0.36, double: 0.68, jump: 0.4, "mini-enter": 0.5, "mini-enter-sleep": 1.2, wake: 0.66, yawn: 1.5, collapse: 1, annoyed: 0.85, flourish: 3, survey: 3.2, settle: 4, sweep: 1.45, notification: 0.95, attention: 2.6, remember: 3.5, fall: 0.8, roam: 0.9, walk: 1.1, run: 0.8 };
 
   const def = {
     id: "medusa",
@@ -402,7 +416,6 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
       oval: { rest: 0, hz: 2.4, damping: 0.6 },
       fold: { rest: 0, hz: 2.5 },
       lap: { rest: 1, hz: 3 },
-      peri: { rest: 0, hz: 2 },
       lean: { rest: 0, hz: 1.7, damping: 0.75 },
       tip: { rest: 0.1, hz: 1.5, damping: 0.8 },
       spin: { rest: 0.25, hz: 1.6, damping: 1, flow: true },
@@ -427,7 +440,6 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
       tailx: { rest: 0, hz: 0.62, damping: 0.32 },
       taily: { rest: 0, hz: 0.7, damping: 0.4 },
       shine: { rest: 0.35, hz: 3, damping: 1, flow: true },
-      push: { rest: 0.5, hz: 2, damping: 1, flow: true },
       gut: { rest: 1, hz: 2 },
       pouch: { rest: 1, hz: 2 },
       puff: { rest: 1, hz: 2 },
@@ -457,6 +469,9 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
       braid: { rest: 0, hz: 1.5, damping: 0.85 },
       shed: { rest: 0, hz: 3 },
       leaf: { rest: 0, hz: 1.8, damping: 0.9 },
+      grasp: { rest: 0, hz: 1.8, damping: 0.85 },
+      pile: { rest: 0, hz: 2.6 },
+      sign: { rest: 0, hz: 4 },
       pull: { rest: 0, hz: 2.2, damping: 0.6 },
       scan: { rest: 0, hz: 9, damping: 1 },
       follow: { rest: 0, hz: 0.75, damping: 0.45 },

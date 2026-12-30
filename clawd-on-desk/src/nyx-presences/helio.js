@@ -56,10 +56,11 @@ void main(){
  o=vec4(0);vec2 v=u;float W=mix(.1,1.,uW),px=1.2/(uS*max(uSize,.1));{vec2 s=abs(toView(v));if(max(s.x,s.y)>1.9)return;}
  Edge E=outline(v);vec2 p=E.p,d=E.d;float r=E.r,an=E.an,R=E.R,Rl=E.Rl,mir=E.mir,ex=max(r-Rl,0.),A=0.,alive=1.-sat(x_dwarf*1.2);vec3 c=vec3(0);
  vec3 inner=hotly(mix(vec3(1.45,.72,.2),vec3(1.2,.22,.04),sat(x_cool))),outer=hotly(mix(vec3(1.,.27,.03),vec3(.7,.06,.01),sat(x_cool)));
+ if(mir<5.&&r<Rl-px&&uF>=.99){o=vec4(0.,0.,0.,1.);return;} // under the body nothing of this is seen
  // the corona: rays that lean toward what it attends to and are blown back when it travels
- float cor=max(x_cor,0.);
+ float cor=max(x_cor,0.),fine=.5,hair=.5;
  if(r<1.62&&r>Rl*.96&&cor+x_wings+abs(x_comet)>.01){vec2 wi=windward();float go=min(length(uVel)*.5,1.4),dn=dot(d,-wi);
-  float st=fb(vec3(d*2.3,r*1.2-t_wind*.13)),fine=ns(vec3(d*17.,r*1.6-t_wind*.3)),hair=ns(vec3(d*44.,r*2.-t_wind*.35));
+  float st=fb(vec3(d*2.3,r*1.2-t_wind*.13));fine=ns(vec3(d*17.,r*1.6-t_wind*.3));hair=ns(vec3(d*44.,r*2.-t_wind*.35));
   float reach=(.12+1.25*st*st)*(1.+.7*dot(d,uP)*alive)*(1.+go*(1.6*pow(max(dn,0.),3.)-.45*max(-dn,0.)))*(1.+.35*uE);
   float k=exp(-ex*4.6/max(reach,.05));vec3 l=mix(outer,inner,exp(-ex*8.))*k*(.5+.5*fine+.3*hair)*.85+inner*exp(-ex*24.)*.22;c+=l*cor*mix(.22,1.,alive)*S(1.6,1.1,r);
   if(x_wings>.01){float fl=.16*sin(uT*1.1)-.06;float h1=helm(p,normalize(vec2(1.,fl)),R,1.05,.36)+helm(p,normalize(vec2(-1.,fl)),R,1.05,.36);c+=mix(outer,inner,.35*h1)*h1*.8*x_wings;
@@ -78,8 +79,10 @@ void main(){
  // what it threw off: oxygen inside in teal, hydrogen outside in red, and knots with tails that point away
  if(x_neb>.01&&r<1.62){float N=max(x_nebR,.05),z=r/N;float n1=fb(vec3(d*2.7,x_nebR*.8)),kn=ns(vec3(d*15.,r*1.4)),k2=ns(vec3(d*34.,r*2.6+3.));float sh=z*(1.17-.34*n1);float ri=exp(-pow((sh-.98)/.13,2.)),in1=exp(-pow((sh-.72)/.2,2.));float fil=S(.1,.0,abs(fb(vec3(p*4.6/max(x_nebR,.3),7.))-.5)),comb=.12+1.5*kn*kn+.9*k2*k2+.55*fil*kn;
   vec3 n=vec3(.05,.5,.56)*in1*comb+vec3(1.15,.24,.1)*(ri*1.3+.35*exp(-pow((sh-1.16)/.1,2.)))*comb+vec3(1.3,.85,.4)*exp(-pow((sh-.98)/.025,2.))*.5*comb+vec3(.1,.22,.5)*exp(-z*z*2.)*.4;c+=n*x_neb*S(1.6,1.25,r);}
+ // the middle has fallen in: its shell hangs there in pieces, light comes out between them, and it comes down after
+ if(x_shell>.01){float n=ns(vec3(d*6.,3.))*.6+fine*.4,Q=x_shellR*.6*(1.+.22*(n-.5)),z=r-Q,g=S(.6,.3,n);c+=(mix(outer,inner,.7*n)*(z<0.?exp(z*15.):exp(-z*42.))*S(.33,.62,n)*2.3+inner*(.12+g)*exp(-abs(z)*3.4)*(z>0.?.8:.4)*(.2+hair)*S(1.6,1.,r))*x_shell;}
  // two beams, for as long as it is a pulsar
- if(x_beam>.01){float ph=t_sweep,ti=.55;vec3 ax=vec3(sin(ti)*cos(ph),cos(ti),sin(ti)*sin(ph));vec2 a2=ax.xy;float la=length(a2);a2/=max(la,1e-3);float l=dot(p,a2),y=dot(p,vec2(-a2.y,a2.x));float w=.018+.12*abs(l);float f=exp(-pow(y/w,2.))*exp(-abs(l)*.8)*(.6+.4*ns(vec3(y/w*3.,abs(l)*5.-t_wind*4.,1.)));float to=(l>0.?ax.z:-ax.z);c+=mix(vec3(.7,.8,1.3),vec3(1.8,1.7,1.5),exp(-pow(y/w*2.,2.)))*f*(1.+.9*to)*x_beam*S(1.6,1.1,r);}
+ if(x_beam>.01){float ph=t_sweep,ti=.95;vec3 ax=vec3(sin(ti)*cos(ph),cos(ti),sin(ti)*sin(ph));vec2 a2=ax.xy;float la=length(a2);a2/=max(la,1e-3);float l=dot(p,a2),y=dot(p,vec2(-a2.y,a2.x));float w=.018+.12*abs(l);float f=exp(-pow(y/w,2.))*exp(-abs(l)*.8)*(.6+.4*ns(vec3(y/w*3.,abs(l)*5.-t_wind*4.,1.)));float to=(l>0.?ax.z:-ax.z);c+=mix(vec3(.7,.8,1.3),vec3(1.8,1.7,1.5),exp(-pow(y/w*2.,2.)))*f*(1.+.9*to)*x_beam*S(1.6,1.1,r);}
  // the bulb of a mass ejection, faint: a bright front, a dark hollow (its threads are drawn by the loops)
  if(x_cme>.01){float ca=cos(x_cmeD),sa=sin(x_cmeD);vec2 q=vec2(p.x*ca-p.y*sa,p.x*sa+p.y*ca);float H=.1+.98*x_cmeA,s=(q.y-R*.85)/H;if(s>0.&&s<1.3){float w=H*.56*pow(s,.75)*sqrt(max(1.02-s,0.))*1.5+.004;float e=abs(q.x)/w,f=s>1.02?0.:exp(-pow((e-1.)/.16,2.))*S(.1,.8,s);float top=exp(-pow((length(vec2(q.x*.8,q.y-R*.85-H*.55))-H*.47)/.03,2.))*S(.35,.9,s);c+=(outer*f*.5+inner*top*.75)*x_cme*(.5+.8*ns(vec3(q*9.,t_wind)));}}
  if(x_ana>.01)c+=bead(p,false);
@@ -88,18 +91,20 @@ void main(){
   c+=(inner*exp(-y*y*2600.)*1.5+outer*exp(-abs(y)*15.)*.55)*exp(-ax*ax*1.5)*S(1.45,1.,ax)*x_set;}
   if(x_pals>.01){vec4 k=vec4(c,A);float bt;if(pal(0).z<0.)k.rgb+=streamAt(v,bt)*mix(outer,inner,.5);moons(v,false,px,k);c=k.rgb;A=k.a;}
  // spicules: a burning prairie along the edge
- if(ex>0.&&ex<.16&&x_spic>.01&&alive>.01&&mir<5.){float hgt=0.,f=0.;for(int i=0;i<2;i++){float sl=(i==0?1.:-1.)*ex*2.2;vec2 e=vec2(cos(an+sl),sin(an+sl));float n=ns(vec3(e*(i==0?58.:33.),t_boil*.55+float(i)*9.));float H=(.012+.085*n*n)*x_spic*(i==0?1.:1.35);f+=S(H,H*.25,ex)*(.35+.75*n);}
+ if(ex>0.&&ex<.16&&x_spic>.01&&alive>.01&&mir<5.){float f=0.;for(int i=0;i<2;i++){float sl=(i==0?1.:-1.)*ex*2.2;vec2 e=vec2(cos(an+sl),sin(an+sl));float n=ns(vec3(e*(i==0?58.:33.),t_boil*.55+float(i)*9.));float H=(.012+.085*n*n)*x_spic*(i==0?1.:1.35);f+=S(H,H*.25,ex)*(.35+.75*n);}
   c+=hotly(mix(vec3(1.15,.2,.03),vec3(1.4,.6,.14),exp(-ex*40.)))*f*.95*alive;}
  float cv=mir<5.?S(px,-px,r-Rl):0.;c*=1.-cv;A=mix(A,1.,cv); // the body itself is laid over this
- c*=W;float n=ns(vec3(u*7.,1.))*.7+ns(vec3(u*23.,4.))*.3,f=uF*1.35-.15,m=S(n-.06,n+.06,f);o=vec4(max(c,0.)*m,A*m);
+ c*=W;float m=1.;if(uF<.99){float n=ns(vec3(u*7.,1.))*.7+ns(vec3(u*23.,4.))*.3,f=uF*1.35-.15;m=S(n-.06,n+.06,f);}o=vec4(max(c,0.)*m,A*m);
 }
 `;
 
   // The body, laid into that place. A layer of its own: its regions are worked out once a frame and not at every pixel.
-  const DISC = SHARED + String.raw`out vec2 u;flat out vec4 vA[6];flat out vec4 vB[6];flat out mat3 vF;
-void main(){int c=gl_VertexID;vec2 e=vec2(c==1||c==2||c==4?1.:0.,c==2||c==4||c==5?1.:0.)*2.-1.;u=mid()+e*rad()*1.14;for(int i=0;i<6;i++){vec3 a,b;float big,g=region(i,a,b,big);vA[i]=vec4(a,g);vB[i]=vec4(b,big);}vF=frame();gl_Position=vec4((uC+toView(u)*uS)/uR*2.-1.,0.,1.);}
+  const DISC = SHARED + String.raw`out vec2 u;flat out vec4 vA[6];flat out vec4 vB[6];flat out mat3 vF;flat out float vL[6];
+void main(){int c=gl_VertexID;vec2 e=vec2(c==1||c==2||c==4?1.:0.,c==2||c==4||c==5?1.:0.)*2.-1.;u=mid()+e*rad()*1.14;for(int i=0;i<6;i++){vec3 a,b;float big,g=region(i,a,b,big);vA[i]=vec4(a,g);vB[i]=vec4(b,big);}vF=frame();
+ // asleep only the one spot that lies foremost is left, and never two side by side
+ if(x_spot<2.9){for(int i=0;i<6;i++)vL[i]=1.;}else{float k1=0.,k2=0.;for(int i=0;i<6;i++){float k=vA[i].w*vB[i].w*S(-.1,.7,(vF*vA[i].xyz).z);vL[i]=k;k2=max(k2,min(k,k1));k1=max(k1,k);}for(int i=0;i<6;i++)vL[i]=mix(1.,vL[i]<k1?0.:1.35*S(.0,.3,(k1-k2)/max(k1,.01)),S(2.9,3.4,x_spot));}gl_Position=vec4((uC+toView(u)*uS)/uR*2.-1.,0.,1.);}
 `;
-  const SURFACE = SHARED + String.raw`in vec2 u;flat in vec4 vA[6];flat in vec4 vB[6];flat in mat3 vF;out vec4 o;
+  const SURFACE = SHARED + String.raw`in vec2 u;flat in vec4 vA[6];flat in vec4 vB[6];flat in mat3 vF;flat in float vL[6];out vec4 o;
 vec3 h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)+.013);p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
 // Convection cells cut through by the surface: how far to the middle of the nearest, how far to its edge, and which it is.
 vec3 cells(vec3 x,float t){vec3 i=floor(x-.5),f=x-i;float a=9.,b=9.,w=0.;for(int k=0;k<8;k++){vec3 g=vec3(float(k&1),float((k>>1)&1),float(k>>2));vec3 q=h3(i+g+50.);vec3 d=g+.5+.31*sin(t*(.7+.6*q.zxy)+q*TAU)-f;float l=dot(d,d);if(l<a){b=a;a=l;w=q.x+q.y;}else b=min(b,l);}a=sqrt(a);return vec3(a,sqrt(b)-a,fract(w));}
@@ -115,11 +120,11 @@ vec3 surface(vec3 n,vec3 q){const float grain=9.;
  float dw=sat((x_dwarf*1.85-.3-.62*(1.-dot(n,normalize(vec3(.55,.5,.67))))+(net-.5)*.16+(ns(q*13.)-.5)*.22)*5.);
  bool crust=dw>.5;float fz=ns(q*grain*1.9+3.);vec3 g=cells(crust?q*3.6+wv*1.3:(q+wv*.12)*grain+(fz-.5)*.4,crust?1.7:t_boil);
  float lane=S(.0,.34,g.y+.1*(fz-.5)),bump=lane*(1.12-.62*g.x)*(.62+.55*g.z);
- float th0=ns(q*6.3+wv*4.2+vec3(0.,t_boil*.07,0.)),thr=S(.11,.0,abs(th0-.5));
+ float thr=S(.11,.0,abs(ns(q*6.3+wv*4.2+vec3(0.,t_boil*.07,0.))-.5));
  float t=.17+.3*bump+.36*S(.48,.8,net*.6+low*.5)-.12*S(.5,.2,low)+.2*thr*S(.3,.7,net)+x_heat*.35;
  {float v=ns(q*31.+t_boil*.3);t+=(v-.5)*.15;}
  // filaments: cool gas lying over the line where the field turns over
- float fi=ns(q*1.55+wv*.55+5.)-.5,fl=S(.52,.66,ns(q*1.2+21.))*(1.-dw);float fd=abs(fi)+.045*(ns(q*19.+wv*3.)-.5);t-=.4*S(.042,.012,fd)*fl;t+=.12*S(.1,.05,fd)*fl;
+ float fl=S(.52,.66,ns(q*1.2+21.))*(1.-dw);float fd=abs(ns(q*1.55+wv*.55+5.)-.5)+.045*(ns(q*19.+wv*3.)-.5);t-=.4*S(.042,.012,fd)*fl;t+=.12*S(.1,.05,fd)*fl;
  
  if(dw<.99){ // which of the six regions this place belongs to; only that one is drawn
   vec3 ra=vec3(0),rb=vec3(0);float bg=0.,rg=0.,n1=0.,n2=0.,ri=0.;for(int i=0;i<6;i++){vec3 a=vA[i].xyz,b=vB[i].xyz;float big=vB[i].w,gr=vA[i].w;vec3 m=(a+b)*.5,z=q-m;float s2=dot(a-b,a-b)*.25,ne=exp(-dot(z,z)/(s2*2.6+.012))*gr;if(ne>n1){n2=n1;n1=ne;ra=a;rb=b;bg=big;rg=gr;ri=float(i);}else n2=max(n2,ne);}
@@ -127,7 +132,7 @@ vec3 surface(vec3 n,vec3 q){const float grain=9.;
    // threads that run from one pole to the other: circles through both
    float th=ns(vec3(cos(ps),sin(ps),ri)*vec3(8.,8.,3.)+vec3(0.,0.,(length(d1)-length(d2))*3.));t+=(n1-n2*.5)*(.1+.95*th*th)*.8;
    // one spot that leads, and a swarm of pores behind it
-   float wob=1.+.6*(ns(vec3(z*24.+9.,ri))-.5),s=9.;vec2 w=vec2(1,0);for(int j=0;j<4;j++){vec2 d=j==0?d1:d1+(j==1?vec2(.105,.02):j==2?vec2(.155,-.035):vec2(.2,.03))*bg;float sz=(j==0?.07:j==1?.045:j==2?.028:.02)*bg*rg*max(x_spot,0.)*wob*mix(.62,1.,sat(x_loops+x_snap)),l=length(d)+1e-4;if(sz>.008&&l/sz<s){s=l/sz;w=d/l;}}
+   float wob=1.+.6*(ns(vec3(z*24.+9.,ri))-.5),s=9.;vec2 w=vec2(1,0);for(int j=0;j<4;j++){vec2 d=j==0?d1:d1+(j==1?vec2(.105,.02):j==2?vec2(.155,-.035):vec2(.2,.03))*bg;float sz=(j==0?.07:j==1?.045:j==2?.028:.02)*bg*rg*max(x_spot,0.)*wob*vL[int(ri)]*mix(.62,1.,sat(x_loops+x_snap)),l=length(d)+1e-4;if(sz>.008&&l/sz<s){s=l/sz;w=d/l;}}
    if(s<2.7){float fil=ns(vec3(w*(11.+4.*S(1.,3.,x_spot)),s*2.2-t_boil*.35+ri));float pen=S(2.15+.4*fil,1.7,s),u1=S(1.06+.18*fil,.86,s);
     t=mix(t,.22+.5*fil*S(.8,1.5,s)+.1*S(1.4,1.9,s),pen);t=mix(t,.0+.12*S(.55,.8,ns(vec3(z*52.,t_boil*.2))),u1);}}}
  // the feet of what it builds when it works: two ribbons over its crown, two bright regions face to face, or fires all round its edge
@@ -158,7 +163,7 @@ void main(){
  vec2 q=E.p/E.Rl;float l=length(q);q*=min(l,.9995)/max(l,1e-4);l=min(l,.9995);vec3 n=vec3(q,sqrt(1.-l*l)),s=surface(n,n*vF);
  if(E.mir>.01){float y=(E.p.y+E.R)/(2.*E.R);s=mix(s,s*mix(vec3(1.25,.62,.3),vec3(1.15,1.05,.9),S(.3,.8,y))*1.1,E.mir);s+=vec3(.2,1.5,.5)*S(.975,1.,y)*E.mir*1.5*S(.86,.97,sin(uT*.42));}
  s+=hotly(vec3(1.1,.17,.02))*pow(1.-n.z,6.)*.3*(1.-sat(x_dwarf*1.2));
- float g=ns(vec3(u*7.,1.))*.7+ns(vec3(u*23.,4.))*.3,f=uF*1.35-.15;o=vec4(max(s,0.)*cv*mix(.1,1.,uW)*S(g-.06,g+.06,f),0.);}
+ float m=1.;if(uF<.99){float g=ns(vec3(u*7.,1.))*.7+ns(vec3(u*23.,4.))*.3,f=uF*1.35-.15;m=S(g-.06,g+.06,f);}o=vec4(max(s,0.)*cv*mix(.1,1.,uW)*m,0.);}
 `;
 
   // Field lines: threads in space. Those of the active regions keep to their spots; the others are its gestures, and every gesture is
@@ -175,8 +180,8 @@ void add(float w,vec3 p,float br){w=sat(w);acc+=vec4(p*w,br*w);ws+=w;}
  {vec3 a=RA,b=RB;float big=RS,g=RG;int n=(I/6)%6;vec3 m=normalize(a+b);float se=length(a-b);
   vec3 jj=(vec3(B1,B2,B3)-.5)*.24+(vec3(A1,A2,A3)-.5)*.055,j2=jj+(vec3(A4,A5,A2)-.5)*.05;a=normalize(a+jj*(.4+se));b=normalize(b+j2*(.4+se));
   if(n==4)b=normalize(m*1.1+(vec3(B4,B1,B2)-.5)*1.6+(vec3(A4,A5,A6)-.5)*.12);if(n==5)a=normalize(m*1.1+(vec3(B2,B4,B1)-.5)*1.5+(vec3(A4,A5,A6)-.5)*.12);
-  float ht=R*se*(.35+1.15*B4*B4*(n<2?.4:1.))*(.6+.75*A5)*x_high*(.45+.6*big)*(1.+.05*sin(uT*.6+A3*9.))*S(0.,.5,g);vec3 p=arch(a,b,ht,.5,s);p+=cross(m,b-a)*bow*bow*((B2-.5)*1.4+(A6-.5)*.22)*R*x_high;
-  p=F*p;float br=g*(.14+.55*A3*A3);
+  float ht=R*se*(.35+1.15*B4*B4*(n<2?.4:1.))*(.6+.75*A5)*x_high*(.45+.6*big)*(1.+.05*sin(uT*.6+A3*9.))*S(0.,.5,g);float bo=I%6<3&&n<2?x_bold:0.;if(bo>.01){vec3 e=normalize(cross(m,RA-RB)+(RA-RB)*.6)*.3;a=normalize(mix(a,normalize(m+e+(vec3(A1,A2,A3)-.5)*.1),bo));b=normalize(mix(b,normalize(m-e+(vec3(A4,A5,A2)-.5)*.1),bo));ht=mix(ht,R*(.62+.16*A5)*S(0.,.5,g)*(1.+.04*sin(uT*.5+float(I%6))),bo);}vec3 p=arch(a,b,ht,.5,s);p+=cross(m,b-a)*bow*bow*((B2-.5)*1.4*(1.-.8*bo)+(A6-.5)*.22)*R*x_high;
+  p=F*p;float br=g*mix(.14+.55*A3*A3,.55+.6*A3,bo);
   if(x_snap>.01){float e=min(s,1.-s),o=.5-.34*x_snap*(.7+.6*A2);vec3 r=normalize(p);p+=x_snap*S(.04,.5,e)*(r*.34+.13*vec3(sin(uT*(7.+4.*A1)+e*13.+A4*6.),sin(uT*(6.+5.*A2)-e*11.+A5*6.),0.));br*=mix(1.,S(o+.02,o-.03,e)*(1.+2.6*S(o-.1,o-.02,e)),sat(x_snap*3.));}
   float q=S(0.,.25,x_loops-.75*B5);acc=vec4(p,br*q*max(1.,x_loops));ws=1.;gr0=q;}
  vec4 r=vec4(acc.xyz/ws,acc.w);{float k=S(0.,.7,min(gr0,ws)),l=length(r.xyz);if(k<1.&&l>R)r.xyz*=mix(R/l,1.,k);} // it comes up out of the surface, and goes back into it
@@ -196,7 +201,7 @@ void main(){gl_Position=vec4(3.,3.,0.,1.);vA=vec4(0);vP=vec3(0);vB=vec4(0);vD=ve
  float up=max(length(r.xyz)-R,0.);
  r.xy-=uVel*.17*up*(1.-sat(x_comet+x_leg+x_grip*.4))*(1.+.4*A2);r.xy+=.012*up*4.*vec2(sin(uT*1.1+A1*4.+r.y*4.),cos(uT*.9+A2*4.+r.x*4.));r.xy+=mid();return r;}
 void main(){gl_Position=vec4(3.,3.,0.,1.);vA=vec4(0);vP=vec3(0);vB=vec4(0);vD=vec4(0);
- I=gl_InstanceID;uint id=uint(I);A1=h(id,11u);A2=h(id,12u);A3=h(id,13u);A4=h(id,14u);A5=h(id,15u);A6=h(id,16u);if(x_dwarf>.76||COND<.01)return;R=rad();
+ I=gl_InstanceID;if(x_dwarf>.76||COND<.01||(x_mast*x_cool>.3&&I>=176))return;uint id=uint(I);A1=h(id,11u);A2=h(id,12u);A3=h(id,13u);A4=h(id,14u);A5=h(id,15u);A6=h(id,16u);R=rad();
  int c=gl_VertexID%6,k=gl_VertexID/6;float ex=c==1||c==2||c==4?1.:0.,sd=c==2||c==4||c==5?1.:-1.;float s=(float(k)+ex)/STEPS.;
  vec4 a=vec4(0),b=vec4(0);float ds=s<.99?.012:-.012;a=at(s);b=at(s+ds);if(ds<0.)b.xyz=2.*a.xyz-b.xyz;
  vec4 A=proj(a.xyz),B=proj(b.xyz);vec2 t=B.xy-A.xy;float l=length(t),face=S(.04,.4,l*uR.x*.5/(uS*uSize*max(length(b.xyz-a.xyz),1e-5)));vec2 n=l>1e-6?vec2(-t.y,t.x)/l:vec2(0,1);
@@ -277,7 +282,7 @@ void main(){
  // its light taken apart: a strip of colour with the lines that are missing from it
  if(x_spec>.01){vec2 s=toView(u);float y=(s.y+.98)/.1,x=s.x/.86*.5+.5;if(abs(y)<1.6&&x>-.05&&x<1.05){float sl=fract(t_scan),ln=1.;for(int i=0;i<4;i++){float k=x*(i==0?9.:i==1?17.:i==2?31.:47.),id=floor(k),q=h(uint(int(id)+90),uint(i)+uint(int(floor(t_scan)))*4u);ln*=1.-(.55+.45*q)*step(.42,q)*S((i<2?.09:.16),.02,abs(k-id-.2-.6*q));}
    float m=S(1.,.86,abs(y))*S(0.,.03,x)*S(1.,.97,x)*S(sl*1.15+.02,sl*1.15-.03,x+.02);c=mix(c,rainbow(1.-x)*ln*1.25,m*x_spec);A=max(A,m*.85*x_spec*S(-.02,.12,x)*S(1.02,.88,x));c+=rainbow(1.-clamp(x,0.,1.))*exp(-abs(abs(y)-1.)*5.)*.12*x_spec*S(-.05,.05,x)*S(1.05,.95,x)*step(1.,abs(y));}}
- c*=W;float n=ns(vec3(u*7.,1.))*.7+ns(vec3(u*23.,4.))*.3,f=uF*1.35-.15,m=S(n-.06,n+.06,f);o=vec4(max(c,0.)*m,A*m);
+ c*=W;float m=1.;if(uF<.99){float n=ns(vec3(u*7.,1.))*.7+ns(vec3(u*23.,4.))*.3,f=uF*1.35-.15;m=S(n-.06,n+.06,f);}o=vec4(max(c,0.)*m,A*m);
 }
 `;
 
@@ -336,6 +341,8 @@ void main(){gl_Position=vec4(3.,3.,0.,1.);gl_PointSize=1.;vC=vec4(0);uint id=uin
       loops: { rest: 1, hz: 2.2, damping: 0.8 }, // arches over the active regions
       high: { rest: 1, hz: 2.4, damping: 0.5 }, // how high arches stand
       wet: { rest: 1, hz: 2 }, // matter raining down them
+      bold: { rest: 0, hz: 2 }, // over three of the six regions one great arch, clear of the glow
+      shell: { rest: 0, hz: 9, damping: 1 }, shellR: { rest: 1.2, hz: 9, damping: 1 }, // what is left hanging when the middle falls in, and how far out it still is
       snap: { rest: 0, hz: 6, damping: 0.6 }, // arches torn at the top, both ends lashing
       arc: { rest: 0, hz: 1.7, damping: 0.8 }, // arcades: tunnels of arches round it, up to three
       rope: { rest: 0, hz: 1.7, damping: 0.75 }, // a twisted rope of field over it
@@ -387,7 +394,7 @@ void main(){gl_Position=vec4(3.,3.,0.,1.);gl_PointSize=1.;vC=vec4(0);uint id=uin
     look: (x, y, t) => ({ aim: 1, x: x * 0.09, y: y * 0.08, loops: 0.3, size: 0.94, cor: 0.85, high: 0.8, heat: 0.05 * wave(t, 0.3), provoke: 0.9 * (1 - smooth(0.3, 0.9, t)) }),
 
     stages: {
-      idle: (t) => ({ y: breathe(t), high: 1.3 + 0.1 * wave(t, 0.07), heat: 0.03 * wave(t, 0.11) }),
+      idle: (t) => ({ bold: 1, y: breathe(t), high: 1.3 + 0.1 * wave(t, 0.07), heat: 0.03 * wave(t, 0.11) }),
       // A whole life: it swells to a red giant, falls in to a point, throws its shell into the dark, and catches again.
       flourish: (t) => ({ rad: 1 + 0.5 * hump(t, 0.1, 1.25, 1.75) - 0.93 * hold(t, 1.8, 4.1, 5, 1.35), cool: hold(t, 1.2, 1.5, 1.8, 0.1), core: hold(t, 1.85, 4, 4.9, 1.5) + 0.8 * hump(t, 1.55, 1.8, 2.3), neb: hold(t, 1.95, 3.5, 5.1, 1.7), nebR: 0.1 + 1.12 * Math.pow(smooth(1.6, 5.4, t), 0.7) * (1 - smooth(5.5, 5.8, t)), loops: 1 - hold(t, 0.8, 4.6, 5.8), cor: 1 - 0.9 * hold(t, 1.8, 4.3, 5.2, 1.4), mote: 0.3 + 0.6 * hump(t, 4.2, 4.8, 5.8), spic: 1 - hold(t, 1.6, 4.4, 5.2, 1), boil: 0.6, heat: 0.4 * hump(t, 4.2, 5, 5.9), ...STILL }),
       // One arch grows tall as a neck and bends over to one side, then to the other.
@@ -418,10 +425,10 @@ void main(){gl_Position=vec4(3.,3.,0.,1.);gl_PointSize=1.;vC=vec4(0);uint id=uin
 
       // A hole opens in its face until there is little else, a long breath of wind goes out, and it closes.
       yawn: (t) => ({ hole: 0.84 * hold(t, 1.2, 1.8, 2.7, 0.1), rad: 1 + 0.16 * hump(t, 0.1, 1.3, 2.6), cool: 0.75 * smooth(0.3, 2.6, t), loops: 1 - 0.8 * hold(t, 0.8, 2, 2.8), mote: 0.3 + 1.5 * hump(t, 1, 1.7, 2.7), wind: 0.4 + 1.8 * hump(t, 1.1, 1.6, 2.6), heat: -0.12 * ease(t, 2.8), y: 0.04 * hump(t, 0.2, 1.3, 2.6), gazeY: 0.2, boil: 0.5, spin: 0.05, ...STILL }),
-      // Red, small and slow. It sinks, and catches itself.
-      doze: (t) => ({ cool: 1, rad: 0.86, heat: -0.24 + 0.07 * wave(t, 0.12), spot: 1.7, loops: 0.5, high: 0.55, cor: 0.45, spic: 0.5, y: -0.36 - 0.1 * smooth(0, 3.6, t % 5) * (1 - smooth(4.2, 4.6, t % 5)), tilt: 11 * smooth(0, 3.6, t % 5) * (1 - smooth(4.2, 4.6, t % 5)), boil: 0.35, spin: 0.05, rain: 0.4, mote: 0.1, rate: 0.7, track: 0.1, wander: 0 }),
-      // The fire goes out in the middle and it falls in, rings once like a bell, and drops.
-      collapse: (t) => ({ rad: 1 + 0.12 * hump(t, 0, 0.18, 0.4) - 0.42 * smooth(0.2, 0.55, t), dwarf: smooth(0.45, 1.3, t), cool: 1 - 0.3 * hump(t, 0.3, 0.45, 0.8), heat: 0.9 * hump(t, 0.25, 0.42, 0.8), wind: -3 * hump(t, 0.1, 0.4, 0.9), mote: 1.4 * hump(t, 0, 0.35, 0.8), loops: 1 - smooth(0, 0.35, t), cor: 1 - 0.8 * smooth(0.4, 1.2, t), spic: 1 - smooth(0.1, 0.6, t), y: -0.62 * smooth(0.45, 1.05, t), tilt: 14 * smooth(0.6, 1.4, t), ...STILL }),
+      // Red, small and slow. Great dark spots go over its face, and its one arch nods with it as it sinks, and catches itself.
+      doze: (t) => { const u = t % 5; const n = smooth(0, 3.6, u) * (1 - smooth(4.2, 4.6, u)); return { cool: 1, rad: 0.86, heat: -0.1 + 0.05 * wave(t, 0.12), spot: 3.6, loops: 0, mast: 0.5, lean: 0.35 + 0.75 * n, leanB: 0.4 + 1.1 * n, cor: 0.45, spic: 0.5, y: -0.36 - 0.1 * n, tilt: 11 * n, boil: 0.35, spin: 0.2, rain: 0.4, mote: 0.1, rate: 0.7, track: 0.1, wander: 0 }; },
+      // The fire goes out in the middle and that falls in; the shell is left hanging, light comes out through it, then it falls after and strikes, and what is left drops.
+      collapse: (t) => ({ rad: 1 + 0.08 * hump(t, 0, 0.12, 0.26) - 0.5 * smooth(0.14, 0.42, t) + 0.08 * smooth(0.75, 0.9, t), shell: hold(t, 0.26, 0.7, 0.9, 0.1), shellR: 1.2 + 0.12 * smooth(0.15, 0.4, t) - 0.75 * Math.pow(smooth(0.3, 0.86, t), 1.6), dwarf: smooth(0.6, 1.3, t), cool: 1 - 0.6 * hump(t, 0.1, 0.45, 1), heat: 0.7 * hump(t, 0.12, 0.4, 0.75) + 0.7 * hump(t, 0.68, 0.8, 1.1), wind: -3 * hump(t, 0.1, 0.4, 0.9), mote: 1.4 * hump(t, 0, 0.35, 0.8), loops: 1 - smooth(0, 0.3, t), cor: 1 - 0.8 * smooth(0.1, 0.4, t), spic: 1 - smooth(0.1, 0.5, t), y: -0.62 * smooth(0.6, 1.15, t), tilt: 14 * smooth(0.7, 1.4, t), ...STILL }),
       // An ember in its crust. It breathes.
       sleep: (t) => ({ dwarf: 1, cool: 1, rad: 0.6 + 0.012 * wave(t, 0.11), loops: 0, cor: 0.3 + 0.12 * wave(t, 0.11), spic: 0, mote: 0, y: -0.76, tilt: 14, light: 0.85 + 0.12 * wave(t, 0.11), spin: 0.02, boil: 0.2, rate: 0.7, ...STILL }),
       // The crust breaks in one place and daylight runs over it from there.
@@ -434,7 +441,7 @@ void main(){gl_Position=vec4(3.,3.,0.,1.);gl_PointSize=1.;vC=vec4(0);uint id=uin
       // Enough: every field line tears open and stands out from it, twice, white.
       annoyed: (t) => { const k = 1 - smooth(1.7, 2.15, t); const a = (0.85 * hold(t, 0.12, 0.42, 0.62) + 1.25 * hold(t, 0.82, 1.45, 2, 0.68)) * k; return { spike: a, heat: 0.95 * a, loops: 1 - k, lump: 0.35 * a, cor: 1 + 0.9 * a, rad: 1 - 0.13 * hump(t, 0.5, 0.68, 0.84), x: 0.016 * wave(t, 13) * a, provoke: 0.7 * k, spic: 1 + 2 * a, boil: 1 + 5 * k, spin: 0.05, spot: 1.6, track: 1, wander: 0 }; },
       // For a moment it is a pulsar: small, furious, two beams going round.
-      double: (t) => { const k = hold(t, 0.4, 1.05, 1.5, 0.05); return { rad: 1 - 0.78 * k, beam: 1.15 * k, core: 0.8 * k, sweep: 9.5 * k, hot: 0.9 * k, loops: 1 - k, cor: 1 - 0.7 * k, spic: 1 - k, spin: 0.13 + 6 * k, heat: 0.5 * hump(t, 1, 1.35, 1.85), mote: 0.35 + 1.1 * hump(t, 1, 1.3, 1.8), high: 1 + 0.8 * hump(t, 1.2, 1.5, 1.9), y: 0.08 * k, ...STILL }; },
+      double: (t) => { const k = hold(t, 0.4, 1.05, 1.5, 0.05); return { rad: 1 - 0.645 * k, beam: 1.25 * k, core: 0.6 * k, sweep: 8 * k, hot: 0.9 * k, loops: 1 - k, cor: 1 - 0.7 * k, spic: 1 - k, spin: 0.13 + 6 * k, heat: 0.5 * hump(t, 1, 1.35, 1.85), mote: 0.35 + 1.1 * hump(t, 1, 1.3, 1.8), high: 1 + 0.8 * hump(t, 1.2, 1.5, 1.9), y: 0.08 * k, ...STILL }; },
 
       // It rides on arches: they rise out of the ground before it, stay where they stand, and sink when it has passed.
       walk: (t, b) => ({ leg: 1, run: b.vx / 1.9, loops: 0.15, high: 0.7, size: 0.9, y: 0.1 + 0.03 * wave(b.travelled, 1.39) + breathe(t) * (1 - b.going), tilt: b.facing * 4, gazeX: b.facing * 0.7, cor: 0.8, spin: 0.13, ...STILL }),

@@ -170,16 +170,16 @@ void fronds(){float wf=clamp(x_fan,0.,1.),most=max(max(wf,x_bed),x_pane);if(most
 `;
 
   const PLATE = String.raw`
-mat3 M;vec2 G;float BI,LK,MK,au,wet,sdk;vec2 aug;
+mat3 M;mat2 MA;vec2 G,GN;float BI,TA,TG,LK,MK,au,wet,sdk;vec2 aug;
 vec3 blade(vec2 p,float l,float w0,float w1,float k){float f=clamp(p.x/max(l*.75,.04),0.,1.);vec3 a=vec3(p.y-mix(w0,w1,f),0.,1.),b=vec3(dot(p-vec2(l,0.),vec2(C3,.5)),C3,.5);return mx(mx(a,b,k),vec3(-p.x-w0,-1.,0.),k);}
 // One crystal in its own plane. Folded onto one arm; every arm has its own length.
 vec3 flake(vec2 p,float R,float len){
  float ckd=9.;if(x_crack>.01){float a1=9.,a2=9.;int id=0;vec2 s1=vec2(0.),s2=vec2(0.);for(int i=0;i<7;i++){float f=float(i),g=f*2.39996+.7,rr=.30*sqrt(f+.4)*1.05;vec2 s=vec2(cos(g),sin(g))*rr;float q=dot(p-s,p-s);if(q<a1){a2=a1;s2=s1;a1=q;s1=s;id=i;}else if(q<a2){a2=q;s2=s;}}
    vec2 e=s1-s2;ckd=(a2-a1)*.5/max(length(e),1e-3)+.02*(ns(vec3(p*9.,3.))-.5);uint u1=uint(id);vec2 of=(vec2(h(u1,31u),h(u1,32u))-.5)*.26+s1*.24;float ja=(h(u1,33u)-.5)*.35*x_crack;p-=of*x_crack+s1;p=vec2(p.x*cos(ja)-p.y*sin(ja),p.x*sin(ja)+p.y*cos(ja))+s1;}
  float a=atan(p.y,p.x),k=floor(a/1.0471976+.5),th=k*1.0471976,c=cos(th),s=sin(th);vec2 q=vec2(p.x*c+p.y*s,-p.x*s+p.y*c);
- float id=mod(k+6.,6.),odd=mod(id,2.);vec2 ad=(M*vec3(c,s,0.)).xy;
+ float id=mod(k+6.,6.),odd=mod(id,2.);vec2 ad=MA*vec2(c,s);
  float ph=fract(t_age*.021+id*.618),ho=smoothstep(.72,.84,ph)*(1.-smoothstep(.86,1.,ph))*x_live;
- float L=len*(1.-x_tri*.6*odd)*max(1.+BI*dot(ad,G),.12)*(1.+x_live*.06*sin(t_age*.37+id*2.4))*(1.-.42*ho);
+ float L=len*(1.-x_tri*.6*odd)*max(1.+BI*dot(ad,G),.12)*(1.+x_live*.06*sin(t_age*.37+id*2.4))*(1.-.42*ho);TA=x_aim*clamp(dot(ad,GN)*8.-6.9,0.,1.);L*=1.+.34*TA;
  float back=clamp(-dot(ad,G)*BI*1.4,0.,1.);MK=clamp(x_melt+ho+back,0.,1.);float K=.004+.045*MK;
  q.x-=x_split;q.y-=x_bend*q.x*q.x*(1.-2.*odd);float sy=q.y<0.?-1.:1.;q.y=abs(q.y);LK=L;
  float tip=clamp((L-q.x)*4.,0.,1.);
@@ -187,6 +187,7 @@ vec3 flake(vec2 p,float R,float len){
  float w=.042+.012*MK;vec3 d=blade(q,L,w,w*.8,K);
  float lw=x_leaf*min(L*.22,.17);d=mn(d,blade(q-vec2(L*.70,0.),L*.30,.03,max(lw,.02),K),K);
  au=q.y-.022*(.5+.5*tip)*smoothstep(0.,.05,max(L-.05,R*.93)-q.x);aug=vec2(0.,1.);
+ TG=(q.x-L+.27)*TA;
  // side branches, 60 degrees off, the oldest the longest; each stops where the next arm has taken the vapour
  const float D=.158;float xo=q.x-q.y*.57735,i0=floor((xo-.10)/D+.5);float up=xo-.10-i0*D>0.?1.:-1.;
  for(int j=0;j<2;j++){float i=i0+float(j)*up;if(i<1.)continue;float xi=.10+i*D;uint u1=uint(i+20.);float hh=h(u1,7u),h2=h(u1,uint(id*2.+(sy>0.?1.:0.))+11u);
@@ -235,7 +236,7 @@ vec4 ice(vec3 d,vec2 p,vec2 sl,float R,float len,float px,float fs,float wall,fl
  vec2 gc=floor(p*34.);float gh=fract(sin(dot(gc,vec2(12.99,78.23)))*43758.5),gh2=fract(gh*57.3),gh3=fract(gh*913.7);vec3 gn=nrm(n+vec3(gh2-.5,gh3-.5,0.)*1.1);float gl=pow(max(dot(vec3(2.*gn.z*gn.xy,2.*gn.z*gn.z-1.),KEY),0.),90.)*step(.55,gh);
  vec2 gf=abs(fract(p*34.)-.5);c+=vec3(1.,.98,.95)*gl*2.6*smoothstep(.5,.2,gf.x+gf.y);
  // gold in the ribs
- float ga=smoothstep(px*.8,-px*.8,au)*step(.004,in_)*x_gold;if(ga>.0){float x=clamp(1.+au/.017,0.,1.);x=smoothstep(.30,.42,x)*.85+.5*smoothstep(.7,1.,x);vec2 gm=vec2(ns(vec3(p*70.,2.)),ns(vec3(p*70.,9.)))-.5;vec3 gn2=nrm(M*nrm(vec3(aug*x+gm*.42+mic*.35,1.)*vec3(1.,1.,fs)));vec3 g=metal(gn2);if(uA>.01)g=mix(g,hot(1.-clamp(1.+au/.024,0.,1.),ns(vec3(p*13.,uT*.35))*.7+gm.x*.5+.15),clamp(uA,0.,1.));c=mix(c,g,ga*.96);}
+ float gt=clamp(TG*40.,0.,1.)*clamp((in_-.018)*160.,0.,1.),ga=max(smoothstep(px*.8,-px*.8,au)*step(.004,in_),gt)*x_gold;if(ga>.0){float x=clamp(1.+au/.017,0.,1.);x=(smoothstep(.30,.42,x)*.85+.5*smoothstep(.7,1.,x))*(1.-gt);vec2 gm=vec2(ns(vec3(p*70.,2.)),ns(vec3(p*70.,9.)))-.5;vec3 gn2=nrm(M*nrm(vec3(aug*x+gm*.42+mic*.35,1.)*vec3(1.,1.,fs)));vec3 g=metal(gn2);if(uA>.01)g=mix(g,hot(1.-clamp(1.+au/.024,0.,1.),ns(vec3(p*13.,uT*.35))*.7+gm.x*.5+.15),clamp(uA,0.,1.));c=mix(c,g+vec3(1.,.60,.15)*gt*.6,ga*.96);}
  c+=mix(vec3(1.,.62,.2)*.05,vec3(1.5,.16,.02)*.5,clamp(uA,0.,1.))*exp(-max(au,0.)*24.)*x_gold;
  
  float al=mix(.58,1.,clamp(max(max(ed,dk*.95),ga)+.35*ln+.5*cr+bk+smoothstep(.10,.0,in_)*.35+dot(e1,vec3(.3))*.6+wall,0.,1.));
@@ -247,18 +248,19 @@ vec4 axle(vec3 ro,vec3 rd,float z0,float z1){float r=.115*x_axle,px=1.1/(uS*max(
  vec3 c=vec3(.035,.10,.17)+e1*1.4+rl*fr*1.6;float ed=smoothstep(.10,.02,abs(abs(a-k)-.5236));c+=vec3(.7,.9,1.)*ed*.4;float ga=smoothstep(.22,.15,abs(x+.05))*x_gold;c=mix(c,metal(nrm(vec3(x*3.,.2,1.)))*1.3,ga);c*=1.-.5*smoothstep(.75,.95,abs(x));float W=mix(.16,1.,uW);return vec4(c*W,1.)*cv*mix(.8,1.,ga);}
 vec4 plate(vec2 v,float z0,float rl,float R,float len,float hh){
  vec3 ro=vec3(0.,0.,4.2)*M,rd=vec3(v,-4.2)*M;float fs=rd.z<0.?1.:-1.,az=max(abs(rd.z),.35);float zf=z0+fs*hh*.5;
- vec2 P=ro.xy+rd.xy*(zf-ro.z)/(fs*-az);vec2 sl=rd.xy/az*hh;float cr=cos(rl),sr=sin(rl);mat2 Q=mat2(cr,-sr,sr,cr);P=Q*P;sl=Q*sl;mat3 M0=M;M=M*mat3(cr,-sr,0.,sr,cr,0.,0.,0.,1.);
- float px=1.1/(uS*max(uSize,.1)),B=len*1.4+x_split+.1;if(max(B,R*1.1)<length(P)-.2){M=M0;return vec4(0.);}
+ vec2 P=ro.xy+rd.xy*(zf-ro.z)/(fs*-az);vec2 sl=rd.xy/az*hh;float cr=cos(rl),sr=sin(rl);mat2 Q=mat2(cr,-sr,sr,cr);P=Q*P;sl=Q*sl;mat3 M0=M;M=M*mat3(cr,-sr,0.,sr,cr,0.,0.,0.,1.);MA=mat2(M)*(1.-x_aim)+mat2(cr,sr,-sr,cr)*x_aim;
+ float px=1.1/(uS*max(uSize,.1)),B=len*(1.4+.75*x_aim)+x_split+.1;if(max(B,R*1.1)<length(P)-.2){M=M0;return vec4(0.);}
  float sn=max(length(sl),1e-4),t=0.,md=9.,bk=0.;vec3 d=vec3(9.,0.,0.),f=d;vec2 pp=P;vec4 o=vec4(0.);int st=0;bool isw=false;float au0=9.,k0=9.;vec2 ag0=vec2(0.);float wt=0.;
  for(int i=0;i<8;i++){vec3 e=flake(P+sl*t,R,len);
   if(st==0){if(e.x<md){md=e.x;d=e;pp=P+sl*t;au0=au;ag0=aug;k0=sdk;wt=wet;}if(e.x<px*.5||t>=1.||i==6){st=1;if(md>px)break;if(t>0.){isw=true;break;}t=.8;}else{if(e.x*.75>sn*(1.-t)+px*2.)break;t=min(t+max(e.x*.8,.008)/sn,1.);}}
-  else{float x=abs(e.x+.012);bk=smoothstep(.013,.002,x)*.30*smoothstep(-.01,.03,-d.x)+smoothstep(.016,.004,abs(au))*0.;break;}}
+  else{float x=abs(e.x+.012);bk=smoothstep(.013,.002,x)*.30*smoothstep(-.01,.03,-d.x);break;}}
  bool wl=isw&&md<px*.5;float cv=wl?1.:smoothstep(px,-px,md);if(cv>0.){au=au0;aug=ag0;sdk=k0;wet=wt;o=ice(vec3(wl?-.004:min(d.x,-.001),d.yz),pp,sl,R,len,px,fs,wl?1.:0.,bk)*cv;}
  M=M0;return o;}
 void main(){
  o=vec4(0.);if(dot(u,u)>3.4||max(x_arm,x_plate)<.03)return;
  float ya=x_yaw+uP.x*.38,pi=x_pitch-uP.y*.30;vec3 ex=vec3(cos(ya),0.,-sin(ya)),nn=vec3(sin(ya)*cos(pi),-sin(pi),cos(ya)*cos(pi));M=mat3(ex,cross(nn,ex),nn);
- G=uP+uVel*.2;BI=x_bias+.10*min(length(uVel),1.)+.22*uSpark; // moving, it is longer in front; touched, toward the hand
+ G=uP+uVel*.2;GN=G/max(length(G),.05);BI=x_bias+.10*min(length(uVel),1.)+.22*uSpark; // moving, it is longer in front; touched, toward the hand
+ float RL=x_roll+t_turn;if(x_aim>.01){float w=atan(uP.y,uP.x+1e-5)-RL;RL+=(w-floor(w/1.0471976+.5)*1.0471976)*x_aim*smoothstep(.05,.3,length(uP));}
  vec4 c=vec4(0.);
  vec3 ro=vec3(0.,0.,4.2)*M,rd=vec3(u,-4.2)*M;bool fw=rd.z<0.;
  // a tower of plates, or two stars grown together 30 degrees apart; one turns into the other without a jump
@@ -266,7 +268,7 @@ void main(){
  for(int i=0;i<4;i++){if(i>=N)break;int k=fw?i:N-1-i;float f=float(k),am=k==0?1.:max(clamp(sk-f+1.,0.,1.),k==1?tw:0.);
   float z=mix((f-.5*sk)*x_gap,(f-.5)*.07,tw);float w=x_wave>.01?mix(1.,.30+.70*smoothstep(-.7,.8,sin(t_layer*1.5-f*1.35)),x_wave):1.;
   if(x_axle>.01&&sk>.01&&(fw?k>0:k<N-1)){float z0=fw?z-x_gap:z,z1=fw?z:z+x_gap;vec4 a=axle(ro,rd,z0,z1)*(1.-tw);c=c*(1.-a.a)+a;}
-  float sc=am*w;vec4 q=plate(u,z,x_roll+f*mix(x_step,.5236,tw)+t_turn,x_plate*sc,max(x_arm,0.)*sc*(1.-.30*uWind-.26*max(uImp,0.)),.06);c=c*(1.-q.a)+q;}
+  float sc=am*w;vec4 q=plate(u,z,RL+f*mix(x_step,.5236,tw),x_plate*sc,max(x_arm,0.)*sc*(1.-.30*uWind-.26*max(uImp,0.)),.06);c=c*(1.-q.a)+q;}
  o=clamp(c,0.,40.);}
 `;
 
@@ -277,14 +279,14 @@ vec4 pl(int j,float l,float r,float tp,float k){if(j==12)return vec4(0.,0.,-1.,0
 // Where column i stands, which way, how long and how thick. An arrangement never slides into another: it melts, and the next one grows.
 void rod(int i,out vec3 b,out vec3 a,out float l,out float r){float f=float(i);uint n=uint(i);float h1=h(n,3u),h2=h(n,5u),am=clamp(x_rods-f,0.,1.);b=vec3(0.);a=vec3(0.,1.,0.);l=0.;r=x_rad*(.72+.5*h2);
  if(am*mw<.01)return;
- if(mode==0){float q=sqrt((f+.12)/max(x_rods,1.)),g=f*2.39996+t_gyre;vec2 e=vec2(cos(g),sin(g));b=vec3(e.x*q*x_disc,x_foot,e.y*q*x_disc);vec3 s=sph(min((f+.5)/max(x_rods,1.),1.),fract(f*.381966)+.1);
+ if(mode==0){float q=sqrt((f+.12)/max(x_rods,1.)),g=f*2.39996+t_gyre;vec2 e=vec2(cos(g),sin(g));b=vec3(e.x*q*x_disc,max(x_foot,-1.18-uOff.y),e.y*q*x_disc);vec3 s=sph(min((f+.5)/max(x_rods,1.),1.),fract(f*.381966)+.1);
   a=nrm(mix(vec3(e.x*q*x_flare,1.,e.y*q*x_flare),s,clamp(x_burst,0.,1.)));a=nrm(a-vec3(clamp(uVel.x,-1.5,1.5)*.24*(1.-clamp(x_burst,0.,1.)),0.,0.));b=mix(b,vec3(0.)+a*.05,clamp(x_burst,0.,1.));
   l=x_col*(1.-.42*q*(1.-x_burst))*(1.-x_var*h1)+x_pump*sin(t_beat*(1.4+.8*h2)+h1*TAU);}
  else if(mode==1){float g=f*TAU/12.+t_gyre,o=mod(f,2.);vec2 e=vec2(cos(g),sin(g));b=vec3(e.x*x_disc,x_foot,e.y*x_disc);a=nrm(vec3(e.x*x_flare,1.,e.y*x_flare));l=x_col*(1.-x_var*o)*(1.+x_pump*sin(t_beat*2.-f*1.05));am=clamp((x_rods-f*.3)*.5,0.,1.);}
  else if(mode==2){float sp=.22,sh=fract(t_go/sp),id=f-6.-sh,wd=f+floor(t_go/sp);float X=id*sp;uint w=uint(int(wd)+4000);h1=h(w,3u);h2=h(w,5u);float fr=X*uFace;
   float gr=smoothstep(1.22,.62,fr)*smoothstep(-1.25,-.55,fr);b=vec3(X,x_foot+x_arch*(1.-X*X*.8),0.);
   float dv=abs(id);float vk=uT*9.,vn=floor(vk);uint vi=uint(int(dv*1.0)+7);float vo=uV*(.30+.85*mix(h(vi,uint(int(vn))),h(vi,uint(int(vn)+1)),smoothstep(0.,1.,vk-vn)));l=x_col*(1.-x_var*h1)*(1.+x_pump*sin(t_beat*2.-dv*.9))+uM*vo*2.*(1.-dv*.1)*smoothstep(7.,5.,dv);r=x_rad*(.85+.25*h2);am=gr*clamp(x_rods*.4,0.,1.);b.y-=(1.-x_mid)*0.+l*.5*x_mid;}
- else{float m=max(min(x_rods,6.),1.),g=t_gyre*1.6+f*TAU/m;float big=.62+.12*sin(t_gyre*.7+f*2.);vec3 c=vec3(cos(g)*x_disc,sin(g)*x_disc*.62+.12*sin(g*2.+f),sin(g)*.55);
+ else{float m=max(min(x_rods,6.),1.),g=t_gyre*1.6+f*TAU/m;float big=.62+.12*sin(t_gyre*.7+f*2.);vec3 c=vec3(cos(g)*x_disc,sin(g)*x_disc*mix(.62,.92,clamp(x_burst,0.,1.))+.12*sin(g*2.+f)*(1.-clamp(x_burst,0.,1.)),sin(g)*.55);
   float tu=t_gyre*2.1+f*1.7;a=nrm(vec3(sin(tu)*.9,cos(tu),.5*sin(tu*.7+f)));float up=.5+.5*sin(g+.6);l=x_col*(.35+.75*up);r=x_rad*(.75+.35*up);b=c-a*l*.5;}
  b.y*=flp;a.y*=flp;l*=am*mw*(1.-.30*uWind-.26*max(uImp,0.));r*=smoothstep(0.,.25,l);}
 vec4 hexice(vec3 ro,vec3 rd,vec3 b,vec3 a,float l,float r,float t0,float sd){
@@ -354,6 +356,7 @@ void main(){o=vec4(0.);if(x_rods<.02||dot(u,u)>3.4)return;
     feel: { lean: 0, squash: 0 }, // ice does not bend; what is loose, the water and the dust, hangs back instead
     channels: {
       arm: { rest: 1.27, hz: 1.3, damping: 0.8 },
+      aim: { rest: 0, hz: 4.5, damping: 1 }, // one arm turned exactly the way it looks, longest, gold at its end
       side: { rest: 1, hz: 1.3, damping: 0.85 },
       fern: { rest: 0.7, hz: 1.3, damping: 0.9 },
       leaf: { rest: 0.7, hz: 1.4, damping: 0.85 },
@@ -455,7 +458,7 @@ void main(){o=vec4(0.);if(x_rods<.02||dot(u,u)>3.4)return;
     },
 
     // It attends to a side by growing there: long arms and feathers that way, meltwater on the other.
-    look: (x, y, t) => ({ ...star(t), gazeX: x, gazeY: y, bias: 0.5, arm: 1.02, x: -x * 0.3, y: -y * 0.24, fan: 3, fdir: Math.atan2(y, x), fspan: 0.42, fx: x * 0.3, fy: y * 0.3, flen: 1.3 + 0.03 * wave(t, 0.23), curl: 0.35, yaw: 0, pitch: 0.12 }),
+    look: (x, y, t) => ({ ...star(t), gazeX: x, gazeY: y, aim: 1, provoke: 0.8, bias: 0.5, arm: 0.82, leaf: 1, x: -x * 0.3, y: -y * 0.24, fan: 3, fdir: Math.atan2(y, x), fspan: 0.5, fx: x * 0.24, fy: y * 0.24, flen: 0.93 + 0.03 * wave(t, 0.23), curl: 0.35, yaw: 0, pitch: 0.12 }),
 
     stages: {
       idle: (t) => star(t),
@@ -480,7 +483,7 @@ void main(){o=vec4(0.);if(x_rods<.02||dot(u,u)>3.4)return;
       // Three and more: feathers, columns and tower all at once.
       "work-3": (t) => ({ ...tower, y: 0.28, arm: 0.62, plate: 0.4, stack: 1, gap: 0.55, layer: 2.6, turn: 0.5, rods: 9, disc: 0.66, flare: 0.5, rad: 0.145, col: 0.8, var: 0.4, tip: 0.9, pump: 0.16, beat: 2.6, foot: -1.3, see: 0.5, fan: 5, fspan: 1.25, fy: -0.95, flen: 1.85 + 0.08 * wave(t, 0.9), curl: 0.3, dust: 0.8, dusty: 0.8, mote: 2, track: 0.1, wander: 0.1 }),
       // Three columns in the air. Each is long at the top of its round and nearly gone at the bottom.
-      juggle: (t) => ({ ...star(t), arm: 0.4, plate: 0.2, leaf: 1.2, side: 0.4, rods: 3, orbit: 1, disc: 1.12, col: 0.8, rad: 0.2, gyre: 1.1, live: 0, turn: 0.5, track: 0.1, wander: 0.2 }),
+      juggle: (t) => ({ ...star(t), arm: 0.4, plate: 0.2, leaf: 1.2, side: 0.4, rods: 3, orbit: 1, burst: 1, disc: 1.12, col: 0.8, rad: 0.2, gyre: 1.1, live: 0, turn: 0.5, track: 0.1, wander: 0.2 }),
       "juggle-2": (t) => ({ ...star(t), arm: 0.62, plate: 0.22, side: 0.7, twin: 1, rods: 6, orbit: 1, disc: 1.12, col: 0.62, rad: 0.14, tip: 1, gyre: 1.9, live: 0, turn: 1, dust: 0.5, track: 0, wander: 0.1 }),
 
       // The plate has cracked, and the gold runs red-hot in the cracks.
@@ -495,7 +498,7 @@ void main(){o=vec4(0.);if(x_rods<.02||dot(u,u)>3.4)return;
       carry: (t) => ({ ...bare, block: 1.3, star: 1, lift: 0.34 + 0.02 * wave(t, 0.9), rods: 9, disc: 0.52, flare: 0.06, rad: 0.18, col: 0.98, var: 0.08, pump: 0.03, beat: 2.8, foot: -1.12, see: 0.32, cyaw: 0.3 + 0.14 * wave(t, 0.11), track: 0.1, wander: 0.2 }),
 
       // A bud of twelve needles opens as wide as it can, breathes out, and closes.
-      yawn: (t) => { const k = hold(t, 0, 0.35, 2.2, 2.8); return { ...star(t), arm: 1.27 * (1 - k), plate: 0.4 * (1 - k), crown: k, rods: 14 * k, disc: 0.14 + 0.22 * hump(t, 0.5, 1.4, 2.3), flare: 0.05 + 1.75 * hump(t, 0.45, 1.4, 2.4), col: 1.28, rad: 0.12, var: 0.3, tip: 1, taper: 0.3, foot: -0.75, see: 0.5, dust: 1.1 * hump(t, 0.9, 1.5, 2.5), dusty: 1.3, light: 1 - 0.2 * ease(t, 3), track: 0, wander: 0 }; },
+      yawn: (t) => { const k = hold(t, 0, 0.35, 2.3, 2.85), o = hold(t, 0.4, 1.6, 1.85, 2.7); return { ...star(t), arm: 1.27 * (1 - k), plate: 0.4 * (1 - k), crown: k, rods: 14 * k, disc: 0.2 + 0.12 * o, flare: 0.04 + 1.5 * o, col: 1.1, rad: 0.21, var: 1, tip: 0.6, taper: -0.35, foot: -0.72, see: 0.5, cyaw: 0, gazeX: 0, gazeY: 0, lens: 0.35 * o, star: o, ember: 0.12 * o, dust: 1.1 * hump(t, 1, 1.65, 2.5), dusty: 1.3, light: 1 - 0.2 * ease(t, 3), track: 0, wander: 0 }; },
       // Warm and heavy: it lies down in the air, its corners round, and drips.
       doze: (t) => ({ arm: 1.14 + 0.03 * wave(t, 0.1), plate: 0.55, side: 0.6, fern: 0, leaf: 1, melt: 0.62 + 0.06 * wave(t, 0.1), live: 0, bias: 0, pitch: -1.02 + 0.05 * wave(t, 0.1), yaw: 0.15, y: -0.42 + 0.03 * wave(t, 0.1), light: 0.8, drip: 0.8, dripw: 0.5, dripy: -0.42, drop: 0.45, rate: 0.7, track: 0.1, wander: 0 }),
       // The arms go to water, the water drops, throws up a crown, and lies still.
@@ -527,7 +530,7 @@ void main(){o=vec4(0.);if(x_rods<.02||dot(u,u)>3.4)return;
       // One long feather grows up and curls to one side, then the other.
       wave: (t) => { const k = hold(t, 0, 0.3, 1.65, 2.15); return { ...star(t), arm: 1.27 - 0.85 * k, plate: 0.4 - 0.15 * k, y: -0.62 * k, live: 1 - k, fan: k, fx: 0, fy: -0.35 * k, flen: 0.2 + 1.95 * k, fdir: 1.5708 + 0.3 * wave(t, 0.95) * k, fspan: 0, curl: 1.25 * wave(t, 0.95) * k + 0.02, fsym: 1, track: 0, wander: 0 }; },
       // A druse: clear points of ice grown out of the edge it sits on.
-      perch: (t) => ({ ...gone(t), rods: 15, pump: 0.06, beat: 0.45, disc: 0.40, flare: 1.12, rad: 0.165, col: 2.2 + 0.03 * wave(t, 0.13), var: 0.42, tip: 1, foot: -1.06, see: 0.38, cyaw: 0.3 + 0.12 * wave(t, 0.06), dust: 0.3, wander: 0.8 }),
+      perch: (t) => ({ ...gone(t), rods: t < 0.07 ? 36 : 15, row: t < 0.09 ? -4 : 0, flip: t < 0.1 ? -3 : 0, pump: 0.06, beat: 0.45, disc: 0.40, flare: 1.12, rad: 0.165, col: 2.2 + 0.03 * wave(t, 0.13), var: 0.42, tip: 1, foot: t < 0.09 ? -2.4 : -1.06, see: 0.38, cyaw: 0.3 + 0.12 * wave(t, 0.06), dust: 0.3, wander: 0.8 }),
 
       "mini-idle": (t) => ({ ...star(t), x: -0.36, size: 0.9, bias: 0.3, gazeX: -0.9, gazeY: 0.1, yaw: -0.1, track: 0.3, wander: 0.2, ground: 0 }),
       // Feathers creep in from the edge of the screen and draw back into a star.

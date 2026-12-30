@@ -13,7 +13,7 @@
   const MOTIFS = {
     orb: { at: [0, 0, 0, 0], tall: 0.47, src: `if(b0.z>.01){vec3 d=vec3(b0.z*b0.z-dot(c-b0.xy,c-b0.xy),b1.z*b1.z-dot(c-b1.xy,c-b1.xy),b2.z*b2.z-dot(c-b2.xy,c-b2.xy));d=sqrt(max(d,0.))*1.12*max(amp,1.)-b0.w;h=max(h,max(d.x,max(d.y,d.z)));}` },
     tide: { at: [0, 0, 1, 0], tall: 0.58, src: `vec2 q=vec2(c.x*mr.x+c.y*mr.y,c.y*mr.x-c.x*mr.y);float y=q.y-.30*sin(q.x*2.5+T*.55)-.10*sin(q.x*5.3-T*.83),e=.72+.28*sin(q.x*1.9-T*.62),k=y>0.?exp(-y*y*7.):smoothstep(-.17,.0,y);h+=V(amp,f)*(.44*e*k*k*(1.-.35*smoothstep(.75,1.05,r))+.055*step(0.,y)*cos(y*17.-T*3.2)*exp(-y*1.7)*smoothstep(.05,.3,y)+.035*(1.+sin(c.x*2.3-c.y*3.1+T*.9))+(.10+.12*uNr)*exp(-dot(c-g2,c-g2)*9.));` },
-    gear: { at: [0, 0, 0, 0], tall: 0.38, src: `h+=V(amp,f)*.27*max(gear(c-vec2(-.33,.14),.49,7.,T*.5),gear(c-vec2(.53,-.33),.35,5.,-T*.7+.1));` },
+    gear: { at: [0, 0, 0, 0], tall: 0.38, src: `h+=V(amp,f)*.27*max(gear(c-vec2(-.41,.05),.52,6.,T*.5),gear(c-vec2(.605,-.05),.34,4.,2.11-T*.75));` },
     hill: { at: [0, 0, 0, 0], tall: 0.95, src: `float d=length(c-g1);h+=amp*(.62*smoothstep(.24,.12,d)+.18*smoothstep(.41,.33,d)+.11*smoothstep(.60,.52,d));` },
     ebb: { at: [0, 0, 1, 0], tall: 0.24, src: `h+=V(amp,f)*.115*(1.+sin(T*1.05-r*2.7));` },
     pile: { at: [0, 0, 0, 0], tall: 0.5, src: `h+=amp*.42*(1.-snap((x_front-(c.x*.8-c.y*.6))*1.7));` },
@@ -31,8 +31,8 @@
     chev: { at: [2, 0, 0, 0], tall: 0.6, src: `float x=c.x*sign(x_dart)+abs(c.y)*1.05,q=fract((x-T)/.74);h+=V(amp,f)*smoothstep(.1,.5,abs(x_dart))*smoothstep(.36,.50,q)*smoothstep(.99,.92,q)*(.16+.32*smoothstep(-.9,1.,x));` },
     morph: { at: [3, 0, 0, 0], tall: 0.55, src: `float k=T*.36,i=floor(k),s=snap((fract(k)-.42)*1.8-.18*r);int a=int(mod(i,4.)),b=int(mod(i+1.,4.));vec2 q=vec2(c.x*mr.x+c.y*mr.y,c.y*mr.x-c.x*mr.y);h+=V(amp,f)*.44*mix(solid(a,q),solid(b,q),s);` },
     check: { at: [3, 0, 0, 0], tall: 0.52, src: `float k=clamp(x_draw*2.6,0.,1.),l=clamp(x_draw*1.6-.6,0.,1.2),d=min(seg(c,vec2(-.52,.04),vec2(-.16,-.36),k),l>0.?seg(c,vec2(-.16,-.36),vec2(.56,.46),l):9.);h+=.46*smoothstep(.175,.11,d)*min(x_draw*8.,1.)*amp;` },
-    bell: { at: [3, 0, 0, 0], tall: 0.5, src: `vec2 q=c-vec2(0,.60);q=vec2(q.x*br.x+q.y*br.y,q.y*br.x-q.x*br.y);float t=(-q.y-.04)/.90,w=0.;if(t>0.&&t<1.){float s=smoothstep(.45,1.,t);w=(.245+.05*t+.235*s*s)*sqrt(min(t*4.5,1.));};float a=w>.01?sqrt(max(1.-sq(q.x/w),0.))*(.78+.22*smoothstep(.84,.9,t)):0.;
-  vec2 z=q-vec2(-br.y*.55,-1.02);a=max(a,sqrt(max(.0324-dot(z,z),0.))*4.6);z=q-vec2(0,.02);a=max(a,sqrt(max(.0144-dot(z,z),0.))*6.);h+=V(amp,f)*.46*a;` },
+    bell: { at: [3, 0, 0, 0], tall: 0.5, src: `vec2 q=c-vec2(0,.66);q=vec2(q.x*br.x+q.y*br.y,q.y*br.x-q.x*br.y);float t=(-q.y-.04)/.90,w=0.;if(t>0.&&t<1.){float s=smoothstep(.5,.94,t);w=(.25+.05*t+.205*s*s)*sqrt(min(t*4.,1.));};float a=w>.01?sqrt(sqrt(max(1.-sq(q.x/w),0.)))*(.74+.26*smoothstep(.80,.86,t)):0.;
+  vec2 z=q-vec2(-br.y*.5,-1.13);a=max(a,sqrt(max(.0256-dot(z,z),0.))*5.6);z=q-vec2(0,.02);a=max(a,sqrt(max(.0144-dot(z,z),0.))*6.);h+=V(amp,f)*.46*a;` },
     line: { at: [3, 0, 0, 0], tall: 0.55, src: `float n=floor(c.y/.235+.5),y=abs(c.y/.235-n),s=mod(T,8.)-(3.-n),w=step(.22,hi1(floor(c.x/.17)+n*17.))*step(c.x,.42+.2*hi1(n*3.1)),x=clamp(s,0.,1.)*1.5-.75-c.x;h+=V(amp,f)*smoothstep(.36,.26,y)*((.05+.15*step(0.,x)*(1.-smoothstep(7.2,7.9,mod(T,8.))))*w+.40*snap(x*6.)*exp(-max(x,0.)*8.));` },
     say: { at: [3, 0, 0, 0], tall: 0.92, src: `float k=c.x*8.,w=exp(-c.x*c.x*1.9),s=.5+.5*sin(k+T*7.)*sin(k*.61-T*4.3);h=amp*(.07+(.20+.62*uV)*s*s*w*(1.-.3*sq(c.y/max(H2,.1))));` },
     jam: { at: [4, 0, 0, 0], tall: 0.7, src: `vec2 b=floor(c*vec2(4.3,3.7)+vec2(.3,.6)+.6*sin(c.yx*5.));float n=hh(b*.531+4.),m=hh(floor(c/cs+.5)*.37+7.),k=T*.8+n*.35,k0=floor(k);n=mix(hi1(n*57.+k0-1.),hi1(n*57.+k0),snap((k-k0)*3.));h+=amp*(.40*n*n*step(.35,n)+.10*step(.72,m)+.16*step(.93,m));` },
@@ -48,8 +48,8 @@
     rung: { at: [-1, 0, 0, 1], tall: 0.3, src: `float a=abs(c.y)/H2,k=abs(fract(c.x/.26+T*.5)-.5);h+=V(amp,f)*max(.28*sqrt(max(1.-sq((a-.68)/.24),0.)),.15*smoothstep(.17,.11,k)*step(a,.7));` },
   };
   const TOOLS = {
-    gear: `float gear(vec2 q,float R,float n,float a){float r=length(q);if(r>R+.13)return 0.;float g=atan(q.y,q.x)-a,t=smoothstep(-.25,.25,cos(g*n)),rim=smoothstep(.02,-.02,r-R-(t-.5)*.24);
- return rim*(1.-.45*smoothstep(R*.62,R*.54,r))*smoothstep(R*.26,R*.34,r);}
+    gear: `float gear(vec2 q,float R,float n,float a){float r=length(q);if(r>R+.14)return 0.;float g=atan(q.y,q.x)-a,t=smoothstep(-.12,.22,cos(g*n)-(r-R)*1.5);
+ return smoothstep(.02,-.02,r-R+.11-t*.22)*smoothstep(R*.30,R*.38,r);} // six teeth and four, one always standing before a gap
 `,
     check: `float seg(vec2 p,vec2 a,vec2 b,float k){vec2 e=(b-a)*k;return length(p-a-e*clamp(dot(p-a,e)/max(dot(e,e),1e-5),0.,1.));}
 `,
@@ -60,14 +60,14 @@
   const names = Object.keys(MOTIFS);
   names.forEach((k, i) => { MOTIFS[k].id = i; });
   // The programs. One of them draws, the others put their triangle out of the picture: a shader with all the motifs in it would be five times as slow.
-  const PROGRAMS = [["DART"], ["HOLE"], ["DART"], ["TWOSIDED"], ["BROKEN", "IRON"], ["ROLL"], ["BALL"], ["WRUNG"]];
+  const PROGRAMS = [["DART"], ["HOLE"], ["DART", "SOFT"], ["TWOSIDED"], ["BROKEN", "IRON"], ["ROLL", "SOFT"], ["BALL"], ["WRUNG"]];
   const motifsOf = (n) => names.filter((k) => (n < 5 ? MOTIFS[k].at[0] === n : MOTIFS[k].at[n - 4]));
 
   const SHARED = String.raw`const float TH=.05,LIP=.075,LW=.05;const vec3 KC=vec3(1.75,1.12,.66),CC=vec3(.17,.50,1.30);
 float sq(float x){return x*x;}
 float hi1(float n){return fract(sin(n*127.1+3.7)*4375.5453);}
 `;
-  const PASSED = "IO mat3 M;IO vec3 KL,CL,BX,GC,LC,gd;IO float BL,cs,rr,rs,PL,gTop,kc,cc,zc,W2,H2,CR,SP,ST,PO,hpx,glo,fl,jl,amp;IO float lod;IO vec4 sr,b0,b1,b2,d0,d1,d2;IO vec2 g1,g2,mr,fd,br,vl;IO int mid;";
+  const PASSED = "IO mat3 M;IO vec3 KL,CL,BX,GC,LC,gd;IO float BL,cs,rr,rs,PL,gTop,kc,cc,zc,W2,H2,CR,SP,ST,PO,hpx,glo,fl,jl,amp;IO float lod;\n#ifdef SOFT\nIO float soft;\n#endif\nIO vec4 sr,b0,b1,b2,d0,d1,d2;IO vec2 g1,g2,mr,fd,br,vl;IO int mid;";
 
   const BED = String.raw`
 float hh(vec2 c){vec3 p=fract(vec3(c.xyx)*vec3(7.1031,9.1030,8.0973)+.37);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);}
@@ -140,7 +140,11 @@ ${list.map((k,i)=>` ${i?'else ':''}if(mid==${MOTIFS[k].id}){${MOTIFS[k].src}} //
 #define STEPS 100
 #else
 #define STEPS 76
+#ifdef ROLL
 #define LAMP 10
+#else
+#define LAMP 9
+#endif
 #endif
 float bar(float x,float w,float s){return smoothstep(w+s,w-s,abs(x));}
 // A dark studio: a warm window high on the left with a crossbar, a cold strip on the right, a pale floor, a thin light overhead.
@@ -159,7 +163,7 @@ void main(){o=vec4(0);
 #ifdef ROLL
  if(kc!=0.){vec2 w=ro.xz-vec2(0.,zc-cc);float a=max(dot(rd.xz,rd.xz),1e-4),b=dot(w,rd.xz)/a,R=abs(cc)+(kc>0.?gTop+rr*2.:PL+.04),q=b*b-(dot(w,w)-R*R)/a;if(q<=0.)return;q=sqrt(q);t=max(t,-b-q);far=min(far,q-b);if(far<=t)return;}
 #endif
- vec4 A0=vec4(0),A1=A0,N0=A0,N1=A0;float T0=0.,T1=0.;int n=0;
+ vec4 A0=vec4(0),N0=A0;vec2 A1=vec2(0);float T0=0.,N1=0.;int n=0;
  float tI=99.;
 #ifdef IRON
  float aI=0.;vec3 bI=vec3(mr,.62+(1.-amp)*1.6);if(mid==IRON){vec3 w=ro-bI;float b=dot(w,rd),r2=dot(w,w)-b*b;aI=clamp((.34-sqrt(max(r2,0.)))/px+.5,0.,1.);if(aI>0.)tI=-b-sqrt(max(.1156-r2,0.));}
@@ -172,12 +176,16 @@ void main(){o=vec4(0);
 #else
  const bool flat_=true,convex=true;
 #endif
+float eP=9.,out0=0.,pw=px;
+#ifdef SOFT
+pw+=rr*soft; // seen small and moving, a pin ends softly
+#endif
 float top=gTop+rr*2.,bot=-PL-.02,bend=kc<0.?.62:1.;
  // The walk, from cell to cell. The first two things it meets are kept, so that the edge of a pin can be thin air in part.
  vec3 KB=KL*M,CB=CL*M;
  for(int i=0;i<STEPS;i++){
 #ifdef IRON
-  if(t>min(far,tI)&&tI<=far+1.&&aI>0.){vec4 r1=vec4(0,0,0,aI),r2=vec4(normalize(ro+rd*tI-bI),4.);if(n==0){A0=r1;N0=r2;T0=tI;}else{A1=r1;N1=r2;T1=tI;}n++;tI=99.;if(aI>.98)break;aI=0.;}
+  if(t>min(far,tI)&&tI<=far+1.&&aI>0.){vec4 r1=vec4(0,0,0,aI),r2=vec4(normalize(ro+rd*tI-bI),4.);if(n==0){A0=r1;N0=r2;T0=tI;}else{A1=r1.zw;N1=r2.w;}n++;tI=99.;if(aI>.98)break;aI=0.;}
 #endif
   if(t>far)break;
   if(n>1)break;
@@ -186,12 +194,18 @@ float top=gTop+rr*2.,bot=-PL-.02,bend=kc<0.?.62:1.;
   if(q.z<bot){if(d.z<=1e-3&&flat_)t=far+1e-3;else t+=(bot-q.z)/max(flat_?d.z:1.,.02)+.002;continue;}
   float e=outl(q.xy);
   if(e>0.){t+=e/max(length(d.xy),.05)*(q.z<0.&&!flat_?.62:bend)+px*.6;continue;}
-  if(q.z<0.&&q.z>-TH||(e>-LW&&q.z<LIP&&q.z>-TH)){vec4 r2=vec4(0,0,0,e>-LW?3.:2.);if(n==0){A0=vec4(q,1.);N0=r2;T0=t;}else{A1=vec4(q,1.);N1=r2;T1=t;}n++;break;}
+  if(q.z<0.&&q.z>-TH||(e>-LW&&q.z<LIP&&q.z>-TH)){vec4 r1=vec4(q,1.),r2=vec4(0,0,0,2.);float th=t;
+   if(e>-LW){ // the edge: back to its inner wall, and thin air in part along its outline
+    vec2 ge=vec2(outl(q.xy+vec2(.006,0.)),outl(q.xy+vec2(0.,.006)))-e;ge=normalize(ge+1e-7);float dn=dot(ge,d.xy),k=(e+LW)/max(dn,.05);if(eP<-LW&&dn>0.&&k<out0){th-=k;r1.xyz-=d*k;e=-LW;}
+    float zk=(dn<0.)!=(d.z<0.)?LIP:-TH;r1.w=clamp(abs(e*d.z+(zk-r1.z)*dn)/(length(vec2(dn,d.z))*px)+.15,0.,1.);r2=vec4(ge,e,3.);
+    t=th+(dn<0.?(zk-r1.z)/d.z:-e/max(dn,.01))+px;}
+   if(n==0){A0=r1;N0=r2;T0=th;}else{A1=r1.zw;N1=r2.w;}n++;if(r1.w>.98)break;continue;}
+  eP=e;
   // the cell this ray is in, and the way out of it
   vec2 g=vec2(q.x/cs,q.y/(cs*.8660254));float y0=floor(g.y),y1=y0+1.,o0=mod(y0,2.)*.5,o1=.5-o0;vec2 c0=vec2((floor(g.x-o0+.5)+o0)*cs,y0*.8660254*cs),c1=vec2((floor(g.x-o1+.5)+o1)*cs,y1*.8660254*cs);
   vec2 a0=q.xy-c0,a1=q.xy-c1;bool k0=dot(a0,a0)<dot(a1,a1);vec2 c=k0?c0:c1,v=k0?a0:a1;
   vec3 pn=vec3(v.x,v.x*.5+v.y*.8660254,v.y*.8660254-v.x*.5),dn=vec3(d.x,d.x*.5+d.y*.8660254,d.y*.8660254-d.x*.5);
-  vec3 ex=(cs*.5-pn*sign(dn))/max(abs(dn),1e-4);float out_=max(min(ex.x,min(ex.y,ex.z)),0.)+cs*.02,fl_=9.;if(e>-LW-cs)out_=min(out_,cs*.4);
+  vec3 ex=(cs*.5-pn*sign(dn))/max(abs(dn),1e-4);float out_=max(min(ex.x,min(ex.y,ex.z)),0.)+cs*.02,fl_=9.;if(e>-LW-cs){out_=min(out_,cs*.4);if(q.z>LIP&&d.z<0.)out_=min(out_,(LIP-q.z)/d.z+2e-4);}out0=out_;
 #ifdef BALL
   if(mid==DROP&&q.z>.2)out_=min(out_,cs*1.7); // far out the cells grow narrow toward the middle
 #endif
@@ -207,20 +221,23 @@ float top=gTop+rr*2.,bot=-PL-.02,bend=kc<0.?.62:1.;
     if(mid==TWOSIDED)L=2.*h+TH; // a wall with pins on both its faces
 #endif
     vec3 A=fwd(vec3(c,h)),B=fwd(vec3(c,h-L)),w=p-A;float b=dot(w,rd),r2=dot(w,w)-b*b,dd=sqrt(max(r2,0.));
-    if(dd<rr+px*.5){float al=clamp((rr-dd)/px+.5,0.,1.),tb=-b-sqrt(max(rr*rr-r2,0.));if(tb<fl_+rr&&t+tb<tI){vec4 r1=vec4(c,h,al),r2=vec4(normalize(w+rd*tb),0.);if(n==0){A0=r1;N0=r2;T0=t+tb;}else{A1=r1;N1=r2;T1=t+tb;}n++;if(al>.98||n>1)break;}}
+    if(dd<rr+pw*.5){float al=clamp((rr-dd)/pw+.5,0.,1.),tb=-b-sqrt(max(rr*rr-r2,0.));if(tb<fl_+rr&&t+tb<tI){vec4 r1=vec4(c,h,al),r2=vec4(normalize(w+rd*tb),0.);if(n==0){A0=r1;N0=r2;T0=t+tb;}else{A1=r1.zw;N1=r2.w;}n++;if(al>.98||n>1)break;}}
     
 #ifdef TWOSIDED
-    if(mid==TWOSIDED){vec3 z=p-B;float bz=dot(z,rd),e2=dot(z,z)-bz*bz,ez=sqrt(max(e2,0.)),tz2=-bz-sqrt(max(rr*rr-e2,0.));if(ez<rr+px*.5&&t+tz2<tI){vec4 r1=vec4(c,h-L,clamp((rr-ez)/px+.5,0.,1.)),r2=vec4(normalize(z+rd*tz2),0.);if(n==0){A0=r1;N0=r2;T0=t+tz2;}else{A1=r1;N1=r2;T1=t+tz2;}n++;if(r1.w>.98||n>1)break;}}
+    if(mid==TWOSIDED){vec3 z=p-B;float bz=dot(z,rd),e2=dot(z,z)-bz*bz,ez=sqrt(max(e2,0.)),tz2=-bz-sqrt(max(rr*rr-e2,0.));if(ez<rr+px*.5&&t+tz2<tI){vec4 r1=vec4(c,h-L,clamp((rr-ez)/px+.5,0.,1.)),r2=vec4(normalize(z+rd*tz2),0.);if(n==0){A0=r1;N0=r2;T0=t+tz2;}else{A1=r1.zw;N1=r2.w;}n++;if(r1.w>.98||n>1)break;}}
 #endif
     vec3 ax=(A-B)/L;float da=dot(rd,ax),wa=dot(w,ax),s0=(da*wa-b)/max(1.-da*da,1e-4);vec3 m=w+rd*s0;float along=dot(m,ax);vec3 pe=m-ax*along;float x=length(pe);
     if(along<-L){vec3 wb=p-B;s0=-dot(wb,rd);pe=wb+rd*s0;x=length(pe);along=-L;da=0.;}
-    if(along<0.&&x<rs+px*.5){float al=clamp((rs-x)/px+.5,0.,1.),kz=sqrt(max(rs*rs-x*x,0.)),sd=sqrt(max(1.-da*da,.03)),ts=s0-kz/sd,zh=h+along-da*kz;
-     if(ts<fl_+.01&&t+ts<tI&&(zh>-.01||zh<-TH+.01)){vec4 r1=vec4(c,zh,al),r2=vec4(normalize(pe-(rd-ax*da)*kz/sd),1.);if(n==0){A0=r1;N0=r2;T0=t+ts;}else{A1=r1;N1=r2;T1=t+ts;}n++;if(al>.98||n>1)break;}}
+    if(along<0.&&x<rs+pw*.5){float al=clamp((rs-x)/pw+.5,0.,1.),kz=sqrt(max(rs*rs-x*x,0.)),sd=sqrt(max(1.-da*da,.03)),ts=s0-kz/sd,zh=h+along-da*kz;
+     if(ts<fl_+.01&&t+ts<tI&&(zh>-.01||zh<-TH+.01)){vec4 r1=vec4(c,zh,al),r2=vec4(normalize(pe-(rd-ax*da)*kz/sd),1.);if(n==0){A0=r1;N0=r2;T0=t+ts;}else{A1=r1.zw;N1=r2.w;}n++;if(al>.98||n>1)break;}}
    }}
-  if(fl_<out_&&t+fl_<tI){vec4 r1=vec4(q.xy+d.xy*fl_,q.z+d.z*fl_,1.);t+=fl_;if(n==0){A0=r1;N0=vec4(0,0,0,2.);T0=t;}else{A1=r1;N1=vec4(0,0,0,2.);T1=t;}n++;break;}
+  if(fl_<out_&&t+fl_<tI){vec4 r1=vec4(q.xy+d.xy*fl_,q.z+d.z*fl_,1.);t+=fl_;if(n==0){A0=r1;N0=vec4(0,0,0,2.);T0=t;}else{A1=r1.zw;N1=vec4(0,0,0,2.).w;}n++;break;}
   t+=out_;
  }
  if(n==0)return;
+#ifdef SOFT
+ if(soft>.02)A1.y=min(A1.y*2.,1.);
+#endif
  vec4 C=vec4(0);float sh=1.,hm=0.,hM=0.;vec2 gr=vec2(0);
  {
   vec4 a=A0;vec3 n0=N0.xyz;float ty=N0.w;vec3 P=ro+rd*T0;vec3 m,m2=vec3(.30,.24,.20);
@@ -254,7 +271,7 @@ float top=gTop+rr*2.,bot=-PL-.02,bend=kc<0.?.62:1.;
   // the face that mirrors the studio, and how dull it is: a head (each a little askew), a shaft, the plate, its steel edge
   vec3 nr=n0;float bl=hpx;
   if(ty<.5)nr=normalize(n0+(vec3(hh(a.xy+3.),hh(a.xy+5.),hh(a.xy+9.))-.5)*.10);else if(ty<1.5)bl+=.12;else if(ty<2.5){nr=-N;bl=.35;}else{
-   float w=.012,e=outl(a.xy);vec2 ge=normalize(vec2(outl(a.xy+vec2(w,0))-outl(a.xy-vec2(w,0)),outl(a.xy+vec2(0,w))-outl(a.xy-vec2(0,w)))+1e-5);
+   float e=n0.z;vec2 ge=n0.xy;
    float tp=smoothstep(LIP-.03,LIP-.004,a.z),s=clamp((e+LW*.5)/(LW*.5),-1.,1.);vec3 gx=X*ge.x+Y*ge.y;nr=normalize(mix(gx*(e>-LW*.5?1.:-1.),normalize(N+gx*s*s*s*.9),tp));if(a.z<-TH+.012)nr=normalize(nr*.5-N);bl=.10;}
   vec3 E=env(M*reflect(rd,nr),bl);
   if(ty<.5){
@@ -273,11 +290,13 @@ float top=gTop+rr*2.,bot=-PL-.02,bend=kc<0.?.62:1.;
   }else{ // its steel edge
    m=vec3(.74,.77,.84)*(E*mix(.6,1.05,spot)+KC*max(dot(nr,KB),0.)*.30*spot+CC*max(dot(nr,CB),0.)*.12+.03)*(.93+.07*sin(a.z*900.));m=mix(m,m*vec3(1.2,.55,.45),clamp(uA,0.,1.)*.7);
   }
+#ifdef SOFT
   if(lod>.01&&ty<2.5){float w=smoothstep(.05,.42,hm);vec3 z=a.z<-.02?vec3(.03,.06,.13)+vec3(.19,.33,.58)*(KC*max(dot(-N,KB),0.)*spot*.5+CC*max(dot(-N,CB),0.)*.5):mix(vec3(.19,.33,.58),vec3(1.0,.88,.76),w)*(KC*max(dot(G,KB),0.)*spot*mix(.55,.85,sh)+CC*max(dot(G,CB),0.)*.7+vec3(.05,.07,.13))+LC*lift*.13;m=mix(m,z,lod);}
+#endif
   // what shows through the edge of a pin, less than a pixel of it: the same light, from the height it has
-  float w2=smoothstep(.05,.42,A1.z);m2=mix(vec3(.19,.33,.58),vec3(1.0,.88,.76),w2)*(KC*max(dot(G,KB),0.)*key*.8+CC*max(dot(G,CB),0.)*.6+vec3(.04,.06,.11))*(N1.w<.5?1.:N1.w<1.5?.55:N1.w<2.5?.10:.5)+LC*lift*(N1.w<.5?.03:.16);m2=mix(m2,m2*vec3(1.3,.45,.4),clamp(uA,0.,1.));
+  float w2=smoothstep(.05,.42,A1.x);m2=mix(vec3(.19,.33,.58),vec3(1.0,.88,.76),w2)*(KC*max(dot(G,KB),0.)*key*.8+CC*max(dot(G,CB),0.)*.6+vec3(.04,.06,.11))*(N1<.5?1.:N1<1.5?.55:N1<2.5?.10:.5)+LC*lift*(N1<.5?.03:.16);m2=mix(m2,m2*vec3(1.3,.45,.4),clamp(uA,0.,1.));
   }
-  C=vec4(m*a.w,a.w);if(n>1)C+=vec4(m2,1.)*A1.w*(1.-C.a);
+  C=vec4(m*a.w,a.w);if(n>1)C+=vec4(m2,1.)*A1.y*(1.-C.a);
  }
  float f=1.;if(uF<.985){float q=ns(vec3(u*7.,1.))*.7+ns(vec3(u*23.,4.))*.3;f=smoothstep(q-.06,q+.06,uF*1.35-.15);}
  o=vec4(max(C.rgb,0.)*mix(.22,1.,uW),C.a)*f;}
@@ -300,7 +319,11 @@ ${names.map((k)=>` if(${k==='orb'?'x_orb+x_jug':'x_'+k}>w){w=${k==='orb'?'x_orb+
  if(me!=${me})return;
  float a=x_yaw+uP.x*.22,b=x_pitch+uP.y*.18+.34*uWind+.12*max(uImp,0.),z=x_spin;vec3 n=vec3(sin(a)*cos(b),sin(b),cos(a)*cos(b)),ex=vec3(cos(a),0.,-sin(a)),ey=cross(n,ex);M=mat3(ex*cos(z)+ey*sin(z),ey*cos(z)-ex*sin(z),n);
  KL=normalize(vec3(-.76,.50,.36));CL=normalize(vec3(.88,-.10,.24));mat2 r=rot(uTilt);KL.xy=KL.xy*r;CL.xy=CL.xy*r;
- cs=(uS<175.?.078:.0625)*(1.+.42*smoothstep(.76,.97,abs(x_roll))+.20*smoothstep(.2,.42,abs(x_ball)));rr=cs*.47;rs=cs*.2;PL=max(x_pin,.12);hpx=.5/(rr*uS*max(uSize,.2));lod=smoothstep(200.,140.,uS)*(.70*clamp(max(abs(x_turn)*1.5,x_drum),0.,1.)); // seen small and rolling, the heads run together into one smooth surface
+ cs=(uS<175.?.078:.0625)*(1.+.42*smoothstep(.76,.97,abs(x_roll))+.20*smoothstep(.2,.42,abs(x_ball)));rr=cs*.47;rs=cs*.2;PL=max(x_pin,.12);hpx=.5/(rr*uS*max(uSize,.2));lod=smoothstep(200.,140.,uS)*max(max(.7*clamp(x_drum,0.,1.),.85*clamp(abs(x_turn)*1.5,0.,1.)*(1.-smoothstep(0.,.5,x_drum))),abs(x_dart)*.4); // seen small and rolling, the heads run together into one smooth surface
+
+#ifdef SOFT
+ soft=smoothstep(200.,140.,uS)*.45*clamp(abs(x_turn)*1.5+abs(x_dart),0.,1.)*(1.-smoothstep(.0,.5,x_drum));
+#endif
  LC=x_heat<0.?mix(vec3(1.30,.50,.24),vec3(.22,.85,1.35),clamp(-x_heat,0.,1.)):mix(vec3(1.30,.50,.24),vec3(1.9,.60,.10),clamp(x_heat,0.,1.));LC=mix(LC,vec3(1.9,.16,.06),clamp(uA,0.,1.))*x_ember;
 PO=cs*200.;
  glo=abs(x_glow)*(1.+.25*uSpark);GC=mix(x_glow<0.?vec3(.16,.62,1.5):vec3(1.5,.74,.24),vec3(1.7,.13,.05),clamp(uA,0.,1.));
@@ -326,7 +349,7 @@ PO=cs*200.;
  {float k=clamp(x_jug/max(x_orb+x_jug,.01),0.,1.),a=fl*1.25,s=(1.-min(amp,1.))*.52;b0=vec4(mix(vec2(sin(fl*.37),sin(fl*.53+1.))*.5,vec2(.60*sin(a),.44*sin(a*2.)),k),mix(.40,.235,k),s);
   a+=2.0944;b1=vec4(mix(uP*vec2(.72,.68),vec2(.60*sin(a),.44*sin(a*2.)),k),mix(.25+.1*uNr,.235,k),s);a+=2.0944;b2=vec4(vec2(.60*sin(a),.44*sin(a*2.)),.235*k,s);}
  mr=vec2(cos(fl*.3),sin(fl*.3));fd=vec2(1,0);br=vec2(1,0);d0=d1=d2=vec4(0);sr=vec4(cos(fl*.9),sin(fl*.9),cos(fl*.63),sin(fl*.63));
-${list.includes('drop')?' if(mid=='+MOTIFS.drop.id+'){vec2 e=vec2(-x_tugx,-1.-x_tugy);float k=length(e);e/=max(k,1e-3);sr=vec4(vec3(e*r,.12)*M,min(k*.62,1.));amp*=smoothstep(.55,.95,bend);}\n':''}${list.includes('fish')?' {float a=fl*.42;mr=vec2(cos(a),sin(a))*.46;fd=vec2(-sin(a),cos(a));}\n':''}${list.includes('tide')?' mr=vec2(cos(fl*.11+.5),sin(fl*.11+.5));\n':''}${list.includes('iron')?' mr=vec2(sin(uT*.83),sin(uT*1.13+1.))*.10;\n':''}${list.includes('bell')?' {float a=.40*sin(fl*TAU*.5)*x_swing;br=vec2(cos(a),sin(a));}\n':''}${list.includes('rain')?' d0=fallen(0.);d1=fallen(1.);d2=fallen(2.);\n':''}
+${list.includes('drop')?' if(mid=='+MOTIFS.drop.id+'){vec2 e=vec2(-x_tugx,-1.-x_tugy);float k=length(e);e/=max(k,1e-3);sr=vec4(vec3(e*r,.12)*M,min(k*.62,1.));amp*=smoothstep(.55,.95,bend);}\n':''}${list.includes('fish')?' {float a=fl*.42;mr=vec2(cos(a),sin(a))*.46;fd=vec2(-sin(a),cos(a));}\n':''}${list.includes('tide')?' mr=vec2(cos(fl*.11+.5),sin(fl*.11+.5));\n':''}${list.includes('iron')?' mr=vec2(sin(uT*.83),sin(uT*1.13+1.))*.10;\n':''}${list.includes('bell')?' {float a=.18*sin(fl*TAU*.5)*x_swing;br=vec2(cos(a),sin(a));}\n':''}${list.includes('rain')?' d0=fallen(0.);d1=fallen(1.);d2=fallen(2.);\n':''}
  gTop=min(max(x_base,0.)+.03+.20*abs(uImp)+length(vl)*max(W2,H2)+tall*max(amp,0.)+abs(x_ring)*.26+uSpark*.17+max(-x_dent,0.),1.1);
  // the box it fits in, seen from the sheet
  o=max(gTop+rr*2.,PL);float bn=kind==0?0.:1.;BX=vec3(x_bw+SP*1.1+.02+bn*o,x_bh+SP*.6+.02+(kind==2?o:0.),abs(zc)+abs(ST)+gTop+rr*2.);BL=-abs(zc)-abs(ST)-PL-.03;
@@ -406,7 +429,7 @@ ${list.includes('drop')?' if(mid=='+MOTIFS.drop.id+'){vec2 e=vec2(-x_tugx,-1.-x_
       // One idea after another: a cube, a pyramid, a dome, a star.
       think: (t) => ({ heat: -0.9, morph: 1, think: 0.7, go: 1.35, bw: 0.88, bh: 0.88, bc: 0.14, pitch: 0.72, yaw: -0.2 + 0.18 * wave(t, 0.08), spin: 0.12 * wave(t, 0.06), y: 0.03 + breathe(t), track: 0, wander: 0.3 }),
       // One: two wheels that drive each other.
-      "work-1": (t) => ({ heat: 0.1, gear: 1, go: 2.2, pitch: 0.3, yaw: -0.3 + 0.06 * wave(t, 0.1), y: breathe(t), track: 0.2, wander: 0 }),
+      "work-1": (t) => ({ heat: 0.1, gear: 1, go: 2.2, bw: 1.22, bh: 0.78, bc: 0.95, pitch: 0.3, yaw: -0.3 + 0.06 * wave(t, 0.1), y: breathe(t), track: 0.2, wander: 0 }),
       // Two: a town that keeps rebuilding itself.
       "work-2": (t) => ({ heat: 0.6, city: 1, go: 3.2, bw: 0.9, bh: 0.9, bc: 0.1, pitch: 0.86, yaw: 0.12, spin: 0.72 + 0.1 * wave(t, 0.08), y: -0.02, glow: 0.16, track: 0, wander: 0 }),
       // Three and more: the sheet is a drum, and blocks race round it both ways.
