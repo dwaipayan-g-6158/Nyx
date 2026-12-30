@@ -41,6 +41,8 @@ const { FRAME_MS } = require("./nyx-pet-clock");
 const SEEN_MS = 650; // a pose on screen this long has been seen (the shortest card is 700 ms)
 const FIDGET_REST_MS = 5000; // beside a working agent the working pose holds this long, then another pose has its turn
 const FIDGET_REST_SPREAD_MS = 3000;
+const HOME_LEAP_PX = 900; // from further away than this the pet leaps home every other time, not to be seen only running
+const STROLL_MAX_PX = 800; // the furthest a stroll goes; a dash crosses the whole ledge
 const RAMP_MS = 220; // a walk takes this long to reach its speed, and as long to stop
 const BRAIN_MS = 500;
 const PERCH_CHECK_MS = 1500;
@@ -103,7 +105,15 @@ const MIN_STROLL_PX = 120;
 const JUMP_REACH_X = 700;
 const JUMP_REACH_Y = 520;
 // Look angles, clockwise from up (see nyx-pet-motion lookDirection).
-const LOOK_ANGLES = Object.freeze({ upRight: 45, upLeft: 315, right: 90, left: 270 });
+const LOOK_ANGLES = Object.freeze({ up: 0, upRight: 45, right: 90, downRight: 135, down: 180, downLeft: 225, left: 270, upLeft: 315 });
+// During a longer sit the pet glances around, one direction after another: down from a window top, up from a floor.
+const GLANCES = Object.freeze({
+  window: ["down", "left", "downRight", "right", "downLeft"],
+  floor: ["up", "left", "upRight", "right", "upLeft"],
+});
+const GLANCE_MS = 1000;
+const GLANCE_SIT_MS = 3000; // a shorter sit has none
+const GLAD_MS = 10 * 60000; // how long after a break or a focus timer the happy art may come beside a working agent
 // Side-by-side work areas share a seam when their edges meet within this and they overlap this much vertically.
 const SEAM_TOUCH_PX = 2;
 const SEAM_MIN_OVERLAP_PX = 100;
@@ -238,7 +248,7 @@ function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random
     if (!pick) break;
 
     if (pick === "stroll" || pick === "dash") {
-      let x = randomXOn(ledge, halfWidth, random);
+      let x = Math.min(at.x + STROLL_MAX_PX, Math.max(at.x - STROLL_MAX_PX, randomXOn(ledge, halfWidth, random)));
       if (pick === "dash") x = Math.abs(ledge.left + halfWidth - at.x) > Math.abs(ledge.right - halfWidth - at.x) ? ledge.left + halfWidth : ledge.right - halfWidth;
       if (Math.abs(x - at.x) < MIN_STROLL_PX && pick === "stroll") continue;
       if (!clear({ x, y: ledge.y })) continue;
@@ -303,7 +313,7 @@ function planTrip({ feet, ledges, halfWidth, height = 100, cursor = null, random
         legs.push({ type: "jump", to: { ...at }, ledge: target, long: true });
       }
     }
-    legs.push({ type: "sit", ms: 1500 + Math.floor(random() * 4500), ledge });
+    legs.push({ type: "sit", ms: 3000 + Math.floor(random() * 4500), ledge });
   }
   legs.push({ type: "home" });
   return legs;
@@ -341,6 +351,9 @@ function createPetLife(deps) {
   const probeTimes = [];
   let ladderStep = 0;
   let tripCount = 0; // rotates the trip purpose
+  let longWaysHome = 0;
+  const glances = { window: 0, floor: 0 }; // rotate the directions of a glance (no random draw)
+  let gladUntil = -Infinity;
   const missteps = createMisstepLimiter(now);
   const fxState = { held: false, faded: false, clipped: false }; // a squash or topple held on the pet, the pet faded out, or clipped behind windows
   let roundActive = false; // a round of hide and seek, from its acceptance until its tail has run
@@ -778,6 +791,11 @@ function createPetLife(deps) {
     call("modeChanged");
   }
 
+  // The owner is back from a rest or finished a focus timer: a reason of its own to look happy, whatever an agent does.
+  function setGlad() {
+    gladUntil = now() + GLAD_MS;
+  }
+
   function show(kind, options) {
     const file = call("resolveFile", kind, options || {});
     if (file) draw(file);
@@ -988,7 +1006,26 @@ function createPetLife(deps) {
       }
       show("perch");
       // A pet on a window ledge is rescued when the window leaves or moves under it.
-      return wait(token, leg.ms, legGuard(token, f));
+      const guard = legGuard(token, f);
+      const around = leg.ledge && GLANCES[leg.ledge.kind];
+      const way = around && leg.ms >= GLANCE_SIT_MS ? around[glances[leg.ledge.kind]++ % around.length] : null;
+      const glance = way && call("resolveFile", "look", { angle: LOOK_ANGLES[way] });
+      if (!glance) return wait(token, leg.ms, guard);
+      const before = Math.round((leg.ms - GLANCE_MS) / 2);
+      if (!(await wait(token, before, guard))) return false;
+      draw(glance);
+      if (!(await wait(token, GLANCE_MS, guard))) return false;
+      // The rest of the sit is another card of the deck, or the seat again for a pet without one.
+      const steps = nextCard();
+      if (!steps) {
+        show("perch");
+        return wait(token, leg.ms - GLANCE_MS - before, guard);
+      }
+      for (const step of steps) {
+        draw(step.file);
+        if (!(await wait(token, step.ms, guard))) return false;
+      }
+      return true;
     }
     if (leg.type === "peek") {
       const out = windowForFeet(f, leg.to);
@@ -1019,6 +1056,7 @@ function createPetLife(deps) {
       if (done) fxState.held = false; // each effect eased out by itself
       return done;
     }
+    if (leg.type === "look") return lookToward(token, feet, leg.at);
     if (leg.type === "wave") {
       show("wave");
       return wait(token, call("motionDuration", "wave") || 700);
@@ -1364,6 +1402,14 @@ function createPetLife(deps) {
       if (home) fxLand();
       return home;
     }
+    if (dist > HOME_LEAP_PX && !reduced && !tired.on && longWaysHome++ % 2 === 0) {
+      const ms = clamp(450 + dist * 0.6, 900, 1600);
+      show("jump", { dx: h.x - b.x });
+      fx({ kind: "spark", name: "trail", ms, at: "body" });
+      const landed = await glide(token, h, ms, { arc: 120, guard: gateGuard });
+      if (landed) fxLand();
+      return landed;
+    }
     const kind = dist > (tired.on ? TIRED_RUN_PX : 500) && !reduced ? "run" : "walk";
     show(kind, { dx: h.x - b.x });
     return stepDone(await glide(token, h, stepping((dist / pace(kind)) * 1000, pace(kind)), { guard: gateGuard }));
@@ -1415,6 +1461,8 @@ function createPetLife(deps) {
       art: call("artItems") || null, // the theme's art deck (nyx-pet-deck.js)
       working: call("agentWorking") === true,
       pinned: call("pinned") === true,
+      glad: now() < gladUntil,
+      chatOpen: call("chatOpen") === true,
       event,
     }) || null;
   }
@@ -1431,6 +1479,8 @@ function createPetLife(deps) {
     if (id != null && all.some((l) => l.windowId === id && l.stable === false)) return false;
     const scene = directScene(f, all, event);
     if (!scene) return false;
+    const w = event && event.type === "opened" ? event.window : null;
+    if (w) scene.legs.unshift({ type: "look", at: { x: w.x + w.width / 2, y: w.y + w.height / 2 } });
     void startTrip(scene);
     return true;
   }
@@ -1491,10 +1541,15 @@ function createPetLife(deps) {
     return call("agentWorking") === true ? gap * WORKING_GAP : gap;
   }
 
+  // The steps of a card that can be played where the pet is, or null.
+  function nextCard() {
+    return call("fidget", { art: call("artItems") || null, current: call("getCurrentSvg"), glad: now() < gladUntil, chatOpen: call("chatOpen") === true }) || null;
+  }
+
   // Beside a working agent the pet does not hold one looping pose until the next trip: every few seconds another card of
   // the deck, where it stands, also while the owner types.
   async function fidget() {
-    const steps = call("fidget", { art: call("artItems") || null, current: call("getCurrentSvg") });
+    const steps = nextCard();
     const token = { cancelled: false, timer: null };
     trip = { token, startedAt: now(), still: true };
     for (const step of steps || []) {
@@ -1991,6 +2046,7 @@ function createPetLife(deps) {
     setTired,
     get isTired() { return tired.on; },
     setStill,
+    setGlad,
     get isStill() { return still; },
     get isPosing() { return !!pose; },
     onReaction,

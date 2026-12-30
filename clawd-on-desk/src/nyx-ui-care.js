@@ -279,6 +279,7 @@ function create(deps) {
     log("card shown:", next.kind);
     cardTimer = later(() => { finish(() => rules.closed("timeout")); }, STAYS_MS[next.kind]);
     if (next.kind === "welcome") hook("wavePet");
+    if (next.kind === "welcome" || next.focus) hook("gladPet", !!next.focus);
     if (introduce) saveIntroduced();
     push();
   }

@@ -11,9 +11,13 @@ const KIND_OF_STATE = Object.freeze({
   thinking: "work", working: "work", juggling: "work", sweeping: "work", carrying: "work",
   attention: "happy", error: "stumble", notification: "wait",
 });
-const MS_OF_KIND = Object.freeze({ idle: 4000, work: 4200, happy: 2800, touch: 2500, stumble: 2600, wait: 4000, nap: 4500, peek: 2600 });
+const MS_OF_KIND = Object.freeze({ idle: 4000, work: 4200, happy: 2800, sing: 4000, touch: 2500, stumble: 2600, wait: 4000, nap: 4500, peek: 2600 });
 const MS_MIN = 700;
 const MS_MAX = 14000;
+// The poses of the chat a pet may also strike by itself, for a theme that has drawings of their own for them. Never
+// "listening": it would say the microphone is on.
+const KIND_OF_MOOD = Object.freeze({ reading: "idle", remembering: "idle", speaking: "sing", confused: "idle" });
+const TALK_MOODS = ["speaking", "confused"]; // not dealt while the chat is open: there they would be an answer
 const MINI_STATES = ["mini-peek", "mini-idle", "mini-happy", "mini-working", "mini-alert", "mini-enter", "mini-crabwalk", "mini-enter-sleep", "mini-sleep", "mini-sleep-peek"];
 
 function first(list) {
@@ -24,7 +28,7 @@ function clampMs(ms, kind) {
   return Math.min(MS_MAX, Math.max(MS_MIN, Number.isFinite(ms) && ms > 0 ? ms : MS_OF_KIND[kind]));
 }
 
-// [{ files, states, kind, alert, steps: [{ file, ms }] }], one entry per distinct file; the sleep files are one entry,
+// [{ files, states, kind, alert, glad, talk, steps: [{ file, ms }] }], one entry per distinct file; the sleep files are one entry,
 // played in order. The resting art is left out (the pet shows it between trips), and so is mini art that is also used
 // elsewhere: what is left was drawn to hang in from the right screen edge ("peek").
 function artItems(theme) {
@@ -45,6 +49,8 @@ function artItems(theme) {
     used.add(file);
     items.push({ files: [file], states: state ? [state] : [], kind, alert: !!alert || alerts.has(file), steps: [{ file, ms: clampMs(ms, kind) }] });
   };
+
+  const mark = (file, name) => { for (const item of items) if (item.files.includes(file)) item[name] = true; };
 
   for (const state of ALERT_STATES) add(first(states[state]), KIND_OF_STATE[state], null, state);
   for (const entry of theme.idleAnimations || []) add(entry && entry.file, "idle", entry && entry.duration);
@@ -77,7 +83,14 @@ function artItems(theme) {
   if (theme.rendering && theme.rendering.presence) add(first(states.roam), "touch"); // its own art; elsewhere it is a walk, which looks wrong on the spot
   if (theme.miniMode && theme.miniMode.supported) {
     for (const state of MINI_STATES) add(first((theme.miniMode.states || {})[state]), "peek", null, null, state === "mini-alert" || state === "mini-happy");
+    mark(first((theme.miniMode.states || {})["mini-happy"]), "glad");
   }
+  for (const [mood, kind] of Object.entries(KIND_OF_MOOD)) add((theme.moods || {})[mood], kind, mood === "reading" ? 5000 : null, mood);
+  for (const mood of TALK_MOODS) {
+    const own = items.find((x) => x.states.length === 1 && x.states[0] === mood);
+    if (own) own.talk = true;
+  }
+  mark(first(states.attention), "glad"); // may come right after a break or a focus timer, also while an agent works
   return items;
 }
 

@@ -777,6 +777,11 @@ const nyxUiDeps = {
   setPetTired: (on) => { if (nyxPetLife) nyxPetLife.setTired(on, screen.getCursorScreenPoint()); },
   setPetStill: (on) => { if (nyxPetLife) nyxPetLife.setStill(on); },
   wavePet: () => nyxMood.setMood("reminder"),
+  // A focus timer ended (cheer) or the owner is back from a rest: happy art for a while.
+  gladPet: (cheer) => {
+    if (cheer) nyxMood.setMood("success", { ttlMs: 4000 });
+    if (nyxPetLife) nyxPetLife.setGlad();
+  },
   // Before a meeting or reminder card opens in the same place.
   yieldCare: () => { if (nyxUi.modules.care) nyxUi.modules.care.yieldCard(); },
   // The focus timer under More in the radial ring (nyx-ui-radial.js).
@@ -4248,6 +4253,7 @@ nyxPetLife = createPetLife({
   groundHome: () => _settingsController.get("nyxSitOnTaskbar") !== true,
   // While these hang on the pet it does not fall: they would ride down with it.
   isAnchored: () => pendingPermissions.length > 0 || nyxUiHost.isOpen("chat"),
+  chatOpen: () => nyxUiHost.isOpen("chat"),
   // Something else holds the pet where it is: a drag, mini mode, or a hop aside for the ring or a meeting.
   holdStill: () => petWindowRuntime.isDragLocked() || _mini.getMiniMode() || _mini.getMiniTransitioning() || isNyxPetHopAway(),
   pinned: () => _settingsController.get("nyxPetPinned") === true,

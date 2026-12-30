@@ -8,6 +8,16 @@ All notable changes to Nyx are listed here. The format follows [Keep a Changelog
 
 ### Added
 - **Seven more presences**, drawn live: Helio, a small star with arches of fire; Tempest, a storm that thinks in lightning; Tide, a column of open sea with a whale in it; Refrain, metal that keeps unfolding around a blue heart; Medusa, a deep-sea body of light; Rime, frost that grows to where it is going; and Relief, steel pins with something moving beneath them. Each has its own animation for every card in the classic settings. Choose one in Settings > Appearance.
+- The pet looks confused when it recorded you and could not make out a word, when a reminder has no time, and when an attached text does not answer the question.
+- After a break or a finished focus timer the pet is in a good mood for ten minutes: its happy animations then come up beside a working agent too.
+
+### Changed
+- **You see more of each pet's animations.** By itself the pet now also reads, remembers, hums and looks puzzled, if it has art of its own for that. It never seems to listen by itself. While it sits it looks around in every direction, and it looks at a window that has just opened before it goes there.
+- The pet runs less and stays longer: strolls are shorter, it plays three animations at each stop, and every other long way home is one leap.
+- It picks more fitting things for the app in front: it reads beside documents, web pages, mail and code, and hums beside a player.
+
+### Fixed
+- The reading and remembering poses stay for two seconds. When a file or a note was handled at once, they were gone before anyone could see them.
 
 ## [2.12.0] - 2026-12-29
 

@@ -129,7 +129,7 @@ When you have been at the PC for a long time, the pet comes over with a small ca
 - **Browse more pets.** Click **Browse pets** next to the **Pet** row in **Settings > Appearance**, or open the command palette and run **Browse pets**. The gallery lists community pets from petdex.dev. Nyx contacts that site only after you click **Load gallery**. **Install** applies the pet at once.
 - **Size, theme and motion.** **Settings > Appearance** has the pet size, the System, Light or Dark theme, **High contrast** and **Reduce motion**.
 - **Gestures.** One click opens the chat. A double-click starts voice input. Three quick clicks make the pet annoyed and four or more make it flail. Pressing and holding for half a second, or right-clicking, opens the radial menu.
-- **Moods.** The pet shows what Nyx is doing: idle, listening, thinking, speaking, reading, remembering, success, confused, error, sleeping and reminder. A mood is drawn as a small overlay, so it works on every pet. Coding-agent states that need your attention take priority over a mood.
+- **Moods.** The pet shows what Nyx is doing: idle, listening, thinking, speaking, reading, remembering, success, confused, error, sleeping and reminder. Confused means that Nyx recorded you but made out no words, that a reminder needs a time, or that an attached text has no answer. A mood is drawn as a small overlay, so it works on every pet. Coding-agent states that need your attention take priority over a mood.
 - **Radial menu.** The ring holds Voice, Screen, Reminders (opens the Reminders window), Settings, Memory and Document. Move with the arrow keys, press `L` for a list view and `Esc` to close. **More** has mini mode, sleep and wake, hide or show the pet, send to another display, start on login, call briefs, the dashboard and quit.
 - **Command palette.** `Ctrl+Shift+Alt+Space` opens it. Type to filter actions or type a question and press Enter to ask Nyx. Esc closes it.
 - The original Nyx pet is not in this release; its art is not finished.
@@ -142,11 +142,11 @@ While you are not typing, your pet takes little trips from where you put it: it 
 
 To keep the pet on one spot, drag it there and choose **Stay here** in the tray menu or under **More** in the pet's right-click ring (in Settings: **Stay where I put it**). It then neither falls nor wanders, but still plays its animations on that spot; drag it again to move the spot, or untick **Stay here** to let it travel.
 
-Over time it plays every animation listed under **Animation and Sound Overrides**. Many downloaded pets have the same drawing behind several entries, so you will see fewer different poses than there are entries. `%APPDATA%\nyx\pet-life.log` names each one it showed.
+Over time it plays every animation listed under **Animation and Sound Overrides**, and its reading, remembering, humming and puzzled poses if it has art of its own for them. It never strikes the listening pose by itself, so that pose always means the microphone is on. After a break or a finished focus timer it is in a good mood for ten minutes. Many downloaded pets have the same drawing behind several entries, so you will see fewer different poses than there are entries. `%APPDATA%\nyx\pet-life.log` names each one it showed.
 
 While a coding agent works, the pet still takes trips, about half as often, and in between it stands and changes pose every few seconds. A permission request, an error or a finished task stops it at once: it stays where it is until you have dealt with it, then goes home. Turn this off with **Roam while agents work** in Settings.
 
-With **Notice what I'm doing** on (the default), it also reacts when a window opens, closes, moves or is maximised, and chooses by the kind of app in front (editor, browser, chat, documents and so on). This happens on your PC: it reads where windows are and which program is in front, never window titles or screen contents, and keeps none of it.
+With **Notice what I'm doing** on (the default), it also reacts when a window opens, closes, moves or is maximised, and chooses by the kind of app in front (editor, browser, chat, documents and so on), so it may read beside a document or hum beside a player. This happens on your PC: it reads where windows are and which program is in front, never window titles or screen contents, and keeps none of it.
 
 ## Shortcuts
 

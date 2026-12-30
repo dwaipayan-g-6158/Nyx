@@ -10,7 +10,9 @@ const { createArtDeck } = require("./nyx-pet-deck");
 
 const MEMORY = 20;
 const CLASSIC_SHARE = 0.3; // of ordinary trips: left to planTrip (monitor visits, peeks, slips, several stops)
+const STROLL_MAX_PX = 800; // a stroll stays this near: more time to look at the pet, less to see it run
 const WALK_MAX_PX = 420; // further than this along a ledge, the pet runs
+const CARDS_PER_STOP = 3; // more to see for every journey
 const LEVEL_PX = 6;
 const PEEK_OUT = 0.2; // a peek stands this share of the pet's half width inside the screen edge
 // What goes with a card of the art deck, by the kind of art it is.
@@ -19,9 +21,11 @@ const CARD_FX = Object.freeze({
   happy: { spark: "confetti", at: "head" },
   touch: { spark: "hearts", at: "head" },
   stumble: { spark: "dust", at: "feet" },
+  sing: { spark: "notes", at: "head" },
 });
 
-// art: a theme state (never error, notification, thinking or working: those report agents); null is the resting art.
+// art: a theme state (never error, notification, thinking or working: those report agents) or one of the chat's poses
+// the deck lists (nyx-pet-deck.js); null is the resting art.
 const ACTIVITIES = Object.freeze({
   nap:       { art: "sleeping", ms: 7000 },
   sweep:     { art: "sweeping", ms: 4200, spark: "dust", at: "feet" },
@@ -35,6 +39,9 @@ const ACTIVITIES = Object.freeze({
   fireflies: { art: null, ms: 6000, spark: "fireflies", sway: 2 },
   twinkle:   { art: null, ms: 3200, spark: "sparkle" },
   dance:     { art: "juggling", ms: 4000, spark: "notes", at: "head", sway: 9 },
+  read:      { art: "reading", ms: 6000 },
+  reminisce: { art: "remembering", ms: 5000, spark: "stars", at: "head" },
+  sing:      { art: "speaking", ms: 4500, spark: "notes", at: "head" },
 });
 const PLACES = Object.freeze(["here", "stroll", "cornerLeft", "cornerRight", "beside", "under", "top"]);
 
@@ -45,17 +52,17 @@ const BY_EVENT = Object.freeze({
   maximised: { places: ["cornerLeft", "cornerRight"], acts: ["nap", "stargaze", "hum", "bubbles"] },
 });
 const BY_CATEGORY = Object.freeze({
-  code: ["juggle", "hum", "stargaze", "twinkle"],
+  code: ["juggle", "hum", "stargaze", "twinkle", "read"],
   terminal: ["sweep", "parcel", "juggle"],
-  browser: ["bubbles", "love", "twinkle", "parcel"],
-  chat: ["love", "cheer", "hum"],
-  writing: ["hum", "stargaze", "bubbles", "parcel"],
+  browser: ["bubbles", "love", "twinkle", "parcel", "read", "read"],
+  chat: ["love", "cheer", "hum", "reminisce"],
+  writing: ["hum", "stargaze", "bubbles", "parcel", "read", "read"],
   numbers: ["juggle", "parcel", "sweep"],
   slides: ["cheer", "juggle", "dance"],
-  mail: ["parcel", "love", "sweep"],
-  media: ["dance", "hum", "cheer"],
-  files: ["parcel", "sweep", "twinkle"],
-  design: ["twinkle", "juggle", "bubbles"],
+  mail: ["parcel", "love", "sweep", "read"],
+  media: ["dance", "hum", "cheer", "sing"],
+  files: ["parcel", "parcel", "sweep", "twinkle"],
+  design: ["twinkle", "juggle", "bubbles", "reminisce"],
 });
 
 function timeOfDay(hour) {
@@ -64,8 +71,8 @@ function timeOfDay(hour) {
   return hour < 11 ? "morning" : "day";
 }
 const BY_TIME = Object.freeze({
-  night: ["nap", "fireflies", "stargaze"],
-  evening: ["fireflies", "stargaze", "hum"],
+  night: ["nap", "fireflies", "stargaze", "reminisce"],
+  evening: ["fireflies", "stargaze", "hum", "reminisce"],
   morning: ["cheer", "sweep", "dance"],
   day: [],
 });
@@ -91,7 +98,8 @@ function createSceneDirector(options = {}) {
     if (place === "here") return here ? { ledge: here, x: feet.x, y: here.y } : null;
     if (place === "stroll") {
       const ledge = here || own;
-      return on(ledge, ledge.left + random() * (ledge.right - ledge.left));
+      const x = ledge.left + random() * (ledge.right - ledge.left);
+      return on(ledge, Math.min(feet.x + STROLL_MAX_PX, Math.max(feet.x - STROLL_MAX_PX, x)));
     }
     if (place === "cornerLeft" || place === "cornerRight") {
       const side = place === "cornerLeft" ? "left" : "right";
@@ -147,7 +155,7 @@ function createSceneDirector(options = {}) {
   }
 
   const cardActs = (card, ledge) => card.steps.map((s) => ({ type: "act", file: s.file, ms: s.ms, ...(CARD_FX[card.kind] || {}), ledge }));
-  const mayPlay = (ctx, card) => !(ctx.working && card.alert);
+  const mayPlay = (ctx, card) => !(ctx.working && card.alert && !(ctx.glad && card.glad)) && !(ctx.chatOpen && card.talk);
 
   // The floor with an outer right screen edge that art drawn for mini mode hangs in from.
   function peekSpot(ctx) {
@@ -158,7 +166,19 @@ function createSceneDirector(options = {}) {
     return spot && !nearCursor(spot, ctx.halfWidth, ctx.height, ctx.cursor, CURSOR_PLAN_MARGIN_PX) ? spot : null;
   }
 
-  // The legs for the next card of the deck, from a pet standing at spot.
+  // The next cards of the deck, from a pet standing at spot.
+  function stopLegs(ctx, spot, allow) {
+    const legs = cardLegs(ctx, spot, allow);
+    for (let n = 1; n < CARDS_PER_STOP && legs.length && legs[legs.length - 1].type === "act"; n++) {
+      // Where the last card left it. No nap and no trip to the screen edge after another card.
+      const at = legs[legs.length - 1].ledge;
+      const card = deck.deal(ctx.art, (c) => mayPlay(ctx, c) && allow(c) && c.kind !== "peek" && c.kind !== "nap" && c.kind !== "stumble");
+      if (card) legs.push(...cardActs(card, at));
+    }
+    return legs;
+  }
+
+  // The legs for one card.
   function cardLegs(ctx, spot, allow) {
     const edge = peekSpot(ctx);
     const toEdge = edge && travel({ ...ctx, feet: { x: spot.x, y: spot.y } }, edge, spot.ledge);
@@ -195,7 +215,8 @@ function createSceneDirector(options = {}) {
       const key = name + "@" + place;
       if (recent.includes(key) || (recent.length && recent[recent.length - 1].startsWith(name + "@"))) continue;
       const a = ACTIVITIES[name];
-      if (ctx.working && a.art === "attention") continue; // it would say the agent has finished
+      if (ctx.chatOpen && a.art === "speaking") continue; // it would seem to answer
+      if (ctx.working && !ctx.glad && a.art === "attention") continue; // it would say the agent has finished
       const own = art && a.art ? art.find((c) => c.states.includes(a.art)) : null;
       if (own && own.files[0] === deck.last) continue;
       const spot = spotFor(place, ctx, here);
@@ -212,7 +233,7 @@ function createSceneDirector(options = {}) {
       if (own) deck.note(own);
       const lent = own || name === "nap" ? null : deck.deal(art, (c) => mayPlay(ctx, c) && (c.kind === "idle" || c.kind === "work"));
       if (own || lent) act.file = (own || lent).files[0];
-      return { legs: [...moves, act, ...cardLegs(ctx, spot, (c) => !(name === "nap" && c.kind === "nap")), { type: "home" }], label: key };
+      return { legs: [...moves, act, ...stopLegs(ctx, spot, (c) => !(name === "nap" && c.kind === "nap")), { type: "home" }], label: key };
     }
     return null;
   }
@@ -220,7 +241,7 @@ function createSceneDirector(options = {}) {
   // The next pose of a pet standing beside a working agent: [{ file, ms }], or null. Never a nap: the agent is at work.
   function fidget(ctx) {
     deck.takeBack();
-    const card = ctx.art && deck.deal(ctx.art, (c) => c.kind !== "peek" && c.kind !== "nap" && !c.alert && c.files[0] !== ctx.current);
+    const card = ctx.art && deck.deal(ctx.art, (c) => c.kind !== "peek" && c.kind !== "nap" && mayPlay({ ...ctx, working: true }, c) && c.files[0] !== ctx.current);
     return card ? card.steps : null;
   }
 

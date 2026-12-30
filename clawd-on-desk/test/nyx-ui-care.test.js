@@ -21,7 +21,7 @@ function rig({ flags = {}, prefs = {}, at = START, mic = false, start = true, ch
     now: at, flags, mic, micReads: 0, meetingWindow: "w1", idle: 0, keyIdle: 30 * SEC, lockState: "active", nextMeeting: null,
     prefs: { nyxCare: true, nyxCareBreakMinutes: 50, nyxCareWater: false, nyxCareLate: false, nyxCareLateHour: 22, nyxCareHumour: true, nyxCareIntroduced: true, ...prefs },
     open: new Set(), opens: [], closes: 0, onClosed: null, failOpen: false,
-    visits: 0, returns: 0, waves: 0, tired: [], still: [], rings: {}, ringCalls: [], picked: [], pushes: [], logs: [], updates: [], keys: {}, power: {},
+    visits: 0, returns: 0, waves: 0, glad: [], tired: [], still: [], rings: {}, ringCalls: [], picked: [], pushes: [], logs: [], updates: [], keys: {}, power: {},
   };
   const timers = new Map();
   let ids = 0;
@@ -52,6 +52,7 @@ function rig({ flags = {}, prefs = {}, at = START, mic = false, start = true, ch
     visitPet: (who) => { assert.equal(who, "care"); r.visits += 1; return flags.near ? 0 : TRAVEL; },
     returnPet: (who) => { assert.equal(who, "care"); r.returns += 1; },
     wavePet: () => { r.waves += 1; },
+    gladPet: (cheer) => { r.glad.push(cheer); },
     setPetTired: (on) => { r.tired.push(on); },
     setPetStill: (on) => { r.still.push(on); },
     ring: (owner, info) => { r.rings[owner] = info; r.ringCalls.push([owner, info]); },
@@ -580,6 +581,21 @@ test("a focus timer shows its ring and keeps the pet put, refuses other lengths,
   await r.go(11 * MIN);
   assert.equal(r.kind(), "break");
   assert.equal(r.picked[1].kind, "break", "the timer is old news by now");
+});
+
+test("the pet is glad when a focus timer ends and when the owner is back from a rest, and cheers for the timer only", async () => {
+  const r = rig();
+  r.call("startFocus", { minutes: 25 });
+  await r.go(24 * MIN);
+  assert.deepEqual(r.glad, []);
+  await r.go(MIN + 20 * SEC);
+  assert.deepEqual(r.glad, [true]);
+  const back = rig({ prefs: { nyxCareBreakMinutes: 90 } });
+  await back.go(60 * MIN);
+  await back.away(5 * MIN);
+  back.back();
+  await back.go(15 * SEC);
+  assert.deepEqual([back.kind(), back.glad], ["welcome", [false]]);
 });
 
 test("stopping the focus timer early says nothing", async () => {
