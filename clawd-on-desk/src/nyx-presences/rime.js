@@ -64,10 +64,11 @@ float mp(vec3 v){
  if(x_spike>.02){vec3 q=v;q.x-=x_spx+x_sway*(q.y-x_spy)*abs(q.y-x_spy);float y=(q.y-x_spy)/(x_spike*1.9),w=mix(.27,.02,clamp(y,0.,1.))*mix(1.,.12+.88*smoothstep(-.02,.42,y),clamp(1.-x_splash*3.,0.,1.))*(1.+.10*sin(y*30.*x_spike))*min(1.,x_spike*2.);float d=max(length(q.xz)-w,max(-y,y-1.)*x_spike*1.9);D=sm(D,d*.8,.10);}
  if(DR>.01)for(int i=0;i<4;i++)if(dr[i]>.004)D=sm(D,length((v-dp[i])*vec3(1.,.82,1.))-dr[i],.07);
  return D;}
-void main(){o=vec4(0.);if(x_lens+x_pool+x_block+x_core+x_splash+x_spike+x_drip+max(uImp,0.)<.02||dot(u,u)>3.4)return;prep();
+void main(){o=vec4(0.);if(x_lens+x_pool+x_block+x_core+x_splash+x_spike+x_drip+max(uImp,0.)<.02||dot(u,u)>3.4)return;
+ bool loose=x_lens+x_pool+x_block+x_core+x_splash+x_spike<.02;if(loose&&u.y>x_dripy+.4)return;prep();
  px=1.1/(uS*max(uSize,.1));vec3 ro=vec3(0.,0.,4.2),rd=nrm(vec3(u,-4.2));if(B<=0.)return;
  // nothing here but loose drops: only the rays that pass near one go on
- if(x_lens+x_pool+x_block+x_core+x_splash+x_spike<.02){bool near=false;for(int i=0;i<4;i++)if(dr[i]>.004&&length(u*(4.2-dp[i].z)/4.2-dp[i].xy)<dr[i]*1.35+.07)near=true;if(!near)return;}
+ if(loose){bool near=false;for(int i=0;i<4;i++)if(dr[i]>.004&&length(u*(4.2-dp[i].z)/4.2-dp[i].xy)<dr[i]*1.35+.07)near=true;if(!near)return;}
 vec3 rb=ro-BC;float bq=dot(rb,rd),ds=bq*bq-dot(rb,rb)+B*B;if(ds<=0.)return;ds=sqrt(ds);
  int ni=0;float t=-bq-ds,end=-bq+ds,mn=9.,tm=t,al=0.,ti=0.;vec3 p=ro+rd*t,e=vec3(0.),n=vec3(0.),T=rd,p2=p,n2=vec3(0.);int j=-1;
  // one loop: to the skin, the way it faces, through the ice, and the way the far side faces
@@ -162,7 +163,7 @@ void fronds(){float wf=clamp(x_fan,0.,1.),most=max(max(wf,x_bed),x_pane);if(most
     float fc=clamp(uFace*1.6,-1.,1.),j=j0+float(5-i),rx=j*sp-t_go;uint w=uint(int(j)+4000);float h1=h(w,3u);sd=h(w,5u);float fr=rx*fc;gr=smoothstep(1.28-.50*x_blean,.35-.42*x_blean,fr)*smoothstep(-1.35,-.35,fr)*smoothstep(1.5,1.15,abs(rx));me=smoothstep(-.1,-.8,fr)*.9;an=1.5708-fc*(x_blean+(h1-.5)*.7);at=vec2(rx,x_fy);L=(1.-.30*uWind-.2*max(uImp,0.))*mw*x_bed*x_flen*(.72+.40*sd)*gr;cu=-fc*min(x_curl*(.6+.8*h1),max(1.65-abs(an-1.5708),.1)/max(L,.4));{float ex=(abs(cu)<.02?cos(an)*L:(sin(an+cu*L)-sin(an))/cu)*fc;L*=clamp((1.27-.25*sd-fr)/max(ex,.05),0.,1.);}} // its tip, bent as it is, stays in the picture and over the ground
    else{float f1=((n-1.)*.5-k)/max((n-1.)*.5,1.),am=clamp(x_fan-k,0.,1.);an=x_fdir-f1*x_fspan;at=vec2(x_fx,x_fy);float g=x_fsel>2.?1.:exp(-pow(abs(f1-x_fsel)*1.5,2.));me=clamp(x_melt+(1.-g)*.9*step(x_fsel,2.),0.,1.)*.8;
     L=(1.-.30*uWind-.2*max(uImp,0.))*mw*x_flen*am*(1.-.28*abs(f1))*(.22+.78*g)*(1.+.05*sin(t_age*.5+k*2.));cu=x_curl*(abs(f1)<.01?1.:mix(1.,sign(f1)*abs(f1)*1.6,x_fsym));sd=h(uint(i),21u);}
-   q=u-at;float ca=cos(an),sa=sin(an);q=vec2(q.x*ca+q.y*sa,-q.x*sa+q.y*ca);}
+   q=u-at;if(dot(q,q)>(L+.12)*(L+.12))continue;float ca=cos(an),sa=sin(an);q=vec2(q.x*ca+q.y*sa,-q.x*sa+q.y*ca);}
   vec4 f=feather(q,L,cu,sd,me,fs);
   if(pane){c.rgb=c.rgb*(1.-f.a)+f.rgb;c.a=max(c.a,f.a);if(ag<1.){float g2=length(q-vec2(L,0.));c.rgb+=(vec3(1.,.72,.3)*(.0016/(g2*g2+.0009))+vec3(1.,.9,.7)*smoothstep(.028,.018,g2))*min(1.,gr*8.)*(1.-smoothstep(.9,1.,gr));}}
   else c+=f*(1.-c.a);}
