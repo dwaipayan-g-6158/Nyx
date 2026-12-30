@@ -38,7 +38,7 @@ float rose(vec3 p,out vec4 m){m=vec4(0.);float r=length(p);if(r>1.32)return r-1.
  float sd=(st*.5-abs(f))*sn*w/sqrt(1.+x_sweep*x_sweep*sn*sn),e=min(sd+.02,(th-op)*w/sqrt(1.+g1*g1*(1.+x_sweep*x_sweep*sn*sn)));
  float d=max(abs(w-rho)/(1.+2.*x_flare*tip)-.03,-e);
  // far apart, each half keeps its own blades whole and lets go of the ends of the others; else the next blade counts too, it stands a step higher or lower
- if(HALF!=0.){float c=atan(p.y,p.x)-odd*(f+x_sweep*(1.9-th));if(dot(vec3(.95*cos(c),.95*sin(c),-.32),CN*M)*HALF<.12)d=min(d+.06*smoothstep(.2,.24,x_part),WALK?max(sd,px*2.5/(s*SZ[0])):9.);}
+ if(PART==0&&HALF!=0.){float c=atan(p.y,p.x)-odd*(f+x_sweep*(1.9-th));if(dot(vec3(.95*cos(c),.95*sin(c),-.32),CN*M)*HALF<.12)d=min(d+.06*smoothstep(.2,.24,x_part),WALK?max(sd,px*2.5/(s*SZ[0])):9.);}
  else{float hn=h-sign(h),n2=4.*hn*hn;d=min(d,max(max(abs(w-1.-(.1*hn-.05*n2)*sn)-.03,sd),(o0+.62*n2-th)*w*.5));}
  if(MT){float he=smoothstep(.36,.02,e);m=vec4(.02+.3*i+.62*he*he*he,smoothstep(.034,.012,e),.13,smoothstep(.0,-.02,w-rho)*(.08+.1*i));}
  return min(d*s*.72,max(near,.02));}
@@ -98,7 +98,7 @@ float dome(vec3 p,out vec4 m){float D=9.,s=1.;vec3 q=p;m=vec4(0.);float ri=RISE;
 float coil(vec3 p,out vec4 m){vec2 e0=p.xy/x_link-CB.xy;m=vec4(0.);float far=(length(vec3(e0,p.z/x_link))-CB.z)*x_link;far=max(far,abs(p.z)-.47*x_link);if(far>.12)return far;float D=9.,s=x_link;vec3 q=p/s;m=vec4(0.);mat2 rb=r2(-x_bend);const float g=.86;
  for(int i=0;i<16;i++){vec3 a=vec3(abs(q.x-.42)-.4,abs(q.yz));float w=.52+.12*(q.x-.42);vec3 e=vec3(a.x,a.y-w,a.z-.42);e.x=max(e.x,(a.x+a.y-w+.05)*.72);float d=max(e.x,max(e.y,max(e.z,(a.y+a.z-.8)*.72)));
   float gv=max(abs(a.y-.24)-.035,.38-a.z);d=max(d,-gv);
-  float dd=d;if(x_pinna>.02){vec3 b=vec3(q.x-.3-(a.y-.4)*.75,a.y-.4,a.z);float L=x_pinna*1.9,t=clamp(b.y/L,0.,1.);b.y-=L*.5;float el=length(b.xy/vec2(.34*(1.-.5*b.y/L),L*.56));float pn=max((el-1.)*.4,abs(b.z-.1*b.x)-.05);dd=min(dd,pn);}
+  float dd=d;if(x_pinna>.02){vec3 b=vec3(q.x-.3-(a.y-.4)*.75,a.y-.4,a.z);float L=x_pinna*min(1.9,3.1-.17*float(i)),t=clamp(b.y/L,0.,1.);b.y-=L*.5;float el=length(b.xy/vec2(.34*(1.-.5*b.y/L),L*.56));float pn=max((el-1.)*.4,abs(b.z-.1*b.x)-.05);dd=min(dd,pn);}
   if(dd*s<D){D=dd*s;float pin=step(dd,d-1e-4);if(MT)m=vec4(mix(.1+.05*float(i),.42+.45*clamp((a.y-.5)/(x_pinna*1.5+.1),0.,1.),pin),max(smoothstep(-.05,-.015,max(e.x,e.y))*step(a.z,.42)*.6,smoothstep(.03,.0,abs(a.y-.24)-.03)*.4),.25,smoothstep(.36,.42,a.x)*.5);}
   q.x-=.86;q.xy*=rb;q/=g;s*=g;if(s<px*4.||length(vec3(q.xy-CB.xy,q.z))-CB.z>D/s)break;}
  return D*.9;}
@@ -187,9 +187,9 @@ void main(){o=vec4(0.);if(dot(u,u)>3.4)return;prepB();
  float t=-bq-ds,end=-bq+ds,mn=9.,tm=t,al=0.,ao=1.,oc=1.,sh=1.;vec3 p=ro+rd*t,e=vec3(0.),n=vec3(0.),rf=rd;vec4 m,mm=vec4(0.);int j=-1;vec2 odd=mod(floor(gl_FragCoord.xy),2.);float nr=9.,om=SZ[2]>0.?1.15:1.3,st=0.,pd=0.;
  // the heart: one closed ball, in the same place in every shape; no cut goes through it, and nothing behind it is walked to
  float hb=dot(HC-ro,rd),hd=HR>0.?sqrt(max(dot(HC-ro,HC-ro)-hb*hb,0.))-HR:9.,tH=99.;if(HR>0.&&hd<0.){tH=hb-sqrt(HR*HR-(hd+HR)*(hd+HR));if(tH<end)end=max(tH,t);}
- for(int i=0;i<80;i++){float d=mp(p+e,m);
+ for(int i=0;i<156;i++){float d=mp(p+e,m);
   if(j<0){if(om>1.&&d+pd<st){t+=pd-st;st=pd;om=1.;p=ro+rd*t;continue;}if(d<mn){mn=d;tm=t;}pd=d;st=max(d*om*TS,px*1.);t+=st;p=ro+rd*t;
-   if(d<px*1.5||t>end||i>44){if(d>=px*1.5&&hd<px*.5){tm=hd<0.?tH:hb;p=ro+rd*tm;n=normalize(p-HC);e=n*.2;j=20;continue;}al=d<px*1.5?1.:clamp(1.35-mn/px,0.,1.);
+   if(d<px*1.5||t>end||i>120){if(d>=px*1.5&&hd<px*.5){tm=hd<0.?tH:hb;p=ro+rd*tm;n=normalize(p-HC);e=n*.2;j=20;continue;}al=d<px*1.5?1.:clamp(1.35-mn/px,0.,1.);
     if(al<=0.)break;p=ro+rd*tm;j=0;MT=true;WALK=false;e=vec3(1.,-1.,-1.)*px*.9;}}
   else if(j<4){n+=e*d;if(j==0)mm=m;else mm+=m;j++;e=(vec3(float(((j+3)>>1)&1),float((j>>1)&1),float(j&1))*2.-1.)*px*.9;if(j>3){MT=false;n=normalize(n+vec3(0.,0.,1e-7));mm*=.25;if(dot(n,rd)>0.)n=normalize(n-rd*dot(n,rd)*1.05);rf=reflect(rd,n);e=n*(odd.x>.5?.05:.17);}}
   else if(j==4){float v=clamp(d/(odd.x>.5?.05:.17),0.,1.);ao=v;j=odd.y>.5?6:7;nr=.05;e=j==6?rf*.14:n*.02+L1*nr;}
@@ -279,7 +279,7 @@ void main(){o=vec4(0.);if(dot(u,u)>3.4)return;prepB();
       jump: (t, b) => { const own = 1 - b.going, v = b.vy + own * 3.6 * Math.cos(t * 5.2), up = smooth(0.2, 2.4, v), down = smooth(0.1, 2.2, -v); return { coil: 1, link: 0.3, turn: Math.PI / 2 - b.facing * (0.35 * up - 0.3 * down) + 0.12 * wave(t, 1.3), y: -0.5 + 0.35 * own * Math.max(0, Math.sin(t * 5.2)), bend: 0.66 - 0.63 * up - 0.46 * down + 0.05 * wave(t, 2.6), pinna: 0.85 * down, core: 0.8 + 0.6 * up, spin: 0, fix: 1, track: 0, wander: 0, ground: 0 }; },
       // The faster it drops, the further the air presses the blades together.
       fall: (t, b) => { const fast = smooth(0.4, 5, -b.vy + (1 - b.going) * (2.6 + 1.6 * wave(t, 0.9))); return { rose: 0.7, bloom: 1.4 - 0.45 * fast + 0.05 * wave(t, 1.9), sweep: 0.3, flare: 0.05, tier: 0, gyre: 0, pitch: 1.2, yaw: 0.15 * wave(t, 0.7), spin: 0.8, y: -0.1, tilt: 6 * wave(t, 0.8), core: 1.1, track: 0, wander: 0, ground: 0 }; },
-      wave: (t) => { const k = hold(t, 0, 0.4, 1.6, 2.15); return { ...GLOBE, coil: k, rose: 0.96 * (1 - k), link: 0.36, turn: (Math.PI / 2 - 0.3 * wave(t, 1.25, -0.1)) * k, y: -0.65 * k, bend: 0.12 + 0.2 * wave(t, 1.25), pinna: 0.75, core: 0.4, fix: 1, pitch: GLOBE.pitch * (1 - k), yaw: GLOBE.yaw * (1 - k), track: 0, wander: 0 }; },
+      wave: (t) => { const k = hold(t, 0, 0.4, 1.6, 2.15); return { ...GLOBE, coil: k, rose: 0.96 * (1 - k), link: 0.3, turn: (Math.PI / 2 - 0.3 * wave(t, 1.25, -0.1)) * k, y: -0.65 * k, bend: 0.12 + 0.2 * wave(t, 1.25), pinna: 0.75, core: 0.4, fix: 1, pitch: GLOBE.pitch * (1 - k), yaw: GLOBE.yaw * (1 - k), track: 0, wander: 0 }; },
       perch: (t, b) => ({ dome: 0.74, rise: 0.6 + 0.04 * wave(t, 0.16) - clamp(b.vy * 0.07, -0.2, 0.25), ball: 0.14 + 0.012 * wave(t, 0.5), pitch: 1.12, yaw: 0.22 * wave(t, 0.1), wheel: 0.8 * wave(t, 0.09, 0.25), plumb: 1, ...slid(smooth(0.14, 0.62, t)), spin: 0, y: 0.26, core: 0.8 + 0.25 * wave(t, 0.23), tilt: -3 - clamp(b.vx * 5, -12, 12), track: 0.2, wander: 0.6 }),
 
       "mini-idle": (t) => ({ ...GLOBE, rose: 0.84, x: -0.34, y: breathe(t), core: 0.4 + 0.12 * wave(t, 0.16), track: 0.4, wander: 0.2, ground: 0 }),
