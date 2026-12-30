@@ -13,9 +13,9 @@
   // Leaving in a hurry: the star is water at once, and does not hang about in front of what comes next.
   const gone = (t) => { const k = 1 - smooth(0.12, 0.42, t); return { ...bare, arm: -0.9 * k, plate: -0.35 * k, fan: -3 * k }; };
   const tower = { arm: 1.08, plate: 0.78, side: 0.35, leaf: 1.3, fern: 0, stack: 3, gap: 0.45, step: 0.52, axle: 1.25, wave: 1, layer: 1.5, pitch: -1.12, yaw: 0.2, live: 0, bias: 0, turn: 0.12 };
-  const miniAsleep = (t) => ({ arm: 0, plate: 0.66 + 0.012 * wave(t, 0.09), melt: 0.5, live: 0, bias: 0, x: -0.34, y: -0.08, pitch: 0.3, yaw: 0.25, irid: 0.3, light: 0.68 + 0.1 * wave(t, 0.09), rate: 0.6, track: 0, wander: 0, ground: 0 });
+  const miniAsleep = (t) => ({ ...gone(t), pool: 0.98, dome: 0.44 + 0.03 * wave(t, 0.11), star: 1, ember: 0.36 + 0.36 * wave(t, 0.11), see: 0.42, x: -0.5, y: 0.3, size: 0.62, light: 0.72 + 0.2 * wave(t, 0.11), rate: 0.6, track: 0, wander: 0, ground: 0 });
   // A warm finger: the arms it touches go to water; then the same side freezes again, longer and sharper than before.
-  const poke = (t, side) => { const m = hump(t, 0, 0.13, 0.6), g = hump(t, 0.45, 0.8, 1.45); return { ...star(t), provoke: 0.8 * hump(t, 0, 0.1, 1.2), gazeX: -side * m + side * g, gazeY: 0, bias: 0.12 + 0.75 * m + 0.35 * g, x: -side * 0.16 * hump(t, 0, 0.12, 0.9), yaw: -0.42 * (1 - Math.max(m, g)) - side * 0.45 * m, pitch: 0.42 - 0.3 * Math.max(m, g), live: 0, fan: 3 * g, fdir: side > 0 ? 0 : 3.1416, fspan: 0.5, fx: side * 0.3, fy: 0, flen: 0.3 + 0.95 * g, curl: 0.3, dust: 0.9 * hump(t, 0, 0.2, 1), dustx: side * 0.8, mote: 2.4, drip: hump(t, 0, 0.2, 1), dripw: 0.2, dripy: -0.4, track: 0, wander: 0 }; };
+  const poke = (t, side) => { const m = hump(t, 0, 0.13, 0.6), g = hump(t, 0.45, 0.8, 1.45); return { ...star(t), provoke: 0.8 * hump(t, 0, 0.1, 1.2), gazeX: -side * m + side * g, gazeY: 0, bias: 0.12 + 0.75 * m + 0.35 * g, x: -side * 0.05 * hump(t, 0, 0.12, 0.9), arm: 1.27 - 0.24 * Math.max(m, g), yaw: -0.42 * (1 - Math.max(m, g)) - side * 0.45 * m, pitch: 0.42 - 0.3 * Math.max(m, g), live: 0, fan: 3 * g, fdir: side > 0 ? 0 : 3.1416, fspan: 0.5, fx: side * 0.3, fy: 0, flen: 0.3 + 0.95 * g, curl: 0.3, dust: 0.9 * hump(t, 0, 0.2, 1), dustx: side * 0.8, mote: 2.4, drip: hump(t, 0, 0.2, 1), dripw: 0.2, dripy: -0.4, track: 0, wander: 0 }; };
 
   const ICE = String.raw`
 const float C3=.8660254;
@@ -36,7 +36,7 @@ vec3 hot(float c,float n){float q=c*.95+n*.8-.42;return mix(vec3(.42,.012,.0),mi
 `;
 
   const SOLID = String.raw`
-mat3 M,ML;float px,B,DR;vec3 BC;
+mat3 M,ML;mat2 BM;float px,B,DR;vec3 BC;
 // One sphere round everything there is.
 void grow(vec3 c,float r){if(B<=0.){B=r;BC=c;return;}vec3 e=c-BC;float d=length(e);if(d+r<=B)return;if(d+B<=r){B=r;BC=c;return;}float n=(d+r+B)*.5;BC+=e/max(d,1e-4)*(n-B);B=n;}
 vec3 dp[4];float dr[4];
@@ -45,6 +45,7 @@ float ell(vec3 p,vec3 s){float a=length(p/s),b=length(p/(s*s));return a*(a-1.)/m
 void prep(){
  float ya=x_cyaw+uP.x*.3,pi=x_see-uP.y*.2;vec3 ex=vec3(cos(ya),0.,-sin(ya)),nn=vec3(sin(ya)*cos(pi),-sin(pi),cos(ya)*cos(pi));M=mat3(ex,cross(nn,ex),nn);
  ya=x_yaw*.6+uP.x*.7;pi=x_pitch*.5-uP.y*.6;ex=vec3(cos(ya),0.,-sin(ya));nn=vec3(sin(ya)*cos(pi),-sin(pi),cos(ya)*cos(pi));ML=mat3(ex,cross(nn,ex),nn);
+ BM=rot(t_tumble-x_set*(t_tumble-TAU*floor(t_tumble/TAU+.5)));
  B=0.;BC=vec3(0.);DR=clamp(x_drip+max(uImp,0.)*1.5,0.,1.);float fy=-1.-uOff.y*.9;
  if(x_lens>.02)grow(vec3(0.),x_lens+.03);if(x_pool>.02)grow(M*vec3(0.,fy+x_dome*.4,0.),max(x_pool*1.05,x_dome*.62+.1)+.05);if(x_block>.02)grow(M*vec3(0.,x_lift,0.),x_block*.66+.04);if(x_core>.02)grow(vec3(0.),x_core*1.17+.05);
  if(x_splash>.02)grow(M*vec3(0.,-.98-uOff.y*.6+.45*x_splash,0.),x_splash*1.0+.14);if(x_spike>.02)grow(vec3(x_spx,x_spy+x_spike*.95,0.),x_spike*.97+.2+abs(x_sway));
@@ -56,7 +57,7 @@ float mp(vec3 v){
  float D=9.;vec3 p=v*M;
  if(x_lens>.02)D=ell(v*ML,vec3(x_lens,x_lens,x_lens*.40));
  if(x_pool>.02){vec3 q=p-vec3(0.,-1.0-uOff.y*.9,0.);float w=1.+.05*sin(q.x*5.+1.)*sin(q.z*6.+uT*.4);D=sm(D,ell(q,vec3(x_pool*w,.07+.05*x_pool+(q.y>0.?x_dome:0.),x_pool*w*.8))+.006*uV*sin(length(q.xz)*30.-uT*9.),.12);}
- if(x_block>.02){vec3 q=p-vec3(0.,x_lift,0.);float s=x_block*.46;q.xz=vec2(q.x*.86-q.z*.51,q.x*.51+q.z*.86);vec3 a=abs(q)-s*vec3(1.,.86,.9);float d=max(a.x,max(a.y,a.z));d=max(d,dot(q,vec3(.62,.70,.35))-s*1.12);d=max(d,dot(q,vec3(-.55,.62,.56))-s*1.2);d=max(d,dot(q,vec3(.5,-.66,.56))-s*1.25);d=max(d,dot(q,vec3(-.73,-.55,.41))-s*1.28);d=max(d,dot(q,vec3(-.2,.55,-.81))-s*1.2);
+ if(x_block>.02){vec3 q=p-vec3(0.,x_lift,0.);float s=x_block*.46;q.xy=BM*q.xy;q.xz=vec2(q.x*.86-q.z*.51,q.x*.51+q.z*.86);vec3 a=abs(q)-s*vec3(1.,.86,.9);float d=max(a.x,max(a.y,a.z));d=max(d,dot(q,vec3(.62,.70,.35))-s*1.12);d=max(d,dot(q,vec3(-.55,.62,.56))-s*1.2);d=max(d,dot(q,vec3(.5,-.66,.56))-s*1.25);d=max(d,dot(q,vec3(-.73,-.55,.41))-s*1.28);d=max(d,dot(q,vec3(-.2,.55,-.81))-s*1.2);
   d+=.005*sin(q.x*6.1+q.y*3.7)*sin(q.z*5.3-q.y*4.1+1.);D=sm(D,d-.012,.03+.12*x_melt);}
  if(x_core>.02){vec3 q=p;vec2 e=vec2(length(q.yz)-.33,abs(q.x)-1.12*x_core);D=sm(D,min(max(e.x,e.y),0.)+length(max(e,0.))-.02+.0025*sin(q.x*31.+2.*sin(q.x*7.))-.006*(ns(q*6.)-.5),.05);}
  if(x_splash>.02){float g=atan(p.z,p.x),r=length(p.xz),lo=.5+.5*cos(g*9.+.6*sin(g*2.)),H=x_splash*(.66+.34*lo*lo+.08*sin(g*3.+1.));vec2 q=vec2(r-.20,p.y+.98+uOff.y*.6);vec2 dd=vec2(.46+.32*clamp(q.y,0.,1.4),1.)*.80;float t=clamp(dot(q,dd)/dot(dd,dd),0.,H*1.25);float th=.030+.075*(1.-clamp(t/.35,0.,1.))+.045*lo*smoothstep(H*.8,H*1.25,t);D=sm(D,(length(q-dd*t)-th)*.5,.10);}
@@ -78,19 +79,19 @@ vec3 rb=ro-BC;float bq=dot(rb,rd),ds=bq*bq-dot(rb,rb)+B*B;if(ds<=0.)return;ds=sq
  n2=nrm(n2);p=ro+rd*tm;vec3 X=refract(T,-n2,1.31);if(dot(X,X)<.01)X=reflect(T,n2);
  float c1=clamp(n.z,0.,1.),fr=.04+.96*pow(1.-c1,4.),W=mix(.16,1.,uW);vec3 q=p*M;
  vec3 lt=max(room(nrm(vec3(X.xy*1.25,abs(X.z)*.8+.05)))-vec3(.08,.12,.16),0.),rl=room(vec3(2.*n.z*n.xy,2.*n.z*n.z-1.)),ab=exp(-ti*vec3(2.6,.95,.5));
- vec3 c=mix(vec3(.02,.06,.105),vec3(.05,.15,.235),clamp(ti*1.2,0.,1.))*(.5+.6*c1)+lt*ab*2.*(.8+.4*ns(p*7.))+rl*fr*2.6;{float a=max(dot(vec3(2.*n.z*n.xy,2.*n.z*n.z-1.),KEY),0.);c+=vec3(1.,.98,.95)*(smoothstep(.955,.985,a)*1.7+.25*pow(a,14.));}c+=film(p.y*.8+n.x*.5+n.y*.4)*fr*.22*(.4+x_irid);
+ vec3 c=mix(vec3(.02,.06,.105),vec3(.05,.15,.235),clamp(ti*1.2,0.,1.))*(.5+.6*c1)+lt*ab*2.*(.8+.4*ns(p*7.))+rl*fr*2.6;{float a=max(dot(vec3(2.*n.z*n.xy,2.*n.z*n.z-1.),KEY),0.);c+=vec3(1.,.98,.95)*(smoothstep(.955,.985,a)*mix(.5,1.7,x_set)+.25*pow(a,14.));}c+=film(p.y*.8+n.x*.5+n.y*.4)*fr*.22*(.4+x_irid);
  float ga=0.;
+ // fractures inside it: planes that mirror
+ if(x_block>.02){vec3 P=p*M-vec3(0.,x_lift,0.),D=T*M;P.xy=BM*P.xy;D.xy=BM*D.xy;for(int i=0;i<2;i++){vec3 N=i==0?vec3(.55,.30,.78):vec3(-.70,.5,.5);float dn=dot(D,N),tt=(float(i)*.16-.05-dot(P,N))/(abs(dn)<.05?.05:dn);if(tt>.02&&tt<ti){vec3 z=P+D*tt+vec3(0.,x_lift,0.);float f=ns(z*5.+float(i)*7.),g=smoothstep(.48,.56,f);c+=(film(f*2.4+dn)*.35+.12)*g*vec3(.8,.95,1.)*.5;c+=vec3(.9,1.,1.)*smoothstep(.03,.0,abs(f-.52))*.35;}}}
  // what is frozen into it: a gold star, large behind the lens
- if(x_star>.02){bool po=x_pool>max(x_lens,x_block);mat3 K=x_lens>.02?ML:M;vec3 P=(p-(po?M*vec3(0.,-1.02-uOff.y*.9,0.):x_block>.02?M*vec3(0.,x_lift,0.):vec3(0.)))*K,D=T*K;if(po){P=vec3(P.x,-P.z,P.y);D=vec3(D.x,-D.z,D.y);}float tt=-P.z/(abs(D.z)<.05?-.05:D.z);if(tt>0.&&tt<ti){vec2 s=(P+D*tt).xy;float a=atan(s.y,s.x)+t_age*.02,k=floor(a/1.0472+.5)*1.0472;float r=length(s);vec2 z=vec2(cos(a-k),abs(sin(a-k)))*r;float R=.30*x_star*(po?1.9:x_block>.02?x_block:x_lens*1.5);
+ if(x_star>.02){bool po=x_pool>max(x_lens,x_block);mat3 K=x_lens>.02?ML:M;vec3 P=(p-(po?M*vec3(0.,-1.02-uOff.y*.9,0.):x_block>.02?M*vec3(0.,x_lift,0.):vec3(0.)))*K,D=(x_block>.02?rd:T)*K;if(x_block>.02){P.xy=BM*P.xy;D.xy=BM*D.xy;}if(po){P=vec3(P.x,-P.z,P.y);D=vec3(D.x,-D.z,D.y);}float tt=-P.z/(abs(D.z)<.05?-.05:D.z);if(tt>0.&&(tt<ti||x_block>.02)){vec2 s=(P+D*tt).xy;float a=atan(s.y,s.x)+t_age*.02,k=floor(a/1.0472+.5)*1.0472;float r=length(s);vec2 z=vec2(cos(a-k),abs(sin(a-k)))*r;float R=.30*x_star*(po?1.9:x_block>.02?x_block:x_lens*1.5);
   float d=max(z.y-.020*(1.2-z.x/R),z.x-R);float xo=z.x-z.y*.577,g=R*.26,i=clamp(floor(xo/g+.5),1.,3.);vec2 b=z-vec2(i*g,0.);float bs=dot(b,vec2(.5,C3)),bt=abs(dot(b,vec2(C3,-.5)));d=min(d,max(bt-.011,max(bs-(R-i*g)*.75,-bs)));d=min(d,r-.055*x_star);
-  ga=smoothstep(px,-px,d);vec3 gn=nrm(vec3((z.y-.0)*18.*sin(k+vec2(0.,1.57))+(vec2(ns(vec3(s*40.,1.)),ns(vec3(s*40.,5.)))-.5)*1.3,1.));c=mix(c,mix(metal(gn)*1.5,vec3(2.6,.55,.1),clamp(uA,0.,1.)),ga*.95);c+=vec3(1.,.55,.18)*(.10+x_ember+uSpark*.3)*exp(-max(d,0.)*mix(16.,7.,min(x_ember*2.,1.)))/max(W,.4);}}
+  ga=smoothstep(px,-px,d);vec3 gn=nrm(vec3((z.y-.0)*18.*sin(k+vec2(0.,1.57))+(vec2(ns(vec3(s*40.,1.)),ns(vec3(s*40.,5.)))-.5)*1.3,1.));c=mix(c,mix(metal(gn)*1.5+(x_block>.02?vec3(.55,.29,.05):vec3(0.)),vec3(2.6,.55,.1),clamp(uA,0.,1.)),ga*.95);c+=vec3(1.,.55,.18)*(.10+x_ember+uSpark*.3)*exp(-max(d,0.)*mix(16.,7.,min(x_ember*2.,1.)))/max(W,.4);}}
  // years, one pale and one clear, with the air of each in them
  if(x_core>.02){vec3 P=q+(T*M)*min(ti*.35,.25);float xx=P.x*6.+t_band;xx+=.42*sin(xx*1.7)+.22*sin(xx*3.1+1.)+.16*ns(vec3(P.yz*4.,1.));float yr=floor(xx),f=xx-yr,hh=h(uint(int(yr)+4000),3u);float pale=smoothstep(.0,.25,f)*smoothstep(.95,.5,f)*(.25+.75*hh);c=mix(c,vec3(.55,.74,.86)*(.25+1.0*max(dot(n,KEY),0.)+.25*c1)*(.75+.5*ns(P*38.)),pale*.72);c*=1.-.45*smoothstep(.72,.95,f)*smoothstep(1.,.97,f);
   c+=vec3(.8,.95,1.)*exp(-pow((f-.02)/.04,2.))*.35*c1;float gy=step(.80,hh);vec3 au_=metal(nrm(n+(vec3(ns(P*50.),ns(P*50.+9.),.5)-.5)*.9))*1.4;c=mix(c,au_,gy*smoothstep(.10,.06,abs(f-.5))*.9);}
  // air, frozen in while it was still rising
  {vec3 P=q+(T*M)*ti*.4;vec3 g=vec3(7.,5.,7.);vec3 ce=floor(P*g),fp=fract(P*g)-.5;float hh=fract(sin(dot(ce,vec3(12.99,78.23,37.7)))*43758.5);vec2 bo=vec2(hh-.5,fract(hh*91.)-.5)*.5;float r=length((fp.xy-bo)*vec2(1.,.7)),R=.05+.11*fract(hh*37.);float b=smoothstep(R,R*.75,r)*step(.72,hh)*smoothstep(.10,.3,ti);c=mix(c,c*.5+vec3(.75,.93,1.)*(smoothstep(R*.55,R*.95,r)*.55+smoothstep(R*.35,0.,length(fp.xy-bo+vec2(.3,-.3)*R))*1.2),b*.6);}
- // fractures inside it: planes that mirror
- if(x_block>.02){vec3 P=p*M,D=T*M;for(int i=0;i<2;i++){vec3 N=i==0?vec3(.55,.30,.78):vec3(-.70,.5,.5);float dn=dot(D,N),tt=(float(i)*.16-.05+dot(vec3(0.,x_lift,0.),N)-dot(P,N))/(abs(dn)<.05?.05:dn);if(tt>.02&&tt<ti){vec3 z=P+D*tt;float f=ns(z*5.+float(i)*7.),g=smoothstep(.48,.56,f);c+=(film(f*2.4+dn)*.35+.12)*g*vec3(.8,.95,1.)*.5;c+=vec3(.9,1.,1.)*smoothstep(.03,.0,abs(f-.52))*.35;}}}
  float rim=smoothstep(.42,.12,c1);c*=1.-.55*smoothstep(.62,.40,c1)*(1.-rim);c+=vec3(.75,.93,1.)*rim*(.12+1.5*pow(max(.5+.5*dot(n,KEY),0.),4.));
  al*=mix(.62,1.,clamp(rim+fr+ga+dot(lt,vec3(.35))+smoothstep(.62,.4,c1)*.7,0.,1.));o=clamp(vec4(max(c,0.)*W*al,al),0.,40.);}
 `;
@@ -153,12 +154,12 @@ void fronds(){float wf=clamp(x_fan,0.,1.),most=max(max(wf,x_bed),x_pane);if(most
    vec3 q=vec3(.022,.065,.115)*(1.+.5*p.y)+vec3(.40,.58,.70)*fr*(.35+.5*f2)+film(p.x*.6-p.y*.4+hz*.5)*.035;q+=vec3(.5,.75,.95)*(smoothstep(.10,.02,abs(p.x+p.y*.55+.42))*.10+smoothstep(.03,.0,abs(p.x+p.y*.55+.22))*.08);
    float ed=smoothstep(.022,.006,in_),dk=smoothstep(.018,.028,in_)*smoothstep(.06,.034,in_);q*=1.-.6*dk;q=mix(q,vec3(.8,.94,1.)*(.2+2.6*lit*lit*lit),ed*.9);float al=mix(.62,1.,clamp(ed+dk+fr,0.,1.));c=vec4(q*W*al,al);
   }pcv=cv;pp=p;r0=floor((.80-p.y)/rh+.5);r1=(.80-p.y)/rh>r0?1.:-1.;if(cv<=0.)return;}
- float j0=floor((u.x+t_go)/sp+.5);
+ float j0=floor((t_go-clamp(uFace*1.6,-1.,1.)*.1)/sp+.5);
  for(int i0=0;i0<11;i0++){if(i0>=N||(!pane&&c.a>.9))break;int i=pane?i0:N-1-i0;float k=float(i),L=0.,cu=.03,sd=0.,me=0.,fs=1.,gr=0.,ag=9.;vec2 q=vec2(0.);
   if(pane){float r=r0+k*r1;if(r<0.||r>6.)continue;ag=mod(t_line-r,9.);gr=clamp(ag,0.,1.);float m=smoothstep(7.6,9.,ag);q=pp-vec2(-.68,.80-r*rh);L=(1.02+.32*h(uint(int(r)),13u))*xp*gr*(1.-m);sd=.1+r*.13;me=m*.6;fs=.34;}
   else{float an;vec2 at;
    if(bed){ // they stand still while the picture goes by, grow where it is going and melt where it was
-    float j=j0+float(5-i),rx=j*sp-t_go;uint w=uint(int(j)+4000);float h1=h(w,3u);sd=h(w,5u);float fr=rx*uFace;gr=smoothstep(1.28-.50*x_blean,.35-.42*x_blean,fr)*smoothstep(-1.35,-.35,fr)*smoothstep(1.5,1.15,abs(rx));me=smoothstep(-.1,-.8,fr)*.9;an=1.5708-uFace*(x_blean+(h1-.5)*.7);at=vec2(rx,x_fy);L=(1.-.30*uWind-.2*max(uImp,0.))*mw*x_bed*x_flen*(.72+.40*sd)*gr;{float c0=cos(an);L=min(L,max(1.27-rx*sign(c0),0.)/max(abs(c0),.05));}cu=x_curl*(-uFace)*(.6+.8*h1);}
+    float fc=clamp(uFace*1.6,-1.,1.),j=j0+float(5-i),rx=j*sp-t_go;uint w=uint(int(j)+4000);float h1=h(w,3u);sd=h(w,5u);float fr=rx*fc;gr=smoothstep(1.28-.50*x_blean,.35-.42*x_blean,fr)*smoothstep(-1.35,-.35,fr)*smoothstep(1.5,1.15,abs(rx));me=smoothstep(-.1,-.8,fr)*.9;an=1.5708-fc*(x_blean+(h1-.5)*.7);at=vec2(rx,x_fy);L=(1.-.30*uWind-.2*max(uImp,0.))*mw*x_bed*x_flen*(.72+.40*sd)*gr;cu=-fc*min(x_curl*(.6+.8*h1),max(1.65-abs(an-1.5708),.1)/max(L,.4));{float ex=(abs(cu)<.02?cos(an)*L:(sin(an+cu*L)-sin(an))/cu)*fc;L*=clamp((1.27-.25*sd-fr)/max(ex,.05),0.,1.);}} // its tip, bent as it is, stays in the picture and over the ground
    else{float f1=((n-1.)*.5-k)/max((n-1.)*.5,1.),am=clamp(x_fan-k,0.,1.);an=x_fdir-f1*x_fspan;at=vec2(x_fx,x_fy);float g=x_fsel>2.?1.:exp(-pow(abs(f1-x_fsel)*1.5,2.));me=clamp(x_melt+(1.-g)*.9*step(x_fsel,2.),0.,1.)*.8;
     L=(1.-.30*uWind-.2*max(uImp,0.))*mw*x_flen*am*(1.-.28*abs(f1))*(.22+.78*g)*(1.+.05*sin(t_age*.5+k*2.));cu=x_curl*(abs(f1)<.01?1.:mix(1.,sign(f1)*abs(f1)*1.6,x_fsym));sd=h(uint(i),21u);}
    q=u-at;float ca=cos(an),sa=sin(an);q=vec2(q.x*ca+q.y*sa,-q.x*sa+q.y*ca);}
@@ -178,8 +179,8 @@ vec3 flake(vec2 p,float R,float len){
    vec2 e=s1-s2;ckd=(a2-a1)*.5/max(length(e),1e-3)+.02*(ns(vec3(p*9.,3.))-.5);uint u1=uint(id);vec2 of=(vec2(h(u1,31u),h(u1,32u))-.5)*.26+s1*.24;float ja=(h(u1,33u)-.5)*.35*x_crack;p-=of*x_crack+s1;p=vec2(p.x*cos(ja)-p.y*sin(ja),p.x*sin(ja)+p.y*cos(ja))+s1;}
  float a=atan(p.y,p.x),k=floor(a/1.0471976+.5),th=k*1.0471976,c=cos(th),s=sin(th);vec2 q=vec2(p.x*c+p.y*s,-p.x*s+p.y*c);
  float id=mod(k+6.,6.),odd=mod(id,2.);vec2 ad=MA*vec2(c,s);
- float ph=fract(t_age*.021+id*.618),ho=smoothstep(.72,.84,ph)*(1.-smoothstep(.86,1.,ph))*x_live;
- float L=len*(1.-x_tri*.6*odd)*max(1.+BI*dot(ad,G),.12)*(1.+x_live*.06*sin(t_age*.37+id*2.4))*(1.-.42*ho);TA=x_aim*clamp(dot(ad,GN)*8.-6.9,0.,1.);L*=1.+.34*TA;
+ TA=x_aim*clamp(dot(ad,GN)*8.-6.9,0.,1.);float ph=fract(t_age*.021+id*.618),ho=smoothstep(.72,.84,ph)*(1.-smoothstep(.86,1.,ph))*x_live*(1.-TA); // the arm that points does not melt
+ float L=len*(1.-x_tri*.6*odd)*max(1.+BI*dot(ad,G),.12)*(1.+x_live*.06*sin(t_age*.37+id*2.4))*(1.-.42*ho);L*=1.+.34*TA;
  float back=clamp(-dot(ad,G)*BI*1.4,0.,1.);MK=clamp(x_melt+ho+back,0.,1.);float K=.004+.045*MK;
  q.x-=x_split;q.y-=x_bend*q.x*q.x*(1.-2.*odd);float sy=q.y<0.?-1.:1.;q.y=abs(q.y);LK=L;
  float tip=clamp((L-q.x)*4.,0.,1.);
@@ -226,12 +227,13 @@ vec4 ice(vec3 d,vec2 p,vec2 sl,float R,float len,float px,float fs,float wall,fl
  vec3 c=tint*vec3(.72,.9,1.05)*.85*tone+e1*vec3(.72,.92,1.)*1.5+e2*fr*2.;
  vec3 ir=film(r*.9+n.x*.7-n.y*.5+in_*3.5*(1.-step(sdk,0.))+fil*.9+x_hue);c+=ir*vec3(.9,.95,1.1)*(.03+.17*x_irid)*(1.-.6*smoothstep(0.,.03,.03-in_));
  c*=1.-.62*cr2;c+=vec3(.7,.9,1.)*(ln*.4+cr*.62)*(.35+1.3*max(dot(d.yz,(vec3(KEY.xy,0.)*M).xy),0.));
+ // light going over it, under the outline: on white the outline is all that holds the arm
+ float gle=x_gleam+uSpark*.8;if(gle>.01){float g=(M*vec3(p,0.)).x*.8+(M*vec3(p,0.)).y*.6,ph=fract(t_sweep)*4.6-2.3;c+=(vec3(.75,.93,1.)*.22+c*1.6)*exp(-pow((g-ph)/.20,2.))*gle;}
  // the outline: a bright thread, and the dark one beside it
  float lit=.5+.5*dot(nrm(M*vec3(d.yz,0.)),KEY);float ed=smoothstep(.025,.012,in_),dk=smoothstep(.020,.030,in_)*smoothstep(.056,.034,in_);
  if(wall>.5){dk=0.;ln=0.;c=tint*.45+e1*vec3(.7,.9,1.)*.6+e2*1.3;ed=0.;}c*=1.-.7*dk;c=mix(c,vec3(.80,.94,1.)*(.16+3.4*lit*lit*lit),ed*.92);
  if(wall<.5)c=mix(vec3(.012,.055,.115),c,smoothstep(.0,.011,in_));
  c+=vec3(.5,.8,1.)*bk;
- float gle=x_gleam+uSpark*.8;if(gle>.01){float g=(M*vec3(p,0.)).x*.8+(M*vec3(p,0.)).y*.6,ph=fract(t_sweep)*4.6-2.3;c+=(vec3(.75,.93,1.)*.22+c*1.6)*exp(-pow((g-ph)/.20,2.))*gle;}
  // facets that catch the lamp
  vec2 gc=floor(p*34.);float gh=fract(sin(dot(gc,vec2(12.99,78.23)))*43758.5),gh2=fract(gh*57.3),gh3=fract(gh*913.7);vec3 gn=nrm(n+vec3(gh2-.5,gh3-.5,0.)*1.1);float gl=pow(max(dot(vec3(2.*gn.z*gn.xy,2.*gn.z*gn.z-1.),KEY),0.),90.)*step(.55,gh);
  vec2 gf=abs(fract(p*34.)-.5);c+=vec3(1.,.98,.95)*gl*2.6*smoothstep(.5,.2,gf.x+gf.y);
@@ -266,21 +268,28 @@ void main(){
  // a tower of plates, or two stars grown together 30 degrees apart; one turns into the other without a jump
  float tw=clamp(x_twin,0.,1.),sk=clamp(x_stack,0.,3.)*(1.-tw);int N=max(sk>.01?int(ceil(sk-.01))+1:1,tw>.01?2:1);
  for(int i=0;i<4;i++){if(i>=N)break;int k=fw?i:N-1-i;float f=float(k),am=k==0?1.:max(clamp(sk-f+1.,0.,1.),k==1?tw:0.);
-  float z=mix((f-.5*sk)*x_gap,(f-.5)*.07,tw);float w=x_wave>.01?mix(1.,.30+.70*smoothstep(-.7,.8,sin(t_layer*1.5-f*1.35)),x_wave):1.;
-  if(x_axle>.01&&sk>.01&&(fw?k>0:k<N-1)){float z0=fw?z-x_gap:z,z1=fw?z:z+x_gap;vec4 a=axle(ro,rd,z0,z1)*(1.-tw);c=c*(1.-a.a)+a;}
+  float z=mix((min(f,sk)-.5*sk)*x_gap,(f-.5)*.07,tw);float w=x_wave>.01?mix(1.,.30+.70*smoothstep(-.7,.8,sin(t_layer*1.5-f*1.35)),x_wave):1.;
+  if(x_axle>.01&&sk>.01&&(fw?k>0:k<N-1)){float e=x_gap*clamp(sk-f+(fw?1.:0.),0.,1.),z0=fw?z-e:z,z1=z0+e;vec4 a=axle(ro,rd,z0,z1)*(1.-tw);c=c*(1.-a.a)+a;}
   float sc=am*w;vec4 q=plate(u,z,RL+f*mix(x_step,.5236,tw),x_plate*sc,max(x_arm,0.)*sc*(1.-.30*uWind-.26*max(uImp,0.)),.06);c=c*(1.-q.a)+q;}
  o=clamp(c,0.,40.);}
 `;
 
   const COLUMNS = String.raw`
 mat3 M;float px;int mode;float mw,flp;
-// Six sides that may lean in, six facets of a point (or one flat end), and the foot.
-vec4 pl(int j,float l,float r,float tp,float k){if(j==12)return vec4(0.,0.,-1.,0.);float s=(j&1)==0?1.:-1.;int m=(j>>1)%3;vec2 n=m==0?vec2(C3,.5):m==1?vec2(0.,1.):vec2(-C3,.5);return j<6?vec4(n*s,k,r*C3):vec4(n*s*tp,1.,l);}
+// Six sides that may lean in, six facets of a point (or one flat end), and the foot. They come in pairs across three axes, so they are taken three at a time.
+vec3 ax(vec2 v){return vec3(v.x*C3+v.y*.5,v.y,v.y*.5-v.x*C3);}
+void cut(vec3 df,vec3 f0,inout float tn,inout float tf){df=mix(df,vec3(1e-5),lessThan(abs(df),vec3(1e-5)));vec3 t=-f0/df;bvec3 e=lessThan(df,vec3(0.));vec3 a=mix(vec3(-9.),t,e),b=mix(t,vec3(99.),e);tn=max(tn,max(a.x,max(a.y,a.z)));tf=min(tf,min(b.x,min(b.y,b.z)));}
+// the two faces that are nearest
+void two(float f,int j,inout float e1,inout float e2,inout int id){if(f>e1){e2=e1;e1=f;id=j;}else e2=max(e2,f);}
+void near(vec3 p,float l,float r,float tp,float k,out float e1,out float e2,out int id){e1=-9.;e2=-9.;id=0;vec3 a=abs(ax(p.xy)),f=(a+k*p.z-r*C3)*inversesqrt(1.+k*k),g=(a*tp+p.z-l)*inversesqrt(1.+tp*tp);
+ two(f.x,0,e1,e2,id);two(f.y,1,e1,e2,id);two(f.z,2,e1,e2,id);two(g.x,3,e1,e2,id);two(g.y,4,e1,e2,id);two(g.z,5,e1,e2,id);two(-p.z,6,e1,e2,id);}
+vec3 face(int id,vec3 s,float tp,float k){if(id==6)return vec3(0.,0.,-1.);int m=id%3;vec2 n=(m==0?vec2(C3,.5):m==1?vec2(0.,1.):vec2(-C3,.5))*(s[m]<0.?-1.:1.);return id<3?vec3(n,k):vec3(n*tp,1.);}
+void leave(vec3 t,int j,inout float tf,inout int id){if(t.x<tf){tf=t.x;id=j;}if(t.y<tf){tf=t.y;id=j+1;}if(t.z<tf){tf=t.z;id=j+2;}}
 // Where column i stands, which way, how long and how thick. An arrangement never slides into another: it melts, and the next one grows.
 void rod(int i,out vec3 b,out vec3 a,out float l,out float r){float f=float(i);uint n=uint(i);float h1=h(n,3u),h2=h(n,5u),am=clamp(x_rods-f,0.,1.);b=vec3(0.);a=vec3(0.,1.,0.);l=0.;r=x_rad*(.72+.5*h2);
  if(am*mw<.01)return;
- if(mode==0){float q=sqrt((f+.12)/max(x_rods,1.)),g=f*2.39996+t_gyre;vec2 e=vec2(cos(g),sin(g));b=vec3(e.x*q*x_disc,max(x_foot,-1.18-uOff.y),e.y*q*x_disc);vec3 s=sph(min((f+.5)/max(x_rods,1.),1.),fract(f*.381966)+.1);
-  a=nrm(mix(vec3(e.x*q*x_flare,1.,e.y*q*x_flare),s,clamp(x_burst,0.,1.)));a=nrm(a-vec3(clamp(uVel.x,-1.5,1.5)*.24*(1.-clamp(x_burst,0.,1.)),0.,0.));b=mix(b,vec3(0.)+a*.05,clamp(x_burst,0.,1.));
+ if(mode==0){float q=sqrt((f+.12)/max(x_rods,1.)),g=f*2.39996+t_gyre;vec2 e=vec2(cos(g),sin(g));b=vec3(e.x*q*x_disc,max(x_foot,-1.18-uOff.y),e.y*q*x_disc);a=vec3(e.x*q*x_flare,1.,e.y*q*x_flare);if(x_burst>.001)a=mix(a,sph(min((f+.5)/max(x_rods,1.),1.),fract(f*.381966)+.1),min(x_burst,1.));
+  a=nrm(a);a=nrm(a-vec3(clamp(uVel.x,-1.5,1.5)*.24*(1.-clamp(x_burst,0.,1.)),0.,0.));b=mix(b,vec3(0.)+a*.05,clamp(x_burst,0.,1.));
   l=x_col*(1.-.42*q*(1.-x_burst))*(1.-x_var*h1)+x_pump*sin(t_beat*(1.4+.8*h2)+h1*TAU);}
  else if(mode==1){float g=f*TAU/12.+t_gyre,o=mod(f,2.);vec2 e=vec2(cos(g),sin(g));b=vec3(e.x*x_disc,x_foot,e.y*x_disc);a=nrm(vec3(e.x*x_flare,1.,e.y*x_flare));l=x_col*(1.-x_var*o)*(1.+x_pump*sin(t_beat*2.-f*1.05));am=clamp((x_rods-f*.3)*.5,0.,1.);}
  else if(mode==2){float sp=.22,sh=fract(t_go/sp),id=f-6.-sh,wd=f+floor(t_go/sp);float X=id*sp;uint w=uint(int(wd)+4000);h1=h(w,3u);h2=h(w,5u);float fr=X*uFace;
@@ -291,13 +300,14 @@ void rod(int i,out vec3 b,out vec3 a,out float l,out float r){float f=float(i);u
  b.y*=flp;a.y*=flp;l*=am*mw*(1.-.30*uWind-.26*max(uImp,0.));r*=smoothstep(0.,.25,l);}
 vec4 hexice(vec3 ro,vec3 rd,vec3 b,vec3 a,float l,float r,float t0,float sd){
  vec3 U=nrm(cross(a,vec3(.13,.21,.97))),V=cross(a,U);mat3 K=mat3(U,V,a);vec3 O=(ro-b)*K,D=rd*K;float tp=x_tip*1.6,k=x_taper*r*C3/max(l,.05);
- vec3 p=O+D*t0,n=vec3(0.);float e1=-9.,e2=-9.;
- for(int j=0;j<13;j++){vec4 q=pl(j,l,r,tp,k);float s=1./length(q.xyz),f=(dot(q.xyz,p)-q.w)*s;if(f>e1){e2=e1;e1=f;n=q.xyz*s;}else e2=max(e2,f);}
+ vec3 p=O+D*t0;float e1,e2;int id;near(p,l,r,tp,k,e1,e2,id);vec3 n=nrm(face(id,ax(p.xy),tp,k));
  float edge=-e2,capz=n.z;
  // into the ice, across it, and out of the far side
- vec3 R=nrm(D),m=n;float rgh=ns(vec3(p.xy*30.,p.z*14.+sd*9.))-.5;m=nrm(n+vec3(rgh*.10,-rgh*.06,(fract(p.z*9.+sd)-.5)*.10*(1.-abs(n.z))));vec3 T=refract(R,m,.763);float tf=9.;vec3 n2=vec3(0.,0.,1.);
- for(int j=0;j<13;j++){vec4 q=pl(j,l,r,tp,k);float df=dot(q.xyz,T);if(df>1e-4){float t=(q.w-dot(q.xyz,p))/df;if(t<tf){tf=t;n2=q.xyz;}}}
- tf=max(tf,0.);n2=nrm(n2);vec3 p2=p+T*tf;float g1=-9.,g2=-9.;for(int j=0;j<13;j++){vec4 q=pl(j,l,r,tp,k);float f=(dot(q.xyz,p2)-q.w)/length(q.xyz);if(f>g1){g2=g1;g1=f;}else g2=max(g2,f);}
+ vec3 R=nrm(D),m=n;float rgh=ns(vec3(p.xy*30.,p.z*14.+sd*9.))-.5;m=nrm(n+vec3(rgh*.10,-rgh*.06,(fract(p.z*9.+sd)-.5)*.10*(1.-abs(n.z))));vec3 T=refract(R,m,.763);float tf=9.;id=5;
+ // of each pair of faces only the one the ray goes toward is taken as the way out
+ vec3 pa=ax(p.xy),ta=ax(T.xy),sg=mix(vec3(1.),vec3(-1.),lessThan(ta,vec3(0.)));{vec3 d1=abs(ta)+k*T.z,d2=abs(ta)*tp+T.z,far=vec3(99.);
+  leave(mix(far,(r*C3-pa*sg-k*p.z)/d1,greaterThan(d1,vec3(1e-4))),0,tf,id);leave(mix(far,(l-pa*sg*tp-p.z)/d2,greaterThan(d2,vec3(1e-4))),3,tf,id);if(T.z<-1e-4&&p.z/-T.z<tf){tf=p.z/-T.z;id=6;}}
+ tf=max(tf,0.);vec3 n2=nrm(face(id,sg,tp,k)),p2=p+T*tf;float g1,g2;near(p2,l,r,tp,k,g1,g2,id);
  vec3 X=refract(T,-n2,1.31);if(dot(X,X)<.01)X=reflect(T,n2);
  mat3 V2=M*K;vec3 nv=V2*m,xv=V2*X;float c1=clamp(nv.z,0.,1.),fr=.04+.96*pow(1.-c1,4.);
  vec3 lt=max(room(nrm(vec3(xv.xy*1.25,abs(xv.z)*.8+.05)))-vec3(.08,.12,.16),0.),rl=room(vec3(2.*nv.z*nv.xy,2.*nv.z*nv.z-1.));
@@ -325,14 +335,14 @@ void main(){o=vec4(0.);if(x_rods<.02||dot(u,u)>3.4)return;
  vec3 ro=vec3(0.,0.,4.2)*M,rd=vec3(u,-4.2)*M;px=1.1/(uS*max(uSize,.1));float dd=dot(rd,rd);
  // a sphere round all of them: most of the picture is outside it
  {float L=max(x_col+abs(x_pump),0.)+uM*uV*1.6,fl=x_flare/sqrt(1.+x_flare*x_flare);vec3 bc=vec3(0.);float br;if(mode==2)br=9.;else if(mode==3)br=x_disc*1.1+L*.6+.4;else{float bu=clamp(x_burst,0.,1.);bc=vec3(0.,(x_foot+L*.45)*flp,0.)*(1.-bu);br=mix(length(vec2(x_disc+L*fl,L*.58)),L,bu)+x_rad*1.3+.05+L*.05*min(abs(uVel.x),1.5);bc.x-=(1.-bu)*L*.11*clamp(uVel.x,-1.5,1.5);}
-  vec3 w=ro-bc;float bq=dot(w,rd);if(dot(w,w)-bq*bq/dd>br*br)return;if(mode==2&&(u.y>x_foot+max(x_arch,0.)+L*(1.-.5*x_mid)+.35||u.y<x_foot-L*.5*x_mid-.35))return;}
+  vec3 w=ro-bc;float bq=dot(w,rd);if(dot(w,w)-bq*bq/dd>br*br)return;if(mode<2&&x_burst<.01){float R=x_disc+L*fl+x_rad*1.4+L*.24*min(abs(uVel.x),1.5)+px*2.,c=ro.x*rd.z-ro.z*rd.x;if(c*c>R*R*dot(rd.xz,rd.xz))return;}if(mode==2&&(u.y>x_foot+max(x_arch,0.)+L*(1.-.5*x_mid)+.35||u.y<x_foot-L*.5*x_mid-.35))return;}
  // the two nearest
  float t1=99.,t2=99.,cv1=0.,cv2=0.;int i1=-1,i2=-1;
  for(int i=0;i<18;i++){if(float(i)>=max(x_rods,(mode==1||mode==2)?13.:0.)||(mode==1&&i>11)||(mode==2&&i>12))break;vec3 b,a;float l,r;rod(i,b,a,l,r);if(l<.012)continue;
   // is it anywhere near this ray
   vec3 w=ro-b;float ad=dot(a,rd),A=dd-ad*ad,wa=dot(w,a),wd=dot(w,rd);float s=A>1e-4?clamp((wa*dd-wd*ad)/A,0.,l):0.;float tt=(s*ad-wd)/dd;vec3 cl=w+rd*tt-a*s;if(dot(cl,cl)>(r+px*2.)*(r+px*2.))continue;
   vec3 U=nrm(cross(a,vec3(.13,.21,.97))),V=cross(a,U);mat3 K=mat3(U,V,a);vec3 O=w*K,D=rd*K;float tp=x_tip*1.6,k=x_taper*r*C3/max(l,.05),tn=-9.,tf=99.;
-  for(int j=0;j<13;j++){vec4 q=pl(j,l,r,tp,k);float df=dot(q.xyz,D),f0=dot(q.xyz,O)-q.w;if(abs(df)<1e-5){if(f0>0.)tn=99.;continue;}float t=-f0/df;if(df<0.)tn=max(tn,t);else tf=min(tf,t);}
+  vec3 oa=ax(O.xy),da=ax(D.xy);cut(da+k*D.z,oa+k*O.z-r*C3,tn,tf);cut(k*D.z-da,k*O.z-oa-r*C3,tn,tf);cut(da*tp+D.z,oa*tp+O.z-l,tn,tf);cut(D.z-da*tp,O.z-oa*tp-l,tn,tf);cut(vec3(-D.z),vec3(-O.z),tn,tf);
   float gap=(tf-tn)*4.2;if(gap<=0.)continue;float cv=clamp(gap/(px*3.),0.,1.);
   if(tn<t1){t2=t1;i2=i1;cv2=cv1;t1=tn;i1=i;cv1=cv;}else if(tn<t2){t2=tn;i2=i;cv2=cv;}}
  vec4 c=vec4(0.);
@@ -401,6 +411,8 @@ void main(){o=vec4(0.);if(x_rods<.02||dot(u,u)>3.4)return;
       pool: { rest: 0, hz: 1.3, damping: 0.9 },
       block: { rest: 0, hz: 1.6, damping: 0.8 },
       lift: { rest: 0, hz: 1.6, damping: 0.6 },
+      tumble: { rest: 0, hz: 3, flow: true }, // the block turns over
+      set: { rest: 1, hz: 2, damping: 1 }, // and lies flat again, the short way round
       core: { rest: 0, hz: 1.4, damping: 0.85 },
       band: { rest: 0, hz: 1.5, flow: true },
       splash: { rest: 0, hz: 2.6, damping: 0.55 },
@@ -454,7 +466,7 @@ void main(){o=vec4(0.);if(x_rods<.02||dot(u,u)>3.4)return;
       { kind: "points", count: 150, vertex: DUST },
     ],
     still: {
-      flourish: 4, survey: 2.6, settle: 3.4, yawn: 1.4, collapse: 0.62, wake: 1.12, "poke-left": 0.3, "poke-right": 0.3, annoyed: 0.85, double: 0.42, jump: 0.26, wave: 0.62, "mini-enter": 0.75, "mini-enter-sleep": 2.2, read: 4.2,
+      flourish: 4, survey: 2.6, settle: 3.4, yawn: 1.4, collapse: 0.62, wake: 0.9, "poke-left": 0.3, "poke-right": 0.3, annoyed: 0.85, double: 0.42, jump: 0.26, wave: 0.62, "mini-enter": 0.75, "mini-enter-sleep": 2.2, read: 4.2,
     },
 
     // It attends to a side by growing there: long arms and feathers that way, meltwater on the other.
@@ -472,16 +484,16 @@ void main(){o=vec4(0.);if(x_rods<.02||dot(u,u)>3.4)return;
       // A capped column: one plate becomes two, and a column of ice grows between them.
       settle: (t) => { const k = hold(t, 0, 0.9, 6, 6.9), g = hold(t, 0.7, 2.6, 5, 6.3); return { ...star(t), arm: 1.27 - 0.95 * k, plate: 0.4 + 0.45 * k, stack: k, gap: 0.05 + 1.1 * g, axle: 2 * k, pitch: 0.42 - 1.42 * k, yaw: -0.42 + 0.7 * k, step: 0.12, turn: 0.35 * k, live: 1 - k, bias: 0, wander: 0.2 }; },
       // A meadow of hoar that comes up before it and melts behind it.
-      roam: (t, b) => ({ ...bare, bed: 1, flen: 1.45, blean: 0.18, curl: 0.35, go: b.vx, fy: -1.1, track: 0, wander: 0 }),
+      roam: (t, b) => ({ ...gone(t), bed: 1, flen: 1.75, blean: -0.05, curl: 0.12, go: b.vx, fy: -1.1, track: 0, wander: 0 }),
 
       // A crystal that is only its rims, step inside step, going down without end.
-      think: (t) => ({ ...bare, think: 0.7, hop: 1.16 + 0.03 * wave(t, 0.12), deep: 1.15, steps: 0.34, pitch: 0.3 + 0.12 * wave(t, 0.07), yaw: -0.3 + 0.22 * wave(t, 0.05), irid: 0.8, hue: 0.3 + 0.15 * wave(t, 0.06), turn: 0.05, wander: 0.4, track: 0.2 }),
+      think: (t) => ({ ...gone(t), think: 0.7, hop: 1.16 + 0.03 * wave(t, 0.12), deep: 1.15, steps: 0.34, pitch: 0.3 + 0.12 * wave(t, 0.07), yaw: -0.3 + 0.22 * wave(t, 0.05), irid: 0.8, hue: 0.3 + 0.15 * wave(t, 0.06), turn: 0.05, wander: 0.4, track: 0.2 }),
       // One: plate upon plate on a gold pin, each growing as the one below it melts.
       "work-1": (t) => ({ ...tower, track: 0.2, wander: 0.2 }),
       // Two: the tower stands in a causeway of columns that rise and sink like pistons.
       "work-2": (t) => ({ ...tower, y: 0.42, arm: 0.86, plate: 0.6, stack: 2, gap: 0.42, rods: 12, disc: 0.88, flare: 0, rad: 0.21, col: 0.74, var: 0.45, pump: 0.14, beat: 1.5, foot: -1.5, see: 0.5, track: 0.1, wander: 0.2 }),
       // Three and more: feathers, columns and tower all at once.
-      "work-3": (t) => ({ ...tower, y: 0.28, arm: 0.62, plate: 0.4, stack: 1, gap: 0.55, layer: 2.6, turn: 0.5, rods: 9, disc: 0.66, flare: 0.5, rad: 0.145, col: 0.8, var: 0.4, tip: 0.9, pump: 0.16, beat: 2.6, foot: -1.3, see: 0.5, fan: 5, fspan: 1.25, fy: -0.95, flen: 1.85 + 0.08 * wave(t, 0.9), curl: 0.3, dust: 0.8, dusty: 0.8, mote: 2, track: 0.1, wander: 0.1 }),
+      "work-3": (t) => ({ ...tower, y: 0.56, arm: 0.72, plate: 0.5, stack: 1, gap: 0.5, layer: 3, turn: 0.6, rods: 7, disc: 0.36, flare: 0.22, rad: 0.13, col: 1.15, var: 0.4, tip: 0.9, pump: 0.28, beat: 3, foot: -1.65, see: 0.5, fan: 2, fdir: 1.5708 + 0.26 * wave(t, 0.55), fspan: 1.2, fy: -1.45, flen: 1.72 + 0.12 * wave(t, 1.1), curl: 0.3, dust: 0.8, dusty: 0.8, mote: 2, track: 0.1, wander: 0.1 }),
       // Three columns in the air. Each is long at the top of its round and nearly gone at the bottom.
       juggle: (t) => ({ ...star(t), arm: 0.4, plate: 0.2, leaf: 1.2, side: 0.4, rods: 3, orbit: 1, burst: 1, disc: 1.12, col: 0.8, rad: 0.2, gyre: 1.1, live: 0, turn: 0.5, track: 0.1, wander: 0.2 }),
       "juggle-2": (t) => ({ ...star(t), arm: 0.62, plate: 0.22, side: 0.7, twin: 1, rods: 6, orbit: 1, disc: 1.12, col: 0.62, rad: 0.14, tip: 1, gyre: 1.9, live: 0, turn: 1, dust: 0.5, track: 0, wander: 0.1 }),
@@ -493,20 +505,20 @@ void main(){o=vec4(0.);if(x_rods<.02||dot(u,u)>3.4)return;
       // It calls: needles all round it, longer at every call.
       notification: (t) => { const k = beat(t, 1.25, 3); return { ...bare, arm: 0.36, plate: 0.2, side: 0.2, live: 0, rods: 16, burst: 1, col: 0.98 + 0.56 * k, ember: 0.9 * k, rad: 0.135, tip: 1, taper: 0.35, var: 0.25, gyre: 0, see: 0.2, cyaw: 0.2, size: 1.08 + 0.05 * k, dust: 0.3 + 0.9 * k, mote: 1.6, gleam: 0.6 * k, track: 0.9, wander: 0 }; },
       // A fan of hoar that is grown at one edge while it melts at the other, and so goes to and fro like a broom.
-      sweep: (t) => ({ ...bare, fan: 7, fspan: 1.12, flen: 2.35, fsel: 1.15 * wave(t, 0.36), fy: -0.98, fx: 0.1 * wave(t, 0.36, -0.12), curl: 0.55 * wave(t, 0.36, 0.2), fsym: 0, dust: 0.7, dustx: 0.9 * wave(t, 0.36, 0.2), dusty: -0.4, track: 0, wander: 0 }),
+      sweep: (t) => ({ ...gone(t), fan: 7, fspan: 1.0, flen: 2.05, fsel: 1.15 * wave(t, 0.36), fy: -0.98, fx: 0.1 * wave(t, 0.36, -0.12), curl: 0.4 * wave(t, 0.36, 0.2), fsym: 0, dust: 0.7, dustx: 0.9 * wave(t, 0.36, 0.2), dusty: -0.4, track: 0, wander: 0 }),
       // A block of glacier ice with gold frozen in it, borne up on columns.
-      carry: (t) => ({ ...bare, block: 1.3, star: 1, lift: 0.34 + 0.02 * wave(t, 0.9), rods: 9, disc: 0.52, flare: 0.06, rad: 0.18, col: 0.98, var: 0.08, pump: 0.03, beat: 2.8, foot: -1.12, see: 0.32, cyaw: 0.3 + 0.14 * wave(t, 0.11), track: 0.1, wander: 0.2 }),
+      carry: (t) => ({ ...gone(t), block: 1.3, star: 1.1, lift: 0.36 + 0.03 * wave(t, 0.9), rods: 9, disc: 0.52, flare: 0.06, rad: 0.18, col: 0.9, var: 0.08, pump: 0.13, beat: 2.8, foot: -1.12, see: 0.32, cyaw: 0.3 + 0.14 * wave(t, 0.11), track: 0.1, wander: 0.2 }),
 
       // A bud of twelve needles opens as wide as it can, breathes out, and closes.
       yawn: (t) => { const k = hold(t, 0, 0.35, 2.3, 2.85), o = hold(t, 0.4, 1.6, 1.85, 2.7); return { ...star(t), arm: 1.27 * (1 - k), plate: 0.4 * (1 - k), crown: k, rods: 14 * k, disc: 0.2 + 0.12 * o, flare: 0.04 + 1.5 * o, col: 1.1, rad: 0.21, var: 1, tip: 0.6, taper: -0.35, foot: -0.72, see: 0.5, cyaw: 0, gazeX: 0, gazeY: 0, lens: 0.35 * o, star: o, ember: 0.12 * o, dust: 1.1 * hump(t, 1, 1.65, 2.5), dusty: 1.3, light: 1 - 0.2 * ease(t, 3), track: 0, wander: 0 }; },
       // Warm and heavy: it lies down in the air, its corners round, and drips.
       doze: (t) => ({ arm: 1.14 + 0.03 * wave(t, 0.1), plate: 0.55, side: 0.6, fern: 0, leaf: 1, melt: 0.62 + 0.06 * wave(t, 0.1), live: 0, bias: 0, pitch: -1.02 + 0.05 * wave(t, 0.1), yaw: 0.15, y: -0.42 + 0.03 * wave(t, 0.1), light: 0.8, drip: 0.8, dripw: 0.5, dripy: -0.42, drop: 0.45, rate: 0.7, track: 0.1, wander: 0 }),
       // The arms go to water, the water drops, throws up a crown, and lies still.
-      collapse: (t) => ({ ...bare, arm: 1.1 * (1 - ease(t, 0.35)), plate: 0.4 * (1 - ease(t, 0.4)), melt: ease(t, 0.2), y: 0, splash: 0.85 * hump(t, 0.22, 0.55, 1.1), pool: ease(t, 0.55) * 0.98, dome: 0.42 * smooth(0.9, 1.5, t), star: smooth(0.7, 1.4, t), ember: 0.16 * smooth(0.9, 1.5, t), see: 0.4, light: 1 - 0.3 * smooth(0.6, 1.5, t), live: 0, track: 0, wander: 0 }),
+      collapse: (t) => ({ ...bare, arm: 1.1 * (1 - ease(t, 0.35)) - 0.9 * hump(t, 0.2, 0.4, 0.7), plate: 0.4 * (1 - ease(t, 0.4)) - 0.3 * hump(t, 0.2, 0.4, 0.7), pitch: -1.02, melt: ease(t, 0.2), y: -0.55 * (1 - smooth(0.35, 0.65, t)), splash: 0.85 * hump(t, 0.22, 0.55, 1.1), pool: ease(t, 0.55) * 0.98, dome: 0.42 * smooth(0.9, 1.5, t), star: smooth(0.7, 1.4, t), ember: 0.16 * smooth(0.9, 1.5, t), see: 0.4, light: 1 - 0.3 * smooth(0.6, 1.5, t), live: 0, track: 0, wander: 0 }),
       // It lies under a dome of clear ice, and its gold glows as slowly as breath.
       sleep: (t) => ({ ...bare, pool: 0.98, dome: 0.42 + 0.02 * wave(t, 0.09), star: 1, ember: 0.17 + 0.13 * wave(t, 0.09), see: 0.42, light: 0.68, rate: 0.6, track: 0, wander: 0 }),
       // The dome breaks into needles, and the needles into a star.
-      wake: (t) => { const k = 1 - smooth(0.75, 1.3, t); return { ...star(t), arm: 1.27 * smooth(0.7, 1.5, t), plate: 0.4 * smooth(0.7, 1.3, t), pool: 0.98 * (1 - ease(t, 0.8)), dome: 0.42 * (1 - ease(t, 0.4)), star: 1 - ease(t, 0.4), rods: 14 * k * ease(t, 0.12), disc: 0.6, flare: 1.1, col: 1.5 * k, rad: 0.13, tip: 1, foot: -1.02, see: 0.42, dust: hump(t, 0.2, 0.7, 1.5), dusty: 0.9, light: 0.7 + 0.3 * ease(t, 0.5), live: 0, track: 0.3, wander: 0 }; },
+      wake: (t) => { const k = 1 - smooth(0.8, 1.25, t); return { ...star(t), y: -0.25 * (1 - ease(t, 0.9)), arm: 1.27 * smooth(0.3, 1.15, t) - 0.9 * (1 - smooth(0.05, 0.3, t)), plate: 0.4 * smooth(0.35, 1.1, t), pool: 0.98 - 1.3 * ease(t, 0.5), dome: 0.42 * (1 - ease(t, 0.4)), star: 1 - ease(t, 0.4), rods: 11 * k * ease(t, 0.12), burst: smooth(0.3, 0.6, t), disc: 0.6, flare: 1.1, col: 1.35 * k, rad: 0.13, tip: 1, foot: -1.02, see: 0.42, dust: hump(t, 0.2, 0.7, 1.5), dusty: 0.9, light: 0.7 + 0.3 * ease(t, 0.5), live: 0, track: 0.3, wander: 0 }; },
 
       // Held by the top, it hangs: a star lying flat, icicles under it, and drops flung off behind.
       drag: (t, b) => ({ size: 1.12, arm: 0.5, plate: 0.82, side: 0.4, leaf: 1.1, fern: 0, live: 0, bias: 0, pitch: 1.14, yaw: 0.1, y: 0.62, tilt: clamp(b.vx * 4.5, -24, 24), flip: 1, rods: 11, disc: 0.58, flare: 0.05, foot: 0.03, col: 1.3, rad: 0.13, var: 0.5, tip: 1, taper: 0.82, see: -0.24, cyaw: 0.1, drip: 1, dripw: 0.45, dripy: -1.05, drop: 1.6, track: 0, wander: 0, ground: 0 }),
@@ -520,31 +532,31 @@ void main(){o=vec4(0.);if(x_rods<.02||dot(u,u)>3.4)return;
       // A bridge of ice: the piers stand up ahead of it and are gone behind it, and it rolls along the top.
       walk: (t, b) => ({ arm: 0.74, plate: 0.34, side: 0.8, leaf: 1, fern: 0.3, live: 0, bias: 0, y: 0.4, pitch: 0.12, yaw: b.facing * 0.5, turn: b.vx * 1.35, rods: 13, row: 1, disc: 0.88, col: 0.7, var: 0.1, pump: 0.05, beat: 0.5, rad: 0.135, foot: -1.42, arch: 0.14, see: 0.3, cyaw: 0.12, go: b.vx, track: 0, wander: 0 }),
       // Frost racing over a pane: feathers laid flat by their own speed.
-      run: (t, b) => ({ ...bare, fan: gone(t).fan, bed: 1, flen: 1.85, blean: 0.3 + 0.3 * clamp(b.speed / 2.6, 0, 1), curl: 0.8, go: b.vx, fy: -0.95, drip: 0.7, dripw: 0.9, dripy: -0.6, drop: 2, dust: 0.8, dustx: -b.facing * 0.8, mote: 2.2, track: 0, wander: 0 }),
+      run: (t, b) => ({ ...gone(t), bed: 1, flen: 1.85, blean: 0.45 + 0.3 * clamp(b.speed / 2.6, 0, 1), curl: 0.6, go: b.vx, fy: -0.95, drip: 0.7, dripw: 0.9, dripy: -0.6, drop: 2, dust: 0.8, dustx: -b.facing * 0.8, mote: 2.2, track: 0, wander: 0 }),
       // Water leaps out of its own crown and leaves the ground: a spindle of ice with its tip in front and its foot melting away in drops.
       // At the top it draws together into one round drop with the gold in it; coming down, crystals open out of it toward the landing.
       jump: (t, b) => { const r = clamp(1.35 * b.vy / (1.3 + Math.abs(b.vy)), -1, 1), up = Math.max(r, 0), down = Math.max(-r, 0), top = 1 - Math.max(up, down), air = smooth(0.08, 0.32, t), spike = (0.14 * (1 - smooth(0, 0.3, down)) + 0.88 * up) * ease(t, 0.14); return { ...gone(t), splash: 0.72 * hump(t, 0, 0.1, 0.36), spike, spy: -0.85 + air * (0.95 - 0.95 * spike), lens: (0.14 * up + 0.52 * top + 0.34 * down) * air, star: 1 - 0.8 * up, ember: 0.12 * top, sway: 0, drip: 0.9 * up, dripw: 0.16, dripy: -0.75, drop: 3, y: 0.1,
         rods: t < 0.12 ? -14 : 9 * smooth(0.02, 0.12, down) * smooth(0.2, 0.3, t), flip: t < 0.14 ? 0 : 1, col: 1.55 * smooth(0.05, 0.9, down), disc: 0.24, flare: 1.1, rad: 0.17, var: 0.3, tip: 1, taper: 0.35, foot: -0.12, see: -0.2, tilt: clamp(b.vx * 9, -20, 20) * r, dust: 0.5 * down, track: 0, wander: 0, ground: 0 }; },
       // A hailstone, with the ice it leaves in the air still standing over it.
-      fall: (t, b) => ({ ...gone(t), size: 1.12, block: 0.92, melt: 0.6, star: 0.9, lift: -0.72, rods: 10, disc: 0.36, flare: 0.3, foot: -0.42, col: 1.05 + 0.55 * clamp(-b.vy / 3, 0, 1) + 0.05 * wave(t, 6), rad: 0.11, var: 0.5, tip: 1, taper: 0.9, see: 0.15, cyaw: -0.75, dust: 1, dusty: 1.6, mote: 3, track: 0, wander: 0, ground: 0 }),
+      fall: (t, b) => ({ ...gone(t), size: 1.12, block: 1.08, melt: 0.35, star: 1.05, lift: -0.56, tumble: 4.2, set: 0, rods: 10, disc: 0.4, flare: 0.22, foot: -0.16, col: 0.95 + 0.5 * clamp(-b.vy / 3, 0, 1), pump: 0.3, beat: 9, rad: 0.11, var: 0.45, tip: 1, taper: 0.9, see: 0.35, cyaw: -0.2, dust: 1, dusty: 1.6, mote: 3, track: 0, wander: 0, ground: 0 }),
       // One long feather grows up and curls to one side, then the other.
-      wave: (t) => { const k = hold(t, 0, 0.3, 1.65, 2.15); return { ...star(t), arm: 1.27 - 0.85 * k, plate: 0.4 - 0.15 * k, y: -0.62 * k, live: 1 - k, fan: k, fx: 0, fy: -0.35 * k, flen: 0.2 + 1.95 * k, fdir: 1.5708 + 0.3 * wave(t, 0.95) * k, fspan: 0, curl: 1.25 * wave(t, 0.95) * k + 0.02, fsym: 1, track: 0, wander: 0 }; },
+      wave: (t) => { const k = hold(t, 0, 0.3, 1.65, 2.15); return { ...star(t), arm: 1.27 - 0.85 * k, plate: 0.4 - 0.15 * k, y: -0.62 * k, live: 1 - k, fan: k, fx: 0, fy: -0.35 * k, flen: 0.2 + 1.7 * k, fdir: 1.5708 + 0.25 * wave(t, 0.95) * k, fspan: 0, curl: 0.8 * wave(t, 0.95) * k + 0.02, fsym: 1, track: 0, wander: 0 }; },
       // A druse: clear points of ice grown out of the edge it sits on.
       perch: (t) => ({ ...gone(t), rods: t < 0.07 ? 36 : 15, row: t < 0.09 ? -4 : 0, flip: t < 0.1 ? -3 : 0, pump: 0.06, beat: 0.45, disc: 0.40, flare: 1.12, rad: 0.165, col: 2.2 + 0.03 * wave(t, 0.13), var: 0.42, tip: 1, foot: t < 0.09 ? -2.4 : -1.06, see: 0.38, cyaw: 0.3 + 0.12 * wave(t, 0.06), dust: 0.3, wander: 0.8 }),
 
-      "mini-idle": (t) => ({ ...star(t), x: -0.36, size: 0.9, bias: 0.3, gazeX: -0.9, gazeY: 0.1, yaw: -0.1, track: 0.3, wander: 0.2, ground: 0 }),
+      "mini-idle": (t) => ({ ...star(t), x: -0.55, size: 0.7, bias: 0.2, gazeX: -0.9, gazeY: 0.1, yaw: -0.1, track: 0.3, wander: 0.2, ground: 0 }),
       // Feathers creep in from the edge of the screen and draw back into a star.
-      "mini-enter": (t) => { const k = 1 - smooth(0.9, 1.5, t); return { ...star(t), x: -0.36, size: 0.9, arm: 1.27 * (1 - k), plate: 0.4 * (1 - k), fan: 5 * k, fdir: 3.1416, fspan: 0.95, fx: 1, fy: 0, flen: 0.2 + 1.9 * ease(t, 0.65), curl: 0.35, live: 0, gazeX: -0.9, track: 0, wander: 0, ground: 0 }; },
-      "mini-enter-sleep": (t) => { const k = ease(t, 1.6); return { ...miniAsleep(t), arm: 1.2 - 0.44 * k, plate: 0.42 + 0.06 * k, side: 0.9 - 0.4 * k, leaf: 1, fern: 0, x: -0.3, pitch: 0.42 - 1.3 * k, y: -0.16 * k, light: 1 - 0.3 * k, melt: 0.55 * k, drip: 0.8 * k, dripw: 0.35, dripy: -0.35, drop: 0.5 }; },
-      "mini-crabwalk": (t, b) => ({ ...bare, x: -0.42, y: 0.45, rods: 13, row: 1, disc: 0.9, col: 1.3, var: 0.55, tip: 1, rad: 0.12, foot: -0.95, see: 0.35, cyaw: 0, go: b.vx, track: 0, wander: 0, ground: 0 }),
+      "mini-enter": (t) => { const k = 1 - smooth(0.9, 1.5, t); return { ...star(t), x: -0.55 + 0.19 * k, size: 0.7 + 0.2 * k, arm: 1.27 * (1 - k), plate: 0.4 * (1 - k), fan: 5 * k, fdir: 3.1416, fspan: 0.95, fx: 1, fy: 0, flen: 0.2 + 1.9 * ease(t, 0.5), curl: 0.35, live: 0, gazeX: -0.9, track: 0, wander: 0, ground: 0 }; },
+      "mini-enter-sleep": (t) => ({ ...miniAsleep(t), arm: 1.27 * (1 - smooth(0.25, 0.65, t)) - 0.5 * hump(t, 0.5, 0.75, 1.2), plate: 0.4 * (1 - smooth(0.3, 0.7, t)) - 0.2 * hump(t, 0.5, 0.75, 1.2), pitch: -1.1, melt: 0.7 * ease(t, 0.4), y: 0.3 - 0.65 * hold(t, 0, 0.1, 0.55, 1.1), pool: 0.98 * smooth(0.1, 0.65, t), x: -0.62 + 0.12 * ease(t, 1) }),
+      "mini-crabwalk": (t, b) => ({ ...gone(t), x: -0.54, y: 0.2, size: 0.62, rods: 13, row: 1, col: 1.6, var: 0.55, tip: 1, rad: 0.14, foot: -0.95, see: 0.35, cyaw: 0, go: b.vx, track: 0, wander: 0, ground: 0 }),
       "mini-peek": (t) => ({ ...bare, x: -0.42 * ease(t, 0.5), lens: 0.62, star: 1, gazeX: -0.35, gazeY: 0.15 * wave(t, 0.3), track: 0.5, wander: 0, near: 0.3, ground: 0 }),
-      "mini-working": (t) => ({ ...tower, x: -0.42, size: 0.8, track: 0, wander: 0.1, ground: 0 }),
-      "mini-alert": (t) => { const k = beat(t, 1, 3); return { ...bare, x: -0.34 - 0.06 * k, alarm: 0.5, arm: 0.3, plate: 0.18, live: 0, rods: 16, burst: 1, col: 0.74 + 0.46 * k, ember: 0.5 * k, rad: 0.09, tip: 1, taper: 0.35, var: 0.25, see: 0.2, dust: 0.8 * k, gazeX: -0.6, track: 0.2, wander: 0, ground: 0 }; },
-      "mini-happy": (t) => ({ x: -0.44, y: 0.05 * Math.abs(wave(t, 0.6)), size: 0.6, arm: 1.34, plate: 0.42, twin: 1, side: 1, leaf: 1, pitch: 0.1, yaw: 0.14 * wave(t, 0.3), live: 0, bias: 0, irid: 1.1, gleam: 1.2, sweep: 0.7, dust: 1, turn: 0.12, track: 0, wander: 0, ground: 0 }),
+      "mini-working": (t) => ({ ...tower, x: -0.55, size: 0.64, track: 0, wander: 0.1, ground: 0 }),
+      "mini-alert": (t) => { const k = beat(t, 1, 3); return { ...bare, x: -0.47 - 0.08 * k, alarm: 0.5, arm: 0.3, plate: 0.18, live: 0, rods: 16, burst: 1, col: 0.74 + 0.46 * k, ember: 0.5 * k, rad: 0.09, tip: 1, taper: 0.35, var: 0.25, see: 0.2, dust: 0.8 * k, gazeX: -0.6, track: 0.2, wander: 0, ground: 0 }; },
+      "mini-happy": (t) => ({ x: -0.58, y: 0.05 * Math.abs(wave(t, 0.6)), size: 0.6, arm: 1.34, plate: 0.42, twin: 1, side: 1, leaf: 1, pitch: 0.1, yaw: 0.14 * wave(t, 0.3), live: 0, bias: 0, irid: 1.1, gleam: 1.2, sweep: 0.7, dust: 1, turn: 0.12, track: 0, wander: 0, ground: 0 }),
       "mini-sleep": (t) => miniAsleep(t),
 
       // Seven feathers stand open like a shell toward the sound, and what they hear runs down their gold.
-      listen: (t) => ({ ...bare, fan: 7, fdir: 0.42, fspan: 1.3, fx: -0.74, fy: -0.42, flen: 1.75, curl: 0.45, fsym: 1, voice: 0.8 + 0.2 * wave(t, 0.8), dust: 0.4, dustx: -0.9, track: 0.2, wander: 0.2 }),
+      listen: (t) => ({ ...gone(t), fan: 7, fdir: 0.42, fspan: 1.3, fx: -0.74, fy: -0.42, flen: 1.75, curl: 0.45, fsym: 1, voice: 0.8 + 0.2 * wave(t, 0.8), dust: 0.4, dustx: -0.9, track: 0.2, wander: 0.2 }),
       // Columns side by side, each as long as the voice is loud there.
       speak: (t) => ({ ...bare, speak: 1, rods: 13, row: 1, disc: 0.86, col: 0.34, var: 0.15, rad: 0.115, mid: 1, foot: 0, see: 0.26, cyaw: 0.2 + 0.1 * wave(t, 0.1), pump: 0.12, beat: 1.2, track: 0.3, wander: 0.2 }),
       // A frosted pane. A bead of gold goes along a line and leaves it written in frost.
@@ -552,7 +564,7 @@ void main(){o=vec4(0.);if(x_rods<.02||dot(u,u)>3.4)return;
       // A core drilled out of old ice: the years go by in it, back and back, and some of them are gold.
       remember: (t) => ({ ...bare, think: 0.4, core: 1.1, band: 0.62, cyaw: 0.34 + 0.12 * wave(t, 0.07), see: 0.16, tilt: -9 + 3 * wave(t, 0.09), track: 0, wander: 0.2 }),
       // A crystal grown wrong: three arms that bend, and cannot agree which way.
-      confused: (t) => ({ tri: 0.85, bend: 0.62 * wave(t, 0.3), arm: 1.28, plate: 0.5, side: 0.75, leaf: 0.3, fern: 0.4, live: 0, bias: 0.3, gazeX: 0.8 * wave(t, 0.23), gazeY: 0.6 * wave(t, 0.31), tilt: 16 * wave(t, 0.23), pitch: 0.3, yaw: 0.5 * wave(t, 0.19), track: 0.2, wander: 0 }),
+      confused: (t) => ({ tri: 0.85, y: 0.08, bend: 0.38 * wave(t, 0.3), arm: 1.32, plate: 0.6, side: 1.15, leaf: 1.3, fern: 0.7, live: 0, bias: 0.15, gazeX: 0.8 * wave(t, 0.23), gazeY: 0.6 * wave(t, 0.31), tilt: 16 * wave(t, 0.23), pitch: 0.15, yaw: 0.2 * wave(t, 0.19), track: 0.2, wander: 0 }),
     },
   };
 
