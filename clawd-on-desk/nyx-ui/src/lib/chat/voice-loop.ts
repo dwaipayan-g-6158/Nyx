@@ -36,7 +36,7 @@ export type VoiceLoopDeps = {
   submit(text: string, signal: AbortSignal): Promise<void>;
   speaker: LoopSpeaker;
   prefs: { get(): VoicePrefs };
-  mood?: { set(mood: Mood): void; done(ok: boolean): void } | null;
+  mood?: { set(mood: Mood): void; done(ok: boolean): void; unsure?(): void } | null;
   setTimeoutFn?: (fn: () => void, ms: number) => unknown;
   clearTimeoutFn?: (id: unknown) => void;
   isHidden?: () => boolean;
@@ -114,6 +114,7 @@ function createLoop(deps: VoiceLoopDeps): VoiceLoop {
   function notify() { for (const cb of subs) cb(state); }
   function mood(m: Mood) { try { deps.mood?.set(m); } catch { /* optional */ } }
   function moodDone(ok: boolean) { try { deps.mood?.done(ok); } catch { /* optional */ } }
+  function moodUnsure() { try { deps.mood?.unsure?.(); } catch { /* optional */ } }
   function notice(text: string) { try { deps.onNotice?.(text); } catch { /* optional */ } }
   function clearTimers() {
     if (capTimer !== null) clearT(capTimer);
@@ -219,8 +220,10 @@ function createLoop(deps: VoiceLoopDeps): VoiceLoop {
     transcription = ctrl;
     let text = "";
     let failure: unknown = null;
+    let recorded = false;
     try {
       const clip = await r.stop();
+      recorded = !!clip;
       text = clip ? await deps.transcribe(clip.wav, ctrl.signal) : "";
     } catch (err) {
       failure = err;
@@ -231,9 +234,15 @@ function createLoop(deps: VoiceLoopDeps): VoiceLoop {
     if (failure) { end(); notice(VOICE_ERROR_NOTICE); return; }
     if (isHidden()) { goIdle(); mood("idle"); return; }
     if (!text) {
-      if (handsFree) return countEmpty(sid);
+      // The pet looks unsure when it recorded something and could not make out a word, but never while it listens again.
+      if (handsFree) {
+        await countEmpty(sid);
+        if (recorded && (state as VoiceState) === "idle") moodUnsure();
+        return;
+      }
       goIdle();
       mood("idle");
+      if (recorded) moodUnsure();
       return;
     }
     emptyRounds = 0;

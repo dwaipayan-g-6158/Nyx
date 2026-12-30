@@ -11,7 +11,7 @@ import { ATTACH_CHARS, LITERAL_CHARS, planDocumentTurns, type DocumentPlan } fro
 import type { EngineInfo } from "./engine";
 import type { MoodDriver } from "./mood";
 import { createRecallRank, notesPrompt, selectNotes, type RankFn } from "./notes";
-import { buildPassages, groundedQuestion, isOverview, type PassageKind } from "./passages";
+import { NOT_VERIFIED, buildPassages, groundedQuestion, isOverview, type PassageKind } from "./passages";
 import type { ChatPorts } from "./ports";
 import { readSavedSnip, snipTurn, withSnipPicture, type SnipAttachment, type SnipImage } from "./snip";
 import { streamReply } from "./stream";
@@ -98,6 +98,7 @@ export function createSession(o: {
   const subs = new Set<(s: SessionState) => void>();
   const mood = (m: Parameters<MoodDriver["set"]>[0]) => { try { o.mood?.set(m); } catch { /* optional */ } };
   const moodDone = (ok: boolean) => { try { o.mood?.done(ok); } catch { /* optional */ } };
+  const moodUnsure = () => { try { o.mood?.unsure(); } catch { /* optional */ } };
 
   let messages: ChatMessage[] = [];
   let phase: SessionState["phase"] = "idle";
@@ -232,6 +233,8 @@ export function createSession(o: {
       withNotes ? o.ports.memory.recallCandidates().then((a) => (Array.isArray(a) ? a : []), () => [] as string[]) : Promise.resolve([] as string[]),
     ]);
     const notes = withNotes ? await selectNotes(candidates, query, rank) : [];
+    // Only when some notes fit the question better than others: with few notes every one goes along, on every question.
+    if (notes.length && notes.length < candidates.length && phase === "thinking") mood("remembering");
     return {
       params,
       system: buildSystem({ instructions, notes: notesPrompt(notes) }),
@@ -313,8 +316,9 @@ export function createSession(o: {
     emit();
     if (speak) void o.speaker?.speak(text);
     await persist();
-    if (ok) doneAfterSpeech(id);
-    else moodDone(false);
+    if (!ok) moodDone(false);
+    else if (text === REMIND_NEEDS_TIME || text.endsWith(NOT_VERIFIED)) moodUnsure();
+    else doneAfterSpeech(id);
     return true;
   }
 
@@ -333,7 +337,7 @@ export function createSession(o: {
     // An incognito conversation stays on the local model: no token is asked for or sent. Decided per reply.
     // Every other chat, a snip chat or one an older Nyx marked local-only included, uses Claude when it is connected.
     tokenPromise = quiet ? Promise.resolve("") : null;
-    mood("thinking");
+    mood(grounded || used ? "reading" : "thinking");
     const target = streamTarget(!grounded);
     try {
       const c = await prepare(userText, !grounded);

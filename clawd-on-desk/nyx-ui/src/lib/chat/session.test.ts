@@ -7,6 +7,7 @@ import { createMoodDriver } from "./mood";
 import { estimateTokens } from "./context";
 import { createSession, INCOGNITO_REMEMBER, INCOGNITO_REMIND, REMIND_NEEDS_TIME, REMEMBER_FAILED, sessionSubmit, voiceMaySend, type SessionState } from "./session";
 import { snipTurn } from "./snip";
+import { NOT_VERIFIED } from "./passages";
 import { createSpeaker } from "./speaker";
 import { createVoiceLoop, NO_SPEECH_MS } from "./voice-loop";
 import { createFakeStore } from "./store-fake";
@@ -70,7 +71,7 @@ function setup(o: { incognito?: boolean; init?: (d: StoreDoc) => void; memory?: 
   let id = 0;
   const conv = createConversations({ store, now: store.now, newId: () => "local-" + ++id });
   const speaker = { stream: vi.fn(() => () => {}), speak: vi.fn(async () => true), stop: vi.fn() };
-  const mood = { set: (m: Mood) => moods.push(m), level: () => {}, done: (ok: boolean) => moods.push(ok ? "success" : "error") };
+  const mood = { set: (m: Mood) => moods.push(m), level: () => {}, done: (ok: boolean) => moods.push(ok ? "success" : "error"), unsure: () => moods.push("confused") };
   const s = createSession({ ports, url: "http://x", conversations: conv, speaker, mood, commands: o.commands ?? null, fetchImpl: side.fetchImpl, now: store.now, getToken: o.getToken });
   const last = () => s.getState().messages.at(-1)!;
   const lastAssistantId = () => [...s.getState().messages].reverse().find((m) => m.role === "assistant")!.id;
@@ -265,6 +266,27 @@ describe("createSession", () => {
     await hidden.s.send("remind me to call Ana at 3pm");
     expect(hidden.last().content).toBe(INCOGNITO_REMIND);
     expect(add).not.toHaveBeenCalled();
+  });
+
+  it("a reminder without a time, and a question the attached text does not answer, look confused, not done", async () => {
+    const { s, ports, moods } = setup();
+    (ports as { tasks: unknown }).tasks = { parse: vi.fn(async () => ({ text: "call Ana", due: null })), add: vi.fn() };
+    await s.send("remind me to call Ana");
+    expect(moods.at(-1)).toBe("confused");
+    const read = setup();
+    read.s.attach("Lunch limit: $20.", "snip");
+    await read.s.send("What is the zebra population?");
+    expect(read.last().content).toContain(NOT_VERIFIED);
+    expect(read.moods.at(-1)).toBe("confused");
+    expect(read.moods).not.toContain("success");
+  });
+
+  it("a question about a kept file is answered with mood reading", async () => {
+    const { s, side, moods } = setup();
+    s.attach("Lunch limit: $20.", "file");
+    await s.send("What is the lunch limit?");
+    expect(side.requests).toHaveLength(1);
+    expect(moods).toContain("reading");
   });
 
   it("a time Nyx cannot read is asked for, not sent to the model", async () => {

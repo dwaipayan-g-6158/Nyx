@@ -31,6 +31,48 @@ describe("createMoodDriver", () => {
     timers.at(-1)!.fn();
     expect(sent).toEqual(["success", "idle", "error", "idle"]);
   });
+  it("a file read or a note saved in no time still shows for two seconds, and the last mood asked for follows", () => {
+    for (const pose of ["reading", "remembering"] as const) {
+      const { sent, timers, driver, tick } = setup();
+      driver.set(pose);
+      tick(15);
+      driver.set("thinking");
+      driver.done(true);
+      expect(sent).toEqual([pose]);
+      const [show, idle] = timers.slice(-2);
+      expect([show.ms, idle.ms]).toEqual([1985, 1985 + 1500]);
+      show.fn();
+      idle.fn();
+      expect(sent).toEqual([pose, "success", "idle"]);
+    }
+  });
+  it("listening, speaking and an error never wait for a pose", () => {
+    for (const mood of ["listening", "speaking"] as const) {
+      const { sent, driver } = setup();
+      driver.set("reading");
+      driver.set(mood);
+      expect(sent).toEqual(["reading", mood]);
+    }
+    const { sent, driver } = setup();
+    driver.set("remembering");
+    driver.done(false);
+    expect(sent).toEqual(["remembering", "error"]);
+  });
+  it("a pose that was up long enough gives way at once", () => {
+    const { sent, driver, tick } = setup();
+    driver.set("reading");
+    tick(2000);
+    driver.set("idle");
+    expect(sent).toEqual(["reading", "idle"]);
+  });
+  it("unsure is confused then idle after 3000 ms, and again the next time", () => {
+    const { sent, timers, driver } = setup();
+    driver.unsure();
+    expect(timers.at(-1)?.ms).toBe(3000);
+    timers.at(-1)!.fn();
+    driver.unsure();
+    expect(sent).toEqual(["confused", "idle", "confused"]);
+  });
   it("a new mood cancels the pending idle", () => {
     const { sent, timers, driver } = setup();
     driver.done(true);

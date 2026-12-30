@@ -235,6 +235,29 @@ describe("createVoiceLoop", () => {
   });
 });
 
+describe("createVoiceLoop when no words were made out", () => {
+  it("push-to-talk looks confused after a recording without words", async () => {
+    const h = harness({ transcribe: async () => "" });
+    h.loop.start({ handsFree: false });
+    await until(() => h.rec.listening);
+    await h.loop.stopListening();
+    await until(() => h.moods.includes("confused") && h.moods.at(-1) === "idle");
+    expect(h.moods).toEqual(["listening", "idle", "confused", "idle"]);
+  });
+  it("hands-free looks confused only once it stops listening", async () => {
+    const h = harness({ transcribe: async () => "" });
+    h.loop.start({ handsFree: true });
+    for (const n of [1, 2]) {
+      await until(() => h.rec.started === n && h.rec.listening);
+      expect(h.moods).not.toContain("confused");
+      h.rec.voice();
+      h.rec.finish();
+    }
+    await until(() => h.moods.includes("confused"));
+    expect(h.loop.state()).toBe("idle");
+  });
+});
+
 describe("createVoiceLoop hands-free with nobody talking", () => {
   // Every listen here is hands-free, so listen n has armed no-speech timer n once its mic has opened.
   const listenTo = (h: ReturnType<typeof harness>, n: number) => until(() => h.rec.started === n && h.rec.listening && h.noSpeech.length === n, "listen " + n);
