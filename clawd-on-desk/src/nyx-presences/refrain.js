@@ -271,7 +271,7 @@ void main(){o=vec4(0.);if(dot(u,u)>3.4)return;prepB();
       "poke-left": (t) => poke(t, -1),
       "poke-right": (t) => poke(t, 1),
       annoyed: (t) => { const k = 1 - smooth(1.6, 2.1, t), b = beat(t, 0.55, 4); return { ...GLOBE, rose: 0.96 - 0.06 * k, bloom: lerp(GLOBE.bloom, 0.45, k) + 0.5 * b * k, flare: 0.16 + 0.12 * k, sweep: lerp(GLOBE.sweep, 0.1, k), alarm: 0.55 * k, core: 0.4 + 0.9 * b * k, size: 1 + 0.06 * b * k, x: 0.014 * wave(t, 9) * k, spin: turnBy(t, 0.55, 0.2, 0.6) * k, pitch: lerp(GLOBE.pitch, 0.8, k), track: k, wander: 0 }; },
-      double: (t) => ({ ...GLOBE, rose: 0.96 - 0.22 * hold(t, 0, 0.4, 1.1, 1.7), part: 0.36 * hold(t, 0.1, 0.5, 1.05, 1.6), cutyaw: 1.05, cutup: 0.25, core: 0.5 + 0.7 * hold(t, 0.1, 0.5, 1.05, 1.7), y: 0.08 * hump(t, 0, 0.4, 1.4), track: 0, wander: 0 }),
+      double: (t) => ({ ...GLOBE, rose: 0.96 - 0.22 * hold(t, 0, 0.4, 1.1, 1.7), part: 0.36 * hold(t, 0.1, 0.5, 1.05, 1.6), cutyaw: 1.5, cutup: 0.25, core: 0.5 + 0.7 * hold(t, 0.1, 0.5, 1.05, 1.7), y: 0.08 * hump(t, 0, 0.4, 1.4), track: 0, wander: 0 }),
 
       walk: (t, b) => ({ hopper: 1.4, burst: 0, kink: 0, pit: 0.72, ball: 0.12, edge: 1, spin: 0, roll: -b.vx * (Math.PI / 2) / 1.15, pitch: 0.22, yaw: 0.42, y: -0.62, core: 0.6, track: 0, wander: 0 }),
       run: (t, b) => ({ coil: 1, link: 0.6, centre: 1, bend: 0.6 + 0.05 * wave(t, 2.3), ball: 0.12, spin: 0, roll: -b.vx, yaw: b.facing * 0.3, y: -0.2, core: 1.1, track: 0, wander: 0 }),
@@ -293,7 +293,7 @@ void main(){o=vec4(0.);if(dot(u,u)>3.4)return;prepB();
       "mini-sleep": (t) => ({ ball: 0.36, seam: 0.09 + 0.06 * wave(t, 0.1), whorl: 2.8, x: -0.2, y: -0.12, pitch: 0.35, spin: 0.04, core: 0.8 + 0.6 * wave(t, 0.1), light: 0.62, rate: 0.6, track: 0, wander: 0, ground: 0 }),
 
       listen: (t) => ({ foam: 1.02, ball: 0.135, bz: 0.6, inv: 1.1 + 0.05 * wave(t, 0.4), cell: 1, near: 0.2, voice: 0.3 + 0.2 * wave(t, 0.8), pitch: 0.24, yaw: -0.58 + 0.14 * wave(t, 0.1), core: 0.7, spin: 0.1, track: 0.8, wander: 0.2 }),
-      speak: (t) => ({ speak: 1, dome: 0.92, rise: 0.12, talk: 0.75, pitch: 0.28, yaw: 0.35 + 0.1 * wave(t, 0.17), wheel: 0.4, spin: 0.1, core: 0.8, track: 0.4, wander: 0.2 }),
+      speak: (t) => ({ speak: 1, dome: 0.84, rise: 0.32, talk: 0.42, pitch: 1.1, y: 0.42, tilt: 10, yaw: 0.35 + 0.1 * wave(t, 0.17), wheel: 0.4, spin: 0.1, core: 0.8, track: 0.4, wander: 0.2 }),
       read: (t) => ({ sponge: 0.95, cut: 0.82 - 0.8 * smooth(0, 3.4, t % 4) + 0.8 * smooth(3.5, 4, t % 4), cutyaw: 0, cutup: 0, ball: 0.22, yaw: Math.PI / 4, pitch: 0.615, spin: 0, core: 0.5, y: breathe(t), fix: 1, track: 0, wander: 0 }),
       remember: (t) => ({ think: 0.4, dome: 0.8, rise: -0.34, plumb: 1, ...slid(0.68 + 0.32 * Math.cos(t * Math.PI / 2.5)), wheel: 0.35, ball: 0.13, bz: 0.06, pitch: 0.68 + 0.04 * wave(t, 0.09), yaw: -0.2, y: 0.05, oxide: 0.12, core: 0.55, gazeX: -0.4, gazeY: 0.5, track: 0, wander: 0.1 }),
       confused: (t) => ({ gear: 0.92, gyro: 0.75 + 0.55 * wave(t, 0.23), wheel: 1.5 * wave(t, 0.31), thick: 1.2, pitch: 0.4 * wave(t, 0.19), yaw: 0.5 * wave(t, 0.27), tilt: 14 * wave(t, 0.31), core: 0.7, spin: 0.3, track: 0.2, wander: 0 }),
