@@ -107,7 +107,8 @@ void main(){
   const DISC = SHARED + String.raw`out vec2 u;flat out vec4 vA[6];flat out vec4 vB[6];flat out mat3 vF;flat out float vL[6];
 void main(){int c=gl_VertexID;vec2 e=vec2(c==1||c==2||c==4?1.:0.,c==2||c==4||c==5?1.:0.)*2.-1.;u=mid()+e*rad()*1.14;for(int i=0;i<6;i++){vec3 a,b;float big,g=region(i,a,b,big);vA[i]=vec4(a,g);vB[i]=vec4(b,big);}vF=frame();
  // large spots keep off the middle of its face; asleep only the foremost is left, and never two side by side
- if(x_spot<2.9){for(int i=0;i<6;i++)vL[i]=mix(1.,S(.99,.86,(vF*vA[i].xyz).z),S(1.7,2.4,x_spot));}else{float k1=0.,k2=0.;for(int i=0;i<6;i++){float z=(vF*vA[i].xyz).z,k=vA[i].w*vB[i].w*S(-.1,.5,z)*S(.99,.82,z);vL[i]=k;k2=max(k2,min(k,k1));k1=max(k1,k);}for(int i=0;i<6;i++)vL[i]=mix(1.,vL[i]<k1?0.:1.35*S(.0,.3,(k1-k2)/max(k1,.01)),S(2.9,3.4,x_spot));}gl_Position=vec4((uC+toView(u)*uS)/uR*2.-1.,0.,1.);}
+ float k1=0.,k2=0.;float k[6];for(int i=0;i<6;i++){float z=(vF*vA[i].xyz).z,off=S(.96,.76,z);vL[i]=mix(1.,off,S(1.6,2.,x_spot));k[i]=vA[i].w*vB[i].w*S(-.1,.5,z)*off;k2=max(k2,min(k[i],k1));k1=max(k1,k[i]);}
+ if(x_spot>2.9)for(int i=0;i<6;i++)vL[i]=mix(vL[i],k[i]<k1?0.:1.35*S(.0,.3,(k1-k2)/max(k1,.01)),S(2.9,3.4,x_spot));gl_Position=vec4((uC+toView(u)*uS)/uR*2.-1.,0.,1.);}
 `;
   const SURFACE = SHARED + String.raw`in vec2 u;flat in vec4 vA[6];flat in vec4 vB[6];flat in mat3 vF;flat in float vL[6];out vec4 o;
 vec3 h3(vec3 p){p=fract(p*vec3(.1031,.1030,.0973)+.013);p+=dot(p,p.yxz+33.33);return fract((p.xxy+p.yxx)*p.zyx);}
@@ -136,7 +137,7 @@ vec3 surface(vec3 n,vec3 q){const float grain=9.;
   vec3 ra=vec3(0),rb=vec3(0);float bg=0.,rg=0.,n1=0.,n2=0.,ri=0.;for(int i=0;i<6;i++){vec3 a=vA[i].xyz,b=vB[i].xyz;float big=vB[i].w,gr=vA[i].w;vec3 m=(a+b)*.5,z=q-m;float s2=dot(a-b,a-b)*.25,ne=exp(-dot(z,z)/(s2*2.6+.012))*gr;if(ne>n1){n2=n1;n1=ne;ra=a;rb=b;bg=big;rg=gr;ri=float(i);}else n2=max(n2,ne);}
   if(n1>.004){vec3 e1=normalize(ra-rb+1e-6),e2=cross(normalize(ra+rb+1e-6),e1);float sp=length(ra-rb)*.5;vec2 z=vec2(dot(q,e1),dot(q,e2)),d1=z-vec2(sp,0.),d2=z+vec2(sp,0.);float ps=atan(d1.x*d2.y-d1.y*d2.x,dot(d1,d2)+1e-6);
    // threads that run from one pole to the other: circles through both
-   float th=ns(vec3(cos(ps),sin(ps),ri)*vec3(8.,8.,3.)+vec3(0.,0.,(length(d1)-length(d2))*3.));float vast=S(1.6,2.5,x_spot);t+=(n1-n2*.5)*(.1+.95*th*th)*.8*(1.-.75*vast);
+   float th=ns(vec3(cos(ps),sin(ps),ri)*vec3(8.,8.,3.)+vec3(0.,0.,(length(d1)-length(d2))*3.));float vast=S(1.6,2.1,x_spot);t+=(n1-n2*.5)*(.1+.95*th*th)*.8*(1.-.75*vast);
    // one spot that leads, and a swarm of pores behind it. A large one is long, ragged and broken by bridges of light: a round one would be an eye
    float wob=1.+.6*(ns(vec3(z*24.+9.,ri))-.5),s=9.;vec2 w=vec2(1,0),d0=mix(d1,(d1*rot(.35)+wv.xy*.35)*vec2(.5,1.4),vast);for(int j=0;j<4;j++){vec2 d=j==0?d0:d1+(j==1?vec2(.105,.02):j==2?vec2(.155,-.035):vec2(.2,.03))*bg;float sz=(j==0?.07:j==1?.045:j==2?.028:.02)*bg*rg*max(x_spot,0.)*wob*vL[int(ri)]*mix(.62,1.,sat(x_loops+x_snap)),l=length(d)+1e-4;if(sz>.008&&l/sz<s){s=l/sz;w=d/l;}}
    if(s<2.7){float fil=ns(vec3(w*(11.+4.*S(1.,3.,x_spot)),s*2.2-t_boil*.35+ri));fil=mix(fil,fz,vast);float pen=S(2.15+.4*fil,1.7,s),u1=S(1.06+.18*fil,.86,s);
