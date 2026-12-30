@@ -86,7 +86,7 @@ float ds=fwidth(s);
 if(x_net>.01){float u1=a/TAU*18.+.35*sin(s*11.+a*2.),v1=s*15.+.4*sin(a*5.+s*4.),dg=da*1.6+ds*19.;float g=max(ln(abs(fract(u1+v1*.5)-.5),.05,dg*.8),ln(abs(fract(u1-v1*.5)-.5),.05,dg*.8))*S(.1,.2,s)*C(1.7-dg*2.);can=mix(can,g*.8,C(x_net));}
  float ring=ln(s-.945-.006*sin(a*40.),.009,ds);
  float rn=runner(s);t+=base*(can*.2+ring*.3)*(.5+.5*wrap);al+=can*.3+ring*.4;
- t+=mix(CYAN,vec3(.75,1.,1.15),.6)*rn*(.07+1.05*can+.5*ring+.25*ed)*uW;
+ t+=mix(CYAN,vec3(.75,1.,1.15),.25)*rn*(.09+.25*ed)*uW+vec3(.1,.55,1.)*rn*(.85*can+.4*ring)*uW;al+=rn*(.06+1.3*can+1.2*ring+.3*ed);
  float wh=abs(x_wheel)>.0005?wheel(a,s):0.,hi=abs(x_hit)>.0005?struck(vP.xy):0.;if(wh+hi!=0.)t+=mix(vec3(.10,.42,1.5),vec3(.7,.95,1.4),wh*.5)*wh*S(.2,.75,s)*(.34+.95*can+.8*ring+.5*ed)*uW+mix(CYAN,vec3(.85,1.,1.2),.7)*hi*(.35+.8*can+.4*ed)*uW;al+=wh*S(.2,.75,s)*.2;
  if(x_code>.01&&out_){float cu=a/TAU*16.,id=floor(cu+.5);uint ui=uint(int(mod(id,16.)));float y=s*11.,iy=floor(y),pk=fract((iy+.5)/11.*1.1-t_signal*(.35+.3*h(ui,41u))+h(ui,42u)),on=pow(pk,5.)*S(1.,.96,pk);vec2 f=vec2((fract(cu+.5)-.5)/.24/(.6+.6*s),(fract(y)-.5)/.36);float q=S(1.,.45,length(f));
   float far=.5+.5*sin(a*3.+t_signal*2.4);t+=mix(vec3(.35,.95,1.05),vec3(1.),on*.5)*q*(.06+1.5*on)*x_code*S(.12,.2,s)*S(.95,.88,s)*uW;al+=q*(.12+.4*on)*x_code;t+=mix(CYAN,vec3(1.),.4)*ring*pow(far,6.)*1.1*x_code*uW;}
@@ -134,13 +134,13 @@ void main(){int q=gl_VertexID/6,k=gl_VertexID%6;float sg=float(q)+(k==2||k==4||k
  if(on<.01||len<.02){gl_Position=vec4(3.,3.,0.,1.);return;}
  mat3 M=stand();vec3 dn=down();vec3 p=thread(M,a,.97,l,len,r,dn),p1=thread(M,a,.97,l+.012,len,r,dn);
  vec2 t=p1.xy-p.xy;t/=max(length(t),1e-5);float w=(big?.024:.0125)*(1.-.62*l)*(1.+1.1*S(.055,.012,l)*S(.0,.012,l));w=mix(w,.036*(1.-.55*l)*(1.+1.5*exp(-pow((l-.955)*20.,2.))),hd);float px=1.35/(uS*uSize);float cv=min(1.,w/px);w=max(w,px);
- p.xy+=vec2(-t.y,t.x)*w*sd;vT=vec2(sd,l*len/x_bell);vK=vec4(l,r.w,on*cv*S(1.,mix(.72,.985,hd),l),big?1.:hd);vL=(abs(x_wheel)>.0005?wheel(a,1.+.5*l)*(1.-.35*l):0.)+(abs(x_hit)>.0005?struck(p.xy):0.)+x_shed*.7;vK.z*=(1.-.85*S(.45,1.,x_shed))*room(p.xy);gl_Position=proj(p);}`;
+ p.xy+=vec2(-t.y,t.x)*w*sd;vT=vec2(sd,l*len/x_bell);vK=vec4(l,r.w,on*cv*S(1.,mix(.72,.985,hd),l),big?1.:hd);vL=(abs(x_wheel)>.0005?wheel(a,1.+.5*l)*(1.-.35*l):0.)+(abs(x_hit)>.0005?struck(p.xy):0.)+x_shed*.7;vK.z*=S(1.,.5,x_shed)*room(p.xy);gl_Position=proj(p);}`;
 
   const GLOW = BODY + String.raw`in vec2 vT;in vec4 vK;in float vL;out vec4 o;
 void main(){float x=abs(vT.x),l=vK.x,b=vT.y;float body=S(1.,.35,x),core=S(.6,.0,x);
  vec3 c=mix(CYAN,mix(VIO,vec3(.86,.4,.9),.5),S(0.,.5,l)*(.5+.5*vK.y));float bead=.5+.5*sin(b*70.+vK.y*40.);
- float rn=runner(1.+l*2.);vec3 t=c*(.22+.2*core)*(.75+.35*bead)+mix(c,vec3(.8,1.,1.15),.6)*rn*(.4+.8*bead)*body*uW;
- t+=mix(c,vec3(1.,.8,.9),.6)*S(.06,.02,l)*.5*body;float al=(.62+.3*core)*body*(vK.w>.5?1.2:1.);t+=mix(vec3(.12,.45,1.5),vec3(.8,1.,1.3),vL*.4)*vL*(.4+.5*bead)*uW;if(x_code>.01){float q=pow(fract(b*1.6-t_signal*.7+vK.y*7.),7.);t+=vec3(.6,1.,1.1)*q*.5*x_code*uW;}
+ float rn=runner(1.+l*2.);vec3 t=c*(.22+.2*core)*(.75+.35*bead)+mix(c,vec3(.8,1.,1.15),.25)*rn*(.4+.8*bead)*body*uW;
+ t+=mix(c,vec3(1.,.8,.9),.6)*S(.06,.02,l)*.5*body;float al=(.62+.3*core+rn*.5)*body*(vK.w>.5?1.2:1.);t+=mix(vec3(.12,.45,1.5),vec3(.8,1.,1.3),vL*.4)*vL*(.4+.5*bead)*uW;if(x_code>.01){float q=pow(fract(b*1.6-t_signal*.7+vK.y*7.),7.);t+=vec3(.6,1.,1.1)*q*.5*x_code*uW;}
  float hd=C(x_code+x_grasp);if(hd>.01){float g=fract(l*1.5-t_signal*mix(.75,-.75,C(x_grasp-1.))+vK.y*3.),q=exp(-pow((g-.5)*8.,2.)),tip=S(.89,.95,l),on=.35+.65*S(-.2,.6,sin(t_signal*TAU*1.5+vK.y*25.));t+=(mix(CYAN,vec3(.85,1.,1.1),q*core)*q*1.5+mix(vec3(.1,.7,1.),vec3(1.),core*.6)*tip*on*1.8)*hd*uW;al+=(q*.5+tip*.5)*body*hd;}t*=body;o=vec4(max(mood(t),0.),al)*vK.z*mix(.5,1.,uW)*S(0.,.012,l)*C(uF);}`;
 
   const ARM = BODY + String.raw`out vec3 vN;out vec4 vK;
@@ -161,7 +161,7 @@ void main(){int q=gl_VertexID/6,k=gl_VertexID%6;ivec2 g=ivec2(q%8,q/8)+ivec2(k==
   const ORGAN = BODY + String.raw`out vec3 vN;out vec4 vK;
 // What it carries inside: the stomach under the crown, and eight long pouches on the canals that swing after every beat.
 vec3 organ(mat3 M,int i,float a,float v,vec3 dn,float b,vec3 m,vec3 q){float z=cos(v*PI),r=sin(v*PI);
- if(i==0){float k=r*(1.+.24*cos(a*4.)*S(.95,.3,v));vec3 p=vec3(cos(a)*k*.17,-x_thick*.115-.13+z*.15-.05*(1.-z),sin(a)*k*.17);p.xz*=1.-.25*S(.5,1.,v);return at(M,p*vec3(x_gut,1.,x_gut));}
+ if(i==0){float k=r*(1.+.24*cos(a*4.)*S(.95,.3,v));vec3 p=vec3(cos(a)*k*.17,-x_thick*.115-.13+z*.15-.05*(1.-z),sin(a)*k*.17);p.xz*=1.-.25*S(.5,1.,v);return at(M,p*vec3(x_gut,S(0.,.5,x_gut),x_gut));}
  vec3 R=at(M,m);vec3 d=normalize(mix(-M[1],dn,.35*x_sag)+M*(q-m)*2.+vec3(0.,1e-4,0.));d.xy-=vec2(x_lagx,x_lagy)*.35;
  float up=.5-.5*z;vec3 o=M*vec3(cos(b),0.,sin(b)),t=M*vec3(-sin(b),0.,cos(b));float w=(.034+.022*up)*r*(1.+.12*sin(up*19.+a*2.))*x_pouch;return R+(d*up*.23+o*w*cos(a)*.8+t*w*sin(a))*x_bell*(.35+.65*x_pouch);}
 void main(){int q=gl_VertexID/6,k=gl_VertexID%6;ivec2 g=ivec2(q%16,q/16)+ivec2(k==1||k==2||k==4?1:0,k==2||k==4||k==5?1:0);float a=float(g.x)/16.*TAU,v=clamp(float(g.y)/10.,.004,.996);
@@ -178,44 +178,48 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
 
   const SMALL = BODY + String.raw`out vec3 vN;out vec4 vK;
 // The little ones. Where each of them is: going round it, on a chain, hanging under the bell, or stacked like plates.
+const float STALK=.1;
 void place(int i,mat3 M,out vec3 c,out vec3 up,out float g,out float ph){float f=float(i),r=h(uint(i),21u),r2=h(uint(i),22u);
  float n=max(x_brood,1.),a=f/n*TAU+t_orbit*.55+.25*sin(t_drift*.21+f*2.);
- vec3 c1=vec3(cos(a)*x_reach*(1.+.12*r),.16*sin(a*2.+f)+.25*sin(a)+.12*sin(t_drift*.4+f*2.1),sin(a)*x_reach*.8),u1=normalize(vec3(-sin(a)*.8,.9,cos(a)*.5));
- float s2=.05+f*.058;vec3 st=stem(s2),tn=normalize(stem(s2+.03)-stem(s2-.03));float sd=mod(f,2.)*2.-1.;float ta=f*.5+t_drift*.12;vec3 e1=normalize(cross(tn,vec3(0.,0.,1.))+vec3(1e-3,0.,0.)),oo=normalize(e1*sd+vec3(0.,0.,.55*sin(ta)));vec3 c2=st+oo*.20*mix(.7,1.15,S(0.,.45,s2)),u2=normalize(oo*-.9-tn*.55);u2=-normalize(oo*.95+tn*.5);
- float b=(f*2.+.5)/8.*TAU*1.0+f*.4+turn();vec3 mm=skin(b,.46+.14*r,1.,.06);vec3 c3=at(M,mm+vec3(0.,-.10,0.)*x_nestlen-vec3(cos(b),0.,sin(b))*.07),u3=normalize(M[1]+.3*M*vec3(sin(t_drift*.5+f),0.,cos(t_drift*.4+f)));
- vec3 c4=at(M,vec3(.0,-.40-(f+1.)*x_gap/max(x_bell,.3),.0)),u4=normalize(M[1]+.16*vec3(sin(t_drift*.8-f*.8),0.,cos(t_drift*.7-f*.7)));
+ float grown=S(0.,1.,C(x_brood-f)); // they come out of the bell and go back into it
+ vec3 c1=grown*vec3(cos(a)*x_reach*(1.+.12*r),.16*sin(a*2.+f)+.25*sin(a)+.12*sin(t_drift*.4+f*2.1),sin(a)*x_reach*.8),u1=normalize(vec3(-sin(a)*.8,.9,cos(a)*.5));
+ float s2=.07+.68*f/n,g2=.29*mix(.6,1.1,S(0.,.45,s2))*x_small;vec3 st=stem(s2),tn=normalize(stem(s2+.03)-stem(s2-.03));float sd=mod(f,2.)*2.-1.;vec3 oo=vec3(sd,0.,.3*sin(f*2.4+t_drift*.12)),u2=-normalize(oo+vec3(0.,-.62,0.)+tn*.2),c2=st-u2*(.5*g2+STALK);
+ vec3 c3=at(M,(i<2?vec3(f*.56-.28,-.46,.1):vec3(f*.29-.87,i==3?-.8:-.86,.2))+vec3(.02*sin(t_drift*.5+f*2.),.03*sin(t_drift*.7+f*1.7),0.)),u3=normalize(M[1]+.2*M*vec3(sin(t_drift*.5+f),0.,cos(t_drift*.4+f)));
+ vec3 c4=at(M,vec3(.0,-.40-x_gap/max(x_bell,.3),.0)),u4=normalize(M[1]+.16*vec3(sin(t_drift*.8-f*.8),0.,cos(t_drift*.7-f*.7)));
  float w2=C(x_chain),w3=C(x_nest),w4=C(x_stack),w1=max(1.-w2-w3-w4,0.),sw=w1+w2+w3+w4;c=(c1*w1+c2*w2+c3*w3+c4*w4)/sw;up=(u1*w1+u2*w2+u3*w3+u4*w4)/sw;up=up/max(length(up),1e-3);
- g=(w1*(.24+.07*r)*x_small+w2*.27*mix(.55,1.1,S(0.,.45,s2))+w3*(.10+.05*r2)*x_small+w4*(.46-.06*f)*x_small)/sw*S(0.,1.,C(x_brood-f));ph=t_beat*(1.)+(w1*r+w2*-s2*2.2+w3*r+w4*.5)/sw;}
+ g=(w1*(.24+.07*r)*x_small+w2*g2+w3*(.21+.03*r2)*x_small+(i<1?w4*.46*x_small:0.))/sw*grown;ph=t_beat*(1.)+(w1*r+w2*-s2*2.2+w3*r+w4*.5)/sw;}
 void main(){if(x_brood<.02||float(gl_InstanceID)>=x_brood){gl_Position=vec4(3.,3.,0.,1.);return;}float ph,g;vec3 c,up;mat3 M=stand();int i=gl_InstanceID;place(i,M,c,up,g,ph);if(g<.004){gl_Position=vec4(3.,3.,0.,1.);return;}
  vec3 X=normalize(cross(up,vec3(.13,.2,1.))),Z=cross(X,up);float b0=beat(ph),fl=C(x_stack);
  if(gl_VertexID<1920){int q=gl_VertexID/6,k=gl_VertexID%6;ivec2 e=ivec2(q%40,q/40)+ivec2(k==1||k==2||k==4?1:0,k==2||k==4||k==5?1:0);float a=float(e.x)/40.*TAU,s=max(float(e.y)/8.,.01);
   float b=beat(ph-.12*s),A=mix(1.25+.5*b,1.05+.3*b,fl),L=1.35*(1.+fl*(.16*(sqrt(.5+.5*cos(a*8.)+.02)-.6)*s*s));vec3 u0=bend(vec3(0.),A,L*.5,s*L);u0=bend(u0,.6+.75*b*(1.-.3*fl)-fl*.5,L*.5,s*L-L*.5);u0.x*=1.+.05*cos(a*8.)*s;
   vec3 r3=vec3(cos(a),0.,sin(a));vec3 p=c+(X*r3.x+Z*r3.z)*u0.x*g+up*(u0.y+.5)*g;vN=(X*r3.x+Z*r3.z)*sin(u0.z)+up*cos(u0.z);vK=vec4(a,s,ph,0.);gl_Position=proj(p);return;}
- int id=(gl_VertexID-1920)/60,j=(gl_VertexID-1920)%60,q=j/6,k=j%6;float l=(float(q)+(k==2||k==4||k==5?1.:0.))/10.,sd=k==1||k==2||k==4?1.:-1.;bool gut=id==8;float a=(float(id)+.5)/8.*TAU;
- float ln_=(gut?.75:(1.3+.6*h(uint(id+i*9),3u)))*(1.-.62*fl);vec3 rr=X*cos(a)+Z*sin(a),p,p1,dn=down();
+ int id=(gl_VertexID-1920)/60,j=(gl_VertexID-1920)%60,q=j/6,k=j%6;float l=(float(q)+(k==2||k==4||k==5?1.:0.))/10.,sd=k==1||k==2||k==4?1.:-1.;bool gut=id==8;
+ if(id==9){ // on a chain: the stalk that holds it to the stem
+  if(x_chain<.02){gl_Position=vec4(3.,3.,0.,1.);return;}vec3 v=c+up*mix(.44*g,.5*g+STALK*.85,l);vec2 t=normalize(up.xy+vec2(1e-4,0.));v.xy+=vec2(-t.y,t.x)*sd*max(.024,1.3/(uS*uSize));vN=vec3(sd,0.,C(x_chain));vK=vec4(1.,l,ph,2.);gl_Position=proj(v);return;}float a=(float(id)+.5)/8.*TAU;
+ float ln_=(gut?.75:(1.3+.6*h(uint(id+i*9),3u)))*(1.-.62*fl)*(1.-.45*C(x_nest));vec3 rr=X*cos(a)+Z*sin(a),p,p1,dn=down();
  for(int z=0;z<2;z++){float m=l+float(z)*.03,b=beat(ph-.12-m*.4);vec3 u0=bend(vec3(0.),mix(1.25+.5*b,1.05+.3*b,fl),.675,2.);u0=bend(u0,.6+.75*b*(1.-.3*fl)-fl*.5,.675,2.);vec3 v=c+(gut?up*.32*g:rr*u0.x*g*(1.+.12*m)+up*(u0.y+.5)*g)+(mix(-up,dn,m*.45))*m*ln_*g+(X*sin(m*5.-t_drift*.9+a*3.)+Z*cos(m*4.-t_drift*.7+a))*.13*m*g;v.xy-=vec2(x_lagx,x_lagy)*m*g*1.2;if(z==0)p=v;else p1=v;}
  vec2 t=p1.xy-p.xy;t/=max(length(t),1e-5);float px=1.3/(uS*uSize),w=(gut?.17*sin(PI*min(l*.95+.05,1.)):.032*(1.-.6*l))*g;float cv=min(1.,w/px);w=max(w,px);p.xy+=vec2(-t.y,t.x)*sd*w;
  vN=vec3(sd,0.,cv);vK=vec4(gut?1.:0.,l,ph,1.);gl_Position=proj(p);}`;
 
   const POLYP = BODY + String.raw`in vec3 vN;in vec4 vK;out vec4 o;
 void main(){vec3 L=lamp(),t;float al;float s=vK.y,p=fract(vK.z+.1)*3.6-.25;
- if(vK.w<.5){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)+1e-4)),ed=pow(max(1.-nz,0.),2.4),wr=.45+.55*dot(n,L);vec3 c=mix(VIO,CYAN,S(.1,.9,s));float m=1.-exp(-.09/max(nz,.1)*2.);float ua=vK.x/TAU*8.,can=S(.09+fwidth(ua),.03,abs(fract(ua)-.5))*S(.1,.3,s)*C(1.4-fwidth(ua)*2.);float ring=S(.05+fwidth(s),.0,abs(s-.95)),rn=exp(-pow((s-p)*2.6,2.))*x_run;
-  t=c*(m*(.12+.5*wr*wr)+ed*(.22+.5*wr)+can*.22+ring*.35)+mix(c,vec3(.8,1.,1.15),.6)*rn*(.25+.7*can)*uW+vec3(.9,.97,1.)*pow(C(dot(n*(n.z<0.?-1.:1.),normalize(L+vec3(0,0,1)))),40.)*.5;al=(m*1.+ed*.95+can*.25+ring*.4);t*=aa*(n.z>0.?1.:.6);al*=aa*(n.z>0.?1.:.6);}
- else{float x=abs(vN.x),b=S(1.,.3,x),gut=vK.x;vec3 c=mix(mix(CYAN,VIO,s*.8),mix(ROSE,vec3(1.,.6,.45),.35),gut);float rn=exp(-pow((mix(1.,.2,gut)+s*2.-p)*2.,2.))*x_run;t=(c*(.28+.3*gut)+mix(c,vec3(1.),.5)*rn*.8*uW)*b;al=b*mix(.65,.85,gut);float f=vN.z*mix(S(1.,.5,s),1.,gut);t*=f;al*=f;}
+ if(vK.w<.5){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)+1e-4)),ed=pow(max(1.-nz,0.),2.4),wr=.45+.55*dot(n,L);vec3 c=mix(mix(VIO,CYAN,S(.1,.9,s)),mix(ROSE,vec3(1.,.6,.3),s),C(x_nest));float m=1.-exp(-.09/max(nz,.1)*2.);float ua=vK.x/TAU*8.,can=S(.09+fwidth(ua),.03,abs(fract(ua)-.5))*S(.1,.3,s)*C(1.4-fwidth(ua)*2.);float ring=S(.05+fwidth(s),.0,abs(s-.95)),rn=exp(-pow((s-p)*2.6,2.))*x_run;
+  t=c*(m*(.12+.5*wr*wr)+ed*(.22+.5*wr)+can*.22+ring*.35)+mix(c,vec3(.8,1.,1.15),.25)*rn*(.25+.7*can)*uW+vec3(.9,.97,1.)*pow(C(dot(n*(n.z<0.?-1.:1.),normalize(L+vec3(0,0,1)))),40.)*.5;al=(m*1.+ed*.95+can*.25+ring*.4+rn*(.2+.6*can));t*=aa*(n.z>0.?1.:.6);al*=aa*(n.z>0.?1.:.6);}
+ else{float x=abs(vN.x),b=S(1.,.3,x),gut=vK.x;vec3 c=mix(mix(CYAN,VIO,s*.8),mix(ROSE,vec3(1.,.6,.45),.35),max(gut,C(x_nest)*.7));if(vK.w>1.5)c=mix(VIO,CYAN,.5);float rn=exp(-pow((mix(1.,.2,gut)+s*2.-p)*2.,2.))*x_run;t=(c*(.28+.3*gut)+mix(c,vec3(1.),.2)*rn*.8*uW)*b;al=b*mix(min(.65+rn*.4,1.),.85,gut);float f=vN.z*mix(S(1.,.5,s),1.,gut);t*=f;al*=f;}
  o=vec4(max(mood(t),0.),al)*mix(.5,1.,uW)*C(uF);}`;
 
   const STEM = BODY + String.raw`out vec2 vT;out vec4 vK;
 void main(){int q=gl_VertexID/6,k=gl_VertexID%6;float l=(float(q)+(k==2||k==4||k==5?1.:0.))/48.,sd=(k==1||k==2||k==4)?1.:-1.;int i=gl_InstanceID;float ch=C(x_chain);if(ch<.02&&(i!=1||max(x_stalk,x_stack)<.02)){gl_Position=vec4(3.,3.,0.,1.);return;}
  vec3 p,p1;float w,big=0.;
- if(i==0){p=stem(l*1.02-.02);p1=stem(l*1.02);w=.022*(1.-.6*l);}
- else if(i==1){vec3 a=stem(-.02);p=a+vec3(0.,.02+.19*(1.-l),0.);p1=p-vec3(0.,.01,0.);w=.075*sqrt(max(sin(PI*pow(C(l*.94+.03),.8)),0.))*(1.-.35*l);big=2.;}
+ if(i==0){p=stem(l*1.02-.02);p1=stem(l*1.02);w=.036*(1.-.5*l);}
+ else if(i==1){vec3 a=stem(-.02);float y=l*l;p=a+vec3(0.,.23*(1.-y)-.02,0.);p1=p-vec3(0.,.01,0.);w=max(.088*sqrt(max(1.-pow(1.-min(y*2.6,1.),2.),0.))*(1.-.62*S(.38,1.,y)),.001);big=2.;}
  else{float f=float(i-2),s=.70+.33*f/21.;vec3 a=stem(s);float ln_=(.2+.4*h(uint(i),5u))*S(.66,.8,s);vec3 d=down();for(int z=0;z<2;z++){float u_=z==0?l:l+.02;vec3 v=a+d*u_*ln_+vec3(sin(u_*7.-t_drift*.9+f)*.05,0.,cos(u_*6.-t_drift*.7+f*2.)*.05)*u_;v.xy-=vec2(x_lagx,x_lagy)*u_*.35;if(z==0)p=v;else p1=v;}w=.0085*(1.-.4*l);big=1.;}
  if(i==1&&ch<.02){mat3 M=stand();vec3 a=at(M,vec3(0.,-.035,0.)),b=vec3(toBody(vec2(0.,-1.2)),0.);float sk=C(x_stack);a=mix(a,at(M,vec3(0.,-.2,0.)),sk);b=mix(b,at(M,vec3(0.,-.4-x_gap/max(x_bell,.3),0.))+M[1]*.23*x_small,sk);p=mix(a,b,l);p1=mix(a,b,l+.02);p.x+=.03*sin(l*4.+t_drift*.4)*sin(l*PI);p1.x+=.03*sin((l+.02)*4.+t_drift*.4)*sin(l*PI);w=mix(.042,.03,sk)*(1.+2.2*pow(abs(l-.5)*2.,4.)+.05*sin(l*60.));ch=C(x_stalk+x_stack);big=3.;}
  vec2 t=p1.xy-p.xy;t/=max(length(t),1e-5);float px=1.3/(uS*uSize),cv=min(1.,w/px);w=max(w,px);p.xy+=vec2(-t.y,t.x)*w*sd;vT=vec2(sd,l);vK=vec4(big,cv*ch*(big>2.5?1.:room(p.xy)),float(i),0.);gl_Position=proj(p);}`;
 
   const CORD = BODY + String.raw`in vec2 vT;in vec4 vK;out vec4 o;
-void main(){float x=abs(vT.x),l=vT.y,b=S(1.,.4,x);float k=vK.x;float rn=exp(-pow((l-fract(t_beat*.5)*1.6+.3)*5.,2.))*x_run;vec3 c=k>2.5?mix(VIO,CYAN,.35):k>1.5?mix(ROSE,vec3(1.,.7,.5),.4):k>.5?mix(VIO,ROSE,.35):mix(CYAN,vec3(.8,.9,1.),.3);
- float dots=k>.5&&k<1.5?S(.35,.1,abs(fract(l*7.)-.5)):0.;float ed=k>1.5?pow(x,3.)*.5:0.;vec3 t=c*(.3+.35*dots+ed+rn*1.3*uW)*b+(k>1.5&&k<2.5?vec3(1.)*S(.22,.0,length(vec2(vT.x+.35,(l-.3)*2.)))*.5:vec3(0.));float al=(k>1.5?.55:.5)*b+dots*.2;if(k>2.5){t*=.55+1.*pow(x,2.)+.25*S(.5,1.,sin(vT.x*9.));al*=.6+.5*x*x;}float f=k>.5&&k<1.5?S(1.,.7,l):1.;o=vec4(max(mood(t),0.),al)*vK.y*f*mix(.5,1.,uW)*C(uF);}`;
+void main(){float x=abs(vT.x),l=vT.y,b=S(1.,.4,x);float k=vK.x;float rn=exp(-pow((l-fract(t_beat*.5)*1.6+.3)*5.,2.))*x_run;vec3 c=k>2.5?mix(VIO,CYAN,.35):k>1.5?mix(ROSE,vec3(1.,.7,.5),.4):k>.5?mix(VIO,ROSE,.35):mix(VIO,CYAN,.6);
+ float dots=k>.5&&k<1.5?S(.35,.1,abs(fract(l*7.)-.5)):0.;float ed=k>1.5?pow(x,3.)*.5:0.;vec3 t=c*(.3+.35*dots+ed+rn*(k>.5?1.3:.7)*uW)*b+(k>1.5&&k<2.5?vec3(1.)*S(.22,.0,length(vec2(vT.x+.35,(l-.3)*2.)))*.5:vec3(0.));float al=(k>1.5?.55:k>.5?.5:.95)*b+dots*.2;if(k>2.5){t*=.55+1.*pow(x,2.)+.25*S(.5,1.,sin(vT.x*9.));al*=.6+.5*x*x;}float f=k>.5&&k<1.5?S(1.,.7,l):1.;o=vec4(max(mood(t),0.),al)*vK.y*f*mix(.5,1.,uW)*C(uF);}`;
 
   const WATER = BODY + String.raw`out vec4 vC;out float vS;
 // What the water shows: snow drifting past, and the ring each beat leaves behind, rolling as it sinks.
@@ -248,7 +252,8 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
   const TUBE = { crown: 1.5, wall: 0.1, lip: -0.06, span: 1.42 };
   const BUD = { crown: 1.42, wall: 1.3, lip: 0.42 };
   const BARE = { threads: 0, arms: 0, gut: 0, pouch: 0 };
-  const COLONY = { ...BARE, chain: 1, brood: 10, bell: 0.03, wake: 0, comb: 0 };
+  const COLONY = { ...BARE, chain: 1, reach: 0.3, bell: 0.03, wake: 0, comb: 0 };
+  const BED = -0.45; // how low it is when it lies on the ground
 
   // What every stage has: the threads and the arms are dragged by the water, and they still hang from where the body was.
   const inWater = (fn) => (t, b) => {
@@ -292,7 +297,7 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
     // Two: a second bell has grown on the same stem, and the two of them beat in turn.
     "work-2": (t) => ({ stack: 1, brood: 1, gap: 1.3, small: 1.3, size: 1.06, bell: 0.66, crown: 1.1, wall: 0.24, span: 1.36, len: 0.3, threads: 0.6, flare: 0.5, arms: 0, pouch: 0.6, gut: 0.9, beat: 0.8, amp: 0.8, hang: 1.7, y: 0.3, tip: 0.12, lean: 0.12 * wave(t, 0.17), spin: 0.8, comb: 0, wake: 0, track: 0, wander: 0.1 }),
     // Three and more: a whole colony on one stem, every bell of it at work.
-    "work-3": (t) => ({ ...COLONY, brood: 12, beat: 1.15, run: 1.8, arc: 0.95 + 0.08 * wave(t, 0.2), drift: 2.2, y: 0.04 + 0.03 * wave(t, 0.31), size: 1.06, track: 0, wander: 0 }),
+    "work-3": (t) => ({ ...COLONY, brood: 8, beat: 1.15, run: 1.8, arc: 0.5 + 0.06 * wave(t, 0.2), drift: 2.2, y: 0.04 + 0.03 * wave(t, 0.31), size: 1.06, track: 0, wander: 0 }),
     // Little ones are loose and swim round it.
     juggle: (t) => ({ brood: 3, reach: 1.0, bell: 0.74, small: 1.1, orbit: 1.5, len: 1, beat: 0.5, tip: 0.3, y: 0.05, lean: 0.12 * wave(t, 0.2), track: 0, wander: 0.2 }),
     "juggle-2": (t) => ({ brood: 9, reach: 1.12, bell: 0.55, small: 0.86, orbit: 2.4, len: 0.8, beat: 0.9, run: 1.6, tip: 0.5, y: 0.08, lean: 0.2 * wave(t, 0.3), spin: 1.2, spark: 0.35, track: 0, wander: 0 }),
@@ -305,35 +310,35 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
     notification: (t) => { const u = t % 2.4; const k = hump(u, 0, 0.18, 0.7) + hump(u, 0.7, 0.88, 1.7); return { ...DISC, crown: 0.72 - 0.22 * k, wall: 0.34 - 0.28 * k, lip: -0.1 - 0.7 * k, span: 1.3, fold: 0.1, petal: 0.12, sign: 1 + k, wheel: 0.16 + 0.62 * k, pin: 1.0, milk: 1.2, tip: 1.05, lean: 0.16 * wave(t, 1 / 2.4), hang: 0.12, flare: 0.75, ray: 0.92, sag: 0.15, len: 0.72, y: 0.12 + 0.09 * k, size: 0.96 + 0.06 * k, amp: 0.12, beat: 1 / 1.2, run: 0.15, comb: 0, spin: 0.1, wake: 0, track: 0.8, wander: 0 }; },
     // Its arms reach out wide into what drifts there, close on it like a hand, and carry it up under the netted bell.
     sweep: (t) => { const u = t % 4.4; const k = hold(u, 0.9, 1.9, 3.1, 4.3); return { ...BARE, gut: 0.7 + 0.35 * k, span: 1.5 - 0.1 * k, crown: 1.0 + 0.15 * k, wall: 0.1 + 0.4 * k, lip: -0.3 + 0.5 * k, thick: 0.3, net: 1, milk: 1.3, puff: 1.6, lap: 0.6, bell: 0.76, amp: 0, wake: 0, comb: 0, threads: 0.4, len: 0.98 + 0.24 * k, grasp: 1 + k, signal: 0.8, spark: 1.4 * (1 - k), burst: -0.75, run: 1.4 * k, beat: 0.8, tip: 0.1, lean: 0.18 * wave(t, 1 / 4.4), hang: 1.7, y: 0.22 - 0.04 * k, spin: 0.35, snow: 2.2, track: 0, wander: 0 }; },
-    // It broods: the young hang from the canals under a tall bell, and it swims heavily for them.
-    carry: (t) => ({ nest: 1, brood: 8, small: 1.75, nestlen: 1.7, crown: 1.38, wall: 0.36, lip: -0.1, span: 1.62, thick: 0.75, threads: 0.55, flare: 0.5, len: 0.62, arms: 0, pouch: 0, gut: 0.8, beat: 0.42, amp: 0.55, comb: 0, tip: -0.12, lean: 0.07 * wave(t, 0.21), y: -0.1, hang: 0.7, spin: 0.35, light: 1.05, track: 0.1, wander: 0.2 }),
+    // It broods: five young, warm as its own inside, float under a tall bell, and it swims heavily for them.
+    carry: (t) => ({ nest: 1, brood: 5, reach: 0.3, crown: 1.38, wall: 0.36, lip: -0.1, span: 1.7, thick: 0.75, milk: 0.6, threads: 0.55, flare: 0.5, len: 0.62, arms: 0, pouch: 0, gut: 0.55, beat: 0.42, amp: 0.3, run: 0.6, comb: 0, tip: -0.12, lean: 0.07 * wave(t, 0.21), y: -0.1, hang: 0.7, spin: 0.35, light: 1.05, track: 0.1, wander: 0.2 }),
 
     // The margin rolls back as far as it goes, stays there, and folds down with a shiver.
     yawn: (t) => { const k = hold(t, 0.1, 1.25, 1.75, 2.7); const s = hump(t, 2, 2.3, 2.9); return { crown: 1.15 - 0.25 * k, wall: 0.42 - 1.15 * k, lip: -0.15 - 1.5 * k, span: 1.32 + 0.16 * k, amp: 0.1, tight: 0.35 * s, x: 0.012 * wave(t, 9) * s, len: 1.3 + 0.2 * k, flare: 0.3 + 0.5 * k, tip: 0.1 - 0.5 * k, y: 0.08 * k, light: 1 - 0.25 * ease(t, 2.8), run: 0.3, beat: 0.15, lean: -0.1 * k, comb: 0, track: 0, wander: 0 }; },
     // Half shut, it tips over a little at a time, and rights itself with one weak beat.
     doze: (t) => { const u = (t % 6) / 6; const tip = smooth(0.1, 0.78, u) * (1 - smooth(0.82, 0.95, u)); return { crown: 1.05, wall: 0.5, lip: -0.7, span: 1.36, amp: 0, tight: 0.4 * hump(u, 0.78, 0.84, 1), lean: 0.6 * tip, y: -0.52 - 0.05 * tip, len: 0.62, arms: 0.45, flare: 1.7, ray: 0.35, sag: 0.3, wavy: 1.2, light: 0.66, run: 0.5 * hump(u, 0.7, 0.8, 0.98), beat: 0.17, drift: 0.5, spin: 0.08, comb: 0, wake: 0, rate: 0.8, track: 0.05, wander: 0 }; },
     // It gives way softly: it sinks, the bell folds down over its own arms, and then it rolls onto its back.
-    collapse: (t) => { const k = ease(t, 0.8); const r = smooth(1.05, 2.1, t); const heap = { crown: 1.15 - 0.2 * k, wall: 0.42 + 0.1 * k, lip: -0.15 - 0.75 * k, span: 1.32 - 0.26 * k, fold: 0.85 * k, tip: 0.1 + 0.25 * k, threads: 1 - 0.5 * k, hang: 1 - 0.7 * k, arms: 0.95, frill: 1 + 0.15 * k, len: 1.3 - 0.6 * k, flare: 0.3 + 0.3 * k, sag: 0.35 + 0.3 * k, wavy: 1 + 0.6 * k, lean: 0.16 * k, ray: 0.15 * k, comb: 0.2 * (1 - k), coil: 0, drift: 1 - 0.4 * k, spin: 0.25 - 0.2 * k, wake: 0, track: 0, wander: 0 }; const end = SLEEP(1); return { ...Object.fromEntries(Object.keys(heap).map((key) => [key, heap[key] + ((key in end ? end[key] : 0) - heap[key]) * r])), y: -0.63 * k + 0.2 * smooth(1.05, 1.55, t) - 0.43 * smooth(1.6, 2.4, t), pile: k * (1 - r), light: 0.95 - 0.4 * ease(t, 1.4), run: 0.6 * (1 - k), rate: 1, amp: 0.4 * (1 - k) }; },
+    collapse: (t) => { const k = ease(t, 0.5); const r = smooth(0.5, 1.05, t); const heap = { crown: 1.15 - 0.2 * k, wall: 0.42 + 0.1 * k, lip: -0.15 - 0.75 * k, span: 1.32 - 0.26 * k, fold: 0.85 * k, tip: 0.1 + 0.25 * k, threads: 1 - 0.5 * k, hang: 1 - 0.7 * k, arms: 0.95, frill: 1 + 0.15 * k, len: 1.3 - 0.6 * k, flare: 0.3 + 0.3 * k, sag: 0.35 + 0.3 * k, wavy: 1 + 0.6 * k, lean: 0.16 * k, ray: 0.15 * k, comb: 0.2 * (1 - k), coil: 0, drift: 1 - 0.4 * k, spin: 0.25 - 0.2 * k, wake: 0, track: 0, wander: 0 }; const end = SLEEP(1); return { ...Object.fromEntries(Object.keys(heap).map((key) => [key, heap[key] + ((key in end ? end[key] : 0) - heap[key]) * r])), y: -0.6 * k + 0.2 * smooth(0.5, 0.8, t) + (BED + 0.4) * smooth(0.75, 1.15, t), pile: k * (1 - r), light: 0.95 - 0.3 * ease(t, 1.2), run: 0.6 * (1 - k), rate: 1, amp: 0.4 * (1 - k) }; },
     // It lies on its back on the ground like a dish, arms up, and once in a long while it breathes.
     sleep: (t) => ({ ...SLEEP(1), light: 0.58 + 0.07 * wave(t, 0.085), amp: 0.2, beat: 0.11, run: 0.4, rate: 0.75, lean: 0.03 * wave(t, 0.05) }),
     // Light climbs from the last end of the threads, the body turns over after it, and the first beat shakes it out.
-    wake: (t) => { const k = ease(Math.max(0, t - 0.15), 0.9); return { ...SLEEP(1 - k), light: 0.6 + 0.5 * ease(t, 0.5), rev: 1 - smooth(0.8, 1.1, t), run: 2, beat: 0.9, amp: 0.3, tight: 0.75 * hump(t, 0.75, 0.98, 1.5), fold: 0.7 * hump(t, 0.7, 1, 1.5), lean: -0.45 * hump(t, 0.15, 0.6, 1.2), y: -0.86 * (1 - k) + 0.14 * hump(t, 0.85, 1.15, 1.7), track: 0.3, wander: 0 }; },
+    wake: (t) => { const k = ease(Math.max(0, t - 0.15), 0.9); return { ...SLEEP(1 - k), light: 0.6 + 0.5 * ease(t, 0.5), rev: 1 - smooth(0.8, 1.1, t), run: 2, beat: 0.9, amp: 0.3, tight: 0.75 * hump(t, 0.75, 0.98, 1.5), fold: 0.7 * hump(t, 0.7, 1, 1.5), lean: -0.45 * hump(t, 0.15, 0.6, 1.2), y: BED * (1 - k) + 0.14 * hump(t, 0.85, 1.15, 1.7), track: 0.3, wander: 0 }; },
 
     // Held by the crown: it is drawn out long, and all that hangs from it swings after the hand.
     drag: (t, b) => ({ crown: 1.25, wall: 0.12, lip: 0.25, span: 1.62, pull: 1, thick: 0.8, fold: 1.1, amp: 0.05, beat: 0.6, lean: clamp(b.vx * 0.07, -0.25, 0.25), tip: 0.02, y: 0.22, hang: 1, len: 1.35, flare: -0.1, sag: 0.8, wavy: 0.6, run: 0.5, lagx: b.vx * 0.05, tailx: b.vx * 0.06, comb: 0.3, wake: 0, track: 0, wander: 0, ground: 0 }),
     "poke-left": (t) => touched(-1, t),
     "poke-right": (t) => touched(1, t),
-    // It shuts to a tube and throws its threads away, still burning, for you to chase.
-    annoyed: (t) => { const k = 1 - smooth(1.65, 2.2, t); const go = smooth(0.32, 1.5, t) * (1 - smooth(1.6, 1.75, t)); return { ...mixTo({ ...TUBE, span: 1.62 }, ease(t, 0.16) * k), tight: 0.3 * hump(t, 0.1, 0.26, 0.9) + 0.14 * k, shed: go, threads: 1, wheel: 1.6 * k * smooth(0, 0.2, t), pin: 3.4, amp: 0, run: 0, comb: 0, arms: 0.95 - 0.5 * k, y: 0.22 * hump(t, 0.28, 0.6, 2), lean: 0.05 * wave(t, 7) * k, len: 1.3 - 0.4 * k, size: 1 + 0.05 * k, spin: 2 * k, spark: 0.9 * hump(t, 0.3, 0.6, 1.6), wake: 1.6, track: 0.6, wander: 0 }; },
-    // It turns itself inside out like a glove, and back again.
-    double: (t) => { const k = hold(t, 0.08, 0.5, 0.85, 1.35); return { crown: 1.15 - 2.0 * k, wall: 0.42 - 0.75 * k, lip: -0.15 - 0.25 * k, tight: 0.5 * hump(t, 0, 0.07, 0.25) + 0.45 * hump(t, 1.2, 1.4, 1.85), y: 0.1 * hump(t, 0, 0.4, 1.4) - 0.05 * k, hang: 1 - 2.1 * k, ray: 0.55 * k, len: 1.3 - 0.35 * k, flare: 0.3 + 0.6 * k, amp: 0, comb: 1.3 * k, shine: 1.5, spin: 0.25 + 3 * k, spark: 1.1 * hump(t, 0.2, 0.55, 1.6), warm: 1, run: 1.4, beat: 0.8, wander: 0 }; },
+    // It shuts to a tube and throws its threads away, still burning, for you to chase. They burn out, and new ones grow.
+    annoyed: (t) => { const k = 1 - smooth(1.65, 2.2, t); const go = 1.3 * smooth(0.32, 1.3, t) * (1 - smooth(1.45, 1.5, t)); const grown = smooth(1.65, 2.15, t); return { ...mixTo({ ...TUBE, span: 1.62 }, ease(t, 0.16) * k), tight: 0.3 * hump(t, 0.1, 0.26, 0.9) + 0.14 * k, shed: go, threads: 1, wheel: 1.6 * k * smooth(0, 0.2, t), pin: 3.4, amp: 0, run: 0, comb: 0, arms: 0.95 - 0.5 * k, y: 0.22 * hump(t, 0.28, 0.6, 2), lean: 0.05 * wave(t, 7) * k, len: 0.9 * (1 - smooth(1, 1.2, t)) + 1.3 * grown, size: 1 + 0.05 * k, spin: 2 * k, spark: 0.9 * hump(t, 0.3, 0.6, 1.6), wake: 1.6, track: 0.6, wander: 0 }; },
+    // It draws in its stomach and arms, turns itself inside out like a glove, and back again.
+    double: (t) => { const k = hold(t, 0.08, 0.5, 0.85, 1.35); const bare = 1 - hold(t, 0, 0.22, 1.1, 1.5); return { crown: 1.15 - 2.0 * k, wall: 0.42 - 0.75 * k, lip: -0.15 - 0.25 * k, tight: 0.5 * hump(t, 0, 0.07, 0.25) + 0.45 * hump(t, 1.2, 1.4, 1.85), y: 0.1 * hump(t, 0, 0.4, 1.4) - 0.25 * k, hang: 1 - 2.1 * k, arms: 0.95 * bare, gut: bare, pouch: bare, ray: 0.55 * k, len: 1.3 - 0.35 * k, flare: 0.3 + 0.6 * k, amp: 0, comb: 1.3 * k, shine: 1.5, spin: 0.25 + 3 * k, spark: 1.1 * hump(t, 0.2, 0.55, 1.6), warm: 1, run: 1.4, beat: 0.8, wander: 0 }; },
 
     // It leans that way and swims, one beat to every stretch of the road.
     walk: (t, b) => ({ lean: way(t, b) * clamp(0.5 + 0.17 * b.speed, 0.5, 0.95), tip: 0.3, beat: stroke(b, 0.32, 1.4), amp: 0.85, sag: 0.45, len: 1.25, flare: 0.2, run: 1.3, wake: 1.5, y: 0.02, crown: 0.98, wall: 0.24, span: 1.36, spin: 0.15, track: 0, wander: 0 }),
     // A tube, flat out: hard short jets, every thread drawn straight behind it.
     run: (t, b) => ({ ...TUBE, span: 1.5, lean: way(t, b) * 1.5, tip: 0.06 + 0.5 * (1 - Math.abs(way(t, b))), beat: stroke(b, 1.1, 2.4), amp: 0.42, bell: 0.92, hang: 1.25, sag: 0.02, wavy: 0.3, flare: -0.1, len: 1.05, arms: 0.8, frill: 0.55, run: 1.9, wake: 2.2, spark: 0.75, comb: 0.8, shine: 2, spin: 0.9, track: 0, wander: 0 }),
-    // One great squeeze, and it shoots up like a seed with its threads shut behind it.
-    jump: (t, b) => { const rise = b.vy / (b.speed + 0.5); const up = smooth(0, 0.75, rise); const open = smooth(0.1, 0.6, -rise) * smooth(0.12, 0.4, t); const top = (1 - up) * (1 - open); const stay = (1 - b.going) * smooth(0.3, 0.7, t); const c = (t + 0.8) % 1.5; const fill = stay * hump(c, 0, 0.45, 0.72); const hop = stay * hump(c, 0.62, 0.9, 1.45); return { crown: 1.42 - 0.4 * open, wall: 0.8 + 0.42 * top - 0.42 * open - 1.0 * fill, y: 0.4 * hop - 0.14 * fill, lip: 0.1 + 0.2 * top + 0.15 * open, span: 1.4 + 0.24 * up, tight: 0.42 * hump(t, 0, 0.1, 0.4), amp: 0, hang: 1.2 - 0.3 * open, bell: 0.92, len: 1.15 - 0.15 * open, flare: -0.05 + 0.6 * open + 0.4 * fill, ray: 0.38 * open, wavy: 0.35 + 0.7 * (1 - up), sag: 0, lean: clamp(Math.atan2(b.vx, 1.6 + Math.abs(b.vy)), -0.8, 0.8) * (1 - 0.5 * open), tip: 0.1 - 0.25 * open, run: 0.7 + 0.7 * open, beat: 1.4, wake: 2.4 * (1 - 0.6 * open), spark: 0.7 * up, track: 0, wander: 0, ground: 0 }; },
+    // One great squeeze, and it shoots up like a seed with its threads shut behind it. Down again, it hangs as it does at rest.
+    jump: (t, b) => { const rise = b.vy / (b.speed + 0.5); const up = smooth(0, 0.75, rise); const open = smooth(0.1, 0.6, -rise) * smooth(0.12, 0.4, t); const top = (1 - up) * (1 - open); const landed = Math.max(smooth(0.5, 0.8, t), (1 - b.going) * smooth(0.3, 0.7, t)); return { ...toRest({ crown: 1.42 - 0.4 * open, wall: 0.8 + 0.42 * top - 0.42 * open, lip: 0.1 + 0.2 * top + 0.15 * open, span: 1.4 + 0.24 * up, tight: 0.42 * hump(t, 0, 0.1, 0.4), hang: 1.2 - 0.3 * open, bell: 0.92, len: 1.15 - 0.15 * open, flare: -0.05 + 0.6 * open, ray: 0.38 * open, wavy: 0.35 + 0.7 * (1 - up), sag: 0, lean: clamp(Math.atan2(b.vx, 1.6 + Math.abs(b.vy)), -0.8, 0.8) * (1 - 0.5 * open), tip: 0.1 - 0.25 * open, run: 0.7 + 0.7 * open, beat: 1.4, wake: 2.4 * (1 - 0.6 * open), spark: 0.7 * up }, landed), amp: 0.5 * landed, track: 0, wander: 0, ground: 0 }; },
     // The bell fills like a parachute and every thread streams up past it.
     fall: (t) => ({ ...SAUCER, crown: 0.62, wall: 0.55 + 0.1 * wave(t, 3.1), lip: 0.35 + 0.2 * wave(t, 3.7), span: 1.55, ray: 0.75, flare: 0.8, sag: 1, len: 0.88, lagy: -0.75, taily: -0.6, wavy: 1.3, drift: 3, arms: 0.55, amp: 0, tip: -0.3, lean: 0.2 * wave(t, 0.8), y: -0.12, hang: 0.5, run: 0.8, beat: 1, comb: 0, wake: 0, track: 0, wander: 0, ground: 0 }),
     // It lies over, shows you its open hand of eight petals, and closes it, twice.
@@ -350,9 +355,9 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
     "mini-crabwalk": (t) => ({ x: -0.34, size: 0.84, ...SAUCER, crown: 0.9, wall: 0.25, whirl: 1, amp: 0.62, pin: 0.95, lean: -0.62, tip: 0.55, flare: 0.6, len: 0.85, sag: 0.4, spin: -0.3, run: 0.8, beat: 0.6, track: 0, wander: 0, ground: 0 }),
     // It leans out and turns its open underside to you, to see what there is.
     "mini-peek": (t) => { const k = ease(t, 0.5); return { x: -0.05 - 0.38 * k, y: 0.05, size: 0.9, crown: 0.95, wall: 0.05, lip: -0.6, tip: -0.85 * k, lean: 0.95 * k, ray: 0.45, flare: 0.7, len: 0.7, sag: 0.3, arms: 0.7, hang: 0.3, amp: 0.25, beat: 0.4, run: 1.4, near: 0.4, wake: 0, track: 0.3, wander: 0, ground: 0 }; },
-    "mini-working": (t) => ({ ...COLONY, x: -0.4, y: 0.02, size: 1.05, brood: 9, arc: 0.2, long: 1, beat: 1, run: 1.7, drift: 1.8, track: 0, wander: 0, ground: 0 }),
-    "mini-alert": (t) => { const k = beat(t, 0.8, 3); return { x: -0.42 - 0.05 * k, y: 0.05, size: 0.8 + 0.05 * k, ...DISC, crown: 0.45, lip: -0.5 * k, tip: 1.12, lean: -0.3, ray: 0.9, len: 0.55, sag: 0.05, hang: 0.1, wheel: 0.6 + 1.1 * k, pin: 1.0, milk: 1.7, amp: 0.2, beat: 1.25, run: 0.2, comb: 0, wake: 0, spin: 0.1, track: 0.2, wander: 0, ground: 0 }; },
-    "mini-happy": (t) => ({ x: -0.42, y: 0.03 + 0.06 * Math.abs(wave(t, 0.5)), size: 0.74, ...DISC, petal: 0.55, wall: 0.1 + 0.35 * wave(t, 1), tip: 1.3, lean: 0.25 * wave(t, 0.5), hang: 0, ray: 1, len: 0.4, sag: 0, comb: 1.5, shine: 1.4, spark: 1.2, warm: 1, amp: 0, run: 1.4, beat: 1, spin: 1.2, wake: 0, track: 0, wander: 0, ground: 0 }),
+    "mini-working": (t) => ({ ...COLONY, x: -0.53, y: 0.02, size: 1.05, brood: 6, small: 1.15, arc: 0.2, beat: 1, run: 1.7, drift: 1.8, track: 0, wander: 0, ground: 0 }),
+    "mini-alert": (t) => { const k = hump(t % 1.2, 0, 0.16, 0.8); return { x: -0.62, y: 0.05, size: 0.6 + 0.05 * k, ...DISC, crown: 0.55 - 0.15 * k, wall: 0.2 - 0.2 * k, lip: -0.1 - 0.5 * k, sign: 1 + 1.2 * k, tip: 1.12, lean: -0.3, ray: 0.9, len: 0.55, sag: 0.05, hang: 0.1, light: 0.75 + 0.45 * k, wheel: 0.1 + 1.2 * k, pin: 1.0, milk: 1.5, amp: 0.1, beat: 1 / 1.2, run: 0.2, comb: 0, wake: 0, spin: 0.1, track: 0.2, wander: 0, ground: 0 }; },
+    "mini-happy": (t) => ({ x: -0.64, y: 0.03 + 0.06 * Math.abs(wave(t, 0.5)), size: 0.45, ...DISC, petal: 0.5, wall: 0.1 + 0.35 * wave(t, 1), tip: 1.3, lean: 0.25 * wave(t, 0.5), hang: 0, ray: 1, len: 0.4, sag: 0, comb: 1.5, shine: 1.4, spark: 1.2, warm: 1, amp: 0, run: 1.4, beat: 1, spin: 1.2, wake: 0, track: 0, wander: 0, ground: 0 }),
     // Shut to a bud, it hangs in the corner like a lamp turned low.
     "mini-sleep": (t) => ({ x: -0.25, y: 0.16 + 0.02 * wave(t, 0.09), size: 0.86, ...BUD, span: 1.6, len: 0.75, arms: 0, coil: 0.8, amp: 0.08, beat: 0.12, lean: -0.15 + 0.03 * wave(t, 0.06), light: 0.58 + 0.07 * wave(t, 0.09), run: 0.45, spin: 0.06, comb: 0, wake: 0, rate: 0.8, track: 0, wander: 0, ground: 0 }),
 
@@ -362,8 +367,8 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
     speak: (t) => ({ speak: 1, ...SAUCER, crown: 0.95, wall: 0.18, lip: -0.45, span: 1.4, tip: -0.62, lean: 0.28 + 0.06 * wave(t, 0.17), hang: 0.85, y: 0.1, amp: 0.3, beat: 1.3, wake: 3.4, run: 0.7, flare: 0.75, len: 0.9, arms: 0.8, frill: 1.2, comb: 0, track: 0.5, wander: 0.2 }),
     // It opens out flat like the two leaves of a book, and the light goes along its rows from leaf to leaf: it stops, goes back, and reads on.
     read: (t) => { const u = t % 7.6; const n = Math.min(3, Math.floor(u / 1.75)); const w = clamp((u - n * 1.75) / 1.7, 0, 1); const go = [w, 0.62 * smooth(0, 0.42, w) + 0.38 * smooth(0.6, 1, w), 0.7 * smooth(0, 0.4, w) - 0.34 * smooth(0.46, 0.62, w) + 0.64 * smooth(0.68, 1, w), w][n]; return { leaf: 1, light: 1.25, scan: n + 0.995 * go, glow: smooth(0.02, 0.2, u) * (1 - smooth(7.05, 7.4, u)), crown: 0.5 + 0.1 * wave(t, 0.13), wall: 0.06, lip: -0.3, span: 1.12, lobe: 0.4, oval: 0.02, milk: 1.7, tip: -1.4 + 0.05 * wave(t, 0.16), lean: 0.05 * wave(t, 0.11), hang: 0.05, y: 0.06, amp: 0.05, beat: 0.3, run: 0, spin: 0, threads: 0.8, len: 0.42, ray: 0.85, flare: 0.4, sag: 0.2, arms: 0, pouch: 0, gut: 0.75, comb: 0, shine: 0.45, wake: 0, track: 0, wander: 0 }; },
-    // It grows young: back to a bud on a stalk while the light runs the wrong way, and up again.
-    remember: (t) => { const k = 0.5 - 0.5 * Math.cos((t % 7) / 7 * Math.PI * 2); return { think: 0.4, crown: 1.15 + 0.35 * k, wall: 0.42 + 0.35 * k, lip: -0.15 + 0.1 * k, bell: 1 - 0.42 * k, stalk: k, tip: 0.1 - 2.9 * k, hang: 1 - 0.9 * k, ray: 0.45 * k, flare: 0.3 + 0.7 * k, sag: 0.35 * (1 - k), len: 1.3 - 0.1 * k, coil: 0.3 * k, arms: 0.95 - 0.95 * k, pouch: 1 - 0.7 * k, amp: 0.4 * (1 - k), beat: 0.5, rev: 1, run: 1.7, spin: -0.6, drift: 0.7, comb: 0, spark: 0.7, burst: -1.1, wake: 0, y: 0.1, lean: 0.1 * wave(t, 1 / 7), light: 1 - 0.1 * k, track: 0, wander: 0.2 }; },
+    // It grows young: it rolls over sideways, back to a bud on a stalk, while the light runs the wrong way, and comes round again.
+    remember: (t) => { const k = 0.5 - 0.5 * Math.cos((t % 7) / 7 * Math.PI * 2); const over = smooth(0.12, 0.72, k); const open = smooth(0.75, 1, k); return { think: 0.4, crown: 1.15 + 0.2 * k, wall: 0.42 + 0.4 * k, lip: -0.15 + 0.1 * k, span: 1.32 + 0.2 * k, stalk: smooth(0.6, 0.95, k), tip: 0.1 + 0.15 * k, hang: 1 - 0.9 * k, ray: 0.35 * open, flare: 0.3 + 0.5 * open, sag: 0.35 * (1 - k), len: 1.3 - 0.75 * k, coil: 0.3 * k, arms: 0.95 - 0.95 * k, pouch: 1 - 0.7 * k, amp: 0.4 * (1 - k), beat: 0.5, rev: 1, run: 1.7, spin: -0.6, drift: 0.7, comb: 0, spark: 0.7, burst: -1.1, wake: 0, y: 0.1, lean: Math.PI * over + 0.1 * wave(t, 1 / 7), light: 1 - 0.1 * k, track: 0, wander: 0.2 }; },
     // The halves of the bell beat against each other, and it rolls one way, then the other, getting nowhere.
     confused: (t) => ({ whirl: 0.9, amp: 0.95, pin: 0.75 * wave(t, 0.19), asx: 0.4 * wave(t, 0.31), crown: 0.95, wall: 0.2, lip: -0.3, lean: 0.62 * wave(t, 0.23) + 0.16 * wave(t, 0.61), tip: 0.35 * wave(t, 0.17, 0.2), wavy: 2, kink: 1.8, wheel: 0.4, beat: 0.8 + 0.4 * wave(t, 0.43), run: 0.8, len: 1.15, spin: 1.5 * wave(t, 0.19), comb: 0, wake: 0.3, track: 0.2, wander: 0 }),
   };
@@ -374,9 +379,14 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
     return Object.fromEntries(Object.keys(skin).map((key) => [key, rest[key] + (skin[key] - rest[key]) * k]));
   }
 
+  // From a pose (0) to how it hangs (1).
+  function toRest(pose, k) {
+    return Object.fromEntries(Object.keys(pose).map((key) => [key, pose[key] + (def.channels[key].rest - pose[key]) * k]));
+  }
+
   // Asleep on its back, by how much.
   function SLEEP(k) {
-    return { crown: 1.15 - 0.4 * k, wall: 0.42 - 0.12 * k, lip: -0.15 + 0.1 * k, span: 1.32, tip: 0.1 + 2.72 * k, hang: 1 - 0.7 * k, y: -0.86 * k, len: 1.3 - 0.85 * k, flare: 0.3 + 0.7 * k, ray: 0.35 * k, sag: 0.35 - 0.35 * k, coil: 0.6 * k, arms: 0.95 - 0.45 * k, frill: 1 + 0.5 * k, wavy: 1 - 0.4 * k, drift: 1 - 0.55 * k, spin: 0.25 - 0.2 * k, comb: 0.2 * (1 - k), wake: 0, track: 0, wander: 0 };
+    return { crown: 1.15 - 0.4 * k, wall: 0.42 - 0.12 * k, lip: -0.15 + 0.1 * k, span: 1.32, tip: 0.1 + 2.72 * k, hang: 1, y: BED * k, len: 1.3 - 0.85 * k, flare: 0.3 + 0.7 * k, ray: 0.35 * k, sag: 0.35 - 0.35 * k, coil: 0.6 * k, arms: 0.95 - 0.45 * k, frill: 1 + 0.5 * k, wavy: 1 - 0.4 * k, drift: 1 - 0.55 * k, spin: 0.25 - 0.2 * k, comb: 0.2 * (1 - k), wake: 0, track: 0, wander: 0 };
   }
 
   // Touched: light bursts where the finger was and crosses the body; that side shrinks from it, and then the rest follows.
@@ -386,7 +396,7 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
 
   const stages = Object.fromEntries(Object.entries(plain).map(([name, fn]) => [name, inWater(fn)]));
 
-  const STILL = { perch: 1, "poke-left": 0.24, "poke-right": 0.24, wave: 0.36, double: 0.68, jump: 0.4, "mini-enter": 0.5, "mini-enter-sleep": 1.2, wake: 0.66, yawn: 1.5, collapse: 1, annoyed: 0.85, flourish: 3, survey: 3.2, settle: 4, sweep: 1.45, notification: 0.95, attention: 2.6, remember: 3.5, fall: 0.8, roam: 0.9, walk: 1.1, run: 0.8 };
+  const STILL = { perch: 1, "poke-left": 0.24, "poke-right": 0.24, wave: 0.36, double: 0.68, jump: 0.4, "mini-enter": 0.5, "mini-enter-sleep": 1.2, wake: 0.66, yawn: 1.5, collapse: 0.6, annoyed: 0.75, "mini-alert": 2.65, flourish: 3, survey: 3.2, settle: 4, sweep: 1.45, notification: 0.95, attention: 2.6, remember: 3.5, fall: 0.8, roam: 0.9, walk: 1.1, run: 0.8 };
 
   const def = {
     id: "medusa",
@@ -446,7 +456,6 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
       brood: { rest: 0, hz: 1.8, damping: 1 },
       reach: { rest: 1.05, hz: 1.6, damping: 0.8 },
       small: { rest: 1, hz: 2 },
-      nestlen: { rest: 1, hz: 2 },
       gap: { rest: 1, hz: 2, damping: 0.7 },
       chain: { rest: 0, hz: 1.5 },
       nest: { rest: 0, hz: 1.5 },
@@ -467,7 +476,7 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
       code: { rest: 0, hz: 2.2 },
       signal: { rest: 1, hz: 2, damping: 1, flow: true },
       braid: { rest: 0, hz: 1.5, damping: 0.85 },
-      shed: { rest: 0, hz: 3 },
+      shed: { rest: 0, hz: 4, damping: 1 },
       leaf: { rest: 0, hz: 1.8, damping: 0.9 },
       grasp: { rest: 0, hz: 1.8, damping: 0.85 },
       pile: { rest: 0, hz: 2.6 },
@@ -485,7 +494,7 @@ void main(){vec3 n=vN/max(length(vN),1e-6);float nz=abs(n.z),aa=C(nz/(fwidth(nz)
       { kind: "tiles", count: 5, corners: 2208, vertex: ARM, fragment: FRILL },
       { kind: "tiles", count: 36, corners: 240, vertex: THREAD, fragment: GLOW },
       { kind: "tiles", count: 24, corners: 288, vertex: STEM, fragment: CORD },
-      { kind: "tiles", count: 12, corners: 2460, vertex: SMALL, fragment: POLYP },
+      { kind: "tiles", count: 12, corners: 2520, vertex: SMALL, fragment: POLYP },
       { kind: "points", count: 2600, vertex: WATER, fragment: MOTE },
     ],
     still: STILL,
