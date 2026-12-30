@@ -26,7 +26,7 @@ void towers(){float H=x_high-x_foot,w=x_plate/.74,k=t_boil*.55;mat2 R=rot(x_turn
  for(int i=0;i<4;i++){tP[i].xz=vec2(tP[i].x*tD.x-tP[i].z*tD.y,(tP[i].x*tD.y+tP[i].z*tD.x)*.6);tP[i].w*=mix(.55,1.,clamp(H*1.1,0.,1.));}}
 void cells(){float n=max(x_cells,1.);for(int i=0;i<5;i++){float f=float(i),w=clamp(x_cells-f,0.,1.),s=f-(n-1.)*.5,g=t_gait+f*TAU/n,k=t_gait+f*2.4;
   float up=.5+.5*sin(k);up=up*up*(3.-2.*up);vec3 a=vec3(s*x_gap,x_level+.03*sin(k*.7),.12*sin(f*2.6)),b=vec3(cos(g)*x_gap*1.7,x_level+sin(g)*x_gap*.55,sin(g)*x_gap*1.1);
-  float o=clamp(x_orbit,0.,1.);cP[i]=mix(a,b,o);cH[i]=x_rise*mix(mix(up,(.93+.07*up)*(1.-.42*fract(f*.618+.4)),x_stand),.62+.55*fract(f*.618+.2),clamp(x_tail,0.,1.))*(1.-.18*abs(s));cR[i]=max(x_puff,0.)*(.82+.3*fract(f*.618+.3))*mix(1.,.6+.5*up,x_pump)*w;
+  float o=clamp(x_orbit,0.,1.);cP[i]=mix(a,b,o);cH[i]=x_rise*mix(up,(.93+.07*up)*(1.-.42*fract(f*.618+.4)),x_stand)*(1.-.18*abs(s));cR[i]=max(x_puff,0.)*(.82+.3*fract(f*.618+.3))*mix(1.,.6+.5*up,x_pump)*w;
   if(x_plume>.01){float j=f*.25,sw=t_gait*1.7+f*2.5;vec3 c=vec3(.1*cos(sw)*(.35+.65*j)-x_trail_x*(j*1.15-.32)+(f-2.)*.43*x_open*(1.-min(abs(x_trail_x)*.75,.8)),x_level+.1*sin(sw)*(.35+.65*j)*(1.-.6*x_open)-x_trail_y*(j*1.15-.32)-.2*x_open*abs(f-2.)*.5,.12*sin(sw*.7+f));float l=min(length(vec2(x_trail_x,x_trail_y)),1.2);cP[i]=mix(cP[i],c,x_plume);cR[i]=mix(cR[i],mix(mix(.33,.42-.3*j,min(l,1.)),.3-.04*abs(f-2.),x_open)*w,x_plume);cH[i]*=1.-x_plume;}}}
 `;
 
@@ -36,7 +36,6 @@ void cells(){float n=max(x_cells,1.);for(int i=0;i<5;i++){float f=float(i),w=cla
 #define BASED (DUST==1?0.:HELD==1?1.-clamp(x_low,0.,1.):TWIST==1?0.:clamp(x_tower,0.,1.))
 vec3 L;vec2 fA;float fY,fL;
 float sm(float a,float b,float k){float t=max(k-abs(a-b),0.)/k;return min(a,b)-t*t*k*.25;}
-float ell(vec3 q,vec3 r){float a=length(q/r),b=length(q/(r*r));return a*(a-1.)/max(b,1e-3);}
 float body(vec3 p,out float rg){
  float D=9.;rg=1.;p.x-=shear(p.y);
 ` + bodies + String.raw` return D;}
@@ -59,7 +58,7 @@ void main(){o=vec4(0.);if(GATE<.2||dot(u,u)>2.7)return;
  float t=max(-bq-ds,max(bn.x,max(bn.y,bn.z))),end=min(-bq+ds,min(bf.x,min(bf.y,bf.z)));if(t>end)return;float jt=fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
  const mat3 M=mat3(.36,.48,-.8,-.8,.6,0.,.48,.64,.6);
  // The light: what comes from the sun, from the sky, and from inside
- float du=clamp(x_dusk,0.,1.),mk=clamp(x_murk,0.,1.),fi=max(x_fire,0.);vec3 K=mix(vec3(1.26,1.21,1.12),vec3(1.46,1.0,.56),du)*(1.-.84*mk)*mix(vec3(1.),vec3(.66,.82,1.16),clamp(x_night,0.,1.)),A=mix(mix(vec3(.07,.1,.17),vec3(.1,.15,.34),du),vec3(.035,.062,.07),mk*.8)*(1.-.5*min(fi,1.));
+ float du=clamp(x_dusk,0.,1.),mk=clamp(x_murk,0.,1.),fi=max(x_fire,0.);vec3 K=mix(vec3(1.26,1.21,1.12),vec3(1.46,1.0,.56),du)*(1.-.84*mk)*mix(vec3(1.),vec3(.66,.82,1.16),clamp(max(x_night,x_blue),0.,1.)),A=mix(mix(vec3(.07,.1,.17),vec3(.1,.15,.34),du),vec3(.035,.062,.07),mk*.8)*(1.-.5*min(fi,1.));
  float md=clamp(STORMY==1?x_mood:DUST==1?0.:x_drama,0.,1.);K=mix(K,vec3(1.75,1.02,.5)*(1.-.8*mk),md);A=mix(A,vec3(.11,.17,.3)*(1.-.45*mk),md);
  vec3 alb=mix(vec3(1.),vec3(.8,.54,.31),clamp(x_sand,0.,1.))*(1.-.62*min(fi,1.));
  vec3 g0=vec3((h1(floor(t_storm)*1.3)-.5)*.9,(h1(floor(t_storm)*2.1+3.)-.25)*.5,.12),g1=vec3((h1(floor(t_storm*.77+.4)*1.7+9.)-.5)*1.1,(h1(floor(t_storm*.77+.4)*2.3+5.)-.3)*.55,.1),g2=vec3(x_gx,x_gy,.12);
@@ -75,7 +74,7 @@ void main(){o=vec4(0.);if(GATE<.2||dot(u,u)>2.7)return;
 #endif
  float c=cos(t_spin),s=-sin(t_spin),bump=max(x_bump,0.)*(STORMY==1?.12:.19),ex=mix(1.9,.38,clamp(x_soft,0.,1.)),W=mix(.045,.19,clamp(x_soft,0.,1.));
  vec3 cb=vec3(1.+min(x_comb,0.)*-.7,1.,1.);cb=x_comb>0.?mix(vec3(1.),vec3(.28,1.5,1.),min(x_comb,1.)):mix(vec3(1.),vec3(1.35,.3,1.2),min(-x_comb,1.));
- float ga=1.-clamp(GATE*1.35,0.,1.);ex*=1.-.8*ga; // while it condenses or evaporates it is thin, and full of holes
+ float ga=.73*clamp((.5-GATE)/.3,0.,1.);ex*=1.-.8*ga; // the last of it is thin, and full of holes; until then it is whole, so that one body stands while another grows in it
  vec3 p=ro+rd*t,e=vec3(0.);float tr=1.,d0=0.,big=0.,dep=0.,sh=0.,cav=0.,cv0=0.;vec3 col=vec3(0.);int st=0;bool first=true;
  for(int i=0;i<46;i++){
   vec3 q=p+e;float rg;float d=body(q,rg);
@@ -143,59 +142,60 @@ void main(){o=vec4(0.);if(GATE<.2||dot(u,u)>2.7)return;
   d=sm(d,length(q-tP[0].xyz)-tP[0].w,.07);d=sm(d,length(q-tP[1].xyz)-tP[1].w,.08);d=sm(d,length(q-tP[2].xyz)-tP[2].w,.08);d=sm(d,length(q-tP[3].xyz)-tP[3].w,.09);
   float cr=max(x_crown,0.),l=dot(q.xz,tD),k=clamp((l+.15)/(cr+.15),0.,1.),th=mix(.36,.0,pow(k,.7))*min(cr*2.5,1.);a=vec3(max(l-cr,-l-.2),abs(q.y-yt-.05-.03*k+th)-th,abs(dot(q.xz,vec2(-tD.y,tD.x)))-.26-.1*k)+.035;d=sm(d,(length(max(a,0.))-.035)*.85,.2);
   d=sm(d,length((q-vec3(-.2*tD.x,yb-.05,.02))*vec3(.62,1.35,.8))-.12*min(pl*2.,1.),.07);
-  rg=mix(1.,.5,smoothstep(.08,.4,l)*smoothstep(yt-.45,yt-.25,q.y));D=d*.94+max(1.-x_tower*1.5,0.)*.05;}
+  rg=mix(1.,.5,smoothstep(.08,.4,l)*smoothstep(yt-.45,yt-.25,q.y));D=d*.94+max(1.-x_tower*2.,0.)*.05;}
  if(x_funnel>.01){float y=p.y,k=(fY-y)/max(fL,.05),kk=clamp(k,0.,1.);vec2 c=fA+vec2(x_rope*(.17*sin(y*4.3+uT*.9)+.07*sin(y*9.1-uT*1.3)),x_rope*.1*cos(y*4.+uT*.8))*smoothstep(0.,.6,kk);c.x-=uVel.x*.2*kk*kk;
   float R=max(x_thick,.01)*(.16+.3*(1.-kk)+.75*pow(1.-kk,4.));R*=mix(1.,smoothstep(1.,.45,kk),smoothstep(1.02,.9,x_funnel));float d=(length(p.xz-c)-R)*.8;d=max(d,max(y-fY-.12,fY-fL-y));rg=mix(rg,mix(.17,.06,kk),smoothstep(.0,-.09,y-fY)*smoothstep(R+.42,R+.24,length(p.xz-c)));D=sm(D,d,.1+.1*(1.-kk));}
 
 `, { stormy: 1 });
 
-  const LAYERS = cloud("max(x_cells,x_bank)", `vec3 bounds(){float o=clamp(x_orbit,0.,1.),lo=9.,hi=-9.,z=.1;if(x_bank>.01){lo=x_level-x_deep*(1.+.75*abs(x_wedge))-.25-x_spill*1.05-x_ripple*.1;hi=x_level+x_deep+.27+x_ripple*.55+x_crest*.25;z=x_shelf*.9+x_deep+.16+x_spill*.5;}
- if(x_cells>.01){float m=x_puff*1.15+.2;lo=min(lo,x_level-o*x_gap*.55-m-x_tail*.2);hi=max(hi,x_level+o*x_gap*.55+max(x_rise,0.)*1.25+m+x_tail*.45);z=max(z,m+.12+o*x_gap*1.1);if(x_plume>.01){float e=x_trail_y;lo=min(lo,x_level-x_plume*(max(.85*e,-.34*e)+.6+.2*x_open));hi=max(hi,x_level+x_plume*(max(.34*e,-.85*e)+.6));z=max(z,.68);}}
- if(x_stone+x_ball>.01){lo=min(lo,x_sty-.36);hi=max(hi,x_sty+.36);z=max(z,.4);}return vec3(lo,hi,z);}`, String.raw` if(x_cells>.01){float kk=.13+.2*x_plume;rg=1.+.3*x_plume;for(int i=0;i<5;i++){if(cR[i]<.02)continue;vec3 q=p-cP[i];float k=clamp(q.y/max(cH[i],1e-3),0.,1.)*step(.001,cH[i]);q.y-=k*cH[i];if(q.y<0.)q.y*=1.+.5*(1.-clamp(x_orbit*.5+x_tail,0.,1.));q.x-=x_tail*(k*k*.42+.05*sin(k*6.+uT*2.+float(i)*2.));if(x_tail>.5)rg=.75;D=sm(D,length(q)-cR[i]*mix(1.,.05,sqrt(k)*x_tail)*(1.-.25*k),kk);}}
+  const LAYERS = cloud("max(x_cells,x_bank)", `vec3 bounds(){float o=clamp(x_orbit,0.,1.),lo=9.,hi=-9.,z=.1;if(x_bank>.01){lo=x_level-x_deep*(1.+.75*abs(x_wedge))-.25-x_spill*.5-x_ripple*.1;hi=x_level+x_deep+.27+x_ripple*.55+x_crest*.25;z=x_shelf*.9+x_deep+.16+x_spill*.1;}
+ if(x_cells>.01){float m=x_puff*1.15+.2;lo=min(lo,x_level-o*x_gap*.55-m);hi=max(hi,x_level+o*x_gap*.55+max(x_rise,0.)*1.25+m);z=max(z,m+.12+o*x_gap*1.1);if(x_plume>.01){float e=x_trail_y;lo=min(lo,x_level-x_plume*(max(.85*e,-.34*e)+.6+.2*x_open));hi=max(hi,x_level+x_plume*(max(.34*e,-.85*e)+.6));z=max(z,.68);}}
+ if(x_stone+x_ball>.01){lo=min(lo,x_sty-.36);hi=max(hi,x_sty+.36);z=max(z,.4);}return vec3(lo,hi,z);}`, String.raw` if(x_cells>.01){float kk=.13+.2*x_plume;rg=1.+.3*x_plume;for(int i=0;i<5;i++){if(cR[i]<.02)continue;vec3 q=p-cP[i];float k=clamp(q.y/max(cH[i],1e-3),0.,1.)*step(.001,cH[i]);q.y-=k*cH[i];if(q.y<0.)q.y*=1.+.5*(1.-clamp(x_orbit*.5,0.,1.));D=sm(D,length(q)-cR[i]*(1.-.25*k),kk);}}
  if(x_bank>.01){
   vec3 q=p-vec3(0.,x_level,0.);float dp=max(x_deep,.03),sx=max(x_span,.1);
   float s=clamp(q.x/sx,-1.,1.);dp*=1.-abs(x_wedge)*(.5-.5*s*sign(x_wedge+1e-4))*.86;if(abs(x_wedge)>.01)q.y+=(max(x_deep,.03)-dp)*.8;
   float zz=max(x_shelf,0.)*.9;q.y-=x_ripple*(.42*dot(q.xz,q.xz)-.2);vec2 hb=vec2(max(sx-dp,.01),zz);float rc=min(hb.x,hb.y)*.96;float d=length(vec2(max(length(max(abs(q.xz)-hb+rc,0.))-rc,0.),q.y<0.?q.y*(1.+x_flat):q.y))-dp;
-  if(x_crest>.01){float la=.62,X=q.x-t_run,ci=floor(X/la),at=(ci+.5)*la+t_run;vec2 c=vec2(X-(ci+.5)*la,q.y-dp);float a=x_crest*4.5*exp(-dot(c,c)*17.)*smoothstep(.31,.19,length(c))*smoothstep(sx+.05,sx-.32,abs(at));c=c*rot(-a);
+  if(x_crest>.01){float la=.62,X=q.x-t_run,ci=floor(X/la),at=(ci+.5)*la+t_run;vec2 c=vec2(X-(ci+.5)*la,q.y-dp);float z=.72+.5*h1(ci+3.);c/=z;float a=x_crest*mix(1.6,5.4,smoothstep(-.8,.75,at/sx))*exp(-dot(c,c)*17.)*smoothstep(.31,.19,length(c))*smoothstep(sx+.05,sx-.32,abs(at));c=c*rot(-a)*z; // each its own height; it rises on the left, curls and breaks on the right
    float yy=mix(q.y,c.y+dp,smoothstep(-dp*1.1,-dp*.2,q.y)),hx=max(length(max(abs(q.xz)-hb+rc,0.))-rc,0.);float d2=length(vec2(hx,yy))-dp;float d3=length(vec2(hx,(q.y+dp*.62)*1.3))-dp*.5;d=sm(d2*.8,d3,.07);}
   if(x_ripple>.01){float l=length(q.xz*vec2(1.,1.15));d-=x_ripple*(.012+.05*uV+.03)*sin(l*25.+uT*5.)*smoothstep(1.1,.7,l);}
   if(x_hole>.01)d=-sm(-d,length(q.xz*vec2(1.,1.15))-x_hole,.12);
-  if(x_spill>.01){vec3 a=p-vec3(0.,x_level-.38*x_spill,zz+.07);float ed=.09*sin(a.y*5.+1.)+.05*sin(a.y*13.);float hw=sx*(.56+.1*a.y);d=sm(d,length(vec3(max(abs(a.x+ed*.5+.04)-hw+.06,0.),max(abs(a.y)-.36*x_spill,0.),a.z-.045*sin(a.x*11.+a.y*2.)-.03*sin(a.x*23.)+.1*a.y))-.075,.2);a.y+=.36*x_spill;a.z-=.12;d=sm(d,ell(a,vec3(sx*.74,.12,.32)),.2);}
-  D=sm(D,d*.86+max(1.-x_bank*1.3,0.)*.5,.16);}
+  if(x_spill>.01){float e=(.5+.32*sin(p.x*6.+.6)+.18*sin(p.x*13.+2.))*x_spill*.5,y=p.y-x_level+.12;vec2 h=vec2(abs(p.x)-sx*.86,abs(y+e*.5)-e*.5);float f=(length(vec3(max(h,0.),p.z-x_puff-.02+y*.12))-.075)*.75;rg=mix(rg,.45,smoothstep(-.1,-.2,y));d=sm(d,f,.12);} // tongues of it run down over the edge
+  D=sm(D,d*.86+max(1.-x_bank*2.2,0.)*.3,.16);}
 `, { held: 1 });
 
   const DUST = cloud("x_haboob", `vec3 bounds(){return vec3(gnd()-.2,gnd()+1.72,.58);}`, String.raw` if(x_haboob>.01){ // a wall of dust: steep in front, where it rolls up and over, and thinning away behind
   float s=p.x*clamp(x_wedge*1.03,-1.,1.),y=p.y-gnd(),ht=1.42*exp(-max(.62-s,0.)*1.35)*(.93+.07*sin(p.x*5.-t_run*6.)),a=y-ht,b=s-.66-.16*smoothstep(.15,.95,y)+.1*sin(y*5.+t_run*5.)*.5;
   float k=max(.3-abs(a-b),0.)/.3,d=(max(a,b)+k*k*.075)*.66;d=max(d,abs(p.z)-.36);d=max(d,(abs(p.x)-1.08)*.8);
   for(int i=0;i<3;i++){float f=fract(t_run*.8+float(i)/3.),g=f*2.2;vec3 c=vec3(s-(.62+.16*sin(g*1.3))+max(f-.62,0.)*1.5,y-.12-1.12*sin(min(g,1.57)),p.z-.2*sin(float(i)*2.4));d=sm(d,length(c)-.27*sin(f*3.1416),.07);}
-  rg=mix(1.35,1.,smoothstep(-.6,.5,s));D=sm(D,d+max(1.-x_haboob*1.5,0.)*.06,.1);}
+  rg=mix(1.35,1.,smoothstep(-.6,.5,s));D=sm(D,d+max(1.-x_haboob*2.,0.)*.06,.1);}
 `, { dust: 1 });
 
-  const FORMS = cloud("max(x_lens,max(x_gyre,x_clear))", `vec3 bounds(){float lo=9.,hi=-9.,z=.1;if(x_lens>.01){lo=x_lift-.78;hi=x_lift+.72;z=1.1;}if(x_gyre>.01){lo=min(lo,-.5);hi=max(hi,.5);z=1.45;}if(x_clear>.01){float r=x_clear*.86+x_rim+.28;lo=min(lo,.05-r);hi=max(hi,.05+r);z=max(z,(x_rim+.3)*1.3);}return vec3(lo,hi,z);}`, String.raw` if(x_lens>.01){for(int i=0;i<4;i++){float f=float(i),w=clamp(x_lens-f,0.,1.);if(w<.02)continue;float R=(.98-.13*f+.1*sin(f*2.4+.5))*w;vec3 q=p-vec3(.07*sin(f*2.3+uT*.3),x_lift-.46+f*.275+.02*sin(uT*.5+f),0.);q.y+=q.x*.06*sin(f*3.+uT*.23)+dot(q.xz,q.xz)*.12;float h=(.17-.015*f)*w,ro=(R*R+h*h)/(2.*h);D=sm(D,length(vec3(q.x,abs(q.y)+ro-h,q.z*1.1))-ro,.03);}}
+  const FORMS = cloud("max(x_lens,max(x_gyre,x_clear))", `vec3 bounds(){float lo=9.,hi=-9.,z=.1;if(x_lens>.01){lo=-.78;hi=.72;z=1.1;}if(x_gyre>.01){lo=min(lo,-.5);hi=max(hi,.5);z=1.45;}if(x_clear>.01){float r=x_clear*.86+x_rim+.28;lo=min(lo,.05-r);hi=max(hi,.05+r);z=max(z,(x_rim+.3)*1.3);}return vec3(lo,hi,z);}`, String.raw` if(x_lens>.01){for(int i=0;i<4;i++){float f=float(i),w=clamp(x_lens-f,0.,1.);if(w<.02)continue;float R=(.98-.13*f+.1*sin(f*2.4+.5))*w;vec3 q=p-vec3(.07*sin(f*2.3+uT*.3),f*.275-.46+.02*sin(uT*.5+f),0.);q.y+=q.x*.06*sin(f*3.+uT*.23)+dot(q.xz,q.xz)*.12;float h=(.17-.015*f)*w,ro=(R*R+h*h)/(2.*h);D=sm(D,length(vec3(q.x,abs(q.y)+ro-h,q.z*1.1))-ro,.03);}}
  if(x_gyre>.01){vec3 q=p;float r=length(q.xz),a=atan(q.z,q.x)-t_spin,lr=log(max(r,.06)),e=max(x_eye,.02);
   float b1=cos(2.*a+4.6*lr),b2=cos(5.*a+8.*lr+1.3*b1),out_=smoothstep(.34,.95,r);float wal=exp(-pow((r-e*1.9)/.11,2.));
   float th=.085+.12*wal+(.06*b1+.022*b2)*(.5+.5*out_)-out_*(.075-.055*b1);float yc=.1-.2*r*r+.07*wal;
-  float d=max(abs(q.y-yc)-th,(r-1.28)*.9)*.62;float wl=e*(.8+1.5*smoothstep(-.12,.26,q.y-yc+.04));d=-sm(-d,(r-wl)*.7,.04);rg=.5;D=sm(D,d+max(1.-x_gyre*1.6,0.)*.35,.12);}
+  float d=max(abs(q.y-yc)-th,(r-1.28)*.9)*.62;float wl=e*(.8+1.5*smoothstep(-.12,.26,q.y-yc+.04));d=-sm(-d,(r-wl)*.7,.04);rg=.5;D=sm(D,d+max(1.-x_gyre*2.2,0.)*.2,.12);}
  if(x_clear>.01){vec2 q=p.xy-vec2(0.,.05);float R=x_clear*.86,a=atan(q.y,q.x);D=sm(D,(length(vec2(length(q)-R,p.z*.8))-max(x_rim,.02)-.045*sin(a*5.+uT*.2)-.03*sin(a*3.-uT*.13))*.9,.15);}
 `, { twist: 1 });
 
   const BACK = BASE + String.raw`
 vec3 spec(float x){return clamp(vec3(smoothstep(.45,.72,x)+.45*smoothstep(.16,.0,x),smoothstep(.18,.42,x)*smoothstep(.86,.6,x),smoothstep(.5,.22,x)),0.,1.);}
 void main(){o=vec4(0.);float r0=length(u);if(r0>1.75)return;vec3 c=vec3(0.);float a=0.;vec2 sp=vec2(x_sx,x_sy);
- if(x_night>.01){float m=smoothstep(1.38,.55,length(u-vec2(0.,.05))+.12*ns(vec3(u*2.,2.)))*x_night;a=.88*m;c=mix(vec3(.012,.016,.045),vec3(.035,.055,.13),smoothstep(.9,-.8,u.y))*m;}
+ if(x_night>.01){float R=x_sky*smoothstep(0.,.6,x_night),m=smoothstep(R,R-.07,length(u-vec2(0.,R-.88))+.03*(ns(vec3(u*5.,2.))-.5))*smoothstep(0.,.1,x_night);a=.95*m;c=mix(vec3(.012,.018,.05),vec3(.028,.046,.12),smoothstep(.9,-.8,u.y))*a;} // a piece of night with an edge to it, that comes up from below: a soft or half clear one is a grey smudge on white
  if(x_veil>.01){float m=smoothstep(1.35,.35,length((u-vec2(0.,-.15))*vec2(.95,1.))+.25*ns(vec3(u*2.4+vec2(uT*.2,0.),uT*.2)))*x_veil;c=mix(c,vec3(.16,.2,.27),m);a=max(a,m*.62);}
- if(x_sun>.01||x_dogs>.01){vec2 d=u-sp;float r=length(d);vec3 w=mix(vec3(1.5,1.36,1.1),vec3(1.7,.86,.38),clamp(x_dusk,0.,1.));
-  float disc=smoothstep(.115,.1,r)*smoothstep(gnd(),gnd()+.1,u.y)*smoothstep(.35,.75,x_sun)/max(x_sun,.35);c+=x_sun*(w*(1.7*disc+.42*exp(-max(r-.1,0.)*5.5)+.1*exp(-r*1.6))+vec3(1.2)*disc*.6);a=max(a,x_sun*(disc+.55*exp(-max(r-.1,0.)*5.)));
+ if(x_sun>.01||x_dogs>.01){vec2 d=u-sp;float r=length(d),out_=smoothstep(1.6,.5,r0);vec3 w=mix(vec3(1.5,1.36,1.1),vec3(1.7,.86,.38),clamp(x_dusk,0.,1.));
+  float disc=smoothstep(.115,.1,r)*smoothstep(gnd(),gnd()+.1,u.y)*smoothstep(.35,.75,x_sun)/max(x_sun,.35);c+=x_sun*(w*(1.7*disc+.42*exp(-max(r-.1,0.)*5.5)+.1*exp(-r*1.6)*out_)+vec3(1.2)*disc*.6);a=max(a,x_sun*(disc+.55*exp(-max(r-.1,0.)*5.)));
   if(x_dogs>.01){float R=.8,x=(r-R)/.13;vec3 rb=vec3(1.,.55,.3)*exp(-pow((x+.1)*4.,2.))+vec3(.85,.85,.6)*exp(-pow((x-.22)*3.4,2.))+vec3(.45,.62,1.)*exp(-pow((x-.62)*2.6,2.));
    float dg=0.;for(int i=0;i<2;i++){vec2 q=d-vec2(i==0?-R-.02:R+.02,0.);float s=i==0?-1.:1.;dg+=exp(-q.y*q.y*60.)*exp(-pow((q.x*s-.02)/(q.x*s>0.02?.17:.055),2.));}
    vec3 dc=mix(vec3(1.7,.55,.2),vec3(1.1,1.25,1.5),smoothstep(-.07,.13,r-R));c+=x_dogs*(rb*.3*(.6+.4*abs(d.x)/max(r,1e-3))+dc*dg*1.5+vec3(.9,.92,1.)*exp(-pow(d.y/.014,2.))*.2*smoothstep(1.3,.3,abs(d.x)));
    c+=x_dogs*vec3(1.2,1.1,.95)*.35*exp(-pow(d.x/.03,2.))*exp(-abs(d.y)*2.2);}}
- if(x_rays>.01){vec2 d=u-vec2(x_rx,.52);float an=atan(d.x,-d.y)-x_raylean,l=length(d);float n=ns(vec3(an*9.,uT*.16,1.))*.5+ns(vec3(an*21.,uT*.11,4.))*.3+ns(vec3(an*47.,uT*.2,7.))*.2;n=smoothstep(.22,.8,n);
-  float v=exp(-an*an*9.)*(.3+.95*n)*smoothstep(.22,.5,l)*smoothstep(gnd()+.0,gnd()+.45,u.y+.18*n);v*=(.75+.35*ns(vec3(u*3.+vec2(uT*.1,0.),uT*.1)));float rim=smoothstep(1.72,1.35,r0);v*=rim;float pool=rim*exp(-pow((u.y-gnd()-.03)/.04,2.)-pow((u.x-x_rx-tan(clamp(x_raylean,-1.,1.))*1.7)/.34,2.));
-  c+=mix(vec3(1.,.93,.76),vec3(1.4,.8,.4),clamp(x_dusk,0.,1.))*(v*.62+pool*.5)*x_rays;a=max(a,(v*.3+pool*.35)*x_rays);}
+ if(x_rays>.01){vec2 d=u-vec2(x_rx,.52);float an=atan(d.x,-d.y)-x_raylean,l=length(d);float n=ns(vec3(an*19.,uT*.16,1.))*.45+ns(vec3(an*37.,uT*.11,4.))*.4+ns(vec3(an*70.,uT*.2,7.))*.15;n=smoothstep(.44,.7,n);
+  float rim=smoothstep(1.72,1.35,r0),v=exp(-an*an*9.)*smoothstep(.22,.5,l)*smoothstep(gnd()+.0,gnd()+.3,u.y+.12*n)*rim;float pool=rim*exp(-pow((u.y-gnd()-.03)/.04,2.)-pow((u.x-x_rx-tan(clamp(x_raylean,-1.,1.))*1.7)/.34,2.));
+  float air=v*.3*x_rays,g=min((v*n*.75+pool*.8)*x_rays,.9);c=mix(mix(c,vec3(.16,.11,.09),air),vec3(1.5,.92,.36),g);a=mix(mix(a,1.,air),1.,g);} // shafts, and darker air between them
  if(x_bow>.01){vec2 d=u-vec2(x_bx,-.62);float r=length(d),R=1.32,x=(r-R)/.15;float fade=smoothstep(gnd()-.02,gnd()+.3,u.y)*x_bow*(.75+.25*ns(vec3(u*4.,uT*.1)));
   if(abs(x)<4.){vec3 k=spec(clamp(x,0.,1.))*smoothstep(-.02,.12,x)*smoothstep(1.02,.86,x);float x2=(r-R-.31)/.2;vec3 k2=spec(clamp(1.-x2,0.,1.))*smoothstep(0.,.2,x2)*smoothstep(1.,.8,x2);
-   c+=(k*.95+k2*.13)*fade+vec3(.12,.13,.15)*smoothstep(0.02,-.5,x)*smoothstep(-6.,0.,x)*fade;a=max(a,fade*max(.55*max(k.r,max(k.g,k.b)),.09*max(k2.r,max(k2.g,k2.b))));}}
+   c+=(k*.95+k2*.13)*fade+vec3(.12,.13,.15)*smoothstep(0.02,-.5,x)*smoothstep(-4.,0.,x)*fade;a=max(a,fade*max(.55*max(k.r,max(k.g,k.b)),.09*max(k2.r,max(k2.g,k2.b))));}}
+ if(x_tail>.01){float y=u.y-x_level,X=(u.x-shear(u.y))/(1.+.22*y),k=y/(.45+1.5*ns(vec3(X*6.,3.,uT*.12)));float s=ns(vec3(X*34.,y*1.1-t_fall*.45,1.))*.55+ns(vec3(X*76.,y*1.6-t_fall*.7,4.))*.45;s=smoothstep(.34,.74,s)*smoothstep(-.12,.1,y)*exp(-k*k*2.2)*smoothstep(.78,.4,abs(X))*smoothstep(1.7,1.2,r0)*x_tail*.8;c=mix(c,vec3(.36,.47,.72),s);a=mix(a,1.,s);} // ice combed out above what falls
  if(x_aur>.01){for(int i=0;i<3;i++){float f=float(i),x=u.x+.13*sin(u.y*1.3+f)+.05*sin(uT*.4+f*2.);float yb=-.46+f*.2+.13*sin(x*2.3+uT*.33+f*1.7)+.055*sin(x*5.7-uT*.47+f);float y=u.y-yb;float fd=x*9.+2.2*sin(x*2.3+uT*.33+f*1.7);float ry=ns(vec3(fd*1.4,uT*.35,f))*.55+ns(vec3(fd*4.6,uT*.8,f+5.))*.45;
    float bar=.5+.5*sin(floor((x+2.)*7.)*2.3+uT*7.),hgt=.16+.2*ry+uV*(.18+.75*ry*bar)+.18*(1.-uM);float e=smoothstep(-.03,.025,y)*exp(-max(y,0.)/hgt)*(.18+1.35*ry*ry)*smoothstep(1.28,.35,abs(u.x))*smoothstep(1.7,1.2,u.y);
    vec3 k=mix(vec3(.12,1.15,.5),vec3(.62,.2,1.05),smoothstep(.12,.75,y/max(hgt*2.4,.1)));k=mix(k,vec3(.9,.25,.5),exp(-pow((y)/.03,2.))*.55);c+=k*e*x_aur*(.85-.2*f);a=max(a,e*x_aur*.35);}}
@@ -213,15 +213,15 @@ void main(){o=vec4(0.);float r0=length(u);if(r0>1.75)return;vec3 c=vec3(0.);floa
 void main(){o=vec4(0.);float rw=clamp(x_rows,0.,1.),pc=clamp(x_pouch,0.,1.);if(max(rw,pc)<.02||dot(u,u)>2.6)return;vec3 c=vec3(0.);float a=0.;
  if(rw>.02){float v=u.y+.07*u.x*u.x+1.55,r=4.6-3.9*log(v/.72),X=u.x/v*1.5;vec2 w=vec2(X+.22*sin(r*1.7),r);float dr=uT*.05;
   vec3 q=vec3(w.x*5.2-dr,w.y*2.3,uT*.06);float e=ns(q)*.55+ns(q*vec3(2.2,2.1,1.)+7.)*.3+ns(q*vec3(4.7,4.3,1.)+3.)*.15;vec3 l=vec3(-.34,-.3,0.);float f=ns(q+l)*.55+ns((q+l)*vec3(2.2,2.1,1.)+7.)*.3;
-  float st=.5+.5*cos(TAU*(r+.16*sin(X*3.)));float d=smoothstep(.5,.98,e*.95+st*.4)*smoothstep(1.12,.5,length(u*vec2(.86,1.12))+.42*(ns(vec3(u*2.6,2.))-.5));
+  float st=.5+.5*cos(TAU*(r+.16*sin(X*3.)));float un=smoothstep(-.25,.8,sin(TAU*(r+.16*sin(X*3.))));float d=smoothstep(.44,.8,e*.8+st*.5)*smoothstep(1.12,.5,length(u*vec2(.86,1.12))+.42*(ns(vec3(u*2.6,2.))-.5));
   float lit=clamp(.62+(e-.15*.5-f)*4.2,0.,1.);float y=r-x_scany,g=exp(-y*y*9.)*(exp(-pow((u.x-x_scanx)*3.6,2.))+.2*smoothstep(.1,-.15,u.x-x_scanx)*smoothstep(-1.4,-.2,u.x-x_scanx))*x_scan;
-  a=(1.-exp(-d*2.1))*.94;c=mix(vec3(.12,.17,.31),vec3(.92,.87,.84),lit*.85+.15*st)*a+vec3(2.,1.25,.5)*g*(a*.95+.07);a=max(a,g*.14);c*=rw;a*=rw;}
- if(pc>.02){vec2 z=u-vec2(0.,.08);float v=max(z.y+1.45,.3);vec2 w=vec2(z.x/v*2.7,3.1*log(v));w+=.2*vec2(ns(vec3(w*.9,uT*.03))-.5,ns(vec3(w*.9+9.,uT*.03))-.5)*2.;w+=.1*(vec2(ns(vec3(w*2.6,3.)),ns(vec3(w*2.6,7.)))-.5);w.y-=uT*.09;w.x+=uT*.03;vec2 g=vec2(0.);float h=0.,sum=0.;float j0=floor(w.y);
-  for(int y=-1;y<=1;y++){float iy=j0+float(y),of=.5*mod(iy,2.)+.13*sin(iy*2.3),ix0=floor(w.x-of);for(int x=-1;x<=1;x++){float ix=ix0+float(x),n=h1(ix*3.7+iy*17.3),m=h1(ix*7.1+iy*5.9+3.);vec2 e=vec2(w.x-of-ix-.5-.62*(n-.5),w.y-iy-.5-.62*(m-.5));float s=.5+.6*m*m+.2*sin(uT*.8+n*6.3),q=s-1.8*dot(e,e),b=exp(q*4.6)*pow(max(1.-e.x*e.x*.7,0.)*max(1.-e.y*e.y*.7,0.),2.)+1e-5;sum+=b;h+=q*b;g-=3.6*e*b;}}g/=sum;h/=sum;
-  float n1=ns(vec3(w*2.2,uT*.05)),n2=ns(vec3(w*5.,4.));vec3 N=normalize(vec3(-g*.8+.5*vec2(n1-.5,n2-.5),1.));float far=smoothstep(.65,-.8,z.y);
+  a=(1.-exp(-d*2.4))*.96;c=mix(vec3(.07,.1,.23),vec3(.86,.76,.74),clamp(lit*.8+.25*st-.62*un,0.,1.));c=mix(c,vec3(2.1,1.02,.2)*(1.05-.55*un),min(g*1.1,.95))*a;float w1=smoothstep(.1,.6,rw);c*=w1;a*=w1;} // rows with a dark under side; the light turns a row to gold
+ if(pc>.02&&length(vec2(u.x*.78,u.y*1.1-.09))<.98*smoothstep(0.,.7,pc)+.65){vec2 z=u-vec2(0.,.08);float v=max(z.y+1.45,.3);vec2 w=vec2(z.x/v*2.7,3.1*log(v));w+=.2*vec2(ns(vec3(w*.9,uT*.03))-.5,ns(vec3(w*.9+9.,uT*.03))-.5)*2.;w+=.1*(vec2(ns(vec3(w*2.6,3.)),ns(vec3(w*2.6,7.)))-.5);w.y-=uT*.12;w.x+=uT*.03;vec2 g=vec2(0.);float h=0.,sum=0.;float j0=floor(w.y);
+  for(int y=-1;y<=1;y++){float iy=j0+float(y),of=.5*mod(iy,2.)+.13*sin(iy*2.3),ix0=floor(w.x-of);for(int x=-1;x<=1;x++){float ix=ix0+float(x),n=h1(ix*3.7+iy*17.3),m=h1(ix*7.1+iy*5.9+3.);vec2 e=vec2(w.x-of-ix-.5-.62*(n-.5),w.y-iy-.5-.62*(m-.5));float s=.5+.5*m*m+.42*sin(uT*1.5+n*6.3),q=s-1.8*dot(e,e),b=exp(q*4.6)*pow(max(1.-e.x*e.x*.7,0.)*max(1.-e.y*e.y*.7,0.),2.)+1e-5;sum+=b;h+=q*b;g-=3.6*e*b;}}g/=sum;h/=sum;
+  vec3 t3=vec3(z*5.5-vec2(0.,uT*.1),uT*.12);float n1=fb(t3),n2=fb(t3*2.7+5.),nl=fb(t3+vec3(-.12,-.16,0.)),nk=fb(t3*2.7+5.+vec3(-.14,-.18,0.));float re=(n1-nl)*1.9+(n2-nk)*1.3;vec3 N=normalize(vec3(-g*.8,1.));float far=smoothstep(.65,-.8,z.y);
   float li=clamp(dot(N,normalize(vec3(-.5,-.75,.4))),0.,1.),am=smoothstep(-.1,.95,h);vec3 sh=mix(vec3(.25,.27,.46),vec3(.55,.36,.42),far),gd=mix(vec3(1.15,.62,.5),vec3(1.7,1.02,.46),li*.7+.3*far);
-  c=mix(sh,gd,smoothstep(.05,1.05,li*(.6+.4*am)+.12*far))*(.72+.28*am)*(.93+.14*n2);
-  float m=length(vec2(z.x*.78-.12*z.y,z.y*(z.y>0.?1.75:1.12)))+.3*(ns(vec3(u*2.3,1.+uT*.03))-.5)+.13*(ns(vec3(u*7.,uT*.04))-.5);float k=smoothstep(1.02,.66,m);c+=vec3(1.5,.8,.4)*.22*(1.-k)*far;a=mix(a,k*.97,pc);c=mix(c*0.,c*k*.97,pc);}
+  c=mix(sh*.75,gd,smoothstep(.05,1.05,li*(.6+.4*am)+.12*far+re*.5))*(.55+.45*am)*(1.+re*.6);
+  float m=length(vec2(z.x*.78-.12*z.y,z.y*(z.y>0.?1.75:1.12)))+.3*(ns(vec3(u*2.3,1.+uT*.03))-.5)+.3*(n1-.5)+.2*(n2-.5)-.14*h;float R=.98*smoothstep(0.,.7,pc),k=smoothstep(R,R-.09,m);c+=vec3(1.5,.8,.4)*.22*(1.-k)*far;float w1=smoothstep(0.,.25,pc)*.97*k;a=max(a,w1);c*=w1;}
  float W=mix(.3,1.,min(uW,1.2))*smoothstep(0.,.8,uF);o=vec4(max(c,0.)*W,clamp(a,0.,1.)*smoothstep(0.,.8,uF));}
 `;
 
@@ -258,7 +258,7 @@ void main(){o=vec4(0.);if(dot(u,u)>3.1)return;vec3 c=vec3(0.);float a=0.,G=gnd()
    c+=w*(vec3(1.5,1.5,1.75)*q.x*(bl*2.2+lead)+hu*q.y*(bl*1.05+lead*.35));a=max(a,w*clamp(q.x*min(bl*2.+lead,1.)+min(q.y*.22,.35)*bl,0.,1.));}}
  if(x_link>.01){cells();for(int i=0;i<4;i++){float n=max(x_cells,1.),f=float(i);if(f>n-1.01)continue;int j=f+1.>n-.5?0:i+1;float k=t_storm*1.7+f*.37,id=floor(k),v=pulse(k)*step(.25,h1(id*1.7+f*3.))*x_link;if(v<.03)continue;vec2 A=cP[i].xy,B=cP[j].xy;vec2 q=bolt(u,id*2.3+f*5.,A,B,1.,.007);c+=(vec3(1.5,1.5,1.8)*q.x*1.8+vec3(.6,.7,1.7)*q.y)*v;a=max(a,q.x*min(v,1.));}}
  // The air round a ball of plasma
- if(x_ball>.01){vec2 q=u-vec2(x_stx,x_sty);float r=length(q),R=.2*x_ball;c+=vec3(1.5,.68,.2)*x_ball*(.38*exp(-max(r-R,0.)*7.)*step(R*.92,r)+.0);for(int i=0;i<2;i++){float k=fract(x_ping+float(i)*.5),Q=R+k*.95;c+=vec3(1.4,.75,.32)*exp(-pow((r-Q)/(.012+.03*k),2.))*(1.-k)*(1.-k)*smoothstep(0.,.08,k)*.85*x_ball;a=max(a,exp(-pow((r-Q)/.02,2.))*(1.-k)*(1.-k)*.45*x_ball*smoothstep(0.,.08,k));}}
+ if(x_ball>.01){vec2 q=u-vec2(x_stx,x_sty);float r=length(q),R=.2*x_ball;c+=vec3(1.5,.68,.2)*x_ball*(.38*exp(-max(r-R,0.)*7.)*step(R*.92,r)+.0);for(int i=0;i<2;i++){float k=fract(t_ping+float(i)*.5),Q=R+k*.95;c+=vec3(1.4,.75,.32)*exp(-pow((r-Q)/(.012+.03*k),2.))*(1.-k)*(1.-k)*smoothstep(0.,.08,k)*.85*x_ball;a=max(a,exp(-pow((r-Q)/.02,2.))*(1.-k)*(1.-k)*.45*x_ball*smoothstep(0.,.08,k));}}
  float W=mix(.3,1.,min(uW,1.2))*smoothstep(0.,.8,uF);o=vec4(max(c,0.)*W,clamp(a,0.,1.)*smoothstep(0.,.8,uF));}
 `;
 
@@ -314,7 +314,7 @@ void main(){uint id=uint(gl_VertexID);float a=h(id,1u),b=h(id,2u),c=h(id,3u),d=h
     description: "A storm with no planet under it. It thinks in lightning, and its mood is its weather.",
     color: "#b9c6ff",
     bloom: 0.5,
-    pool: [0.26, 0.75, 1.15],
+    pool: [0, 1, 1], // no dark air round it: a cloud has its own shade, and on white the air stood apart from it like dirt
     feel: { lean: 3, squash: 0.38 },
     channels: {
       // What there is of each body of air. They condense and evaporate into one another.
@@ -333,7 +333,7 @@ void main(){uint id=uint(gl_VertexID);float a=h(id,1u),b=h(id,2u),c=h(id,3u),d=h
       bank: { rest: 0, hz: 1.6, damping: 0.9 }, // a layer: fog, a deck, a roll, a wall of dust
       level: { rest: 0, hz: 1.8, damping: 0.85 }, span: { rest: 1, hz: 1.7 }, deep: { rest: 0.14, hz: 1.9, damping: 0.8 }, shelf: { rest: 0.4, hz: 1.8 }, flat: { rest: 0.6, hz: 2 },
       wedge: { rest: 0, hz: 2 }, crest: { rest: 0, hz: 1.8 }, run: { rest: 0, hz: 1.6, flow: true }, hole: { rest: 0, hz: 1.6, damping: 0.8 }, spill: { rest: 0, hz: 1.4 }, haboob: { rest: 0, hz: 2, damping: 0.9 }, pouch: { rest: 0, hz: 1.3 },
-      lens: { rest: 0, hz: 1.4 }, lift: { rest: 0, hz: 1.8 }, // smooth standing lenses, up to four
+      lens: { rest: 0, hz: 1.4 }, // smooth standing lenses, up to four
       gyre: { rest: 0, hz: 1.9, damping: 0.9 }, eye: { rest: 0.13, hz: 1.4 }, // the cyclone and its eye
       clear: { rest: 0, hz: 1.5, damping: 0.85 }, rim: { rest: 0.2, hz: 1.6 }, // a ring of cloud with the sky in it
       funnel: { rest: 0, hz: 1.5, damping: 0.8 }, thick: { rest: 0.34, hz: 1.8 }, rope: { rest: 0.4, hz: 1.2 }, fx: { rest: 0, hz: 1.3, damping: 0.6 }, dust: { rest: 0, hz: 2 },
@@ -341,8 +341,8 @@ void main(){uint id=uint(gl_VertexID);float a=h(id,1u),b=h(id,2u),c=h(id,3u),d=h
       // Its skin
       boil: { rest: 1, hz: 1.2, flow: true }, spin: { rest: 0.1, hz: 1, flow: true }, bump: { rest: 1, hz: 1.7 }, stria: { rest: 0.6, hz: 1.6 }, soft: { rest: 0, hz: 1.7 }, rag: { rest: 0.3, hz: 1.7 }, comb: { rest: 0, hz: 1.6 },
       pitch: { rest: 0, hz: 1.4, damping: 0.85 }, // seen from above, or below 0 from below
-      // The light on it: a low sun, how dark the under side of a heap is
-      low: { rest: 0, hz: 1.5 }, heavy: { rest: 1, hz: 1.6 },
+      // The light on it: a low sun, how dark the under side of a heap is, the blue hour
+      low: { rest: 0, hz: 1.5 }, heavy: { rest: 1, hz: 1.6 }, blue: { rest: 0, hz: 1.5 },
       dusk: { rest: 0, hz: 1.4 }, murk: { rest: 0.06, hz: 1.8 }, fire: { rest: 0, hz: 2.2 }, sand: { rest: 0, hz: 2 }, behind: { rest: 0.12, hz: 1.8 },
       storm: { rest: 0.42, hz: 1.6, flow: true }, flick: { rest: 0.7, hz: 2 }, glow: { rest: 0, hz: 11, damping: 1 }, gx: { rest: 0, hz: 5 }, gy: { rest: 0, hz: 5 }, amber: { rest: 0, hz: 3 },
       // What falls out of it
@@ -352,7 +352,7 @@ void main(){uint id=uint(gl_VertexID);float a=h(id,1u),b=h(id,2u),c=h(id,3u),d=h
       bolt: { rest: 0, hz: 20, damping: 1 }, faint: { rest: 0, hz: 14, damping: 1 }, lead: { rest: 0, hz: 14, damping: 1 }, seed: { rest: 0, hz: 20, damping: 1 }, bolts: { rest: 1, hz: 8, damping: 1 }, spray: { rest: 0, hz: 8, damping: 1 },
       ax: { rest: 0.05, hz: 14, damping: 1 }, ay: { rest: -0.36, hz: 9, damping: 1 }, tx: { rest: 0.1, hz: 14, damping: 1 }, ty: { rest: -1.2, hz: 9, damping: 1 }, link: { rest: 0, hz: 3 },
       // The sky round it
-      night: { rest: 0, hz: 1.5 }, veil: { rest: 0, hz: 1.6 }, // night behind it, or grey air full of snow
+      night: { rest: 0, hz: 1.5 }, sky: { rest: 0.98, hz: 1.7 }, veil: { rest: 0, hz: 1.6 }, // night behind it and how far that reaches, or grey air full of snow
       stars: { rest: 0, hz: 1.4 }, trail: { rest: 0, hz: 1.6 }, pole: { rest: 0.1, hz: 1.4, flow: true }, moon: { rest: 0, hz: 1.5 }, mx: { rest: 0.5, hz: 1.4 }, my: { rest: 0.75, hz: 1.4 },
       sun: { rest: 0, hz: 1.7 }, sx: { rest: -0.8, hz: 1.7 }, sy: { rest: 0.9, hz: 1.7 }, dogs: { rest: 0, hz: 1.6 }, bow: { rest: 0, hz: 1.3 }, bx: { rest: 0, hz: 1.6 }, rays: { rest: 0, hz: 1.8 }, rx: { rest: 0, hz: 1.4 }, raylean: { rest: 0, hz: 1.5 },
       aur: { rest: 0, hz: 1.6 }, sprite: { rest: 0, hz: 12, damping: 1 }, sprx: { rest: 0, hz: 4 },
@@ -363,7 +363,7 @@ void main(){uint id=uint(gl_VertexID);float a=h(id,1u),b=h(id,2u),c=h(id,3u),d=h
     still: { flourish: 3.6, survey: 2, settle: 3.6, wake: 0.75, yawn: 1.5, collapse: 0.75, double: 0.72, annoyed: 0.85, "poke-left": 0.24, "poke-right": 0.24, wave: 1.1, jump: 0.3, "mini-enter": 0.8, "mini-enter-sleep": 1.2 },
 
     // The wind turns that way: the anvil leans over, an arm of inflow reaches out, and it is lit from there.
-    look: (x, y, t) => ({ lean: 0.5 * x, turn: x < 0 ? -2.6 : x > 0 ? -0.2 : 0.5, crown: 0.22, high: 0.62 + 0.24 * y, girth: 0.31 - 0.03 * Math.max(y, 0) + 0.02 * Math.max(-y, 0), foot: -0.42 + 0.14 * Math.max(-y, 0), funnel: y < -0.5 ? 0.66 : 0, thick: 0.34, rope: 0.15, fx: 0.42 * x, sx: x * 1.2, sy: y * 1.2, behind: 0.3, glow: 0.8 + 0.25 * wave(t, 0.7), gx: x * 0.5, gy: 0.12 + y * 0.42, rain: 0.4 + 0.2 * Math.min(y, 0), rainx: -0.2 * x, x: x * 0.13, y: y * 0.08, tilt: 4 * x }),
+    look: (x, y, t) => ({ lean: 0.5 * x, turn: x < 0 ? -2.6 : x > 0 ? 0.4 : 0.5, crown: x > 0 ? 0.5 : 0.22, plate: x > 0 ? 0.68 : 0.84, rag: x > 0 ? 1 : 0.3, high: 0.62 + 0.24 * y, girth: 0.31 - 0.03 * Math.max(y, 0) + 0.02 * Math.max(-y, 0), foot: -0.42 + 0.14 * Math.max(-y, 0), funnel: y < -0.5 ? 0.66 : 0, thick: x > 0 ? 0.2 : 0.34, rope: 0.15, fx: x > 0 ? 0.12 : 0.42 * x, sx: x * 1.2, sy: y * 1.2, behind: 0.3, glow: 0.8 + 0.25 * wave(t, 0.7), gx: x * 0.5, gy: 0.12 + y * 0.42, rain: 0.4 + 0.2 * Math.min(y, 0), rainx: -0.2 * x, x: x * 0.13, y: y * 0.08, tilt: x > 0 ? -9 : 4 * x }),
 
     stages: {
       // A thunderhead turning on its base, boiling upward; it flickers inside, and rarely strikes.
@@ -373,7 +373,7 @@ void main(){uint id=uint(gl_VertexID);float a=h(id,1u),b=h(id,2u),c=h(id,3u),d=h
       // A deck of cloud with a gap in it; the light comes through and goes over the ground, one way and back.
       survey: (t) => { const k = hold(t, 0.1, 1, 5.3, 6.4), s = Math.sin((clamp(t, 0.6, 5.6) - 0.6) / 5 * TAU); return { tower: 1 - k, drama: 0.55 * k, rain: 0.55 * (1 - k), bank: k, level: 0.32, span: 1.15, deep: 0.17, shelf: 0.4, flat: 0.9, rays: 1.2 * k, rx: 0.32 * s, raylean: 0.3 * s, behind: 0.12 + 0.5 * k, sx: 0.3 * s, sy: 0.9, murk: 0.3, glow: 0.7 * k, gx: 0.32 * s, gy: 0.3, amber: 1, y: breathe(t), gazeX: 0.8 * s, gazeY: -0.5, track: 0, wander: 0 }; },
       // Evening under the anvil: pouches of cold air sink out of it, gold from the side, and draw up again.
-      settle: (t) => { const k = hold(t, 0.2, 1.8, 5.4, 6.9); return { tower: Math.max(0, 1 - 1.5 * k), rain: 0.55 * (1 - k), high: 0.7 - 0.2 * k, foot: -0.42 + 0.3 * k, plate: 0.84 + 0.25 * k, pouch: smooth(0.15, 0.85, k), boil: 1 - 0.6 * k, flick: 0.7 - 0.5 * k, y: breathe(t), track: 0.1, wander: 0.2 }; },
+      settle: (t) => { const k = hold(t, 0.2, 1.8, 5.4, 6.9); return { tower: Math.max(0, 1 - 1.5 * k), rain: 0.55 * (1 - k), high: 0.7 - 0.2 * k, foot: -0.42 + 0.3 * k, plate: 0.84 + 0.25 * k, pouch: smooth(0, 0.6, k), boil: 1 - 0.6 * k, flick: 0.7 - 0.5 * k, y: breathe(t), track: 0.1, wander: 0.2 }; },
       // Fair weather: small flat-bottomed heaps go by, one behind another.
       roam: (t, b) => ({ ...none, drama: 0.5, cells: 3, gap: 0.7, puff: 0.36, rise: 0.08, pump: 0.5, gait: -b.facing * (0.3 + 0.5 * b.speed), level: -0.02, boil: 1.6, lean: b.facing * 0.1, y: 0.04 * wave(t, 0.21), behind: 0.3, sx: b.facing, sy: 0.8, size: 0.95, gazeX: b.facing * 0.5, track: 0, wander: 0 }),
 
@@ -402,12 +402,12 @@ void main(){uint id=uint(gl_VertexID);float a=h(id,1u),b=h(id,2u),c=h(id,3u),d=h
 
       // A hole opens in the layer, wider and wider; the ice falls out of it like a breath, and it heals.
       yawn: (t) => { const k = hold(t, 0.05, 0.9, 2, 2.9); return { tower: 1 - k, drama: 0.4 * k, rain: 0.2 * (1 - k), bank: k, level: 0.1, span: 1.12, deep: 0.13, shelf: 0.95, flat: 0, hole: 0.72 * hump(t, 0.35, 1.45, 2.55), pitch: -1.02 * k, comb: 0, snow: 0.8 * hump(t, 0.9, 1.5, 2.8), snoww: 0.22, foot: -0.05, dusk: 0.45 * ease(t, 2.6), bump: 0.8, boil: 0.7, flick: 0.1, light: 1 - 0.2 * ease(t, 2.8), track: 0, wander: 0 }; },
-      // A low grey layer nods and sinks; what it rains is gone before it lands.
-      doze: (t) => { const n = smooth(0.4, 3.8, t % 5) * (1 - smooth(4.3, 4.75, t % 5)); return { ...none, drama: 0.45, bank: 1, level: -0.32 - 0.13 * n, span: 0.98, deep: 0.2 - 0.03 * n, shelf: 0.4, flat: 0.8, rain: 1, rainw: 0.7, foot: -0.42 - 0.1 * n, fallto: 0.5 + 0.2 * n, fall: 1, dusk: 0.12, murk: 0.2, bump: 0.75, boil: 0.35, flick: 0.12, storm: 0.2, tilt: 5 * n, light: 0.82, rate: 0.75, track: 0.1, wander: 0 }; },
+      // In the blue hour a low layer nods and sinks; what it rains is gone before it lands.
+      doze: (t) => { const n = smooth(0.4, 3.8, t % 5) * (1 - smooth(4.2, 4.8, t % 5)); return { ...none, bank: 1, level: -0.26 - 0.36 * n, span: 0.84 + 0.1 * n, deep: 0.3 - 0.09 * n, shelf: 0.5, flat: 0.9, rain: 0.6 * (1 - 0.6 * n), rainw: 0.5, foot: -0.4 - 0.36 * n, fallto: 0.55, fall: 1, blue: 0.95, murk: 0.25, soft: 0.6, bump: 0.75, comb: 0.3, boil: 0.35, flick: 0, tilt: 11 * n, light: 0.8 - 0.15 * n, rate: 0.75, track: 0.1, wander: 0 }; },
       // It lets go of everything at once: the rain comes down as one body, hits, and runs out along the ground.
-      collapse: (t) => ({ tower: 1 - smooth(0.55, 1.4, t), foot: -0.42 - 0.2 * smooth(0.1, 0.9, t), rain: 1.5 * hold(t, 0, 0.18, 0.7, 1.3), rainw: 0.62, fall: 9, foam: 0.95 * smooth(0.28, 1.15, t), high: 0.7 - 0.75 * smooth(0, 0.8, t), crown: 1.02 - 0.9 * smooth(0, 0.5, t), plate: 0.84 + 0.2 * smooth(0.1, 0.8, t), girth: 0.26 + 0.05 * smooth(0, 0.6, t), bank: smooth(0.5, 1.15, t), level: -0.92, span: 1.1, deep: 0.11, dusk: 0.4 * ease(t, 1.5), flick: 0.1, murk: 0.06 + 0.3 * ease(t, 1.2), light: 1 - 0.2 * ease(t, 1.5), y: -0.05 * ease(t, 1), track: 0, wander: 0 }),
+      collapse: (t) => ({ ...none, drama: 0.45 * (1 - smooth(0.5, 1.2, t)), cells: 3 * (1 - smooth(0.8, 1.3, t)), gap: 0.4, puff: 0.36 * (1 - smooth(0.4, 1.15, t)), rise: 0.6 * (1 - smooth(0.05, 0.65, t)), stand: 1, gait: 0.5, bank: 1, level: -0.2 - 0.72 * smooth(0.1, 0.95, t), span: 0.78 + 0.36 * smooth(0.3, 1.2, t), deep: 0.24 - 0.12 * smooth(0.3, 1.2, t), flat: 0.8, rain: 1.5 * hold(t, 0, 0.15, 0.6, 1.1), rainw: 0.62, fall: 9, foam: 0.7 * hold(t, 0.28, 0.85, 1, 1.4), foot: -0.42 - 0.4 * smooth(0.1, 0.9, t), dusk: 0.4 * ease(t, 1.5), flick: 0.1, murk: 0.06 + 0.3 * ease(t, 1.2), light: 1 - 0.2 * ease(t, 1.5), y: -0.05 * ease(t, 1), track: 0, wander: 0 }),
       // Fog lies in the valley under the moon and breathes.
-      sleep: (t) => ({ ...none, bank: 1, level: -0.86 + 0.02 * wave(t, 0.09), span: 1.16, deep: 0.12 + 0.018 * wave(t, 0.09), shelf: 0.45, flat: 0.8, run: 0.02, soft: 1, bump: 0.8, comb: 0.45, boil: 0.18, spin: 0, dusk: 0.16, murk: 0.12, heavy: 0.6, behind: 0.35, sx: 0.42, sy: 0.52, flick: 0, night: 0.62, moon: 0.9, mx: 0.42, my: 0.52, stars: 0.55, light: 0.8 + 0.07 * wave(t, 0.09), rate: 0.7, track: 0, wander: 0 }),
+      sleep: (t) => ({ ...none, bank: 1, level: -0.86 + 0.02 * wave(t, 0.09), span: 1.16, deep: 0.12 + 0.018 * wave(t, 0.09), shelf: 0.45, flat: 0.8, run: 0.02, soft: 1, bump: 0.8, comb: 0.45, boil: 0.18, spin: 0, dusk: 0.16, murk: 0.12, heavy: 0.6, behind: 0.35, sx: 0.42, sy: 0.52, flick: 0, night: 0.62, sky: 0.95, moon: 0.9, mx: 0.42, my: 0.52, stars: 0.55, light: 0.8 + 0.07 * wave(t, 0.09), rate: 0.7, track: 0, wander: 0 }),
       // The sun comes up, the fog lifts off the ground in columns, and they join.
       wake: (t) => ({ tower: smooth(0.7, 1.5, t), high: -0.1 + 0.8 * smooth(0.8, 1.7, t), crown: 0.1 + 0.92 * smooth(1, 1.7, t), cells: 4 * hold(t, 0, 0.3, 0.9, 1.5), gap: 0.42, level: -0.75 + 0.4 * ease(t, 1.1), rise: 0.75 * ease(t, 0.8), puff: 0.2, gait: 1.5, bank: 1 - smooth(0.2, 0.9, t), span: 1.1, deep: 0.12, soft: 0.6 * (1 - ease(t, 1)), sun: 0.95 * hold(t, 0.25, 0.5, 0.9, 1.6), sx: -0.2, sy: -0.75 + 1.1 * ease(t, 1.3), behind: 0.12 + 0.8 * hold(t, 0, 0.4, 0.9, 1.6), dusk: 0.9, low: 0.6, boil: 3.5, rain: 0.5 * smooth(1.2, 1.7, t), flick: 0.3, light: 0.8 + 0.2 * ease(t, 0.6), track: 0.3, wander: 0 }),
 
@@ -428,16 +428,17 @@ void main(){uint id=uint(gl_VertexID);float a=h(id,1u),b=h(id,2u),c=h(id,3u),d=h
       // A pulse of warm air: it is pressed flat, and shoots up as a column with a cap on it.
       jump: (t, b) => { const l = Math.max(1, Math.hypot(b.vx, b.vy) / 1.9), down = clamp(-b.vy * 0.45 - 0.15, 0, 1), up = clamp(b.vy * 0.4, 0, 1); return { ...none, cells: 5, plume: 1, puff: 0.3, gap: 0.35, gait: 4, level: 0, trail_x: (b.vx * 0.42) / l, trail_y: ((b.vy * 0.42) / l) * (1 - 0.75 * down) * (1 + 0.4 * up), y: 0.15 * up, tall: 1 + 0.1 * up, wide: 1 - 0.12 * up, open: down, rag: 0.9, bump: 1, boil: 6, drama: 0.8, soft: 0.25, behind: 0.45, sx: clamp(b.vx * 0.5, -1, 1), sy: clamp(b.vy * 0.5, -1, 1), flick: 0.2, glow: 0.7, gx: clamp(b.vx * 0.12, -0.35, 0.35), gy: clamp(b.vy * 0.12, -0.35, 0.35), gazeX: clamp(b.vx * 0.4, -0.8, 0.8), gazeY: clamp(b.vy * 0.4, -0.8, 0.8), track: 0, wander: 0, ground: 0 }; },
       // It falls as high ice does: bright heads below, long combed tails above.
-      fall: (t, b) => ({ ...none, cells: 5, tail: 1, rise: 0.8 + 0.6 * clamp(-b.vy * 0.25, 0, 1), gap: 0.35, puff: 0.18, gait: 0.6, level: -0.62, soft: 0.55, comb: -0.8, bump: 1.1, rag: 1, boil: -6, behind: 0.45, sx: 0.3, sy: -1, murk: 0, snow: 0.35, snoww: 0.7, foot: 0.9, fall: 0.5, lean: 0.2 * wave(t, 0.7), x: 0.05 * wave(t, 0.6), tilt: 6 * wave(t, 0.5), gazeY: -0.6, flick: 0.1, track: 0, wander: 0, ground: 0 }),
+      fall: (t, b) => ({ ...none, drama: 0.45, cells: 5, plume: 1, puff: 0.3, gait: 1.2, level: -0.5, trail_x: clamp(b.vx * 0.2, -0.4, 0.4), glow: 0.9, gx: 0, gy: -0.75, trail_y: -0.3 - 0.2 * clamp(-b.vy * 0.25, 0, 1), open: 0.26, tail: 0.8 + 0.3 * clamp(-b.vy * 0.25, 0, 1), soft: 0.2, comb: -0.2, bump: 1, rag: 1, boil: 2, behind: 0.45, sx: 0.3, sy: -1, murk: 0, snow: 0.35, snoww: 0.6, foot: 0.9, fall: 2.4, lean: 0.12 * wave(t, 0.7), x: 0.05 * wave(t, 0.6), tilt: 4 * wave(t, 0.5), gazeY: -0.6, flick: 0.1, track: 0, wander: 0, ground: 0 }),
       // A row of breakers rolls over the top of it: the air waves.
-      wave: (t) => { const k = hold(t, 0, 0.35, 1.5, 2.1); return { tower: 1 - k, drama: 0.48 * k, rain: 0.55 * (1 - k), bank: k, level: -0.2, span: 1.22, deep: 0.17, shelf: 0.22, flat: 0.7, crest: k, run: 0.85 * k, bump: 0.24 + 0.76 * (1 - k), rag: 0.4, soft: 0.1 * k, behind: 0.3, murk: 0.02, boil: 1, flick: 0.3, y: 0.05 * k, track: 0.2, wander: 0 }; },
+      wave: (t) => { const k = hold(t, 0, 0.35, 1.5, 2.1); return { tower: 1 - k, drama: 0.48 * k, rain: 0.55 * (1 - k), bank: k, level: -0.2, span: 1.22, deep: 0.19, shelf: 0.22, flat: 0.7, crest: k, run: 0.7 * k, bump: 0.55 + 0.45 * (1 - k), rag: 0.4 + 0.6 * k, soft: 0.1 * k, behind: 0.3, murk: 0.02, boil: 1, flick: 0.3, y: 0.05 * k, track: 0.2, wander: 0 }; },
       // It sits on the edge, and pours over it.
-      perch: (t) => ({ ...none, drama: 0.8, cells: 3, gap: 0.46, puff: 0.37, level: -0.93 + 0.015 * wave(t, 0.12), rise: 1.33, stand: 1, gait: 0.5, bank: 1, span: 0.88, deep: 0.22, shelf: 0.3, flat: -0.25, comb: -0.2, boil: 0.9, bump: 1.1, rag: 0.6, behind: 0.25, dusk: 0.15, flick: 0.5, storm: 0.4, glow: 0.55 + 0.5 * wave(t, 0.31), gx: 0.12 * wave(t, 0.17), gy: 0.42, y: breathe(t), sx: 0.7, sy: 0.7, track: 0.3, wander: 0.7 }),
+      perch: (t) => ({ ...none, drama: 0.8, cells: 3, gap: 0.4, level: -0.63 + 0.015 * wave(t, 0.12), rise: 1.05, stand: 1, gait: 0.5, bank: 1, span: 0.68, deep: 0.17, shelf: 0.3, flat: 0.9, spill: 0.75, puff: 0.3, comb: -0.2, boil: 0.9, bump: 1.1, rag: 0.6, behind: 0.25, dusk: 0.15, flick: 0.5, storm: 0.4, glow: 0.55 + 0.5 * wave(t, 0.31), gx: 0.12 * wave(t, 0.17), gy: 0.42, y: breathe(t), sx: 0.7, sy: 0.7, track: 0.3, wander: 0.7 }),
 
-      "mini-idle": (t) => ({ ...none, x: -0.3, size: 0.92, cells: 3, gap: 0.42, puff: 0.27, level: -0.5 + 0.03 * wave(t, 0.11), rise: 0.12, gait: 0.35, bump: 0.5, rag: 0.1, boil: 1.3, lens: 0.84, lift: 0.86 + 0.04 * wave(t, 0.11, 0.3), sx: -1, sy: 0.6, behind: 0.4, dusk: 0.2, gazeX: -0.6, y: breathe(t), flick: 0, track: 0.4, wander: 0.3, ground: 0 }),
+      // What came round the edge stays there: a small thunderhead, breathing.
+      "mini-idle": (t) => ({ x: -0.4 + 0.015 * wave(t, 0.07), y: breathe(t), size: 0.84, crown: 0.5 + 0.04 * wave(t, 0.09), plate: 0.64, high: 0.62 + 0.03 * wave(t, 0.11), lean: -0.06 + 0.06 * wave(t, 0.06), boil: 1.3, flick: 0.6, rain: 0.5, rainx: -0.18, gazeX: -0.6, track: 0.4, wander: 0.3, ground: 0 }),
       // A roll of cloud comes round the edge first, turning, and the storm grows up on it.
       "mini-enter": (t) => ({ x: 0.75 - 1.05 * ease(t, 0.8), size: 0.84, tower: smooth(0.5, 1.4, t), bank: 1 - smooth(0.9, 1.7, t), level: -0.12, span: 0.85, deep: 0.2, shelf: 0.5, flat: 0, stria: 0.7, dusk: 0.45, low: 0.7, crown: 0.1 + 0.4 * smooth(0.9, 1.7, t), plate: 0.66, high: 0.1 + 0.52 * smooth(0.7, 1.6, t), spin: 1.6 * (1 - ease(t, 1.5)), boil: 2.5, rain: 0.5 * smooth(1.2, 2, t), rainx: -0.18, gazeX: -0.6, track: 0, wander: 0, ground: 0 }),
-      "mini-enter-sleep": (t) => ({ ...none, x: 0.6 - 0.72 * ease(t, 1.6), bank: 1, level: -0.5 - 0.3 * ease(t, 1.7), span: 0.9, deep: 0.2 - 0.06 * ease(t, 1.6), shelf: 0.5, flat: 0.8, soft: 0.3 + 0.4 * ease(t, 1.5), bump: 0.85, dusk: 0.16, heavy: 0.6, comb: 0.3, boil: 0.8, flick: 0, light: 1 - 0.22 * ease(t, 1.6), track: 0, wander: 0, ground: 0 }),
+      "mini-enter-sleep": (t) => ({ ...none, x: 0.6 - 1 * ease(t, 1.6), size: 0.86, bank: 1, level: -0.5 - 0.2 * ease(t, 1.7), span: 0.8 - 0.22 * ease(t, 1.6), deep: 0.2, shelf: 0.5, flat: 0.8, soft: 0.3 + 0.2 * ease(t, 1.5), bump: 0.85, dusk: 0.16, heavy: 0.6, comb: 0.3, boil: 0.8, flick: 0, light: 1 - 0.15 * ease(t, 1.6), track: 0, wander: 0, ground: 0 }),
       // It goes along the edge as a waterspout.
       "mini-crabwalk": (t, b) => ({ x: -0.34, size: 0.86, crown: 0.3, high: 0.62, plate: 0.62, foot: 0.02, funnel: 1, thick: 0.24, rope: 0.9, fx: -0.12 + 0.06 * wave(t, 0.8), foam: 0, dust: 0.7, rainx: -0.12, white: 1, debris: 0.7, whirl: 6, rain: 0, spin: 1.4, stria: 0.8, lean: -0.2, boil: 2, flick: 0.5, fall: 3, gazeX: -0.9, track: 0, wander: 0, ground: 0 }),
       // The sun looks round the cloud.
@@ -447,7 +448,7 @@ void main(){uint id=uint(gl_VertexID);float a=h(id,1u),b=h(id,2u),c=h(id,3u),d=h
       "mini-alert": (t) => ({ ...none, x: -0.3, size: 0.9, bank: 1, level: 0.2, span: 0.82, deep: 0.36, shelf: 0.4, flat: 1.2, wedge: -0.9, run: -0.25, stria: 0.9, boil: 2.4, murk: 0.5, amber: 1, flick: 0.3, provoke: 0.4, ...strike(t, 1.5, { seed: 8, ax: -0.4, ay: 0, tx: -0.62 + 0.4 * rnd(Math.floor(t / 1.5)), bolts: 1 }), gazeX: -0.9, track: 0.2, wander: 0, ground: 0 }),
       // A sun shower: rain with the sun on it, and the near foot of a rainbow.
       "mini-happy": (t) => ({ ...none, x: -0.3, size: 0.86, cells: 2, gap: 0.42, puff: 0.36, level: 0.42 + 0.03 * Math.abs(wave(t, 0.5)), rise: 0.12, rain: 0.8, dusk: 0.85, rainw: 0.4, rainx: -0.05, foot: 0.3, fall: 3.4, bow: 1.15 * ease(t, 0.9), bx: 0.35, behind: 0.7, sx: -1, sy: 0.8, boil: 1.6, murk: 0, flick: 0, gazeX: -0.3, track: 0, wander: 0, ground: 0 }),
-      "mini-sleep": (t) => ({ ...none, x: -0.3, size: 0.86, lens: 0.86, lift: 0.22 + 0.025 * wave(t, 0.09), soft: 0.55, bump: 0.1, stria: 0.1, boil: 0.15, rag: 0, murk: 0.1, night: 0.6, stars: 0.6, moon: 1, mx: -0.3, my: 0.05 + 0.02 * wave(t, 0.09), sx: -0.3, sy: 0.4, behind: 0.6, flick: 0, light: 0.8 + 0.06 * wave(t, 0.09), rate: 0.7, track: 0, wander: 0, ground: 0 }),
+      "mini-sleep": (t) => ({ ...none, x: -0.4, size: 0.86, bank: 1, level: -0.7 + 0.02 * wave(t, 0.09), span: 0.58, deep: 0.2 + 0.015 * wave(t, 0.09), shelf: 0.5, flat: 0.8, soft: 0.5, bump: 0.85, comb: 0.3, boil: 0.25, dusk: 0.16, heavy: 0.6, murk: 0.1, night: 0.6, sky: 0.62, stars: 0.6, moon: 1, mx: 0.06, my: -0.03 + 0.02 * wave(t, 0.09), sx: 0.1, sy: 0.4, behind: 0.5, flick: 0, light: 0.85 + 0.06 * wave(t, 0.09), rate: 0.7, track: 0, wander: 0, ground: 0 }),
 
       // It becomes a bowl, and what it hears runs inward through it in rings.
       listen: (t) => ({ ...none, drama: 0.45, near: 0.4, bank: 1, level: 0, span: 1.05, deep: 0.16, shelf: 0.85, hole: 0.16, flat: 0.2, pitch: 0.62, ripple: 1, bump: 0.3, stria: 0, boil: 0.5, soft: 0.1, voice: 0.3 + 0.2 * wave(t, 0.8), flick: 0.15, murk: 0.1, glow: 0.5 + 0.3 * wave(t, 0.8), gx: 0, gy: 0, tilt: 5 * wave(t, 0.13), track: 0.7, wander: 0.1 }),
